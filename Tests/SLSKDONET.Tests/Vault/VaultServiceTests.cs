@@ -443,6 +443,86 @@ public sealed class VaultServiceTests : IDisposable
         Assert.Throws<ArgumentException>(() => _service.ScheduleDatabaseRestore(Vault, _dbPath)); // not one of the Vault's snapshots
     }
 
+    // ── copies of tracks no longer in the library (#656) ────────────────────
+
+    private async Task RemoveFromLibrary(string path)
+    {
+        await using var db = new AppDbContext(_options);
+        db.LibraryEntries.Remove(await db.LibraryEntries.SingleAsync(e => e.FilePath == path));
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task RemovedTracks_AreFound_KeptByDefault_AndMovedToRemovedOnRequest()
+    {
+        var gone = Track("Gone.flac");
+        Track("Kept.flac");
+        await _service.BackupAsync(Vault);
+        await RemoveFromLibrary(gone);
+
+        var plan = await _service.PlanRemovedAsync(Vault);
+        Assert.Equal(1, plan.Copies);
+        Assert.Equal(new[] { "Gone.flac" }, plan.Sample);
+
+        await _service.BackupAsync(Vault); // default policy: kept
+        Assert.True(File.Exists(CopyOf("Gone.flac")));
+
+        Assert.Equal(1, await _service.MoveRemovedAsync(Vault));
+        Assert.False(File.Exists(CopyOf("Gone.flac")));
+        Assert.True(File.Exists(Path.Combine(Vault, VaultService.RemovedFolder, "music", "Gone.flac")));
+        Assert.DoesNotContain(await IndexAsync(), e => e.RelativePath == "Gone.flac");
+        var after = await _service.PlanRemovedAsync(Vault);
+        Assert.Equal((0, 1), (after.Copies, after.InRemovedFolder));
+
+        Assert.True(_service.EmptyRemovedFolder(Vault) > 0);
+        Assert.False(Directory.Exists(Path.Combine(Vault, VaultService.RemovedFolder)));
+    }
+
+    [Fact]
+    public async Task ATrackReimportedUnderANewId_IsNotTreatedAsRemoved()
+    {
+        var path = Track("Same.flac");
+        await _service.BackupAsync(Vault);
+        await using (var db = new AppDbContext(_options))
+        {
+            var e = await db.LibraryEntries.SingleAsync(x => x.FilePath == path);
+            db.LibraryEntries.Remove(e);
+            db.LibraryEntries.Add(new LibraryEntryEntity { UniqueHash = "new-id", FilePath = path, AvailabilityState = TrackAvailabilityState.Ready, AudioContentHash = e.AudioContentHash });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(0, (await _service.PlanRemovedAsync(Vault)).Copies);
+    }
+
+    [Fact]
+    public async Task MoveRemovedOnBackup_MovesThemDuringTheBackup()
+    {
+        var gone = Track("Gone.flac");
+        await _service.BackupAsync(Vault);
+        await RemoveFromLibrary(gone);
+        await _service.SetMoveRemovedOnBackupAsync(Vault, true);
+
+        await _service.BackupAsync(Vault);
+
+        Assert.False(File.Exists(CopyOf("Gone.flac")));
+        Assert.True(File.Exists(Path.Combine(Vault, VaultService.RemovedFolder, "music", "Gone.flac")));
+        Assert.True((await _service.PlanRemovedAsync(Vault)).MoveOnBackup);
+    }
+
+    [Fact]
+    public async Task DeleteRemoved_DeletesOnlyCopiesOfRemovedTracks()
+    {
+        var gone = Track("Gone.flac");
+        Track("Kept.flac");
+        await _service.BackupAsync(Vault);
+        await RemoveFromLibrary(gone);
+
+        Assert.Equal(1, await _service.DeleteRemovedAsync(Vault));
+        Assert.False(File.Exists(CopyOf("Gone.flac")));
+        Assert.True(File.Exists(CopyOf("Kept.flac")));
+        Assert.False(Directory.Exists(Path.Combine(Vault, VaultService.RemovedFolder)));
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

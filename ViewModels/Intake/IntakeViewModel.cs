@@ -146,6 +146,9 @@ public sealed class IntakeRowViewModel : ReactiveObject
     }
 }
 
+/// <summary>How the review list is sorted (#656): by clicking a column caption.</summary>
+public enum IntakeSort { Path, Track, Format, Time, Lane }
+
 /// <summary>A place kept files can go (#654): the library's download folder, or another Library Source.</summary>
 public sealed record IntakeDestinationOption(string Label, string? Path)
 {
@@ -614,11 +617,101 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     private void ApplyFilter()
     {
         var f = LaneFilters.First(x => x.IsSelected);
-        Rows = f.IsFailedFilter
-            ? _allRows.Where(r => r.Item.Status == IntakeItemStatus.Failed).ToList()
+        IEnumerable<IntakeRowViewModel> rows = f.IsFailedFilter
+            ? _allRows.Where(r => r.Item.Status == IntakeItemStatus.Failed)
             : f.Lane is { } lane
-                ? _allRows.Where(r => r.Item.Status != IntakeItemStatus.Failed && r.Lane == lane).ToList()
+                ? _allRows.Where(r => r.Item.Status != IntakeItemStatus.Failed && r.Lane == lane)
                 : _allRows;
+        var search = _searchText.Trim();
+        if (HasActiveFilters)
+            rows = rows.Where(r => Matches(r, search, _filterUntagged, _filterLossless, _filterInLibrary));
+        Rows = Sorted(rows).ToList();
+    }
+
+    // ── list search, filters and sort (#656) ──
+    private string _searchText = string.Empty;
+    private bool _filterUntagged, _filterLossless, _filterInLibrary;
+    private IntakeSort _sort = IntakeSort.Path;
+    private bool _sortDescending;
+
+    /// <summary>Matches artist, title or path on the drive.</summary>
+    public string SearchText { get => _searchText; set { if (_searchText == value) return; this.RaiseAndSetIfChanged(ref _searchText, value ?? string.Empty); FiltersChanged(); } }
+    public bool FilterUntagged { get => _filterUntagged; set { if (_filterUntagged == value) return; this.RaiseAndSetIfChanged(ref _filterUntagged, value); FiltersChanged(); } }
+    public bool FilterLossless { get => _filterLossless; set { if (_filterLossless == value) return; this.RaiseAndSetIfChanged(ref _filterLossless, value); FiltersChanged(); } }
+    public bool FilterInLibrary { get => _filterInLibrary; set { if (_filterInLibrary == value) return; this.RaiseAndSetIfChanged(ref _filterInLibrary, value); FiltersChanged(); } }
+    public bool HasActiveFilters => _searchText.Length > 0 || _filterUntagged || _filterLossless || _filterInLibrary;
+    public RelayCommand ClearFiltersCommand => _clearFiltersCommand ??= new RelayCommand(ClearFilters);
+    private RelayCommand? _clearFiltersCommand;
+
+    public RelayCommand<string> SortCommand => _sortCommand ??= new RelayCommand<string>(SortBy);
+    private RelayCommand<string>? _sortCommand;
+    public string SortTrackGlyph => Glyph(IntakeSort.Track);
+    public string SortFormatGlyph => Glyph(IntakeSort.Format);
+    public string SortTimeGlyph => Glyph(IntakeSort.Time);
+    public string SortLaneGlyph => Glyph(IntakeSort.Lane);
+    private string Glyph(IntakeSort column) => _sort != column ? string.Empty : _sortDescending ? " ↓" : " ↑";
+
+    private void ClearFilters()
+    {
+        _searchText = string.Empty;
+        _filterUntagged = _filterLossless = _filterInLibrary = false;
+        this.RaisePropertyChanged(nameof(SearchText));
+        this.RaisePropertyChanged(nameof(FilterUntagged));
+        this.RaisePropertyChanged(nameof(FilterLossless));
+        this.RaisePropertyChanged(nameof(FilterInLibrary));
+        FiltersChanged();
+    }
+
+    /// <summary>Click a caption: sort by it; click again: reverse; a third time: back to path order.</summary>
+    private void SortBy(string? column)
+    {
+        if (!Enum.TryParse<IntakeSort>(column, out var c)) return;
+        if (_sort != c) { _sort = c; _sortDescending = false; }
+        else if (!_sortDescending) _sortDescending = true;
+        else { _sort = IntakeSort.Path; _sortDescending = false; }
+        this.RaisePropertyChanged(nameof(SortTrackGlyph));
+        this.RaisePropertyChanged(nameof(SortFormatGlyph));
+        this.RaisePropertyChanged(nameof(SortTimeGlyph));
+        this.RaisePropertyChanged(nameof(SortLaneGlyph));
+        ApplyFilter();
+        RaiseAll();
+    }
+
+    private void FiltersChanged()
+    {
+        this.RaisePropertyChanged(nameof(HasActiveFilters));
+        ApplyFilter();
+        RaiseAll();
+    }
+
+    internal static bool Matches(IntakeRowViewModel r, string search, bool untagged, bool lossless, bool inLibrary)
+    {
+        var i = r.Item;
+        if (untagged && !string.IsNullOrWhiteSpace(i.Artist) && !string.IsNullOrWhiteSpace(i.Title)) return false;
+        if (lossless && !SLSKDONET.Services.Audio.AudioFormats.LosslessTokenSet.Contains(IntakeClassifier.Format(i.Extension))) return false;
+        if (inLibrary && (i.MatchKind == IntakeMatchKind.None || string.IsNullOrEmpty(i.MatchedTrackHash))) return false;
+        if (search.Length == 0) return true;
+        return (i.Artist?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (i.Title?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || i.RelativePath.Contains(search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private IEnumerable<IntakeRowViewModel> Sorted(IEnumerable<IntakeRowViewModel> rows)
+    {
+        IOrderedEnumerable<IntakeRowViewModel> ordered = _sort switch
+        {
+            IntakeSort.Track => Order(rows, r => r.TitleText),
+            IntakeSort.Format => _sortDescending
+                ? rows.OrderByDescending(r => IntakeClassifier.Format(r.Item.Extension)).ThenByDescending(r => r.Item.BitrateKbps)
+                : rows.OrderBy(r => IntakeClassifier.Format(r.Item.Extension)).ThenBy(r => r.Item.BitrateKbps),
+            IntakeSort.Time => _sortDescending ? rows.OrderByDescending(r => r.Item.DurationSeconds) : rows.OrderBy(r => r.Item.DurationSeconds),
+            IntakeSort.Lane => _sortDescending ? rows.OrderByDescending(r => r.LaneText) : rows.OrderBy(r => r.LaneText),
+            _ => rows.OrderBy(r => r.Item.RelativePath, StringComparer.OrdinalIgnoreCase),
+        };
+        return ordered.ThenBy(r => r.Item.RelativePath, StringComparer.OrdinalIgnoreCase);
+
+        IOrderedEnumerable<IntakeRowViewModel> Order(IEnumerable<IntakeRowViewModel> src, Func<IntakeRowViewModel, string> key) =>
+            _sortDescending ? src.OrderByDescending(key, StringComparer.OrdinalIgnoreCase) : src.OrderBy(key, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>The open comparison (your copy vs the incoming file), or null.</summary>

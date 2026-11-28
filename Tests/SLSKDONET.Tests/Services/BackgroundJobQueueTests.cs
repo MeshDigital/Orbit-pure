@@ -92,6 +92,9 @@ public class BackgroundJobQueueTests
         await executed.Task;
 
         await WaitUntil(() => progressEvents.Any(p => p.IsCompleted || p.IsFailed), "completion progress event");
+        // Progress<T> posts each report to the thread pool, so the mid-job report can land after the
+        // completion one (flaky on slow CI runners): wait for it too instead of asserting at once.
+        await WaitUntil(() => progressEvents.Any(p => p.Fraction == 0.5), "mid-job progress event");
         cts.Cancel();
         await workerTask;
 
