@@ -33,7 +33,7 @@ public class LibrarySidepanelResponsiveLayoutTests
                  {
                      "PlayCommand", "SearchAgainCommand", "OpenInCueForgeCommand", "AnalyzeTrackCommand",
                      "RevealFileCommand", "RequestEditTagsCommand", "AddToProjectCommand",
-                     "OpenWorkstationCommand", "OpenInEditLabCommand", "SeparateStemsCommand", "RequestRemoveCommand",
+                     "OpenInEditLabCommand", "SeparateStemsCommand", "RequestRemoveCommand",
                  })
         {
             Assert.Contains($"Command=\"{{Binding {command}}}\"", xaml);

@@ -189,7 +189,6 @@ public static class KeyboardActionInfo
 
         Add(ActionCategory.Global, new[]
         {
-            KeyboardAction.NavigateWorkstation,
             KeyboardAction.NavigateLibrary,
             KeyboardAction.NavigateDownloads,
             KeyboardAction.NavigateSearch,

@@ -152,7 +152,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         (!IsCompleted && (IsFailed || IsGhost));
 
     /// <summary>Uses the track's existing commands; the Prep column is only a clearer entry point.</summary>
-    public ICommand PreparationRepairCommand => NeedsFileRepair ? OpenWorkstationCommand
+    public ICommand PreparationRepairCommand => NeedsFileRepair ? LocateFileCommand
         : !IsCompleted ? RetryCommand
         : NeedsAnalysis ? AnalyzeTrackCommand
         : OpenInCueForgeCommand;
@@ -1373,7 +1373,8 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public ICommand SeparateStemsCommand { get; }
     public ICommand PlayCommand { get; }
     public ICommand RevealFileCommand { get; }
-    public ICommand OpenWorkstationCommand { get; }
+    /// <summary>"Locate file…": point this track at its moved or renamed file (the Library handles it).</summary>
+    public ICommand LocateFileCommand { get; }
     public ICommand AddToProjectCommand { get; }
     public ICommand ToggleLikeCommand { get; }
     public ICommand FilterByKeyCommand { get; }
@@ -1449,7 +1450,9 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         SeparateStemsCommand = new RelayCommand(SeparateStems, () => State == PlaylistTrackState.Completed && !HasStems);
         PlayCommand = new RelayCommand(PlayTrack, () => IsCompleted);
         RevealFileCommand = new RelayCommand(RevealFile, () => IsCompleted);
-        OpenWorkstationCommand = new RelayCommand(OpenWorkstation, () => IsCompleted);
+        LocateFileCommand = new RelayCommand(
+            () => _eventBus?.Publish(new LocateTrackFileRequestEvent(Model)),
+            () => !string.IsNullOrWhiteSpace(Model.TrackUniqueHash));
         AddToProjectCommand = new RelayCommand(() => _eventBus?.Publish(new Models.AddToProjectRequestEvent(new[] { Model })), () => IsCompleted);
         RetryCommand = new RelayCommand(FindNewVersion, () => CanHardRetry);
         HardRetryCommand = RetryCommand;
@@ -2372,19 +2375,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         }
 
         return segments;
-    }
-
-    private void OpenWorkstation()
-    {
-        if (_eventBus == null) return;
-
-        // DJ preparation must not unexpectedly start playback. Workstation loads the track into
-        // the focused deck and keeps missing-file rows available for its existing relink flow.
-        _eventBus.Publish(new Models.OpenStemWorkspaceRequestEvent(Model));
-        _eventBus.Publish(new NotificationEvent(
-            "Workstation",
-            $"Opening '{TrackTitle}' for DJ preparation without starting playback.",
-            NotificationType.Information));
     }
 
     private void PlayTrack()

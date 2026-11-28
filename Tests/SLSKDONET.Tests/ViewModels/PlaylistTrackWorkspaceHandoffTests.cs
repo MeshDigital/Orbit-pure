@@ -7,48 +7,39 @@ using Xunit;
 
 namespace SLSKDONET.Tests.ViewModels;
 
-/// <summary>Library-to-Workstation handoffs prepare a deck without changing playback.</summary>
+/// <summary>
+/// "Locate file…" (moved from the retired Workstation to the Library, 2026-11-28): the row asks the
+/// Library to re-point the track, never starts playback, and is offered as the repair for a missing file.
+/// </summary>
 public class PlaylistTrackWorkspaceHandoffTests
 {
     [Fact]
-    public void OpenWorkstation_PublishesDeckRequestWithoutPlayingTrack()
+    public void LocateFile_AsksTheLibraryToRelink_WithoutPlayingTheTrack()
     {
         using var bus = new EventBusService();
-        var requests = new List<OpenStemWorkspaceRequestEvent>();
+        var requests = new List<LocateTrackFileRequestEvent>();
         var playbackRequests = new List<PlayTrackRequestEvent>();
-        var notifications = new List<NotificationEvent>();
-        using var requestSubscription = bus.GetEvent<OpenStemWorkspaceRequestEvent>().Subscribe(requests.Add);
+        using var requestSubscription = bus.GetEvent<LocateTrackFileRequestEvent>().Subscribe(requests.Add);
         using var playbackSubscription = bus.GetEvent<PlayTrackRequestEvent>().Subscribe(playbackRequests.Add);
-        using var notificationSubscription = bus.GetEvent<NotificationEvent>().Subscribe(notifications.Add);
         using var track = CreateTrack(bus);
 
-        Assert.True(track.OpenWorkstationCommand.CanExecute(null));
-        track.OpenWorkstationCommand.Execute(null);
+        Assert.True(track.LocateFileCommand.CanExecute(null));
+        track.LocateFileCommand.Execute(null);
 
-        var request = Assert.Single(requests);
-        Assert.Same(track.Model, request.Track);
+        Assert.Same(track.Model, Assert.Single(requests).Track);
         Assert.Empty(playbackRequests);
-        var notification = Assert.Single(notifications);
-        Assert.Equal("Workstation", notification.Title);
-        Assert.Equal(NotificationType.Information, notification.Type);
-        Assert.Contains("without starting playback", notification.Message);
     }
 
     [Fact]
-    public void OpenWorkstation_RemainsAvailableWhenCompletedTrackNeedsRelink()
+    public void AMissingFile_IsRepairedWithLocateFile()
     {
         using var bus = new EventBusService();
-        OpenStemWorkspaceRequestEvent? request = null;
-        using var subscription = bus.GetEvent<OpenStemWorkspaceRequestEvent>().Subscribe(evt => request = evt);
         using var track = CreateTrack(bus);
         track.Model.ResolvedFilePath = string.Empty;
 
         Assert.True(track.NeedsFileRepair);
-        Assert.True(track.OpenWorkstationCommand.CanExecute(null));
-        track.OpenWorkstationCommand.Execute(null);
-
-        Assert.NotNull(request);
-        Assert.Same(track.Model, request!.Track);
+        Assert.Same(track.LocateFileCommand, track.PreparationRepairCommand);
+        Assert.True(track.LocateFileCommand.CanExecute(null));
     }
 
     private static PlaylistTrackViewModel CreateTrack(IEventBus bus) => new(new PlaylistTrack

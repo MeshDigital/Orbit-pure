@@ -193,8 +193,6 @@
                         <TextBlock Text="Cue Forge"/>
                     </StackPanel>
                 </Button>
-                <Button Classes="ghost small" Content="Workstation"
-                        Command="{Binding PlayerViewModel.OpenCurrentTrackWorkstationCommand}"/>
                 <Button Classes="ghost small" Content="Full player"
                         Command="{Binding PlayerViewModel.OpenPlayerViewCommand}"/>
             </StackPanel>

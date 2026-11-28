@@ -390,8 +390,8 @@
                         <MenuItem Header="CUE-DETR only" Command="{Binding Operations.GenerateCuesWithAiCommand}" CommandParameter="ai"
                                   ToolTip.Tip="Only the CUE-DETR model's cue points (snapped to the bar grid). Your own placed cues are kept."/>
                     </MenuItem>
-                    <MenuItem Header="Prepare in Workstation" Command="{Binding Operations.OpenInWorkstationCommand}"
-                              ToolTip.Tip="Open this track in the focused Workstation deck without starting playback; missing files can be relinked there"/>
+                    <MenuItem Header="Locate file…" Command="{Binding Operations.LocateFileCommand}"
+                              ToolTip.Tip="Point this track at its file after you moved or renamed it; cues, grid and analysis stay"/>
                     <MenuItem Header="Add to Set" ItemsSource="{Binding Operations.SetMenuEntries}"
                               ToolTip.Tip="Append this track (or the selected ones) to a recent set, or a new one">
                         <MenuItem.ItemContainerTheme>

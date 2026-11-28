@@ -118,7 +118,6 @@ public sealed class LibraryDoubleInspectorViewModel : INotifyPropertyChanged
 
     public ICommand FavoriteSelectedPairAsDoubleCommand => _library.FavoriteSelectedPairAsDoubleCommand;
 
-    public ICommand OpenSelectedPairInWorkstationCommand => _library.OpenSelectedPairInWorkstationCommand;
 
     public string BpmDifferenceSummary
     {

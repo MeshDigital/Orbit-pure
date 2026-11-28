@@ -1381,7 +1381,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         cue.Name = role == CueRole.MixIn ? "Mix-In" : "Mix-Out";
         cue.Color = RekordboxColorForRole(role);
         SelectedCue = cue;
-        Changed($"{cue.Name} set at {CueForgeGrid.FormatTime(t)} · shared with Workstation and Cue Forge");
+        Changed($"{cue.Name} set at {CueForgeGrid.FormatTime(t)} · shared with Cue Forge and Transitions");
         if (AuditionAfterEdits) AuditionAt(cue.Timestamp);
         return cue;
     }

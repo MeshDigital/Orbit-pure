@@ -99,7 +99,7 @@ public class PlayerViewModelUiTests
     {
         var summary = PlayerViewModel.BuildWorkstationPrepSummary(null);
 
-        Assert.Contains("Prep a track", summary);
+        Assert.Contains("No track loaded", summary);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class PlayerViewModelUiTests
 
         var summary = PlayerViewModel.BuildWorkstationPrepSummary(vm);
 
-        Assert.Contains("Workstation ready", summary);
+        Assert.Contains("Ready to mix", summary);
         Assert.Contains("cue jump", summary);
     }
 

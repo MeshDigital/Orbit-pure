@@ -1903,7 +1903,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             TargetTriggerSeconds = cue.Timestamp;
         }
         RefreshCueViews();
-        StatusMessage = $"✓ {cue.Name} saved at {FormatTimestamp(cue.Timestamp)} · reusable in Workstation and Cue Forge";
+        StatusMessage = $"✓ {cue.Name} saved at {FormatTimestamp(cue.Timestamp)} · reusable in Cue Forge";
     }
 
     private async Task SaveAsync()

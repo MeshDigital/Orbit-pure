@@ -18,6 +18,9 @@ public record TrackStructureAnalysisCompletedEvent(
 
 // Phase 24: Stem Workspace Communication
 public record OpenStemWorkspaceRequestEvent(PlaylistTrack Track, string? PreferredDeck = null, bool OpenStemRack = false);
+
+/// <summary>Asks the Library to let the user point a track at its moved or renamed file ("Locate file…").</summary>
+public record LocateTrackFileRequestEvent(PlaylistTrack Track);
 public record AnalysisProgressEvent(string TrackGlobalId, string CurrentStep, int ProgressPercent, float BpmConfidence = 0, float KeyConfidence = 0, float IntegrityScore = 0, int StageIndex = 0, int StageCount = 0);
 public record TrackAnalysisFailedEvent(string TrackGlobalId, string Error);
 /// <summary>

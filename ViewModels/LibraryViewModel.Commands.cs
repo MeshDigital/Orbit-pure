@@ -110,7 +110,6 @@ public partial class LibraryViewModel
     public ICommand ViewAllSavedDoublesCommand { get; set; } = null!;
     public ICommand SuggestNextCandidateCommand { get; set; } = null!;
     public ICommand PlaylistUpgradeCandidateCommand { get; set; } = null!;
-    public ICommand OpenSelectedPairInWorkstationCommand { get; set; } = null!;
     public ICommand AnalyzeSelectedPairCommand { get; set; } = null!;
 
     public ICommand SmartEscapeCommand { get; set; } = null!;
@@ -221,7 +220,6 @@ public partial class LibraryViewModel
         ViewAllSavedDoublesCommand = new RelayCommand(ExecuteViewAllSavedDoubles);
         SuggestNextCandidateCommand = new RelayCommand<object>(ExecuteSuggestNextCandidate);
         PlaylistUpgradeCandidateCommand = new RelayCommand<object>(ExecutePlaylistUpgradeCandidate);
-        OpenSelectedPairInWorkstationCommand = new RelayCommand(ExecuteOpenSelectedPairInWorkstation);
         AnalyzeSelectedPairCommand = new RelayCommand(ExecuteAnalyzeSelectedPair);
         ToggleColumnCommand = new RelayCommand<ColumnDefinition>(ExecuteToggleColumn);
         ResetViewCommand = new RelayCommand(ExecuteResetView);

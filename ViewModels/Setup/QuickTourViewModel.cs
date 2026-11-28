@@ -31,7 +31,6 @@ public sealed class QuickTourViewModel : SetupObservable
         new TourStep("cueforge", "Cue Forge", "Generate hot cues and loops from the track's structure, then fine-tune them on the waveform.", new[] { "NavCueForge" }),
         new TourStep("flowbuilder", "Flow Builder", "Get a suggested order for a playlist based on key, tempo and energy, and apply it in one go.", new[] { "NavFlowBuilder" }),
         new TourStep("editlab", "Edit Lab", "Combine tracks and stems into intros and edits, then render them into your library.", new[] { "NavEditLab" }),
-        new TourStep("workstation", "Workstation", "Decks, timeline and stem editor for preparing and rehearsing a set.", new[] { "NavWorkstation" }),
         new TourStep("settings", "Settings", "Accounts, folders, audio and everything else. Run setup again or retake this tour under Advanced.", new[] { "NavSettings", "TopBarSettings" }),
     };
 

@@ -43,7 +43,6 @@
         <KeyBinding Gesture="Ctrl+D" Command="{Binding NavigateProjectsCommand}"/>
         <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding NavigateSettingsCommand}"/>
         <KeyBinding Gesture="Ctrl+P" Command="{Binding TogglePlayerCommand}"/>
-        <KeyBinding Gesture="Ctrl+Shift+P" Command="{Binding NavigateWorkstationCommand}"/>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding ToggleNavigationCommand}"/>
         <KeyBinding Gesture="F10" Command="{Binding ToggleZenModeCommand}"/>
         <KeyBinding Gesture="F11" Command="{Binding ToggleTopBarCommand}"/>
@@ -545,15 +544,6 @@
                                     <StackPanel Orientation="Horizontal" Spacing="10">
                                         <PathIcon Data="{StaticResource icon_queue}"/>
                                         <TextBlock Text="Sets" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavWorkstation" Classes="nav" Command="{Binding NavigateWorkstationCommand}"
-                                        ToolTip.Tip="Workstation — Verify files, beat grids, cues and loops for professional DJ preparation (Ctrl+Shift+P)"
-                                        Classes.selected="{Binding IsWorkstationNavActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_tune}"/>
-                                        <TextBlock Text="Workstation" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
 

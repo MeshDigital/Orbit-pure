@@ -253,18 +253,18 @@ public sealed partial class WorkstationViewModel
 
         try
         {
-            var result = await WorkstationTrackRelink.RelinkAsync(track, _library, _fileInteractionService);
+            var result = await SLSKDONET.ViewModels.Library.TrackRelink.RelinkAsync(track, _library, _fileInteractionService);
             switch (result.Outcome)
             {
-                case TrackRelinkOutcome.Cancelled:
+                case SLSKDONET.ViewModels.Library.TrackRelinkOutcome.Cancelled:
                     AnalysisStatusText = $"Locate cancelled for {track.Artist} — {track.Title}; no changes were made.";
                     return;
-                case TrackRelinkOutcome.InvalidFile:
+                case SLSKDONET.ViewModels.Library.TrackRelinkOutcome.InvalidFile:
                     AnalysisStatusText = "The selected file no longer exists. No library records were changed.";
                     if (_dialogService != null)
                         await _dialogService.ShowAlertAsync("Invalid file", "The selected file does not exist. Choose the moved audio file and try again.");
                     return;
-                case TrackRelinkOutcome.MissingIdentity:
+                case SLSKDONET.ViewModels.Library.TrackRelinkOutcome.MissingIdentity:
                     AnalysisStatusText = "This row needs its library identity rebuilt before it can be relinked safely.";
                     if (_dialogService != null)
                         await _dialogService.ShowAlertAsync("Relink unavailable", "This track has no stable library hash. Rebuild its library metadata before locating the file; no records were changed.");
