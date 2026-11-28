@@ -140,6 +140,15 @@ public partial class MixTransitionViewModel
         IncomingPickableCues = IncomingEditor.Session.Cues.Where(c => !c.IsLoop).OrderBy(c => c.Timestamp).ToList();
         MarkRailMixPoints(_outgoingCueRail, EffectiveSourceTriggerSeconds);
         MarkRailMixPoints(_incomingCueRail, TargetTriggerSeconds);
+        // The pickers' item lists were just replaced, which clears a ComboBox's selection: say
+        // again which cue each mix point sits on, or the header shows "between cues" while the
+        // mix point is on a cue (2026-11-28 test-drive).
+        this.RaisePropertyChanged(nameof(OutgoingMixCue));
+        this.RaisePropertyChanged(nameof(IncomingMixCue));
+        // ...and again once the ComboBoxes have processed their new item lists: they clear their
+        // selection after this point without writing back, so the synchronous raise above is lost.
+        RestatePickerSelection(nameof(OutgoingMixCue));
+        RestatePickerSelection(nameof(IncomingMixCue));
         this.RaisePropertyChanged(nameof(OutgoingHasCues));
         this.RaisePropertyChanged(nameof(IncomingHasCues));
     }

@@ -150,7 +150,7 @@ public class WorkstationTimelineLayoutGuardTests
         Assert.Contains("Text=\"IN-APP MIX\"", xaml);
         Assert.Contains("IsVisible=\"{Binding NeedsAttention}\"", xaml);
         Assert.Contains("IsVisible=\"{Binding PairNeedsAttention}\"", xaml);
-        Assert.Contains("ORBIT playlist playback with MIX enabled", xaml);
+        Assert.Contains("ORBIT's Mix plays this transition", xaml);
     }
 
     [Fact]

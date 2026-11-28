@@ -87,6 +87,9 @@ public partial class MixTransitionViewModel
             new("FilterSweep", "Filter sweep"),
             new("EqSwap", "EQ swap"),
             new("Loop", "Loop"),
+            // The echo / filter / EQ-swap settings were only reachable through Loop or a saved
+            // template, and a saved Custom transition showed as "Auto" (2026-11-28 test-drive).
+            new("Custom", "Custom…"),
         };
 
         if (UserPresets.Count > 0)
@@ -155,6 +158,10 @@ public partial class MixTransitionViewModel
                 SelectedPreset = "Custom";
                 CustomLoopEnabled = true;
                 break;
+            case "Custom":
+                CustomLoopEnabled = false;
+                SelectedPreset = "Custom";
+                break;
         }
     }
 
@@ -195,6 +202,7 @@ public partial class MixTransitionViewModel
             "Rise" or "FilterSweep" => "FilterSweep",
             "Blend" or "EqSwap" => "EqSwap",
             "Loop" or "DoubleDrop" => "Loop",
+            "Custom" => "Custom",
             _ => "Auto",
         };
     }

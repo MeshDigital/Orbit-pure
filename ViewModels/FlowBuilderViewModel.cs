@@ -88,7 +88,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         get => _selectedPlaylist;
         set
         {
-            if (value == null || ReferenceEquals(value, _selectedPlaylist)) return;
+            if (!ShouldLoadOnPick(value, _selectedPlaylist, _loadedPlaylistId)) return;
             SelectedPlaylist = value;
             this.RaisePropertyChanged();
             LoadSelectedPlaylistCommand.Execute().Subscribe(_ => { }, ex => StatusText = $"Unable to load playlist: {ex.Message}");
@@ -96,6 +96,22 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
     }
 
     public bool HasNoPlaylists => Playlists.Count == 0 && !IsLoading;
+
+    /// <summary>
+    /// The playlist shown when the page opens: the remembered one, else the one already open if it
+    /// still exists, else none. Never a silent first-playlist pick: that showed a playlist as chosen
+    /// while the page said "Choose a playlist" (it wasn't loaded), found in the 2026-11-28 test-drive.
+    /// </summary>
+    internal static PlaylistJob? ChooseInitialPlaylist(IReadOnlyList<PlaylistJob> playlists, string? persistedId, PlaylistJob? current)
+    {
+        if (Guid.TryParse(persistedId, out var id) && playlists.FirstOrDefault(p => p.Id == id) is { } remembered)
+            return remembered;
+        return current != null ? playlists.FirstOrDefault(p => p.Id == current.Id) : null;
+    }
+
+    /// <summary>Picking a playlist loads it, including the one already selected when it never loaded.</summary>
+    internal static bool ShouldLoadOnPick(PlaylistJob? picked, PlaylistJob? selected, Guid? loadedId) =>
+        picked != null && (picked.Id != selected?.Id || loadedId != picked.Id);
 
     // ── Set timeline ──────────────────────────────────────────────────────────
 
@@ -168,11 +184,13 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         get
         {
             if (Tracks.Count == 0)
-                return SelectedPlaylist == null ? "Design the transitions of a set, pair by pair." : SelectedPlaylist.SourceTitle;
+                return SelectedPlaylist == null ? "What ORBIT's Mix plays between the tracks of a playlist." : SelectedPlaylist.SourceTitle;
             var parts = new List<string>();
             if (SelectedPlaylist != null) parts.Add(SelectedPlaylist.SourceTitle);
             parts.Add($"{Tracks.Count} tracks");
-            if (TransitionCount > 0) parts.Add($"{SavedTransitionCount} of {TransitionCount} transitions saved");
+            if (TransitionCount > 0) parts.Add(SavedTransitionCount == 0
+                ? "every transition plays Auto"
+                : $"{SavedTransitionCount} of {TransitionCount} transitions yours, the rest play Auto");
             if (IsOrderDirty) parts.Add("order not saved");
             return string.Join(" · ", parts);
         }
@@ -305,7 +323,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
                 .ToList();
 
             return reasons.Count == 0
-                ? "A10 found a cleaner transition path across the staged set."
+                ? "Found a smoother order for these tracks."
                 : string.Join("  ·  ", reasons);
         }
     }
@@ -726,20 +744,8 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
                 if (Playlists.Count > 0)
                 {
-                    PlaylistJob? selected = null;
-                    if (Guid.TryParse(_appConfig.FlowBuilderSelectedPlaylistId, out var persistedId))
-                    {
-                        selected = Playlists.FirstOrDefault(p => p.Id == persistedId);
-                    }
-
-                    if (selected != null)
-                    {
-                        SelectedPlaylist = selected;
-                    }
-                    else if (SelectedPlaylist == null || !Playlists.Any(p => p.Id == SelectedPlaylist.Id))
-                    {
-                        SelectedPlaylist = Playlists[0];
-                    }
+                    var selected = ChooseInitialPlaylist(Playlists, _appConfig.FlowBuilderSelectedPlaylistId, SelectedPlaylist);
+                    SelectedPlaylist = selected;
 
                     StatusText = $"Loaded {Playlists.Count} playlists.";
 
@@ -1094,7 +1100,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
     {
         if (Tracks.Count < 3)
         {
-            StatusText = "Stage at least 3 tracks before asking A10 for a flow proposal.";
+            StatusText = "Add at least 3 tracks to get a suggested order.";
             return;
         }
 
@@ -1105,7 +1111,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         }
 
         IsLoading = true;
-        StatusText = "A10 is proposing a cleaner flow...";
+        StatusText = "Working out a smoother order...";
         try
         {
             var currentHashes = Tracks.Select(track => track.TrackHash)
@@ -1131,7 +1137,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
             if (proposal.OrderedTrackHashes.Count == 0)
             {
-                StatusText = "A10 could not derive a reorder proposal for the current set.";
+                StatusText = "Couldn't find a better order for these tracks.";
                 SuggestedFlow = null;
                 CurrentSuggestedFlowImpact = SuggestedFlowStyleImpact.Empty;
                 return;
@@ -1139,7 +1145,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
             if (proposal.OrderedTrackHashes.SequenceEqual(currentHashes, StringComparer.Ordinal))
             {
-                StatusText = "Current flow already aligns with A10's recommended order.";
+                StatusText = "This order is already the suggested one.";
                 SuggestedFlow = null;
                 _suggestedFlowStyleSummary = string.Empty;
                 CurrentSuggestedFlowImpact = SuggestedFlowStyleImpact.Empty;
@@ -1155,7 +1161,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
             CurrentSuggestedFlowImpact = CurrentSuggestedFlowImpact with { RefreshElapsed = stopwatch.Elapsed };
             _suggestedFlowStyleSummary = CurrentSuggestedFlowImpact.SummaryText;
             SuggestedFlow = proposal;
-            StatusText = $"A10 proposed a flow with {SuggestedFlowScoreDisplay.ToLowerInvariant()}. Review or apply it.";
+            StatusText = $"Suggested a new order ({SuggestedFlowScoreDisplay.ToLowerInvariant()}). Review or apply it.";
             await LogSuggestedFlowTelemetryAsync("suggested_flow_shown").ConfigureAwait(false);
         }
         finally
@@ -1170,7 +1176,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
             return;
 
         IsLoading = true;
-        StatusText = "Applying A10 suggested flow...";
+        StatusText = "Applying the suggested order...";
         try
         {
             var cardLookup = Tracks.ToDictionary(track => track.TrackHash, StringComparer.Ordinal);
@@ -1194,7 +1200,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
             _suggestedFlowStyleSummary = string.Empty;
             CurrentSuggestedFlowImpact = SuggestedFlowStyleImpact.Empty;
             await RefreshAfterStructureChangeAsync();
-            StatusText = $"Applied A10 suggested flow • avg flow {(appliedScore * 100):F0}%";
+            StatusText = $"Applied the suggested order • average fit {(appliedScore * 100):F0}%";
         }
         finally
         {
@@ -1312,7 +1318,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         SuggestedFlow = null;
         _suggestedFlowStyleSummary = string.Empty;
         CurrentSuggestedFlowImpact = SuggestedFlowStyleImpact.Empty;
-        StatusText = "Dismissed A10 flow proposal.";
+        StatusText = "Dismissed the suggested order.";
     }
 
     private async Task ViewSuggestedFlowImpactAsync()
@@ -1875,7 +1881,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         }
 
         return parts.Count == 0
-            ? "A10 keeps the same transition-style mix while improving overall flow."
+            ? "Keeps the same mix of transition styles and improves the overall flow."
             : string.Join("  ·  ", parts);
     }
 

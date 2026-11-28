@@ -187,7 +187,7 @@ public class FlowBuilderBridgeInsertionTests
 
         var summary = FlowBuilderViewModel.SummarizeTransitionStyleDelta(current, proposed);
 
-        Assert.Equal("A10 keeps the same transition-style mix while improving overall flow.", summary);
+        Assert.Equal("Keeps the same mix of transition styles and improves the overall flow.", summary);
     }
 
     [Fact]
