@@ -122,7 +122,7 @@ static class WorkstationSnapshots
         catch (ObjectDisposedException ex) { Console.Error.WriteLine("Service container dispose: " + ex.Message); }
     }
 
-    private static void Settle(Action pump, int ms)
+    internal static void Settle(Action pump, int ms)
     {
         var until = DateTime.UtcNow.AddMilliseconds(ms);
         while (DateTime.UtcNow < until)
@@ -134,7 +134,7 @@ static class WorkstationSnapshots
     }
 
     /// <summary>96 s of a kick on every beat, an off-beat sub bass and a hat, stereo 44.1 kHz.</summary>
-    private static string MakeTrack(string path, double bpm, double bassHz)
+    internal static string MakeTrack(string path, double bpm, double bassHz)
     {
         const int rate = 44100;
         int frames = rate * 96;
