@@ -15,6 +15,12 @@ using SLSKDONET.Views;
 
 namespace SLSKDONET.ViewModels.Vault;
 
+/// <summary>A library snapshot to restore from (#655).</summary>
+public sealed record VaultSnapshotOption(string Label, string Path, bool IsLatest)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>One music folder in the Vault, as seen from this computer, on the restore card.</summary>
 public sealed class VaultRootRowViewModel : ReactiveObject
 {
@@ -73,6 +79,9 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     private readonly AsyncRelayCommand _verifyCommand;
     private readonly AsyncRelayCommand<VaultRootRowViewModel> _chooseRootFolderCommand;
     private readonly Dictionary<string, string> _remap = new(StringComparer.Ordinal);
+    private IReadOnlyList<VaultSnapshotOption> _snapshotChoices = Array.Empty<VaultSnapshotOption>();
+    private VaultSnapshotOption? _selectedSnapshot;
+    private bool _suppressSnapshotPlan;
     private CancellationTokenSource? _cts;
     private string? _vaultRoot;
     private VaultStatus? _status;
@@ -130,6 +139,22 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     public RelayCommand CancelScheduledRestoreCommand => _cancelScheduledRestoreCommand;
     public AsyncRelayCommand VerifyCommand => _verifyCommand;
 
+    /// <summary>The library snapshots in the Vault, newest first (#655).</summary>
+    public IReadOnlyList<VaultSnapshotOption> SnapshotChoices { get => _snapshotChoices; private set { this.RaiseAndSetIfChanged(ref _snapshotChoices, value); this.RaisePropertyChanged(nameof(HasSnapshotChoice)); } }
+    public bool HasSnapshotChoice => HasPlan && _snapshotChoices.Count > 1;
+
+    /// <summary>Which snapshot the preview and "Restore library" use; changing it re-checks.</summary>
+    public VaultSnapshotOption? SelectedSnapshot
+    {
+        get => _selectedSnapshot;
+        set
+        {
+            if (value == null || Equals(value, _selectedSnapshot)) return;
+            this.RaiseAndSetIfChanged(ref _selectedSnapshot, value);
+            if (!_suppressSnapshotPlan) _ = PlanSelectedAsync();
+        }
+    }
+
     /// <summary>The Vault's music folders and where each goes on this computer (filled by the restore check).</summary>
     public ObservableCollection<VaultRootRowViewModel> RootRows { get; } = new();
     public bool HasRootRows => RootRows.Count > 0;
@@ -178,6 +203,9 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     {
         $"Snapshot from {_plan.SnapshotUtc?.ToLocalTime():g}: {CountFormat.N(_plan.SnapshotTracks)} tracks, {CountFormat.N(_plan.SnapshotPlaylists)} playlists, {CountFormat.N(_plan.SnapshotCues)} cues.",
         $"Your library now: {CountFormat.N(_plan.CurrentTracks)} tracks, {CountFormat.N(_plan.CurrentPlaylists)} playlists, {CountFormat.N(_plan.CurrentCues)} cues.",
+        _plan.CurrentTracks > _plan.SnapshotTracks
+            ? $"Restoring this snapshot leaves out {CountFormat.N(_plan.CurrentTracks - _plan.SnapshotTracks)} track" + (_plan.CurrentTracks - _plan.SnapshotTracks == 1 ? "" : "s") + " your library has now (added since it was taken)."
+            : null,
         _plan.Roots.Any(r => !r.LocalPathUsable)
             ? "Some music folders aren't on this computer yet: choose where each goes below, then copy the music back."
             : _plan.FilesMissingLocally > 0
@@ -301,7 +329,23 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         try
         {
             var root = _vaultRoot;
-            _plan = await Task.Run(() => _vault.PlanRestoreAsync(root));
+            var snapshots = await Task.Run(() => _vault.ListSnapshots(root));
+            var choices = snapshots.Select(sn => new VaultSnapshotOption(
+                (sn.IsLatest ? "Latest · " : string.Empty) + sn.TakenUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+                + $" · {CountFormat.N(sn.Tracks)} tracks", sn.Path, sn.IsLatest)).ToList();
+            _suppressSnapshotPlan = true;
+            try
+            {
+                var keep = _selectedSnapshot?.Path;
+                SnapshotChoices = choices;
+                SelectedSnapshot = choices.FirstOrDefault(c => string.Equals(c.Path, keep, StringComparison.OrdinalIgnoreCase)) ?? choices.FirstOrDefault();
+            }
+            finally
+            {
+                _suppressSnapshotPlan = false;
+            }
+            var chosen = _selectedSnapshot?.IsLatest == false ? _selectedSnapshot.Path : null;
+            _plan = await Task.Run(() => _vault.PlanRestoreAsync(root, chosen));
             await RefreshRootRowsAsync();
         }
         catch (Exception ex)
@@ -310,6 +354,24 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
             ErrorText = ex.Message;
             _plan = null;
             RootRows.Clear();
+        }
+        RaiseAll();
+    }
+
+    private async Task PlanSelectedAsync()
+    {
+        if (_vaultRoot == null || _selectedSnapshot == null) return;
+        ErrorText = null;
+        try
+        {
+            var root = _vaultRoot;
+            var chosen = _selectedSnapshot.IsLatest ? null : _selectedSnapshot.Path;
+            _plan = await Task.Run(() => _vault.PlanRestoreAsync(root, chosen));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Vault: checking snapshot {Snapshot} failed", _selectedSnapshot.Path);
+            ErrorText = ex.Message;
         }
         RaiseAll();
     }
@@ -431,14 +493,15 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         if (_vaultRoot == null || _plan == null) return;
         var ok = await _dialogs.ConfirmAsync(
             "Restore your library from the Vault?",
-            $"At the next start, ORBIT replaces your library ({CountFormat.N(_plan.CurrentTracks)} tracks, {CountFormat.N(_plan.CurrentCues)} cues) "
+            $"Snapshot: {_selectedSnapshot?.Label ?? "latest"}. "
+            + $"At the next start, ORBIT replaces your library ({CountFormat.N(_plan.CurrentTracks)} tracks, {CountFormat.N(_plan.CurrentCues)} cues) "
             + $"with the Vault's snapshot ({CountFormat.N(_plan.SnapshotTracks)} tracks, {CountFormat.N(_plan.SnapshotCues)} cues). "
             + $"Your current library is saved to {_plan.CurrentBackupFolder} first. Keep the backup drive connected.",
             "Restore at next start", "Cancel");
         if (!ok) return;
         try
         {
-            _vault.ScheduleDatabaseRestore(_vaultRoot);
+            _vault.ScheduleDatabaseRestore(_vaultRoot, _selectedSnapshot is { IsLatest: false } older ? older.Path : null);
             _resultIsWarning = false;
             ResultText = "Library restore staged. Restart ORBIT to apply it.";
         }
@@ -484,7 +547,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
                      nameof(HasVault), nameof(HasNoVault), nameof(IsVaultConnected), nameof(IsVaultDisconnected), nameof(HasSnapshot),
                      nameof(VaultPathText), nameof(LastBackupText), nameof(VaultContentsText), nameof(HasPlan), nameof(PlanText),
                      nameof(IsRestoreScheduled), nameof(IsBackupOverdue), nameof(OverdueText), nameof(HasEstimate),
-                     nameof(LastVerifiedText), nameof(HasRootRows),
+                     nameof(LastVerifiedText), nameof(HasRootRows), nameof(HasSnapshotChoice),
                  })
             this.RaisePropertyChanged(name);
         _chooseVaultCommand.RaiseCanExecuteChanged();

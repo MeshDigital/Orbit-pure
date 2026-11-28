@@ -99,6 +99,12 @@
                     </Grid>
                     <TextBlock Classes="caption" TextWrapping="Wrap"
                                Text="See the difference first. Copying back missing music never overwrites a file; restoring the library replaces it at the next start, after saving the current one."/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSnapshotChoice}">
+                        <TextBlock Classes="caption" Text="Library snapshot" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding SnapshotChoices}" SelectedItem="{Binding SelectedSnapshot}"
+                                  MinWidth="280" Height="28" MinHeight="28" Padding="8,0" FontSize="{StaticResource TextSizeBodySm}"
+                                  ToolTip.Tip="The Vault keeps the latest library snapshot and the two before it. Pick an older one to go back past a bad edit."/>
+                    </StackPanel>
                     <TextBlock Classes="body-sm" Text="{Binding PlanText}" TextWrapping="Wrap" IsVisible="{Binding HasPlan}"/>
 
                     <!-- Music folders: where each goes on THIS computer (another drive letter, a Mac) -->

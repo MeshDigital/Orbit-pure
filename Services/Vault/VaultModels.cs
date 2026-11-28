@@ -79,6 +79,9 @@ public sealed record VaultRootPlan(
     string RootId, string Name, int FilesInVault, int MissingHere,
     string? LocalPath, bool LocalPathUsable, IReadOnlyList<string> PathsOnOtherDevices);
 
+/// <summary>One library snapshot in the Vault (#655): the latest or an older dated one.</summary>
+public sealed record VaultSnapshotInfo(string Path, DateTime TakenUtc, bool IsLatest, int Tracks, int Playlists, int Cues);
+
 /// <summary>What restoring missing files did.</summary>
 public sealed record VaultRestoreFilesResult(
     int Restored, int Failed, int RootsSkipped, int LibraryPathsRepointed)

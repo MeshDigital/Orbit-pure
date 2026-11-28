@@ -31,7 +31,15 @@ public sealed class VaultService
     public const string ManifestFile = "vault.json";
     public const string IndexFile = "music-index.json";
     public const string SnapshotFile = "library.db";
+    /// <summary>0.5.2 kept one previous snapshot here; it is moved into <see cref="SnapshotsFolder"/>.</summary>
     public const string PreviousSnapshotFile = "library.previous.db";
+
+    /// <summary>Older dated snapshots (#655): library-yyyyMMdd-HHmmss.db, the newest <see cref="KeepOlderSnapshots"/> kept.</summary>
+    public const string SnapshotsFolder = "snapshots";
+
+    /// <summary>Older snapshots kept next to the latest one (3 in all). A snapshot of a large library is
+    /// ~0.5 GB, so this stays small; it covers a bad edit or corruption noticed a few backups later.</summary>
+    public const int KeepOlderSnapshots = 2;
     private const string PartSuffix = ".orbit-vault-part";
     private const int SaveIndexEvery = 200;
     private const int VerifySampleSize = 25;
@@ -256,10 +264,37 @@ public sealed class VaultService
             manifest.Devices, manifest.LastVerifiedUtc);
     }
 
-    /// <summary>What a restore would change. Reads only.</summary>
-    public async Task<VaultRestorePlan> PlanRestoreAsync(string vaultRoot, CancellationToken ct = default)
+    /// <summary>
+    /// The library snapshots in the Vault, newest first: the latest (<see cref="SnapshotFile"/>) and
+    /// the older dated ones, each with its track/playlist/cue counts.
+    /// </summary>
+    public IReadOnlyList<VaultSnapshotInfo> ListSnapshots(string vaultRoot)
     {
-        var snapshot = Path.Combine(vaultRoot, SnapshotFile);
+        var list = new List<VaultSnapshotInfo>();
+        var latest = Path.Combine(vaultRoot, SnapshotFile);
+        if (File.Exists(latest)) list.Add(Describe(latest, isLatest: true));
+        var folder = Path.Combine(vaultRoot, SnapshotsFolder);
+        if (Directory.Exists(folder))
+            list.AddRange(NewestFirst(Directory.GetFiles(folder, "library-*.db")).Select(f => Describe(f, isLatest: false)));
+        return list;
+
+        static VaultSnapshotInfo Describe(string path, bool isLatest)
+        {
+            int tracks = 0, playlists = 0, cues = 0;
+            try { (tracks, playlists, cues) = CountSnapshot(path); }
+            catch (SqliteException) { /* listed anyway; restoring it runs the integrity check and refuses */ }
+            return new VaultSnapshotInfo(path, File.GetLastWriteTimeUtc(path), isLatest, tracks, playlists, cues);
+        }
+    }
+
+    /// <summary>What a restore would change. Reads only. <paramref name="snapshotPath"/> picks an older
+    /// snapshot from <see cref="ListSnapshots"/>; null = the latest.</summary>
+    public async Task<VaultRestorePlan> PlanRestoreAsync(string vaultRoot, CancellationToken ct = default) =>
+        await PlanRestoreAsync(vaultRoot, null, ct).ConfigureAwait(false);
+
+    public async Task<VaultRestorePlan> PlanRestoreAsync(string vaultRoot, string? snapshotPath, CancellationToken ct = default)
+    {
+        var snapshot = ResolveSnapshot(vaultRoot, snapshotPath);
         if (!File.Exists(snapshot)) throw new FileNotFoundException("This Vault has no library database yet. Back up first.", snapshot);
         var (sTracks, sPlaylists, sCues) = CountSnapshot(snapshot);
 
@@ -493,9 +528,9 @@ public sealed class VaultService
     /// starts (the live database can't be swapped while it is open). The current database is
     /// backed up first at that moment; see <see cref="VaultPendingRestore"/>.
     /// </summary>
-    public void ScheduleDatabaseRestore(string vaultRoot)
+    public void ScheduleDatabaseRestore(string vaultRoot, string? snapshotPath = null)
     {
-        var snapshot = Path.Combine(vaultRoot, SnapshotFile);
+        var snapshot = ResolveSnapshot(vaultRoot, snapshotPath);
         if (!File.Exists(snapshot)) throw new FileNotFoundException("This Vault has no library database yet.", snapshot);
         var (check, _) = CheckSnapshot(snapshot);
         if (check != "ok") throw new InvalidDataException($"The Vault's database snapshot failed its check ({check}); not restoring it.");
@@ -504,6 +539,48 @@ public sealed class VaultService
     }
 
     // ── internals ─────────────────────────────────────────────────────────
+
+    /// <summary>The latest snapshot, or a chosen one that must be one of this Vault's snapshots.</summary>
+    private static string ResolveSnapshot(string vaultRoot, string? snapshotPath)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotPath)) return Path.Combine(vaultRoot, SnapshotFile);
+        var full = Path.GetFullPath(snapshotPath);
+        var latest = Path.GetFullPath(Path.Combine(vaultRoot, SnapshotFile));
+        var folder = Path.GetFullPath(Path.Combine(vaultRoot, SnapshotsFolder)) + Path.DirectorySeparatorChar;
+        if (!string.Equals(full, latest, StringComparison.OrdinalIgnoreCase) && !full.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("That file isn't one of this Vault's library snapshots.", nameof(snapshotPath));
+        return full;
+    }
+
+    /// <summary>
+    /// Moves the replaced latest snapshot (and a 0.5.2 library.previous.db) into the dated history,
+    /// then keeps only the newest <see cref="KeepOlderSnapshots"/>.
+    /// </summary>
+    internal static void RotateSnapshots(string vaultRoot, string? replacedLatest)
+    {
+        var folder = Path.Combine(vaultRoot, SnapshotsFolder);
+        void Archive(string file)
+        {
+            Directory.CreateDirectory(folder);
+            var stamp = File.GetLastWriteTimeUtc(file).ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            var target = Path.Combine(folder, $"library-{stamp}.db");
+            for (int n = 2; File.Exists(target); n++) target = Path.Combine(folder, $"library-{stamp}-{n}.db");
+            File.Move(file, target);
+        }
+
+        var legacy = Path.Combine(vaultRoot, PreviousSnapshotFile);
+        if (File.Exists(legacy)) Archive(legacy);
+        if (replacedLatest != null && File.Exists(replacedLatest)) Archive(replacedLatest);
+
+        if (!Directory.Exists(folder)) return;
+        foreach (var old in NewestFirst(Directory.GetFiles(folder, "library-*.db")).Skip(KeepOlderSnapshots))
+            File.Delete(old);
+    }
+
+    /// <summary>By when the snapshot was taken (its last write), not by name: two in the same second
+    /// get a "-2" suffix that sorts before the plain name.</summary>
+    private static IEnumerable<string> NewestFirst(IEnumerable<string> files) =>
+        files.OrderByDescending(File.GetLastWriteTimeUtc).ThenByDescending(f => f, StringComparer.Ordinal);
 
     private sealed record LibraryTrack(string TrackHash, string FilePath, string? ContentHash);
 
@@ -613,8 +690,19 @@ public sealed class VaultService
             File.Delete(temp);
             throw new InvalidDataException($"The database snapshot failed its check ({check}); the Vault's previous snapshot is kept.");
         }
-        if (File.Exists(target)) File.Move(target, Path.Combine(vaultRoot, PreviousSnapshotFile), overwrite: true);
-        File.Move(temp, target);
+        if (File.Exists(target))
+        {
+            // The outgoing latest is archived under the time it was taken (moves keep the last-write time).
+            var outgoing = target + ".outgoing";
+            File.Move(target, outgoing, overwrite: true);
+            File.Move(temp, target);
+            RotateSnapshots(vaultRoot, outgoing);
+        }
+        else
+        {
+            File.Move(temp, target);
+            RotateSnapshots(vaultRoot, null);
+        }
     }
 
     internal static (string Check, int Tracks) CheckSnapshot(string path)
