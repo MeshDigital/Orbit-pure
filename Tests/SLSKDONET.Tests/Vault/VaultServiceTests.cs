@@ -523,6 +523,65 @@ public sealed class VaultServiceTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Vault, VaultService.RemovedFolder)));
     }
 
+    // ── album art, Edit Lab projects, fingerprints ──────────────────────────
+
+    private string AppData(string relative, string content = "cover-bytes")
+    {
+        var path = Path.Combine(Path.GetDirectoryName(_dbPath)!, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    [Fact]
+    public async Task Backup_CopiesAlbumArtEditLabAndFingerprints_OnlyWhatChanged()
+    {
+        Track("One.flac");
+        var cover = AppData("artwork/embedded/abc123.jpg");
+        AppData("artwork/DEADBEEF.cache");
+        AppData("EditLab/projects/p1.json", "{}");
+        AppData("Fingerprints/h1.fp", "fp");
+        AppData("Spectrograms/s.png", "cache"); // a pure cache: not backed up
+
+        var first = await _service.BackupAsync(Vault);
+
+        Assert.Equal(4, first.AppFilesCopied);
+        Assert.True(File.Exists(Path.Combine(Vault, VaultService.AppDataFolder, "artwork", "embedded", "abc123.jpg")));
+        Assert.True(File.Exists(Path.Combine(Vault, VaultService.AppDataFolder, "EditLab", "projects", "p1.json")));
+        Assert.False(Directory.Exists(Path.Combine(Vault, VaultService.AppDataFolder, "Spectrograms")));
+        Assert.Contains("album art", first.Summary);
+
+        Assert.Equal(0, (await _service.BackupAsync(Vault)).AppFilesCopied);
+        File.WriteAllText(cover, "new-cover");
+        File.SetLastWriteTimeUtc(cover, DateTime.UtcNow.AddMinutes(5));
+        Assert.Equal(1, (await _service.BackupAsync(Vault)).AppFilesCopied);
+    }
+
+    [Fact]
+    public async Task Restore_BringsBackAlbumArt_AndPointsCoversFromAnotherComputerHere()
+    {
+        var track = Track("One.flac");
+        var cover = AppData("artwork/embedded/abc123.jpg");
+        await _service.BackupAsync(Vault);
+        File.Delete(cover);
+        await using (var db = new AppDbContext(_options))
+        {
+            // As restored from another machine's library.
+            (await db.LibraryEntries.SingleAsync(e => e.FilePath == track)).AlbumArtUrl =
+                @"C:\Users\other-dj\AppData\Roaming\ORBIT\artwork\embedded\abc123.jpg";
+            db.LibraryEntries.Add(new LibraryEntryEntity { UniqueHash = "web", FilePath = "x", AlbumArtUrl = "https://i.scdn.co/image/1" });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await _service.RestoreMissingFilesAsync(Vault);
+
+        Assert.True(File.Exists(cover));
+        Assert.True(result.LibraryPathsRepointed >= 1);
+        await using var check = new AppDbContext(_options);
+        Assert.Equal(cover, (await check.LibraryEntries.SingleAsync(e => e.FilePath == track)).AlbumArtUrl);
+        Assert.Equal("https://i.scdn.co/image/1", (await check.LibraryEntries.SingleAsync(e => e.UniqueHash == "web")).AlbumArtUrl);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

@@ -54,19 +54,22 @@ public sealed class VaultService
     private readonly ILogger<VaultService> _logger;
     private readonly Func<string> _libraryDbPath;
     private readonly SLSKDONET.Services.Library.Files.FileRelocationService? _relocation;
+    private readonly Func<IReadOnlyList<(string Name, string Path)>> _appDataFolders;
 
     public VaultService(IDbContextFactory<AppDbContext> dbFactory, VaultLocalState local, ILogger<VaultService> logger,
         SLSKDONET.Services.Library.Files.FileRelocationService? relocation = null)
         : this(dbFactory, local, logger, () => OrbitPaths.LibraryDbPath, relocation) { }
 
     internal VaultService(IDbContextFactory<AppDbContext> dbFactory, VaultLocalState local, ILogger<VaultService> logger, Func<string> libraryDbPath,
-        SLSKDONET.Services.Library.Files.FileRelocationService? relocation = null)
+        SLSKDONET.Services.Library.Files.FileRelocationService? relocation = null,
+        Func<IReadOnlyList<(string Name, string Path)>>? appDataFolders = null)
     {
         _dbFactory = dbFactory;
         _local = local;
         _logger = logger;
         _libraryDbPath = libraryDbPath;
         _relocation = relocation;
+        _appDataFolders = appDataFolders ?? (() => DefaultAppDataFolders(libraryDbPath()));
     }
 
     /// <summary>
@@ -208,7 +211,12 @@ public sealed class VaultService
             foreach (var e in removed) byKey.Remove(Key(e.RootId, e.RelativePath));
         }
 
-        // 5. Record the backup.
+        // 5. Album art, Edit Lab projects and fingerprints (not in library.db).
+        var (appFiles, appBytes, appFailed) = await BackupAppDataAsync(vaultRoot, progress, ct).ConfigureAwait(false);
+        bytes += appBytes;
+        failed += appFailed;
+
+        // 6. Record the backup.
         var me = manifest.Devices.FirstOrDefault(d => d.Id == device.Id);
         if (me == null) manifest.Devices.Add(me = new VaultDevice { Id = device.Id });
         me.Name = device.Name;
@@ -218,7 +226,7 @@ public sealed class VaultService
         await SaveProgressAsync(vaultRoot, manifest, byKey.Values, ct).ConfigureAwait(false);
         _local.RememberVault(vaultRoot);
 
-        var result = new VaultBackupResult(copied, unchanged, missing, failed, bytes, verified, mismatches, snapshotTracks, snapshotCheck);
+        var result = new VaultBackupResult(copied, unchanged, missing, failed, bytes, verified, mismatches, snapshotTracks, snapshotCheck, appFiles);
         _logger.LogInformation("Vault backup to {Vault}: {Summary}", vaultRoot, result.Summary);
         return result;
     }
@@ -247,7 +255,8 @@ public sealed class VaultService
             files++;
             bytes += info.Length;
         }
-        return (files, bytes, FreeBytes(vaultRoot));
+        var (appFiles, appBytes) = EstimateAppData(vaultRoot);
+        return (files + appFiles, bytes + appBytes, FreeBytes(vaultRoot));
     }
 
     internal static long? FreeBytes(string path)
@@ -458,10 +467,156 @@ public sealed class VaultService
             }
         }
 
+        restored += await RestoreAppDataAsync(vaultRoot, ct).ConfigureAwait(false);
+        repointed += await RepointArtworkAsync(ct).ConfigureAwait(false);
+
         await WriteJsonAtomicAsync(System.IO.Path.Combine(vaultRoot, ManifestFile), manifest, ct).ConfigureAwait(false);
         var result = new VaultRestoreFilesResult(restored, failed, skippedRoots, repointed);
         _logger.LogInformation("Vault: restore from {Vault}: {Summary}", vaultRoot, result.Summary);
         return result;
+    }
+
+    // ── album art and other app data that isn't in library.db ─────────────
+
+    /// <summary>The Vault folder holding copies of ORBIT's own data folders (album art, ...).</summary>
+    public const string AppDataFolder = "AppData";
+
+    /// <summary>
+    /// ORBIT's data that lives next to the library database rather than in it, and can't (all) be
+    /// rebuilt: album art (covers from tags and downloaded covers; library rows point at these files,
+    /// and a downloaded cover is gone once its link dies), Edit Lab projects (your work) and acoustic
+    /// fingerprints (slow to recompute). Pure caches (spectrograms, stems, Discover) are left out.
+    /// </summary>
+    /// <remarks>All three are taken next to the library database: that is where ORBIT keeps them
+    /// (%AppData%\ORBIT), and a test or preview pointed at another database (ORBIT_DB_PATH) then
+    /// never reads or writes the user's real artwork.</remarks>
+    internal static IReadOnlyList<(string Name, string Path)> DefaultAppDataFolders(string libraryDbPath)
+    {
+        var dbDir = Path.GetDirectoryName(Path.GetFullPath(libraryDbPath))!;
+        return new[]
+        {
+            ("artwork", Path.Combine(dbDir, "artwork")),
+            ("Fingerprints", Path.Combine(dbDir, "Fingerprints")),
+            ("EditLab", Path.Combine(dbDir, "EditLab")),
+        };
+    }
+
+    private static IEnumerable<FileInfo> AppDataFiles(string folder) =>
+        Directory.Exists(folder)
+            ? new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+                .Where(f => !f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && !f.Name.EndsWith(PartSuffix, StringComparison.OrdinalIgnoreCase))
+            : Enumerable.Empty<FileInfo>();
+
+    private static bool SameFile(FileInfo source, string target) =>
+        File.Exists(target) && new FileInfo(target) is var t && t.Length == source.Length
+        && Math.Abs((t.LastWriteTimeUtc - source.LastWriteTimeUtc).TotalSeconds) < 2;
+
+    /// <summary>Files and bytes the next backup copies from the app data folders.</summary>
+    internal (int Files, long Bytes) EstimateAppData(string vaultRoot)
+    {
+        int files = 0;
+        long bytes = 0;
+        foreach (var (name, folder) in _appDataFolders())
+            foreach (var f in AppDataFiles(folder))
+                if (!SameFile(f, Path.Combine(vaultRoot, AppDataFolder, name, Path.GetRelativePath(folder, f.FullName))))
+                {
+                    files++;
+                    bytes += f.Length;
+                }
+        return (files, bytes);
+    }
+
+    /// <summary>Mirrors the app data folders into the Vault: new or changed files only, nothing deleted.</summary>
+    private async Task<(int Files, long Bytes, int Failed)> BackupAppDataAsync(string vaultRoot, IProgress<VaultProgress>? progress, CancellationToken ct)
+    {
+        int copied = 0, failed = 0, done = 0;
+        long bytes = 0;
+        foreach (var (name, folder) in _appDataFolders())
+        {
+            var files = AppDataFiles(folder).ToList();
+            foreach (var f in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new VaultProgress("Copying album art and Edit Lab projects", done++, files.Count, f.Name));
+                var target = Path.Combine(vaultRoot, AppDataFolder, name, Path.GetRelativePath(folder, f.FullName));
+                if (SameFile(f, target)) continue;
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    await CopyHashedAsync(f.FullName, target, f.Length, ct).ConfigureAwait(false);
+                    File.SetLastWriteTimeUtc(target, f.LastWriteTimeUtc);
+                    copied++;
+                    bytes += f.Length;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failed++;
+                    _logger.LogWarning(ex, "Vault: copying {Path} failed", f.FullName);
+                }
+            }
+        }
+        return (copied, bytes, failed);
+    }
+
+    /// <summary>Copies back app data files missing on this computer (never overwriting).</summary>
+    private async Task<int> RestoreAppDataAsync(string vaultRoot, CancellationToken ct)
+    {
+        int restored = 0;
+        foreach (var (name, folder) in _appDataFolders())
+        {
+            var source = Path.Combine(vaultRoot, AppDataFolder, name);
+            foreach (var f in AppDataFiles(source))
+            {
+                ct.ThrowIfCancellationRequested();
+                var target = Path.Combine(folder, Path.GetRelativePath(source, f.FullName));
+                if (File.Exists(target)) continue;
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    await CopyHashedAsync(f.FullName, target, f.Length, ct).ConfigureAwait(false);
+                    restored++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(ex, "Vault: restoring {Path} failed", target);
+                }
+            }
+        }
+        return restored;
+    }
+
+    /// <summary>
+    /// Library rows whose cover points into an artwork folder that isn't this computer's (another
+    /// machine, an old profile) are pointed at the same file here, when it is here. Returns how many rows changed.
+    /// </summary>
+    internal async Task<int> RepointArtworkAsync(CancellationToken ct)
+    {
+        var local = _appDataFolders().FirstOrDefault(f => f.Name == "artwork").Path;
+        if (string.IsNullOrEmpty(local) || !Directory.Exists(local)) return 0;
+
+        string? Fix(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url) || url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return null;
+            var normalized = url.Replace('\\', '/');
+            int at = normalized.IndexOf("/ORBIT/artwork/", StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return null;
+            var candidate = Path.Combine(local, normalized[(at + "/ORBIT/artwork/".Length)..].Replace('/', Path.DirectorySeparatorChar));
+            return !string.Equals(candidate, url, StringComparison.OrdinalIgnoreCase) && !File.Exists(url) && File.Exists(candidate) ? candidate : null;
+        }
+
+        int changed = 0;
+        await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        foreach (var e in await db.LibraryEntries.Where(x => x.AlbumArtUrl != null && !x.AlbumArtUrl.StartsWith("http")).ToListAsync(ct).ConfigureAwait(false))
+            if (Fix(e.AlbumArtUrl) is { } u) { e.AlbumArtUrl = u; changed++; }
+        foreach (var e in await db.PlaylistTracks.Where(x => x.AlbumArtUrl != null && !x.AlbumArtUrl.StartsWith("http")).ToListAsync(ct).ConfigureAwait(false))
+            if (Fix(e.AlbumArtUrl) is { } u) { e.AlbumArtUrl = u; changed++; }
+        foreach (var e in await db.Tracks.Where(x => x.AlbumArtUrl != null && !x.AlbumArtUrl.StartsWith("http")).ToListAsync(ct).ConfigureAwait(false))
+            if (Fix(e.AlbumArtUrl) is { } u) { e.AlbumArtUrl = u; changed++; }
+        foreach (var e in await db.Projects.Where(x => x.AlbumArtUrl != null && !x.AlbumArtUrl.StartsWith("http")).ToListAsync(ct).ConfigureAwait(false))
+            if (Fix(e.AlbumArtUrl) is { } u) { e.AlbumArtUrl = u; changed++; }
+        if (changed > 0) await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return changed;
     }
 
     // ── copies of tracks no longer in the library (#656) ──────────────────

@@ -120,13 +120,14 @@ public sealed record VaultProgress(string Phase, int Done, int Total, string? Cu
 
 public sealed record VaultBackupResult(
     int Copied, int Unchanged, int MissingOnDisk, int Failed, long BytesCopied,
-    int Verified, int VerifyMismatches, int SnapshotTracks, string SnapshotCheck)
+    int Verified, int VerifyMismatches, int SnapshotTracks, string SnapshotCheck, int AppFilesCopied = 0)
 {
     public bool IsHealthy => Failed == 0 && VerifyMismatches == 0 && SnapshotCheck == "ok";
 
     public string Summary =>
         $"{CountFormat.N(Copied)} copied, {CountFormat.N(Unchanged)} already up to date"
         + (MissingOnDisk > 0 ? $", {CountFormat.N(MissingOnDisk)} missing on this computer" : string.Empty)
+        + (AppFilesCopied > 0 ? $", {CountFormat.N(AppFilesCopied)} album art / Edit Lab files" : string.Empty)
         + (Failed > 0 ? $", {CountFormat.N(Failed)} failed" : string.Empty)
         + $". Checked {CountFormat.N(Verified)} copies"
         + (VerifyMismatches > 0 ? $": {CountFormat.N(VerifyMismatches)} DIFFER from the original" : ": all match")
