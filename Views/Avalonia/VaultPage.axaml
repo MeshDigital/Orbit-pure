@@ -105,7 +105,7 @@
                         </CheckBox>
                     </StackPanel>
                     <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Text="Not backed up: ORBIT's settings and Soulseek login, separated stems and the artwork cache (ORBIT rebuilds those). Waveforms, cues and grids are in the library snapshot."/>
+                               Text="Backed up: your music, the library snapshot (tags, cues, grids, waveforms, playlists), album art, Edit Lab projects and acoustic fingerprints. Not backed up: ORBIT's settings and logins (they hold passwords), separated stems and caches ORBIT rebuilds."/>
                 </StackPanel>
             </Border>
 
