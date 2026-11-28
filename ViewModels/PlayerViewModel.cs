@@ -1121,6 +1121,7 @@ namespace SLSKDONET.ViewModels
                         CurrentQueueIndex = -1;
                         CurrentTrack = null;
                         _shuffleHistory.Clear();
+                        _shuffleUpNext = null;
                         Stop();
 
                         // 2. Add all tracks to queue
