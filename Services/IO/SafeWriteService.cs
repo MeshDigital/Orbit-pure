@@ -497,8 +497,13 @@ namespace SLSKDONET.Services.IO
             return success;
         }
 
+        // Registered under its interface and its own type, so the DI container can dispose it twice;
+        // the second call used to throw ObjectDisposedException from the already-disposed token source.
+        private int _disposed;
+
         public async ValueTask DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
             _writerCts.Cancel();
             _writeQueue.Writer.TryComplete();
 
@@ -518,6 +523,7 @@ namespace SLSKDONET.Services.IO
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
             _writerCts.Cancel();
             _writeQueue.Writer.TryComplete();
 
