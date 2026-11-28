@@ -80,15 +80,25 @@ static void Intake(string output, string temp, int width, int height)
         db.SaveChanges();
     }
     Snap(new IntakePage(vm), vm.LoadAsync(), Path.Combine(output, "intake-4-paused.png"), width, height);
+
+    // Comparing a better copy with the library's (#653).
+    (vm, options) = IntakeVm(new FixedCompare());
+    SeedReview(options);
+    page = new IntakePage(vm);
+    Snap(page, vm.LoadAsync(), null, width, height, after: () =>
+    {
+        vm.Rows.First(r => r.CanCompare).CompareCommand!.Execute(null);
+        Thread.Sleep(300);
+    }, path2: Path.Combine(output, "intake-5-compare.png"));
 }
 
-static (IntakeViewModel, DbContextOptions<AppDbContext>) IntakeVm()
+static (IntakeViewModel, DbContextOptions<AppDbContext>) IntakeVm(IIntakeCompareService? compare = null)
 {
     var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"snap-{Guid.NewGuid():N}").Options;
     var factory = new Factory(options);
     var scan = new IntakeScanService(factory, new NoInspector(), NullLogger<IntakeScanService>.Instance);
     var apply = new IntakeApplyService(factory, new NoWriter(), NullLogger<IntakeApplyService>.Instance);
-    var vm = new IntakeViewModel(scan, apply, factory, Null<IDialogService>(), NullLogger<IntakeViewModel>.Instance);
+    var vm = new IntakeViewModel(scan, apply, factory, Null<IDialogService>(), NullLogger<IntakeViewModel>.Instance, compare: compare);
     return (vm, options);
 }
 
@@ -271,4 +281,13 @@ sealed class NoWriter : IIntakeLibraryWriter
     public Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct) => throw new NotSupportedException();
     public Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> QueueUpgradesAsync(string title, IReadOnlyList<IntakeItemEntity> items, CancellationToken ct) => throw new NotSupportedException();
+}
+
+sealed class FixedCompare : IIntakeCompareService
+{
+    public Task<IntakeComparison?> CompareAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult<IntakeComparison?>(new IntakeComparison(
+            new IntakeCompareSide(@"D:\Music\DnB\Sub Focus - Solar System.mp3", true, "mp3", 192, 44100, 0, 8_700_000, 364, 16000, "TranscodedMediumBitrate"),
+            new IntakeCompareSide(@"E:\DnB\Sub Focus - Solar System (Extended Mix).flac", true, "flac", 1004, 44100, 16, 45_600_000, 364, 21800, "GenuineLossless"),
+            new[] { "DnB Peak", "Liquid Warmup", "Fabric set 2026" }, 9, 0.026));
 }
