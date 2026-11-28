@@ -107,6 +107,9 @@ static void SeedReview(DbContextOptions<AppDbContext> options)
     using var db = new AppDbContext(options);
     var s = new IntakeSessionEntity { SourceRoot = @"E:\", Label = "SAMSUNG T7 (E:)", Status = IntakeSessionStatus.Ready, JunkCount = 312 };
     db.IntakeSessions.Add(s);
+    var archive = Path.Combine(Path.GetTempPath(), "orbit-ui-snapshot-archive", "DJ Archive");
+    Directory.CreateDirectory(archive);
+    db.LibraryFolders.Add(new LibraryFolderEntity { FolderPath = archive });
     var rows = new (string Rel, string? Artist, string? Title, string Ext, int Kbps, int Sec, IntakeVerdict V, IntakeMatchKind M)[]
     {
         ("DnB/Netsky - Rio.flac", "Netsky", "Rio", ".flac", 912, 271, IntakeClassifier.Classify(F(".flac", 912, 271), null), IntakeMatchKind.None),
@@ -281,6 +284,7 @@ sealed class NoWriter : IIntakeLibraryWriter
     public Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct) => throw new NotSupportedException();
     public Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> QueueUpgradesAsync(string title, IReadOnlyList<IntakeItemEntity> items, CancellationToken ct) => throw new NotSupportedException();
+    public Task<int> SyncFolderPlaylistsAsync(string group, IReadOnlyList<IntakeFolderPlaylist> playlists, CancellationToken ct) => throw new NotSupportedException();
 }
 
 sealed class FixedCompare : IIntakeCompareService

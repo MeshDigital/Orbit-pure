@@ -177,6 +177,39 @@ public sealed class IntakeViewModelTests
         Assert.False(vm.IsReviewing);
     }
 
+    [Fact]
+    public async Task ApplyOptions_OfferTheLibraryFolders_AndAreSavedOnTheSession()
+    {
+        Seed(IntakeSessionStatus.Ready, ("a.flac", IntakeLane.Good, IntakeAction.Keep, IntakeItemStatus.Scanned));
+        var archive = Path.Combine(Path.GetTempPath(), $"orbit-archive-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(archive);
+        try
+        {
+            using (var db = new AppDbContext(_options))
+            {
+                db.LibraryFolders.Add(new LibraryFolderEntity { FolderPath = archive });
+                db.SaveChanges();
+            }
+            var vm = Create();
+            await vm.LoadAsync();
+
+            Assert.True(vm.HasDestinationChoice);
+            Assert.Null(vm.SelectedDestination!.Path); // the download folder by default
+            vm.SelectedDestination = vm.DestinationChoices.Single(c => c.Path == archive);
+            vm.FoldersAsPlaylists = true;
+            await Task.Delay(100);
+
+            await using var check = new AppDbContext(_options);
+            var session = await check.IntakeSessions.SingleAsync();
+            Assert.Equal((true, archive), (session.FoldersAsPlaylists, session.DestinationFolder));
+            Assert.Contains(archive, vm.DestinationText);
+        }
+        finally
+        {
+            Directory.Delete(archive);
+        }
+    }
+
     private sealed class QueueContext : SynchronizationContext
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();

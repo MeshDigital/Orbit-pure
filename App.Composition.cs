@@ -620,7 +620,8 @@ public partial class App
             sp.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<Data.AppDbContext>>(),
             // Resolved lazily: the download manager is heavy and Intake may never queue an upgrade.
             () => sp.GetService<DownloadManager>(),
-            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Services.Intake.IntakeLibraryWriter>>()));
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Services.Intake.IntakeLibraryWriter>>(),
+            sp.GetService<ILibraryService>()));
         services.AddSingleton<Services.Intake.IntakeApplyService>();
         services.AddSingleton<Services.Intake.IIntakeCompareService, Services.Intake.IntakeCompareService>(); // #653 your copy vs incoming
         // Vault (#632): back the library up to a drive the user owns.

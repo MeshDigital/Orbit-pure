@@ -15,6 +15,9 @@ using SLSKDONET.Services.Library.Files;
 
 namespace SLSKDONET.Services.Intake;
 
+/// <summary>One playlist Apply makes from a folder on the source (#654): its name and tracks in file order.</summary>
+public sealed record IntakeFolderPlaylist(string Name, IReadOnlyList<string> TrackHashes);
+
 /// <summary>What Apply needs from the library (a seam so Apply can be tested without the real library).</summary>
 public interface IIntakeLibraryWriter
 {
@@ -32,6 +35,13 @@ public interface IIntakeLibraryWriter
 
     /// <summary>Queues a Soulseek search for each track. Returns how many were queued.</summary>
     Task<int> QueueUpgradesAsync(string title, IReadOnlyList<IntakeItemEntity> items, CancellationToken ct);
+
+    /// <summary>
+    /// Creates (or tops up) one playlist per source folder inside a playlist folder named
+    /// <paramref name="group"/>. Running it again for the same session adds only missing tracks.
+    /// Returns how many playlists were created.
+    /// </summary>
+    Task<int> SyncFolderPlaylistsAsync(string group, IReadOnlyList<IntakeFolderPlaylist> playlists, CancellationToken ct);
 }
 
 /// <summary>
@@ -50,6 +60,10 @@ public sealed class IntakeLibraryWriter : IIntakeLibraryWriter
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly Func<DownloadManager?> _downloads;
     private readonly ILogger<IntakeLibraryWriter> _logger;
+    private readonly ILibraryService? _library;
+
+    /// <summary>The SourceType of playlists made from a source's folders (#654).</summary>
+    public const string FolderPlaylistSourceType = "IntakeFolder";
 
     public IntakeLibraryWriter(
         AppConfig config,
@@ -59,8 +73,10 @@ public sealed class IntakeLibraryWriter : IIntakeLibraryWriter
         AudioContentHasher hasher,
         IDbContextFactory<AppDbContext> dbFactory,
         Func<DownloadManager?> downloads,
-        ILogger<IntakeLibraryWriter> logger)
+        ILogger<IntakeLibraryWriter> logger,
+        ILibraryService? library = null)
     {
+        _library = library;
         _config = config;
         _paths = paths;
         _scanner = scanner;
@@ -145,5 +161,70 @@ public sealed class IntakeLibraryWriter : IIntakeLibraryWriter
 
         var r = await downloads.QueueProject(job, userInitiated: true).ConfigureAwait(false);
         return r.QueuedForDownload;
+    }
+
+    public async Task<int> SyncFolderPlaylistsAsync(string group, IReadOnlyList<IntakeFolderPlaylist> playlists, CancellationToken ct)
+    {
+        if (playlists.Count == 0) return 0;
+        var library = _library ?? throw new InvalidOperationException("The library service isn't available.");
+
+        Guid folderId;
+        await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
+        {
+            var existing = await db.PlaylistFolders.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.Name == group && f.ParentFolderId == null, ct).ConfigureAwait(false);
+            folderId = existing?.Id ?? (await library.CreatePlaylistFolderAsync(group, null).ConfigureAwait(false)).Id;
+        }
+
+        int created = 0;
+        foreach (var pl in playlists)
+        {
+            ct.ThrowIfCancellationRequested();
+            List<PlaylistTrack> tracks;
+            Guid? existingId;
+            await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
+            {
+                var hashes = pl.TrackHashes.Distinct().ToList();
+                var entries = await db.LibraryEntries.AsNoTracking()
+                    .Where(e => hashes.Contains(e.UniqueHash))
+                    .ToDictionaryAsync(e => e.UniqueHash, ct).ConfigureAwait(false);
+                tracks = new List<PlaylistTrack>();
+                foreach (var h in hashes)
+                {
+                    if (!entries.TryGetValue(h, out var e)) continue;
+                    tracks.Add(new PlaylistTrack
+                    {
+                        Id = Guid.NewGuid(), TrackUniqueHash = e.UniqueHash, Artist = e.Artist, Title = e.Title, Album = e.Album,
+                        ResolvedFilePath = e.FilePath, Format = e.Format, Bitrate = e.Bitrate, Status = TrackStatus.Downloaded,
+                        SortOrder = tracks.Count, TrackNumber = tracks.Count + 1, AddedAt = DateTime.UtcNow,
+                    });
+                }
+                existingId = (await db.Projects.AsNoTracking()
+                    .Where(p => !p.IsDeleted && p.SourceType == FolderPlaylistSourceType && p.SourceTitle == pl.Name && p.FolderId == folderId)
+                    .Select(p => (Guid?)p.Id)
+                    .FirstOrDefaultAsync(ct).ConfigureAwait(false));
+            }
+            if (tracks.Count == 0) continue;
+
+            if (existingId is Guid id)
+            {
+                await library.AddTracksToProjectAsync(tracks, id).ConfigureAwait(false); // skips tracks already in it
+                continue;
+            }
+            var job = new PlaylistJob
+            {
+                Id = Guid.NewGuid(), SourceTitle = pl.Name, SourceType = FolderPlaylistSourceType, FolderId = folderId,
+                CreatedAt = DateTime.UtcNow, TotalTracks = tracks.Count, SuccessfulCount = tracks.Count,
+            };
+            foreach (var t in tracks)
+            {
+                t.PlaylistId = job.Id;
+                job.PlaylistTracks.Add(t);
+            }
+            await library.SavePlaylistJobWithTracksAsync(job).ConfigureAwait(false);
+            created++;
+        }
+        _logger.LogInformation("Intake: {Created} folder playlists created in {Group} ({Total} folders)", created, group, playlists.Count);
+        return created;
     }
 }
