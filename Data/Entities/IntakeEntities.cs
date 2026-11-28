@@ -94,6 +94,12 @@ public class IntakeSessionEntity
 
     /// <summary>Files skipped while listing the source (non-audio, macOS "._" files, system files).</summary>
     public int JunkCount { get; set; }
+
+    /// <summary>Apply turns the source's folders into playlists (#654): one per folder, in file order.</summary>
+    public bool FoldersAsPlaylists { get; set; }
+
+    /// <summary>The Library Source kept files are filed under; null = the library's download folder (#654).</summary>
+    public string? DestinationFolder { get; set; }
 }
 
 /// <summary>One audio file in an Intake session, with what its checks found and what Apply will do.</summary>

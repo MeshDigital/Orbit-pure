@@ -3083,7 +3083,9 @@ public partial class SchemaMigratorService
                         ""ClosedAt""        TEXT NULL,
                         ""Status""          TEXT NOT NULL,
                         ""DeepDecodeCheck"" INTEGER NOT NULL DEFAULT 1,
-                        ""JunkCount""       INTEGER NOT NULL DEFAULT 0
+                        ""JunkCount""       INTEGER NOT NULL DEFAULT 0,
+                        ""FoldersAsPlaylists"" INTEGER NOT NULL DEFAULT 0,
+                        ""DestinationFolder"" TEXT NULL
                     );";
                 await command.ExecuteNonQueryAsync();
             }
@@ -3126,6 +3128,21 @@ public partial class SchemaMigratorService
                         ""AppliedAt""          TEXT NULL
                     );
                     CREATE UNIQUE INDEX IF NOT EXISTS ""IX_IntakeItems_SessionId_SourcePath"" ON ""IntakeItems"" (""SessionId"", ""SourcePath"");";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // 46. Intake (#654): per-session choices for Apply: turn the source's folders into
+            // playlists, and which Library Source kept files are filed under (NULL = download folder).
+            if (TableExists("IntakeSessions") && !ColumnExists("IntakeSessions", "FoldersAsPlaylists"))
+            {
+                _logger.LogInformation("Patching Schema: Adding FoldersAsPlaylists to IntakeSessions...");
+                command.CommandText = @"ALTER TABLE ""IntakeSessions"" ADD COLUMN ""FoldersAsPlaylists"" INTEGER NOT NULL DEFAULT 0;";
+                await command.ExecuteNonQueryAsync();
+            }
+            if (TableExists("IntakeSessions") && !ColumnExists("IntakeSessions", "DestinationFolder"))
+            {
+                _logger.LogInformation("Patching Schema: Adding DestinationFolder to IntakeSessions...");
+                command.CommandText = @"ALTER TABLE ""IntakeSessions"" ADD COLUMN ""DestinationFolder"" TEXT NULL;";
                 await command.ExecuteNonQueryAsync();
             }
 

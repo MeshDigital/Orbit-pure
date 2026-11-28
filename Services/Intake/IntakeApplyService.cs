@@ -14,17 +14,20 @@ namespace SLSKDONET.Services.Intake;
 public sealed record IntakeApplyProgress(int Done, int Total, string? CurrentFile);
 
 /// <summary>What one Apply did.</summary>
-public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int UpgradesQueued, int Failed)
+public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int UpgradesQueued, int Failed,
+    int PlaylistsCreated = 0, string? PlaylistError = null)
 {
     public string Summary =>
-        string.Join(", ", new[]
+        (string.Join(", ", new[]
         {
             Kept > 0 ? $"{Kept} added to the library" : null,
             Replaced > 0 ? $"{Replaced} replaced with a better copy" : null,
             UpgradesQueued > 0 ? $"{UpgradesQueued} searches for a better copy queued" : null,
             Skipped > 0 ? $"{Skipped} left on the drive" : null,
             Failed > 0 ? $"{Failed} failed" : null,
-        }.Where(s => s != null)) is { Length: > 0 } s ? s : "Nothing to do";
+            PlaylistsCreated > 0 ? $"{PlaylistsCreated} folder playlist" + (PlaylistsCreated == 1 ? "" : "s") + " made" : null,
+        }.Where(s => s != null)) is { Length: > 0 } s ? s : "Nothing to do")
+        + (PlaylistError != null ? $". The folder playlists couldn't be made: {PlaylistError}" : string.Empty);
 }
 
 /// <summary>
@@ -71,6 +74,45 @@ public sealed class IntakeApplyService
     /// <summary>Where kept files go (the library's download folder, filed by the naming template).</summary>
     public string LibraryRoot => _writer.LibraryRoot;
 
+    /// <summary>Saves the session's Apply choices (#654): folders as playlists, and where kept files go
+    /// (null = the library's download folder).</summary>
+    public async Task SetSessionOptionsAsync(string sessionId, bool foldersAsPlaylists, string? destinationFolder, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        var session = await db.IntakeSessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Intake session {sessionId} doesn't exist.");
+        session.FoldersAsPlaylists = foldersAsPlaylists;
+        session.DestinationFolder = string.IsNullOrWhiteSpace(destinationFolder) ? null : destinationFolder;
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The library's folders kept files can go to (Library Sources that exist), for the destination picker.</summary>
+    public async Task<IReadOnlyList<string>> GetDestinationChoicesAsync(CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        var folders = await db.LibraryFolders.AsNoTracking().Select(f => f.FolderPath).ToListAsync(ct).ConfigureAwait(false);
+        return folders.Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
+            .Select(f => Path.TrimEndingDirectorySeparator(f))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Where kept files of this session go.</summary>
+    internal string DestinationRoot(IntakeSessionEntity session) =>
+        string.IsNullOrWhiteSpace(session.DestinationFolder) ? _writer.LibraryRoot : session.DestinationFolder!;
+
+    /// <summary>The template path for a kept file, moved under the session's destination folder.</summary>
+    internal string TargetFor(IntakeItemEntity item, IntakeSessionEntity session)
+    {
+        var target = _writer.TargetPathFor(item);
+        if (string.IsNullOrWhiteSpace(session.DestinationFolder)) return target;
+        var relative = Path.GetRelativePath(_writer.LibraryRoot, target);
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            relative = Path.GetFileName(target);
+        return Path.Combine(session.DestinationFolder!, relative);
+    }
+
     /// <summary>Bytes Apply will copy (Add + Replace) and the free space where they go (null when unknown).</summary>
     public async Task<(long Needed, long? Free)> CheckSpaceAsync(string sessionId, CancellationToken ct = default)
     {
@@ -79,7 +121,8 @@ public sealed class IntakeApplyService
             .Where(i => i.SessionId == sessionId && i.Status == IntakeItemStatus.Scanned
                 && (i.Action == IntakeAction.Keep || i.Action == IntakeAction.Replace))
             .SumAsync(i => (long?)i.SizeBytes, ct).ConfigureAwait(false) ?? 0;
-        return (needed, FreeBytes(_writer.LibraryRoot));
+        var session = await db.IntakeSessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId, ct).ConfigureAwait(false);
+        return (needed, FreeBytes(session != null ? DestinationRoot(session) : _writer.LibraryRoot));
     }
 
     internal static long? FreeBytes(string path)
@@ -153,8 +196,11 @@ public sealed class IntakeApplyService
         if (needsSource && !Directory.Exists(session.SourceRoot))
             throw new DirectoryNotFoundException($"{session.Label} isn't connected. Plug it in to apply.");
         long needed = items.Where(i => i.Action is IntakeAction.Keep or IntakeAction.Replace).Sum(i => i.SizeBytes);
-        if (FreeBytes(_writer.LibraryRoot) is long free && needed > free)
-            throw new IOException($"Not enough space in {_writer.LibraryRoot}: these files need {SLSKDONET.Utils.NumFormat.Size(needed)}, "
+        var destination = DestinationRoot(session);
+        if (!string.IsNullOrWhiteSpace(session.DestinationFolder) && needsSource && !Directory.Exists(destination))
+            throw new DirectoryNotFoundException($"The destination folder {destination} isn't there. Choose another one.");
+        if (FreeBytes(destination) is long free && needed > free)
+            throw new IOException($"Not enough space in {destination}: these files need {SLSKDONET.Utils.NumFormat.Size(needed)}, "
                 + $"{SLSKDONET.Utils.NumFormat.Size(free)} is free. Free up space or leave some files on the drive.");
 
         foreach (var item in items)
@@ -166,7 +212,7 @@ public sealed class IntakeApplyService
                 switch (item.Action)
                 {
                     case IntakeAction.Keep:
-                        item.AppliedPath = await CopyIntoLibraryAsync(item, ct).ConfigureAwait(false);
+                        item.AppliedPath = await CopyIntoLibraryAsync(item, TargetFor(item, session), ct).ConfigureAwait(false);
                         toImport.Add(item);
                         if (toImport.Count >= ImportBatchSize)
                             kept += await ImportBatchAsync(toImport, ct).ConfigureAwait(false);
@@ -222,6 +268,22 @@ public sealed class IntakeApplyService
             }
         }
 
+        int playlistsCreated = 0;
+        string? playlistError = null;
+        if (session.FoldersAsPlaylists)
+        {
+            try
+            {
+                var playlists = await BuildFolderPlaylistsAsync(session, ct).ConfigureAwait(false);
+                playlistsCreated = await _writer.SyncFolderPlaylistsAsync($"Intake · {session.Label}", playlists, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Intake apply: making folder playlists for {Label} failed", session.Label);
+                playlistError = ex.Message;
+            }
+        }
+
         await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
         {
             var s = await db.IntakeSessions.FirstAsync(x => x.Id == sessionId, ct).ConfigureAwait(false);
@@ -233,9 +295,56 @@ public sealed class IntakeApplyService
         }
 
         progress?.Report(new IntakeApplyProgress(items.Count, items.Count, null));
-        var result = new IntakeApplyResult(kept, replaced, skipped, upgrades, failed);
+        var result = new IntakeApplyResult(kept, replaced, skipped, upgrades, failed, playlistsCreated, playlistError);
         _logger.LogInformation("Intake apply {Id}: {Summary}", sessionId, result.Summary);
         return result;
+    }
+
+    /// <summary>
+    /// One playlist per source folder (#654), tracks in file order: files added to the library, files
+    /// that replaced a library copy, and duplicates of tracks already owned (pointing at the owned
+    /// track, as downloads do). Files left on the drive for other reasons aren't in the library and
+    /// aren't listed. Files at the top of the source go in a playlist named after the source.
+    /// </summary>
+    internal async Task<IReadOnlyList<IntakeFolderPlaylist>> BuildFolderPlaylistsAsync(IntakeSessionEntity session, CancellationToken ct)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        var items = await db.IntakeItems.AsNoTracking()
+            .Where(i => i.SessionId == session.Id && (i.Status == IntakeItemStatus.Applied || i.Status == IntakeItemStatus.Skipped))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var keptPaths = items.Where(i => i.Action == IntakeAction.Keep && i.Status == IntakeItemStatus.Applied && i.AppliedPath != null)
+            .Select(i => i.AppliedPath!).ToList();
+        var hashByPath = (await db.LibraryEntries.AsNoTracking()
+                .Where(e => keptPaths.Contains(e.FilePath))
+                .Select(e => new { e.FilePath, e.UniqueHash })
+                .ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(e => e.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().UniqueHash, StringComparer.OrdinalIgnoreCase);
+
+        string? HashOf(IntakeItemEntity i) => i switch
+        {
+            { Status: IntakeItemStatus.Applied, Action: IntakeAction.Keep } => i.AppliedPath != null && hashByPath.TryGetValue(i.AppliedPath, out var h) ? h : null,
+            { Status: IntakeItemStatus.Applied, Action: IntakeAction.Replace } => i.MatchedTrackHash,
+            { Lane: IntakeLane.Duplicate } when !string.IsNullOrEmpty(i.MatchedTrackHash) => i.MatchedTrackHash,
+            _ => null,
+        };
+
+        return items
+            .Select(i => (Item: i, Hash: HashOf(i)))
+            .Where(x => x.Hash != null)
+            .OrderBy(x => x.Item.RelativePath, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(x => FolderOf(x.Item.RelativePath), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new IntakeFolderPlaylist(g.Key.Length == 0 ? session.Label : g.Key.Replace("/", " / "),
+                g.Select(x => x.Hash!).Distinct().ToList()))
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string FolderOf(string relativePath)
+    {
+        var normalized = relativePath.Replace('\\', '/');
+        int slash = normalized.LastIndexOf('/');
+        return slash <= 0 ? string.Empty : normalized[..slash];
     }
 
     /// <summary>
@@ -243,9 +352,8 @@ public sealed class IntakeApplyService
     /// looks like a finished one. A file already there with the same size is this file from an
     /// interrupted Apply; any other file already there gets a " (2)" name instead of being overwritten.
     /// </summary>
-    private async Task<string> CopyIntoLibraryAsync(IntakeItemEntity item, CancellationToken ct)
+    private async Task<string> CopyIntoLibraryAsync(IntakeItemEntity item, string target, CancellationToken ct)
     {
-        var target = _writer.TargetPathFor(item);
         if (File.Exists(target) && new FileInfo(target).Length == item.SizeBytes)
             return target;
         target = FreeName(target);

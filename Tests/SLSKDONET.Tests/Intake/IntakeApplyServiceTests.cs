@@ -30,7 +30,7 @@ public sealed class IntakeApplyServiceTests : IDisposable
         Directory.CreateDirectory(_source);
         Directory.CreateDirectory(_library);
         _options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"intake-apply-{Guid.NewGuid():N}").Options;
-        _writer = new FakeWriter(_library);
+        _writer = new FakeWriter(_library) { Db = _options };
         _service = new IntakeApplyService(new Factory(_options), _writer, NullLogger<IntakeApplyService>.Instance);
         using var db = new AppDbContext(_options);
         db.IntakeSessions.Add(new IntakeSessionEntity { Id = _sessionId, SourceRoot = _source, Label = "SSD", Status = IntakeSessionStatus.Ready });
@@ -181,6 +181,81 @@ public sealed class IntakeApplyServiceTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
+    // ── #654: folders become playlists, destination folder ────────────────
+
+    private void Folders(params string[] relative)
+    {
+        foreach (var r in relative) Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_source, r))!);
+    }
+
+    private async Task Options(bool playlists, string? destination = null) =>
+        await _service.SetSessionOptionsAsync(_sessionId, playlists, destination);
+
+    [Fact]
+    public async Task FoldersAsPlaylists_OnePerFolder_InFileOrder_WithOwnedDuplicatesPointingAtTheOwnedTrack()
+    {
+        Folders("Summer 2025/Warmup/b.flac", "Techno/c.flac");
+        Item("Summer 2025/Warmup/b.flac", IntakeAction.Keep);
+        Item("Summer 2025/Warmup/a.flac", IntakeAction.Keep);
+        Item("Techno/c.flac", IntakeAction.Keep);
+        var dup = Item("Techno/owned.flac", IntakeAction.Skip, match: IntakeMatchKind.ContentHash);
+        Item("Techno/left.flac", IntakeAction.Skip); // not in the library, not in the playlist
+        Item("top.flac", IntakeAction.Keep);
+        using (var db = new AppDbContext(_options))
+        {
+            (await db.IntakeItems.SingleAsync(i => i.Id == dup.Id)).Lane = IntakeLane.Duplicate;
+            await db.SaveChangesAsync();
+        }
+        await Options(playlists: true);
+
+        var result = await _service.ApplyAsync(_sessionId);
+
+        Assert.Equal(3, result.PlaylistsCreated);
+        Assert.Equal("Intake · SSD", _writer.PlaylistGroup);
+        var byName = _writer.Playlists.ToDictionary(p => p.Name);
+        Assert.Equal(new[] { "h:a.flac", "h:b.flac" }, byName["Summer 2025 / Warmup"].TrackHashes);
+        Assert.Equal(new[] { "h:c.flac", "lib1" }, byName["Techno"].TrackHashes);
+        Assert.Equal(new[] { "h:top.flac" }, byName["SSD"].TrackHashes); // the top of the source is named after it
+        Assert.Contains("3 folder playlists made", result.Summary);
+    }
+
+    [Fact]
+    public async Task FoldersAsPlaylists_Off_MakesNone()
+    {
+        Folders("Techno/c.flac");
+        Item("Techno/c.flac", IntakeAction.Keep);
+
+        await _service.ApplyAsync(_sessionId);
+
+        Assert.Null(_writer.PlaylistGroup);
+    }
+
+    [Fact]
+    public async Task DestinationFolder_FilesKeptCopiesUnderIt_KeepingTheTemplateLayout()
+    {
+        var archive = Path.Combine(_root, "Archive");
+        Directory.CreateDirectory(archive);
+        Item("keep.flac", IntakeAction.Keep, artist: "Netsky");
+        await Options(playlists: false, destination: archive);
+
+        await _service.ApplyAsync(_sessionId);
+
+        var expected = Path.Combine(archive, "Netsky", "keep.flac"); // the fake template files under <artist>/
+        Assert.True(File.Exists(expected));
+        Assert.Equal(expected, Items()["keep.flac"].AppliedPath);
+        Assert.Equal(new[] { expected }, _writer.Imported);
+    }
+
+    [Fact]
+    public async Task DestinationFolder_ThatIsGone_IsRefusedBeforeCopying()
+    {
+        Item("keep.flac", IntakeAction.Keep);
+        await Options(playlists: false, destination: Path.Combine(_root, "Unplugged"));
+
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => _service.ApplyAsync(_sessionId));
+        Assert.Empty(_writer.Imported);
+    }
+
     private sealed class FakeWriter : IIntakeLibraryWriter
     {
         public FakeWriter(string root) => LibraryRoot = root;
@@ -190,6 +265,9 @@ public sealed class IntakeApplyServiceTests : IDisposable
         public readonly List<IntakeItemEntity> Upgrades = new();
         public string? UpgradeTitle;
         public bool ImportThrows;
+        public DbContextOptions<AppDbContext>? Db;
+        public string? PlaylistGroup;
+        public readonly List<IntakeFolderPlaylist> Playlists = new();
 
         public string TargetPathFor(IntakeItemEntity item) => Path.Combine(LibraryRoot, item.Artist ?? "Unknown", Path.GetFileName(item.SourcePath));
 
@@ -197,6 +275,12 @@ public sealed class IntakeApplyServiceTests : IDisposable
         {
             if (ImportThrows) throw new IOException("database is locked");
             Imported.AddRange(paths);
+            if (Db != null)
+            {
+                using var db = new AppDbContext(Db);
+                foreach (var p in paths) db.LibraryEntries.Add(new LibraryEntryEntity { UniqueHash = "h:" + Path.GetFileName(p), FilePath = p });
+                db.SaveChanges();
+            }
             return Task.FromResult(paths.Count);
         }
 
@@ -214,6 +298,13 @@ public sealed class IntakeApplyServiceTests : IDisposable
             UpgradeTitle = title;
             Upgrades.AddRange(items);
             return Task.FromResult(items.Count);
+        }
+
+        public Task<int> SyncFolderPlaylistsAsync(string group, IReadOnlyList<IntakeFolderPlaylist> playlists, CancellationToken ct)
+        {
+            PlaylistGroup = group;
+            Playlists.AddRange(playlists);
+            return Task.FromResult(playlists.Count);
         }
     }
 

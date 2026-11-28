@@ -146,6 +146,12 @@ public sealed class IntakeRowViewModel : ReactiveObject
     }
 }
 
+/// <summary>A place kept files can go (#654): the library's download folder, or another Library Source.</summary>
+public sealed record IntakeDestinationOption(string Label, string? Path)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>
 /// The Intake page (epic #632): pick a drive or folder, watch it being checked, review each file's
 /// lane and pre-ticked action, change what you disagree with, and Apply. One session is open at a
@@ -263,7 +269,92 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     public string RetryFailedText => $"Retry {CountFormat.N(FailedCount)} failed";
 
     /// <summary>Where Apply puts added files.</summary>
-    public string DestinationText => $"Added tracks go to {_apply.LibraryRoot}, filed by your naming template.";
+    public string DestinationText => _session?.DestinationFolder is { Length: > 0 } dest
+        ? $"Filed by your naming template under {dest}."
+        : $"Filed by your naming template under {_apply.LibraryRoot}.";
+
+    /// <summary>Where kept files go (#654): the download folder or another Library Source.</summary>
+    public IReadOnlyList<IntakeDestinationOption> DestinationChoices { get => _destinationChoices; private set => this.RaiseAndSetIfChanged(ref _destinationChoices, value); }
+    private IReadOnlyList<IntakeDestinationOption> _destinationChoices = Array.Empty<IntakeDestinationOption>();
+    public bool HasDestinationChoice => _destinationChoices.Count > 1;
+
+    public IntakeDestinationOption? SelectedDestination
+    {
+        get => _selectedDestination;
+        set
+        {
+            if (value == null || Equals(value, _selectedDestination)) return;
+            this.RaiseAndSetIfChanged(ref _selectedDestination, value);
+            if (!_suppressOptions) _ = SaveOptionsAsync();
+        }
+    }
+    private IntakeDestinationOption? _selectedDestination;
+
+    /// <summary>Apply turns the source's folders into playlists (#654).</summary>
+    public bool FoldersAsPlaylists
+    {
+        get => _foldersAsPlaylists;
+        set
+        {
+            if (value == _foldersAsPlaylists) return;
+            this.RaiseAndSetIfChanged(ref _foldersAsPlaylists, value);
+            if (!_suppressOptions) _ = SaveOptionsAsync();
+        }
+    }
+    private bool _foldersAsPlaylists;
+    private bool _suppressOptions;
+
+    private async Task SaveOptionsAsync()
+    {
+        if (_session == null) return;
+        var id = _session.Id;
+        try
+        {
+            await _apply.SetSessionOptionsAsync(id, _foldersAsPlaylists, _selectedDestination?.Path);
+            _session.FoldersAsPlaylists = _foldersAsPlaylists;
+            _session.DestinationFolder = _selectedDestination?.Path;
+            this.RaisePropertyChanged(nameof(DestinationText));
+            await RefreshSpaceAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Intake: saving the apply options failed");
+            ErrorText = "Couldn't save that choice: " + ex.Message;
+        }
+    }
+
+    /// <summary>Loads the destination choices and shows the session's saved options.</summary>
+    private async Task LoadOptionsAsync()
+    {
+        var session = _session;
+        if (session == null) return;
+        var choices = new List<IntakeDestinationOption> { new($"Download folder ({_apply.LibraryRoot})", null) };
+        try
+        {
+            foreach (var f in await _apply.GetDestinationChoicesAsync())
+                if (!string.Equals(System.IO.Path.TrimEndingDirectorySeparator(f), System.IO.Path.TrimEndingDirectorySeparator(_apply.LibraryRoot), StringComparison.OrdinalIgnoreCase))
+                    choices.Add(new IntakeDestinationOption(f, f));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Intake: listing library folders failed");
+        }
+        if (session.DestinationFolder is { Length: > 0 } saved && choices.All(c => !string.Equals(c.Path, saved, StringComparison.OrdinalIgnoreCase)))
+            choices.Add(new IntakeDestinationOption(saved + " (not a library folder any more)", saved));
+
+        _suppressOptions = true;
+        try
+        {
+            DestinationChoices = choices;
+            SelectedDestination = choices.FirstOrDefault(c => string.Equals(c.Path, session.DestinationFolder, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+            FoldersAsPlaylists = session.FoldersAsPlaylists;
+        }
+        finally
+        {
+            _suppressOptions = false;
+        }
+        this.RaisePropertyChanged(nameof(HasDestinationChoice));
+    }
     public string SpaceText { get => _spaceText; private set => this.RaiseAndSetIfChanged(ref _spaceText, value); }
     public bool HasSpaceProblem { get => _hasSpaceProblem; private set => this.RaiseAndSetIfChanged(ref _hasSpaceProblem, value); }
 
@@ -690,6 +781,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
                 ? rows.Count(r => r.Item.Status == IntakeItemStatus.Failed)
                 : f.Lane is { } lane ? rows.Count(r => r.Item.Status != IntakeItemStatus.Failed && r.Lane == lane) : rows.Count;
         ApplyFilter();
+        await LoadOptionsAsync();
         await RefreshSpaceAsync();
         RaiseAll();
     }
