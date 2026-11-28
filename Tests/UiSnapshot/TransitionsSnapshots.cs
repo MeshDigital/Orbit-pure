@@ -91,17 +91,16 @@ static class TransitionsSnapshots
 
         vm.LoadPlaylistsCommand.Execute().Subscribe();
         WorkstationSnapshots.Settle(pump, 1500);
-        // Opening the page auto-selects a playlist but doesn't load it (finding): the page asks you to
-        // choose a playlist while one is shown as chosen. A user gets past it with "... > Reload playlist".
-        save(window, Path.Combine(output, "transitions-2a-selected-not-loaded.png"));
-        vm.LoadSelectedPlaylistCommand.Execute().Subscribe();
+        save(window, Path.Combine(output, "transitions-1b-nothing-chosen.png")); // first visit: no silent pick
+        // Picking the playlist in the header loads it (the page used to open with a playlist shown as
+        // chosen but not loaded, which needed a "Reload playlist" workaround here).
+        vm.PickedPlaylist = vm.Playlists.First(p => p.Id == playlistId);
         WorkstationSnapshots.Settle(pump, 3000);
         save(window, Path.Combine(output, "transitions-2-playlist.png"));
 
         vm.OpenFirstTransitionCommand.Execute().Subscribe();
         WorkstationSnapshots.Settle(pump, 5000);
         save(window, Path.Combine(output, "transitions-3-editor.png"));
-
         var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Loop" /* Custom blend settings show for Loop or a saved preset */);
         if (custom != null)
         {

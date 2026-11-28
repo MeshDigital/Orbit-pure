@@ -150,6 +150,68 @@ public class TransitionDeckControlsTests
         Assert.Contains("on Break", vm.StatusMessage);
     }
 
+    [Fact]
+    public async Task AfterTheCueListsAreRebuilt_TheHeaderPickersAreToldTheirCueAgain()
+    {
+        // A ComboBox clears its selection when its item list is replaced; the header showed
+        // "between cues" while the mix-out sat on [OUT] (2026-11-28 test-drive).
+        var vm = await LoadedEditorAsync(cueRows: new()
+        {
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 90, Type = CuePointType.Breakdown, Label = "Break", SlotIndex = 2 },
+        });
+        vm.OutgoingCueRail.Single().MixHereCommand.Execute().Subscribe();
+        var raised = new List<string>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName ?? "");
+
+        vm.MixCuesOnly = !vm.MixCuesOnly; // rebuilds the cue lists
+
+        int listReplaced = raised.LastIndexOf(nameof(MixTransitionViewModel.OutgoingPickableCues));
+        int pickerTold = raised.LastIndexOf(nameof(MixTransitionViewModel.OutgoingMixCue));
+        Assert.True(listReplaced >= 0, "the picker list was rebuilt");
+        Assert.True(pickerTold > listReplaced, "the selected cue is announced after the list is replaced");
+        Assert.Equal("Break", vm.OutgoingMixCue?.Name);
+    }
+
+    [Fact]
+    public async Task WhenThePickerClearsItself_ItIsToldNoCueThenTheRealCue_AndTheMixPointStays()
+    {
+        // Avalonia's binding skips a value identical to the last one it pushed, so after a ComboBox
+        // cleared itself, re-announcing the same cue changed nothing (the header kept "between cues").
+        var vm = await LoadedEditorAsync(cueRows: new()
+        {
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 90, Type = CuePointType.Breakdown, Label = "Break", SlotIndex = 2 },
+        });
+        vm.OutgoingCueRail.Single().MixHereCommand.Execute().Subscribe();
+        var mixOut = vm.EffectiveSourceTriggerSeconds;
+        var seen = new List<string?>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(MixTransitionViewModel.OutgoingMixCue)) return;
+            var cue = vm.OutgoingMixCue;
+            seen.Add(cue?.Name);
+            if (cue == null) vm.OutgoingMixCue = null; // the cleared ComboBox writing back mid-resync
+        };
+
+        vm.OutgoingMixCue = null; // the ComboBox clearing itself after its list was replaced
+
+        Assert.Equal(new string?[] { null, "Break" }, seen);
+        Assert.Equal(mixOut, vm.EffectiveSourceTriggerSeconds);
+        Assert.Equal("Break", vm.OutgoingMixCue?.Name);
+    }
+
+    [Fact]
+    public async Task ChoosingCustom_OpensTheCustomBlendSettings_WithoutALoop()
+    {
+        var vm = await LoadedEditorAsync();
+        var custom = vm.TechniqueOptions.Single(o => o.Key == "Custom");
+
+        vm.SelectedTechniqueOption = custom;
+
+        Assert.True(vm.IsCustomMode);
+        Assert.NotEqual(true, vm.CustomLoopEnabled);
+        Assert.Equal("Custom", vm.SelectedTechniqueOption!.Key);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
     private static async Task<MixTransitionViewModel> LoadedEditorAsync(List<CuePointEntity>? cueRows = null)

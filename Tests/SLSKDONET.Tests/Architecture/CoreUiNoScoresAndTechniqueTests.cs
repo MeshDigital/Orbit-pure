@@ -44,6 +44,7 @@ public class CoreUiNoScoresAndTechniqueTests
     [InlineData("Rise", false, "FilterSweep")]
     [InlineData("Blend", false, "EqSwap")]
     [InlineData("Custom", true, "Loop")]
+    [InlineData("Custom", false, "Custom")] // a saved Custom blend without a loop used to show as "Auto"
     [InlineData("Auto", false, "Auto")]
     [InlineData("Rolling", false, "Auto")]
     public void TechniqueKeyMapping_RoundTripsLegacyAndCanonicalNames(string presetName, bool loopEnabled, string expectedKey)

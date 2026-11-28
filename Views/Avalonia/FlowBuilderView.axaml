@@ -133,7 +133,7 @@
                 <TextBlock Classes="caption" Text="{Binding StatusText}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"/>
             </StackPanel>
 
-            <Grid ColumnDefinitions="200,*" IsVisible="{Binding HasTracks}" ClipToBounds="True">
+            <Grid ColumnDefinitions="260,*" IsVisible="{Binding HasTracks}" ClipToBounds="True">
 
                 <!-- The set -->
                 <Border Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0">
@@ -201,11 +201,14 @@
                                                     Command="{Binding SelectTransitionInspectorCommand}"
                                                     ToolTip.Tip="Click to edit this transition">
                                                 <Grid ColumnDefinitions="*,Auto,Auto">
-                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                                                                ToolTip.Tip="Saved for ORBIT playlist playback with MIX enabled when these tracks are adjacent">
-                                                        <Ellipse Classes="status-dot success" IsVisible="{Binding HasSavedTransition}"/>
-                                                        <TextBlock Classes="caption" Text="{Binding TransitionLabel}" TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
+                                                    <!-- A Grid, not a horizontal StackPanel: a StackPanel gives the label unlimited
+                                                         width, so it never trimmed and ran into the key/tempo (2026-11-28 test-drive). -->
+                                                    <Grid Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Center"
+                                                          ToolTip.Tip="{Binding TransitionLabel}">
+                                                        <Ellipse Classes="status-dot success" IsVisible="{Binding HasSavedTransition}" Margin="0,0,6,0"
+                                                                 ToolTip.Tip="Saved: ORBIT's Mix plays this transition when these tracks are next to each other"/>
+                                                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding TransitionLabel}" TextTrimming="CharacterEllipsis"/>
+                                                    </Grid>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock Classes="mono muted" Text="{Binding Bridge.KeyRelationDisplay}"/>
                                                         <TextBlock Classes="mono muted" Text="{Binding Bridge.BpmDeltaDisplay}"/>

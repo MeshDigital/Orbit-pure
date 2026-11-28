@@ -189,7 +189,7 @@ public sealed class FlowTrackCardViewModel : ReactiveObject
             ? track.BPM.Value.ToString("F1", NumFormat.Culture)
             : "-";
         // Key may be in Camelot notation (e.g. "8A") or musical (e.g. "Am")
-        KeyDisplay      = string.IsNullOrEmpty(track.Key) ? "-" : track.Key;
+        KeyDisplay      = DisplayKey(track.Key);
         var issue = SLSKDONET.ViewModels.Workstation.WorkstationDeckViewModel.GetTrackEligibilityIssue(track);
         NeedsAnalysis = issue is SLSKDONET.ViewModels.Workstation.WorkstationTrackEligibilityIssue.MissingWaveform
             or SLSKDONET.ViewModels.Workstation.WorkstationTrackEligibilityIssue.MissingCues
@@ -331,7 +331,7 @@ public sealed class FlowTrackCardViewModel : ReactiveObject
             $"Energy contour match: {(energyMatch * 100):F0}%" +
             (doubleDropScore.HasValue ? $"\nDrop-to-drop compatibility: {(doubleDropScore.Value * 100):F0}%" : string.Empty) +
             (recommendation != null
-                ? $"\nA10 similarity: {(recommendation.SimilarityScore * 100):F0}%\nA10 harmonic: {(recommendation.HarmonicScore * 100):F0}%\nA10 transition: {(recommendation.TransitionScore * 100):F0}%\nA10 energy fit: {(recommendation.EnergyFitScore * 100):F0}%\nReasons: {string.Join(", ", recommendation.ReasonTags)}"
+                ? $"\nSimilarity: {(recommendation.SimilarityScore * 100):F0}%\nHarmonic fit: {(recommendation.HarmonicScore * 100):F0}%\nTransition fit: {(recommendation.TransitionScore * 100):F0}%\nEnergy fit: {(recommendation.EnergyFitScore * 100):F0}%\nReasons: {string.Join(", ", recommendation.ReasonTags)}"
                 : string.Empty);
 
         Bridge = new FlowBridgeInfo
@@ -365,7 +365,19 @@ public sealed class FlowTrackCardViewModel : ReactiveObject
     }
 
     /// <summary>Camelot wheel distance (0 = perfect match, 6 = worst clash).</summary>
-    private static double CamelotDistance(string? a, string? b)
+    /// <summary>
+    /// The key as Camelot, like the Library shows it. Analysis stores musical notation ("Am", "F#");
+    /// shown raw, those also failed <see cref="CamelotDistance"/> and scored every pair as a poor
+    /// key match (2026-11-28 test-drive).
+    /// </summary>
+    internal static string DisplayKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return "-";
+        var camelot = Utils.KeyConverter.ToCamelot(key);
+        return string.IsNullOrEmpty(camelot) ? key.Trim() : camelot;
+    }
+
+    internal static double CamelotDistance(string? a, string? b)
     {
         if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b) || a == "-" || b == "-")
             return 3.0;

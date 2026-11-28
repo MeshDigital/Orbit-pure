@@ -633,10 +633,11 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     /// </summary>
     public OrbitCue? OutgoingMixCue
     {
-        get => OutgoingEditor.Session.Cues.FirstOrDefault(c => !c.IsLoop && Math.Abs(c.Timestamp - EffectiveSourceTriggerSeconds) < 0.05);
+        get => _resyncingPicker == nameof(OutgoingMixCue) ? null : OutgoingEditor.Session.Cues.FirstOrDefault(c => !c.IsLoop && Math.Abs(c.Timestamp - EffectiveSourceTriggerSeconds) < 0.05);
         set
         {
-            if (value == null || !HasLoadedPair || Math.Abs(value.Timestamp - EffectiveSourceTriggerSeconds) < 1e-6) return;
+            if (value == null) { if (_resyncingPicker == null) RestatePickerSelection(nameof(OutgoingMixCue)); return; }
+            if (!HasLoadedPair || Math.Abs(value.Timestamp - EffectiveSourceTriggerSeconds) < 1e-6) return;
             RecordMixPointUndo();
             _nudgeSeconds = 0;
             this.RaisePropertyChanged(nameof(NudgeSeconds));
@@ -648,14 +649,40 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     /// <summary>The incoming cue the mix-in sits on (null = between cues); picking one moves the mix-in there.</summary>
     public OrbitCue? IncomingMixCue
     {
-        get => IncomingEditor.Session.Cues.FirstOrDefault(c => !c.IsLoop && Math.Abs(c.Timestamp - TargetTriggerSeconds) < 0.05);
+        get => _resyncingPicker == nameof(IncomingMixCue) ? null : IncomingEditor.Session.Cues.FirstOrDefault(c => !c.IsLoop && Math.Abs(c.Timestamp - TargetTriggerSeconds) < 0.05);
         set
         {
-            if (value == null || !HasLoadedPair || Math.Abs(value.Timestamp - TargetTriggerSeconds) < 1e-6) return;
+            if (value == null) { if (_resyncingPicker == null) RestatePickerSelection(nameof(IncomingMixCue)); return; }
+            if (!HasLoadedPair || Math.Abs(value.Timestamp - TargetTriggerSeconds) < 1e-6) return;
             RecordMixPointUndo();
             TargetTriggerSeconds = value.Timestamp;
             StatusMessage = $"Mix-in on {value.Name} ({FormatTimestamp(value.Timestamp)})";
         }
+    }
+
+    /// <summary>
+    /// A ComboBox clears its selection a moment after its item list is replaced (re-opening a pair,
+    /// any cue refresh) and writes that null back here; the mix point didn't move, so say again which
+    /// cue it sits on once the ComboBox has finished, or the header shows "between cues" while the
+    /// mix point is on a cue (2026-11-28 test-drive).
+    /// Raising the same cue again isn't enough: Avalonia's binding skips a value identical to the one
+    /// it last pushed, and it still thinks the ComboBox holds that cue. So announce "no cue" for a
+    /// moment (null writes back during it are ignored), then the real cue, which the binding pushes.
+    /// </summary>
+    private void RestatePickerSelection(string propertyName)
+    {
+        if (Avalonia.Application.Current == null) { ResyncPicker(propertyName); return; }
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => ResyncPicker(propertyName), Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private string? _resyncingPicker;
+
+    private void ResyncPicker(string propertyName)
+    {
+        _resyncingPicker = propertyName;
+        try { this.RaisePropertyChanged(propertyName); }
+        finally { _resyncingPicker = null; }
+        this.RaisePropertyChanged(propertyName);
     }
 
     private bool _mixCuesOnly = true;

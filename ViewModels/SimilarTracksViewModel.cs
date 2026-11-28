@@ -801,7 +801,7 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
                             HarmonyScore = (float)recommendation.HarmonicScore,
                             BeatScore = (float)recommendation.SimilarityScore,
                             DropSonicScore = (float)recommendation.EnergyFitScore,
-                            HarmonyLabel = recommendation.ReasonTags.ElementAtOrDefault(0) ?? "A10 bridge fit",
+                            HarmonyLabel = recommendation.ReasonTags.ElementAtOrDefault(0) ?? "Bridge fit",
                             BeatLabel = recommendation.ReasonTags.ElementAtOrDefault(1) ?? "Segment-aware transition",
                             DropLabel = recommendation.ReasonTags.ElementAtOrDefault(2) ?? string.Empty,
                             TransitionStyleLabel = transitionStyle?.Label ?? string.Empty,
@@ -835,7 +835,7 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
                 StatusMessage = count == 0
                     ? "No bridge candidates found between these tracks."
                     : bridgeCandidates != null
-                        ? $"Found {count} A10 bridge candidate(s)"
+                        ? $"Found {count} bridge candidate(s)"
                         : $"Found {count} bridge candidate(s)";
             });
         }
