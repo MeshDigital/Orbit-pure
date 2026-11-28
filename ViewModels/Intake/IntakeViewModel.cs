@@ -64,10 +64,13 @@ public sealed class IntakeRowViewModel : ReactiveObject
     private bool _isPreviewing;
 
     public IntakeRowViewModel(IntakeItemEntity item, Func<IntakeRowViewModel, IntakeAction, Task> setAction,
-        Action<IntakeRowViewModel>? togglePreview = null)
+        Action<IntakeRowViewModel>? togglePreview = null, Action<IntakeRowViewModel>? compare = null)
     {
         _setAction = setAction;
         if (togglePreview != null) PreviewCommand = new RelayCommand(() => togglePreview(this));
+        if (compare != null && item.MatchKind != IntakeMatchKind.None && !string.IsNullOrEmpty(item.MatchedTrackHash)
+            && item.Status != IntakeItemStatus.Failed)
+            CompareCommand = new RelayCommand(() => compare(this));
         Item = item;
         ActionOptions = IntakeApplyService.AllowedActions(item)
             .Select(a => new IntakeActionOption(a, IntakeActionOption.LabelFor(a)))
@@ -81,6 +84,10 @@ public sealed class IntakeRowViewModel : ReactiveObject
     /// <summary>Play / stop a preview of this file from the drive (null when no preview player).</summary>
     public RelayCommand? PreviewCommand { get; }
     public bool CanPreview => PreviewCommand != null && Item.Status != IntakeItemStatus.Failed;
+
+    /// <summary>Opens your copy vs this file side by side (#653); only for files matching a library track.</summary>
+    public RelayCommand? CompareCommand { get; }
+    public bool CanCompare => CompareCommand != null;
     public bool IsPreviewing { get => _isPreviewing; set { this.RaiseAndSetIfChanged(ref _isPreviewing, value); this.RaisePropertyChanged(nameof(IsNotPreviewing)); } }
     public bool IsNotPreviewing => !_isPreviewing;
     public IntakeLane Lane => Item.Lane;
@@ -154,7 +161,9 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     private readonly ILogger<IntakeViewModel> _logger;
     private readonly INavigationService? _navigation;
     private readonly SLSKDONET.Services.Audio.ILibraryPreviewPlayer? _preview;
+    private readonly IIntakeCompareService? _compare;
     private IntakeRowViewModel? _previewRow;
+    private IntakeCompareViewModel? _comparison;
     private readonly AsyncRelayCommand _chooseSourceCommand;
     private readonly AsyncRelayCommand _resumeScanCommand;
     private readonly RelayCommand _cancelCommand;
@@ -190,8 +199,10 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         ILogger<IntakeViewModel> logger,
         INotificationService? notifications = null,
         INavigationService? navigation = null,
-        SLSKDONET.Services.Audio.ILibraryPreviewPlayer? preview = null)
+        SLSKDONET.Services.Audio.ILibraryPreviewPlayer? preview = null,
+        IIntakeCompareService? compare = null)
     {
+        _compare = compare;
         _scan = scan;
         _apply = apply;
         _dbFactory = dbFactory;
@@ -519,6 +530,28 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
                 : _allRows;
     }
 
+    /// <summary>The open comparison (your copy vs the incoming file), or null.</summary>
+    public IntakeCompareViewModel? Comparison
+    {
+        get => _comparison;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _comparison, value);
+            this.RaisePropertyChanged(nameof(IsComparing));
+        }
+    }
+
+    public bool IsComparing => _comparison != null;
+
+    private void OpenComparison(IntakeRowViewModel row)
+    {
+        if (_compare == null) return;
+        StopPreview();
+        var vm = new IntakeCompareViewModel(row, _preview, SetActionAsync, () => Comparison = null, _logger);
+        Comparison = vm;
+        _ = vm.LoadAsync(_compare);
+    }
+
     /// <summary>Plays a file from about a third in (past most intros), or stops it.</summary>
     private void TogglePreview(IntakeRowViewModel row)
     {
@@ -560,6 +593,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
                 _previewRow.IsPreviewing = false;
                 _previewRow = null;
             }
+            _comparison?.OnPreviewStopped(_preview?.IsPreviewPlaying == true ? _preview.CurrentPreviewPath : null);
         });
 
     private async Task SetShownAsync(IntakeAction action)
@@ -647,7 +681,9 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
             ErrorText = "Couldn't load the files: " + ex.Message;
             return;
         }
-        var rows = items.Select(i => new IntakeRowViewModel(i, SetActionAsync, _preview != null ? TogglePreview : null)).ToList();
+        var rows = items.Select(i => new IntakeRowViewModel(i, SetActionAsync, _preview != null ? TogglePreview : null,
+            _compare != null ? OpenComparison : null)).ToList();
+        if (_comparison != null && rows.All(r => r.Id != _comparison.Row.Id)) Comparison = null;
         _allRows = rows;
         foreach (var f in LaneFilters)
             f.Count = f.IsFailedFilter

@@ -622,6 +622,7 @@ public partial class App
             () => sp.GetService<DownloadManager>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Services.Intake.IntakeLibraryWriter>>()));
         services.AddSingleton<Services.Intake.IntakeApplyService>();
+        services.AddSingleton<Services.Intake.IIntakeCompareService, Services.Intake.IntakeCompareService>(); // #653 your copy vs incoming
         // Vault (#632): back the library up to a drive the user owns.
         services.AddSingleton<Services.Vault.VaultLocalState>();
         services.AddSingleton<Services.Vault.VaultService>();

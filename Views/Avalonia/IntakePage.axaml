@@ -143,6 +143,90 @@
             </StackPanel>
         </Grid>
 
+        <!-- Compare: your copy vs the incoming file (#653) -->
+        <Panel DockPanel.Dock="Top" IsVisible="{Binding IsComparing}">
+        <Border Classes="card" Padding="16" Margin="8,0,8,8"
+                DataContext="{Binding Comparison}" x:DataType="vmIntake:IntakeCompareViewModel">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="h3" Text="{Binding TitleText}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Classes="caption" Text="{Binding ReasonText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}" VerticalAlignment="Top"
+                            ToolTip.Tip="Close the comparison" AutomationProperties.Name="Close comparison">
+                        <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
+                    </Button>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLoading}">
+                    <ProgressBar IsIndeterminate="True" Width="160" VerticalAlignment="Center"/>
+                    <TextBlock Classes="caption" Text="Reading both files…" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Border Classes="callout error" IsVisible="{Binding HasError}">
+                    <TextBlock Classes="body-sm" Text="{Binding ErrorText}" TextWrapping="Wrap"/>
+                </Border>
+
+                <StackPanel Spacing="8" IsVisible="{Binding HasComparison}">
+                    <Grid ColumnDefinitions="120,200,200">
+                        <TextBlock Grid.Column="1" Classes="caption" Text="YOUR COPY"/>
+                        <TextBlock Grid.Column="2" Classes="caption" Text="INCOMING"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Facts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vmIntake:IntakeCompareFact">
+                                <Grid ColumnDefinitions="120,200,200" MinHeight="24">
+                                    <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Classes="body-sm mono" Text="{Binding Mine}"/>
+                                        <PathIcon Data="{StaticResource icon_check}" Width="10" Height="10" Foreground="{StaticResource BrushSuccess}"
+                                                  IsVisible="{Binding MineIsBetter}" ToolTip.Tip="Better"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Classes="body-sm mono" Text="{Binding Incoming}"/>
+                                        <PathIcon Data="{StaticResource icon_check}" Width="10" Height="10" Foreground="{StaticResource BrushSuccess}"
+                                                  IsVisible="{Binding IncomingIsBetter}" ToolTip.Tip="Better"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="caption" Text="{Binding PlaylistsText}" TextWrapping="Wrap"/>
+                    <TextBlock Classes="caption" Text="{Binding CuesText}" TextWrapping="Wrap"/>
+
+                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,4,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Classes="secondary small" Command="{Binding PlayMineCommand}"
+                                    ToolTip.Tip="Play your copy (from about a third in, or where the other one is)">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <PathIcon Data="{StaticResource icon_play}" Width="10" Height="10"/>
+                                    <TextBlock Text="Mine"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="secondary small" Command="{Binding PlayIncomingCommand}"
+                                    ToolTip.Tip="Play the incoming file at the same moment">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <PathIcon Data="{StaticResource icon_play}" Width="10" Height="10"/>
+                                    <TextBlock Text="Incoming"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="secondary small" Content="A / B" Command="{Binding SwitchCommand}"
+                                    ToolTip.Tip="Switch to the other file at the same musical moment"/>
+                            <TextBlock Classes="caption mono" Text="{Binding NowPlayingText}" VerticalAlignment="Center"
+                                       IsVisible="{Binding IsPlaying}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                            <Button Classes="secondary small" Content="Keep mine" Command="{Binding KeepMineCommand}"
+                                    ToolTip.Tip="Leave the incoming file on the drive"/>
+                            <Button Classes="primary small" Content="Use incoming" Command="{Binding UseIncomingCommand}"
+                                    ToolTip.Tip="Apply swaps it in for your copy: playlists follow, cues shift to stay on the beat, your old file goes to the Recycle Bin"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        </Panel>
+
         <!-- Column captions -->
         <Grid DockPanel.Dock="Top" ColumnDefinitions="32,3*,88,56,96,3*,184" Margin="8,4,8,4" IsVisible="{Binding HasRows}">
             <TextBlock Grid.Column="1" Classes="caption" Text="TRACK · PATH ON DRIVE"/>
@@ -210,8 +294,15 @@
                                 <Border Grid.Column="4" Classes="fact" HorizontalAlignment="Left" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding LaneText}"/>
                                 </Border>
-                                <TextBlock Grid.Column="5" Classes="caption" Text="{Binding ReasonText}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReasonText}" Margin="0,0,8,0"/>
+                                <Grid Grid.Column="5" ColumnDefinitions="*,Auto" Margin="0,0,8,0">
+                                    <TextBlock Classes="caption" Text="{Binding ReasonText}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReasonText}"/>
+                                    <Button Grid.Column="1" Classes="icon" Command="{Binding CompareCommand}" IsVisible="{Binding CanCompare}"
+                                            VerticalAlignment="Center" ToolTip.Tip="Compare with your copy: quality side by side, A/B listening"
+                                            AutomationProperties.Name="Compare with your copy">
+                                        <PathIcon Data="{StaticResource icon_columns}" Width="12" Height="12"/>
+                                    </Button>
+                                </Grid>
                                 <ComboBox Grid.Column="6" ItemsSource="{Binding ActionOptions}" SelectedItem="{Binding SelectedAction}"
                                           IsVisible="{Binding CanChoose}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                           MinHeight="28" Height="32" Padding="8,0" FontSize="{StaticResource TextSizeBodySm}"
