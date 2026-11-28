@@ -182,6 +182,7 @@ static void Vault(string output, string temp, int width, int height)
     // After a backup.
     var vaultRoot = VaultService.ResolveVaultRoot(Path.Combine(temp, "BackupDrive"));
     vault.BackupAsync(vaultRoot).GetAwaiter().GetResult();
+    vault.BackupAsync(vaultRoot).GetAwaiter().GetResult(); // a second run: the first snapshot moves into the history
     File.Delete(Path.Combine(music, "Artist", "Track 2.flac"));
     vm = new VaultViewModel(vault, local, Null<IDialogService>(), NullLogger<VaultViewModel>.Instance);
     Snap(new VaultPage(vm), vm.LoadAsync(), Path.Combine(output, "vault-2-ready.png"), width, height);

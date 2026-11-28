@@ -114,7 +114,7 @@ public sealed class VaultServiceTests : IDisposable
         var third = await _service.BackupAsync(Vault);
         Assert.Equal((1, 1), (third.Copied, third.Unchanged));
         Assert.Equal(200, new FileInfo(Path.Combine(Vault, "Music", "music", "One.flac")).Length);
-        Assert.True(File.Exists(Path.Combine(Vault, VaultService.PreviousSnapshotFile)));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(Vault, VaultService.SnapshotsFolder), "library-*.db").Length); // the 2 replaced snapshots
     }
 
     [Fact]
@@ -367,6 +367,80 @@ public sealed class VaultServiceTests : IDisposable
 
         Assert.Equal((0, 1), (result.Restored, result.Failed));
         Assert.False(File.Exists(lost)); // never leave a damaged file where the library expects a good one
+    }
+
+    // ── dated snapshot history (#655) ───────────────────────────────────────
+
+    private void AddLibraryTracks(int count)
+    {
+        using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _dbPath, Pooling = false }.ToString());
+        c.Open();
+        using var cmd = c.CreateCommand();
+        for (int i = 0; i < count; i++)
+        {
+            cmd.CommandText = $"INSERT INTO LibraryEntries VALUES ('x{Guid.NewGuid():N}');";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static void Age(string folder, int minutes)
+    {
+        // Snapshots are ordered by when they were taken; space the test's quick backups out.
+        foreach (var f in Directory.GetFiles(folder, "*.db", SearchOption.AllDirectories))
+            File.SetLastWriteTimeUtc(f, File.GetLastWriteTimeUtc(f).AddMinutes(-minutes));
+    }
+
+    [Fact]
+    public async Task Snapshots_KeepTheLatestAndTwoOlder_NewestFirst_WithTheirCounts()
+    {
+        Track("One.flac");
+        for (int run = 0; run < 4; run++)
+        {
+            if (Directory.Exists(Vault)) Age(Vault, 10);
+            AddLibraryTracks(1); // 4, 5, 6, 7 tracks
+            await _service.BackupAsync(Vault);
+        }
+
+        var snapshots = _service.ListSnapshots(Vault);
+
+        Assert.Equal(3, snapshots.Count);
+        Assert.True(snapshots[0].IsLatest);
+        Assert.Equal(new[] { 7, 6, 5 }, snapshots.Select(s => s.Tracks));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(Vault, VaultService.SnapshotsFolder)).Length);
+    }
+
+    [Fact]
+    public async Task A052PreviousSnapshot_MovesIntoTheHistory()
+    {
+        Track("One.flac");
+        await _service.BackupAsync(Vault);
+        File.Copy(Path.Combine(Vault, VaultService.SnapshotFile), Path.Combine(Vault, VaultService.PreviousSnapshotFile));
+        Age(Vault, 10);
+
+        await _service.BackupAsync(Vault);
+
+        Assert.False(File.Exists(Path.Combine(Vault, VaultService.PreviousSnapshotFile)));
+        Assert.Equal(3, _service.ListSnapshots(Vault).Count);
+    }
+
+    [Fact]
+    public async Task PlanAndRestore_AnOlderSnapshot()
+    {
+        Track("One.flac");
+        await _service.BackupAsync(Vault);
+        Age(Vault, 10);
+        AddLibraryTracks(5);
+        await _service.BackupAsync(Vault);
+        var older = _service.ListSnapshots(Vault)[1];
+
+        var plan = await _service.PlanRestoreAsync(Vault, older.Path);
+        Assert.Equal(3, plan.SnapshotTracks);
+
+        _service.ScheduleDatabaseRestore(Vault, older.Path);
+        Assert.True(VaultPendingRestore.IsScheduled(_dbPath));
+        VaultPendingRestore.Cancel(_dbPath);
+
+        Assert.Throws<ArgumentException>(() => _service.ScheduleDatabaseRestore(Vault, _dbPath)); // not one of the Vault's snapshots
     }
 
     public void Dispose()
