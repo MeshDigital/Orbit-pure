@@ -1,0 +1,121 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Microsoft.Extensions.DependencyInjection;
+using SLSKDONET.Data;
+using SLSKDONET.Data.Entities;
+using SLSKDONET.Models;
+using SLSKDONET.Services;
+using SLSKDONET.ViewModels;
+using SLSKDONET.Views.Avalonia;
+
+/// <summary>
+/// Test-drives the Transitions page (the editor for what Auto-Mix does between two tracks) in a
+/// sandbox: real services on a throwaway profile, a 4-track playlist of generated tracks prepared
+/// with ORBIT's own Prep for Mix, then the page's own commands. Nothing is played.
+/// </summary>
+static class TransitionsSnapshots
+{
+    public static void Run(string output, string temp, int width, int height, Action<Window, string> save, Action pump)
+    {
+        var profile = Path.Combine(temp, "profile-transitions");
+        Directory.CreateDirectory(profile);
+        Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", profile);
+        Environment.SetEnvironmentVariable("ORBIT_DB_PATH", Path.Combine(profile, "library.db"));
+
+        var music = Path.Combine(temp, "tr-music");
+        Directory.CreateDirectory(music);
+        var tracks = new[]
+        {
+            ("Sub Focus", "Ember", 174.0, "8A"),
+            ("Netsky", "Rio", 174.0, "9A"),
+            ("Camo & Krooked", "Ember VIP", 174.0, "9A"),
+            ("Wilkinson", "Afterglow", 174.0, "10A"),
+        };
+        var files = tracks.Select((t, i) => WorkstationSnapshots.MakeTrack(Path.Combine(music, $"{i + 1:00} {t.Item1} - {t.Item2}.wav"), t.Item3, 50 + i * 6)).ToList();
+
+        var services = new ServiceCollection();
+        SLSKDONET.App.ConfigureSharedServices(services);
+        var provider = services.BuildServiceProvider();
+
+        Guid playlistId;
+        using (var db = new AppDbContext())
+        {
+            db.Database.EnsureCreated();
+            var playlist = new PlaylistJobEntity { Id = Guid.NewGuid(), SourceTitle = "Friday DnB warm-up", SourceType = "Manual", TotalTracks = tracks.Length, CreatedAt = DateTime.UtcNow };
+            playlistId = playlist.Id;
+            db.Projects.Add(playlist);
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                var (artist, title, bpm, key) = tracks[i];
+                db.LibraryEntries.Add(new LibraryEntryEntity
+                {
+                    UniqueHash = $"tr-{i}", Artist = artist, Title = title, FilePath = files[i], Format = "wav", Bitrate = 1411,
+                    DurationSeconds = 96, BPM = bpm, MusicalKey = key, AvailabilityState = TrackAvailabilityState.Ready,
+                });
+                db.PlaylistTracks.Add(new PlaylistTrackEntity
+                {
+                    Id = Guid.NewGuid(), PlaylistId = playlist.Id, TrackUniqueHash = $"tr-{i}", Artist = artist, Title = title,
+                    ResolvedFilePath = files[i], Status = TrackStatus.Downloaded, SortOrder = i, BPM = bpm, MusicalKey = key,
+                });
+            }
+            db.SaveChanges();
+        }
+
+        // Prepare the playlist the way "Prep for Mix" does (analysis, grid, waveform), then give the
+        // structure-less generated tracks the cues analysis would put on real music.
+        var library = provider.GetRequiredService<ILibraryService>();
+        var list = library.GetPagedPlaylistTracksAsync(playlistId, 0, 50).GetAwaiter().GetResult();
+        var prep = provider.GetRequiredService<SLSKDONET.Services.AudioAnalysis.IPlaylistPrepService>();
+        var prepTask = Task.Run(() => prep.PrepareTracksAsync(list));
+        while (!prepTask.IsCompleted) WorkstationSnapshots.Settle(pump, 500);
+        Console.WriteLine("Prep: " + prepTask.Result.Prepared + " prepared, " + prepTask.Result.Failed + " failed");
+        using (var db = new AppDbContext())
+        {
+            for (int i = 0; i < tracks.Length; i++)
+                if (!db.CuePoints.Any(c => c.TrackUniqueHash == $"tr-{i}"))
+                    foreach (var (sec, type, label) in new[] { (0.0, CuePointType.Intro, "Intro"), (22.07, CuePointType.Build, "Build"), (44.14, CuePointType.Drop, "Drop"), (77.24, CuePointType.Outro, "Outro") })
+                        db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"tr-{i}", TimestampInSeconds = sec, Type = type, Label = label });
+            db.SaveChanges();
+        }
+
+        var vm = provider.GetRequiredService<FlowBuilderViewModel>();
+        var page = provider.GetRequiredService<FlowBuilderPage>();
+        page.DataContext = vm; // the view looks itself up in App.Services, which only the real app sets
+        var window = new Window { Width = width, Height = height, Content = page };
+        window.Show();
+        WorkstationSnapshots.Settle(pump, 800);
+        save(window, Path.Combine(output, "transitions-1-start.png"));
+
+        vm.LoadPlaylistsCommand.Execute().Subscribe();
+        WorkstationSnapshots.Settle(pump, 1500);
+        // Opening the page auto-selects a playlist but doesn't load it (finding): the page asks you to
+        // choose a playlist while one is shown as chosen. A user gets past it with "... > Reload playlist".
+        save(window, Path.Combine(output, "transitions-2a-selected-not-loaded.png"));
+        vm.LoadSelectedPlaylistCommand.Execute().Subscribe();
+        WorkstationSnapshots.Settle(pump, 3000);
+        save(window, Path.Combine(output, "transitions-2-playlist.png"));
+
+        vm.OpenFirstTransitionCommand.Execute().Subscribe();
+        WorkstationSnapshots.Settle(pump, 5000);
+        save(window, Path.Combine(output, "transitions-3-editor.png"));
+
+        var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Loop" /* Custom blend settings show for Loop or a saved preset */);
+        if (custom != null)
+        {
+            vm.MixTransitionVm.SelectedTechniqueOption = custom;
+            WorkstationSnapshots.Settle(pump, 1500);
+            save(window, Path.Combine(output, "transitions-4-custom.png"));
+        }
+
+        vm.CloseTransitionEditorCommand.Execute().Subscribe();
+        vm.SuggestFlowCommand.Execute().Subscribe();
+        WorkstationSnapshots.Settle(pump, 3000);
+        save(window, Path.Combine(output, "transitions-5-suggested-order.png"));
+
+        window.Close();
+        provider.Dispose();
+    }
+}
