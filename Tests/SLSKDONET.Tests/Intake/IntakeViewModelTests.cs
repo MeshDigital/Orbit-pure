@@ -210,6 +210,57 @@ public sealed class IntakeViewModelTests
         }
     }
 
+    [Fact]
+    public async Task SearchFiltersAndSort_NarrowAndOrderTheList_AndClearResetsThem()
+    {
+        Seed(IntakeSessionStatus.Ready,
+            ("DnB/Netsky - Rio.flac", IntakeLane.Good, IntakeAction.Keep, IntakeItemStatus.Scanned),
+            ("House/Fisher - Losing It.mp3", IntakeLane.Good, IntakeAction.Keep, IntakeItemStatus.Scanned),
+            ("Old/track03.mp3", IntakeLane.Suspicious, IntakeAction.Skip, IntakeItemStatus.Scanned));
+        using (var db = new AppDbContext(_options))
+        {
+            var untagged = await db.IntakeItems.SingleAsync(i => i.RelativePath == "Old/track03.mp3");
+            untagged.Artist = null;
+            untagged.Title = null;
+            var rio = await db.IntakeItems.SingleAsync(i => i.RelativePath.Contains("Rio"));
+            rio.MatchKind = IntakeMatchKind.Metadata;
+            rio.MatchedTrackHash = "lib";
+            (await db.IntakeItems.SingleAsync(i => i.RelativePath.Contains("Fisher"))).DurationSeconds = 400;
+            rio.DurationSeconds = 270;
+            await db.SaveChangesAsync();
+        }
+        var vm = Create();
+        await vm.LoadAsync();
+
+        vm.SearchText = "fisher";
+        Assert.Equal(new[] { "House/Fisher - Losing It.mp3" }, vm.Rows.Select(r => r.Item.RelativePath));
+        Assert.True(vm.HasActiveFilters);
+
+        vm.ClearFiltersCommand.Execute(null);
+        vm.FilterUntagged = true;
+        Assert.Equal(new[] { "Old/track03.mp3" }, vm.Rows.Select(r => r.Item.RelativePath));
+
+        vm.ClearFiltersCommand.Execute(null);
+        vm.FilterLossless = true;
+        Assert.Equal(new[] { "DnB/Netsky - Rio.flac" }, vm.Rows.Select(r => r.Item.RelativePath));
+        vm.FilterLossless = false;
+        vm.FilterInLibrary = true;
+        Assert.Equal(new[] { "DnB/Netsky - Rio.flac" }, vm.Rows.Select(r => r.Item.RelativePath));
+
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.False(vm.HasActiveFilters);
+        Assert.Equal(3, vm.Rows.Count);
+
+        vm.SortCommand.Execute("Time");
+        Assert.Equal("House/Fisher - Losing It.mp3", vm.Rows.Last().Item.RelativePath);
+        Assert.Equal(" ↑", vm.SortTimeGlyph);
+        vm.SortCommand.Execute("Time");
+        Assert.Equal("House/Fisher - Losing It.mp3", vm.Rows.First().Item.RelativePath);
+        vm.SortCommand.Execute("Time"); // third click: back to drive order
+        Assert.Equal("DnB/Netsky - Rio.flac", vm.Rows.First().Item.RelativePath);
+        Assert.Equal(string.Empty, vm.SortTimeGlyph);
+    }
+
     private sealed class QueueContext : SynchronizationContext
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();

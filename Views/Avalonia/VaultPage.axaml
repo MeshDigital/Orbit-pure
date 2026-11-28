@@ -83,6 +83,27 @@
                     <Border Classes="fact warning" HorizontalAlignment="Left" IsVisible="{Binding EstimateTooBig}">
                         <TextBlock Text="The drive is too small for this backup"/>
                     </Border>
+                    <!-- Copies of tracks no longer in the library (#656): kept unless the user says otherwise -->
+                    <StackPanel Spacing="4" Margin="0,4,0,0" IsVisible="{Binding ShowRemovedSection}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="caption" Text="{Binding RemovedText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasRemoved}">
+                                <Button Classes="secondary small" Content="Move to _Removed" Command="{Binding MoveRemovedCommand}"
+                                        ToolTip.Tip="Move them out of Music/ into the Vault's _Removed folder. Nothing is deleted."/>
+                                <Button Classes="danger small" Content="Delete…" Command="{Binding DeleteRemovedCommand}"
+                                        ToolTip.Tip="Delete them from the backup drive for good (asks first, with the list)"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasRemovedFolder}">
+                            <TextBlock Classes="caption" Text="{Binding RemovedFolderText}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="secondary small" Content="Empty _Removed…" Command="{Binding EmptyRemovedCommand}"
+                                    ToolTip.Tip="Delete what's in _Removed for good (asks first)"/>
+                        </Grid>
+                        <CheckBox IsChecked="{Binding MoveRemovedOnBackup}"
+                                  ToolTip.Tip="Off: copies of removed tracks stay in the Vault, safe against an accidental delete.">
+                            <TextBlock Classes="caption" Text="Move copies of removed tracks to _Removed on every backup"/>
+                        </CheckBox>
+                    </StackPanel>
                     <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0"
                                Text="Not backed up: ORBIT's settings and Soulseek login, separated stems and the artwork cache (ORBIT rebuilds those). Waveforms, cues and grids are in the library snapshot."/>
                 </StackPanel>

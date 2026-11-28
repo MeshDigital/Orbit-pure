@@ -80,6 +80,11 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     private readonly AsyncRelayCommand<VaultRootRowViewModel> _chooseRootFolderCommand;
     private readonly Dictionary<string, string> _remap = new(StringComparer.Ordinal);
     private IReadOnlyList<VaultSnapshotOption> _snapshotChoices = Array.Empty<VaultSnapshotOption>();
+    private VaultRemovedPlan? _removed;
+    private bool _moveRemovedOnBackup;
+    private readonly AsyncRelayCommand _moveRemovedCommand;
+    private readonly AsyncRelayCommand _deleteRemovedCommand;
+    private readonly AsyncRelayCommand _emptyRemovedCommand;
     private VaultSnapshotOption? _selectedSnapshot;
     private bool _suppressSnapshotPlan;
     private CancellationTokenSource? _cts;
@@ -120,6 +125,9 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         _restoreFilesCommand = new AsyncRelayCommand(RestoreFilesAsync, () => !IsBusy && RootRows.Any(r => r.IsUsable && r.Plan.MissingHere > 0));
         _verifyCommand = new AsyncRelayCommand(VerifyAsync, () => !IsBusy && IsVaultConnected && _status is { FilesInVault: > 0 });
         _chooseRootFolderCommand = new AsyncRelayCommand<VaultRootRowViewModel>(ChooseRootFolderAsync, _ => !IsBusy);
+        _moveRemovedCommand = new AsyncRelayCommand(() => HandleRemovedAsync(delete: false), () => !IsBusy && HasRemoved);
+        _deleteRemovedCommand = new AsyncRelayCommand(() => HandleRemovedAsync(delete: true), () => !IsBusy && HasRemoved);
+        _emptyRemovedCommand = new AsyncRelayCommand(EmptyRemovedAsync, () => !IsBusy && HasRemovedFolder);
         _restoreDatabaseCommand = new AsyncRelayCommand(RestoreDatabaseAsync, () => !IsBusy && _plan != null && !IsRestoreScheduled);
         _cancelScheduledRestoreCommand = new RelayCommand(CancelScheduledRestore, () => IsRestoreScheduled);
 
@@ -138,6 +146,117 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     public AsyncRelayCommand RestoreDatabaseCommand => _restoreDatabaseCommand;
     public RelayCommand CancelScheduledRestoreCommand => _cancelScheduledRestoreCommand;
     public AsyncRelayCommand VerifyCommand => _verifyCommand;
+    public AsyncRelayCommand MoveRemovedCommand => _moveRemovedCommand;
+    public AsyncRelayCommand DeleteRemovedCommand => _deleteRemovedCommand;
+    public AsyncRelayCommand EmptyRemovedCommand => _emptyRemovedCommand;
+
+    // ── copies of tracks no longer in the library (#656) ──
+    public bool HasRemoved => _removed is { Copies: > 0 };
+    public bool HasRemovedFolder => _removed is { InRemovedFolder: > 0 };
+    public bool ShowRemovedSection => IsVaultConnected && (_status is { FilesInVault: > 0 } || HasRemovedFolder);
+    public string RemovedText => _removed is { Copies: > 0 } r
+        ? $"{Files(r.Copies)} ({Size(r.Bytes)}) in the Vault belong to tracks no longer in your library."
+        : "No copies of removed tracks in the Vault.";
+    public string RemovedFolderText => _removed is { InRemovedFolder: > 0 } r
+        ? $"_Removed holds {Files(r.InRemovedFolder)} ({Size(r.RemovedFolderBytes)})."
+        : string.Empty;
+
+    /// <summary>Each backup moves copies of removed tracks to _Removed instead of keeping them in Music/.</summary>
+    public bool MoveRemovedOnBackup
+    {
+        get => _moveRemovedOnBackup;
+        set
+        {
+            if (value == _moveRemovedOnBackup) return;
+            this.RaiseAndSetIfChanged(ref _moveRemovedOnBackup, value);
+            this.RaisePropertyChanged(nameof(ShowRemovedSection));
+            if (_vaultRoot != null) _ = SaveMoveRemovedAsync(_vaultRoot, value);
+        }
+    }
+
+    private async Task SaveMoveRemovedAsync(string root, bool value)
+    {
+        try
+        {
+            await _vault.SetMoveRemovedOnBackupAsync(root, value);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Vault: saving the removed-tracks setting failed");
+            ErrorText = "Couldn't save that setting: " + ex.Message;
+        }
+    }
+
+    private async Task RefreshRemovedAsync(string root)
+    {
+        try
+        {
+            _removed = Directory.Exists(root) && VaultService.IsVault(root) ? await Task.Run(() => _vault.PlanRemovedAsync(root)) : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Vault: checking for copies of removed tracks failed");
+            _removed = null;
+        }
+        _moveRemovedOnBackup = _removed?.MoveOnBackup ?? false;
+        this.RaisePropertyChanged(nameof(MoveRemovedOnBackup));
+    }
+
+    private async Task HandleRemovedAsync(bool delete)
+    {
+        if (_vaultRoot == null || _removed is not { Copies: > 0 } r) return;
+        if (delete)
+        {
+            var sample = string.Join(Environment.NewLine, r.Sample.Take(10)) + (r.Copies > 10 ? Environment.NewLine + "…" : string.Empty);
+            var ok = await _dialogs.ConfirmAsync(
+                "Delete these copies from the Vault?",
+                $"{Files(r.Copies)} ({Size(r.Bytes)}) belong to tracks no longer in your library. They are deleted from the backup drive for good:"
+                + Environment.NewLine + sample,
+                "Delete for good", "Cancel");
+            if (!ok) return;
+        }
+        ErrorText = null;
+        IsBusy = true;
+        var root = _vaultRoot;
+        try
+        {
+            int n = delete ? await Task.Run(() => _vault.DeleteRemovedAsync(root)) : await Task.Run(() => _vault.MoveRemovedAsync(root));
+            _resultIsWarning = false;
+            ResultText = delete ? $"Deleted {Files(n)} from the Vault." : $"Moved {Files(n)} to _Removed in the Vault.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Vault: handling copies of removed tracks failed");
+            ErrorText = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+            await OpenVaultAsync(root);
+        }
+    }
+
+    private async Task EmptyRemovedAsync()
+    {
+        if (_vaultRoot == null || _removed is not { InRemovedFolder: > 0 } r) return;
+        var ok = await _dialogs.ConfirmAsync("Empty _Removed?",
+            $"Deletes {Files(r.InRemovedFolder)} ({Size(r.RemovedFolderBytes)}) in the Vault's _Removed folder for good.",
+            "Empty _Removed", "Cancel");
+        if (!ok) return;
+        var root = _vaultRoot;
+        try
+        {
+            var freed = await Task.Run(() => _vault.EmptyRemovedFolder(root));
+            _resultIsWarning = false;
+            ResultText = $"Freed {Size(freed)} on the backup drive.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Vault: emptying _Removed failed");
+            ErrorText = ex.Message;
+        }
+        await OpenVaultAsync(root);
+    }
 
     /// <summary>The library snapshots in the Vault, newest first (#655).</summary>
     public IReadOnlyList<VaultSnapshotOption> SnapshotChoices { get => _snapshotChoices; private set { this.RaiseAndSetIfChanged(ref _snapshotChoices, value); this.RaisePropertyChanged(nameof(HasSnapshotChoice)); } }
@@ -244,6 +363,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         {
             _status = Directory.Exists(root) ? await _vault.GetStatusAsync(root) : null;
             await RefreshEstimateAsync(root);
+            await RefreshRemovedAsync(root);
         }
         catch (Exception ex)
         {
@@ -548,6 +668,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
                      nameof(VaultPathText), nameof(LastBackupText), nameof(VaultContentsText), nameof(HasPlan), nameof(PlanText),
                      nameof(IsRestoreScheduled), nameof(IsBackupOverdue), nameof(OverdueText), nameof(HasEstimate),
                      nameof(LastVerifiedText), nameof(HasRootRows), nameof(HasSnapshotChoice),
+                     nameof(HasRemoved), nameof(HasRemovedFolder), nameof(ShowRemovedSection), nameof(RemovedText), nameof(RemovedFolderText),
                  })
             this.RaisePropertyChanged(name);
         _chooseVaultCommand.RaiseCanExecuteChanged();
@@ -558,6 +679,9 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         _restoreDatabaseCommand.RaiseCanExecuteChanged();
         _cancelScheduledRestoreCommand.RaiseCanExecuteChanged();
         _verifyCommand.RaiseCanExecuteChanged();
+        _moveRemovedCommand.RaiseCanExecuteChanged();
+        _deleteRemovedCommand.RaiseCanExecuteChanged();
+        _emptyRemovedCommand.RaiseCanExecuteChanged();
         _chooseRootFolderCommand.RaiseCanExecuteChanged();
     }
 

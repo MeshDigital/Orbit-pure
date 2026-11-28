@@ -40,6 +40,9 @@ public sealed class VaultService
     /// <summary>Older snapshots kept next to the latest one (3 in all). A snapshot of a large library is
     /// ~0.5 GB, so this stays small; it covers a bad edit or corruption noticed a few backups later.</summary>
     public const int KeepOlderSnapshots = 2;
+
+    /// <summary>Copies of tracks removed from the library, moved out of Music/ (#656).</summary>
+    public const string RemovedFolder = "_Removed";
     private const string PartSuffix = ".orbit-vault-part";
     private const int SaveIndexEvery = 200;
     private const int VerifySampleSize = 25;
@@ -195,7 +198,17 @@ public sealed class VaultService
         }
         var (snapshotCheck, snapshotTracks) = CheckSnapshot(Path.Combine(vaultRoot, SnapshotFile));
 
-        // 4. Record the backup.
+        // 4. Copies of tracks removed from the library: moved out of the way when the Vault says so.
+        int movedRemoved = 0;
+        if (manifest.MoveRemovedOnBackup)
+        {
+            var currentIndex = byKey.Values.ToList();
+            var removed = await FindRemovedAsync(vaultRoot, manifest, currentIndex, ct).ConfigureAwait(false);
+            movedRemoved = HandleRemoved(vaultRoot, manifest, removed, delete: false);
+            foreach (var e in removed) byKey.Remove(Key(e.RootId, e.RelativePath));
+        }
+
+        // 5. Record the backup.
         var me = manifest.Devices.FirstOrDefault(d => d.Id == device.Id);
         if (me == null) manifest.Devices.Add(me = new VaultDevice { Id = device.Id });
         me.Name = device.Name;
@@ -449,6 +462,121 @@ public sealed class VaultService
         var result = new VaultRestoreFilesResult(restored, failed, skippedRoots, repointed);
         _logger.LogInformation("Vault: restore from {Vault}: {Summary}", vaultRoot, result.Summary);
         return result;
+    }
+
+    // ── copies of tracks no longer in the library (#656) ──────────────────
+
+    /// <summary>
+    /// Copies in the Vault whose track is no longer in the library, and what the _Removed folder
+    /// holds. A copy counts as removed only when no current library track points at it by id or by
+    /// file (a track re-imported under a new id keeps its copy). Reads only.
+    /// </summary>
+    public async Task<VaultRemovedPlan> PlanRemovedAsync(string vaultRoot, CancellationToken ct = default)
+    {
+        var manifest = await LoadManifestAsync(vaultRoot, ct).ConfigureAwait(false) ?? new VaultManifest();
+        var index = await LoadIndexAsync(vaultRoot, ct).ConfigureAwait(false);
+        var removed = await FindRemovedAsync(vaultRoot, manifest, index, ct).ConfigureAwait(false);
+        var (inFolder, folderBytes) = RemovedFolderStats(vaultRoot);
+        return new VaultRemovedPlan(removed.Count, removed.Sum(e => e.Size),
+            removed.Take(20).Select(e => e.RelativePath).ToList(), inFolder, folderBytes, manifest.MoveRemovedOnBackup);
+    }
+
+    /// <summary>Moves copies of removed tracks out of Music/ into _Removed/ (kept, out of the way).</summary>
+    public Task<int> MoveRemovedAsync(string vaultRoot, CancellationToken ct = default) => HandleRemovedAsync(vaultRoot, delete: false, ct);
+
+    /// <summary>Deletes copies of removed tracks from the Vault for good.</summary>
+    public Task<int> DeleteRemovedAsync(string vaultRoot, CancellationToken ct = default) => HandleRemovedAsync(vaultRoot, delete: true, ct);
+
+    /// <summary>Deletes everything in _Removed. Returns the bytes freed.</summary>
+    public long EmptyRemovedFolder(string vaultRoot)
+    {
+        var folder = Path.Combine(vaultRoot, RemovedFolder);
+        var (_, bytes) = RemovedFolderStats(vaultRoot);
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        _logger.LogInformation("Vault: emptied {Folder} ({Bytes} bytes)", folder, bytes);
+        return bytes;
+    }
+
+    /// <summary>Whether each backup moves copies of removed tracks to _Removed automatically.</summary>
+    public async Task SetMoveRemovedOnBackupAsync(string vaultRoot, bool value, CancellationToken ct = default)
+    {
+        var manifest = await LoadManifestAsync(vaultRoot, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("This folder isn't an ORBIT Vault.");
+        manifest.MoveRemovedOnBackup = value;
+        await WriteJsonAtomicAsync(Path.Combine(vaultRoot, ManifestFile), manifest, ct).ConfigureAwait(false);
+    }
+
+    private async Task<int> HandleRemovedAsync(string vaultRoot, bool delete, CancellationToken ct)
+    {
+        var manifest = await LoadManifestAsync(vaultRoot, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("This folder isn't an ORBIT Vault.");
+        var index = await LoadIndexAsync(vaultRoot, ct).ConfigureAwait(false);
+        var removed = await FindRemovedAsync(vaultRoot, manifest, index, ct).ConfigureAwait(false);
+        int handled = HandleRemoved(vaultRoot, manifest, removed, delete);
+        var keep = index.Except(removed).ToList();
+        await SaveProgressAsync(vaultRoot, manifest, keep, ct).ConfigureAwait(false);
+        _logger.LogInformation("Vault: {Verb} {Count} copies of tracks no longer in the library", delete ? "deleted" : "moved to _Removed", handled);
+        return handled;
+    }
+
+    private int HandleRemoved(string vaultRoot, VaultManifest manifest, IReadOnlyList<VaultFileEntry> removed, bool delete)
+    {
+        int handled = 0;
+        foreach (var e in removed)
+        {
+            var root = manifest.Roots.FirstOrDefault(r => r.Id == e.RootId);
+            if (root == null) continue;
+            var copy = VaultCopyPath(vaultRoot, root, e.RelativePath);
+            try
+            {
+                if (!File.Exists(copy)) { handled++; continue; }
+                if (delete)
+                {
+                    File.Delete(copy);
+                }
+                else
+                {
+                    var target = Path.Combine(vaultRoot, RemovedFolder, root.Folder, e.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Move(copy, target, overwrite: true);
+                }
+                handled++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Vault: couldn't {Verb} {Path}", delete ? "delete" : "move", copy);
+            }
+        }
+        return handled;
+    }
+
+    private async Task<List<VaultFileEntry>> FindRemovedAsync(string vaultRoot, VaultManifest manifest, List<VaultFileEntry> index, CancellationToken ct)
+    {
+        HashSet<string> liveHashes;
+        await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
+            liveHashes = (await db.LibraryEntries.AsNoTracking().Select(e => e.UniqueHash).ToListAsync(ct).ConfigureAwait(false))
+                .ToHashSet(StringComparer.Ordinal);
+
+        // Also live: any copy a current library file maps to (AssignRoot on a scratch manifest copy, so
+        // planning never adds roots to the real one).
+        var (tracks, folders) = await LoadLibraryAsync(ct).ConfigureAwait(false);
+        var scratch = JsonSerializer.Deserialize<VaultManifest>(JsonSerializer.Serialize(manifest, Json), Json) ?? new VaultManifest();
+        var liveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in tracks)
+        {
+            var (root, relative) = AssignRoot(scratch, _local.Device.Id, folders, t.FilePath);
+            liveKeys.Add(Key(root.Id, relative));
+        }
+
+        return index.Where(e => !liveHashes.Contains(e.TrackHash) && !liveKeys.Contains(Key(e.RootId, e.RelativePath))).ToList();
+    }
+
+    private static (int Files, long Bytes) RemovedFolderStats(string vaultRoot)
+    {
+        var folder = Path.Combine(vaultRoot, RemovedFolder);
+        if (!Directory.Exists(folder)) return (0, 0);
+        var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+        return (files.Length, files.Sum(f => new FileInfo(f).Length));
     }
 
     /// <summary>

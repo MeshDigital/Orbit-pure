@@ -21,6 +21,9 @@ public sealed class VaultManifest
 
     /// <summary>When "Verify vault" last re-read every copy (null = never).</summary>
     public DateTime? LastVerifiedUtc { get; set; }
+
+    /// <summary>Each backup moves copies of tracks no longer in the library to _Removed (#656). Off: they stay.</summary>
+    public bool MoveRemovedOnBackup { get; set; }
 }
 
 /// <summary>A machine that has backed up to this Vault.</summary>
@@ -81,6 +84,9 @@ public sealed record VaultRootPlan(
 
 /// <summary>One library snapshot in the Vault (#655): the latest or an older dated one.</summary>
 public sealed record VaultSnapshotInfo(string Path, DateTime TakenUtc, bool IsLatest, int Tracks, int Playlists, int Cues);
+
+/// <summary>Copies in the Vault of tracks no longer in the library, and what _Removed holds (#656).</summary>
+public sealed record VaultRemovedPlan(int Copies, long Bytes, IReadOnlyList<string> Sample, int InRemovedFolder, long RemovedFolderBytes, bool MoveOnBackup);
 
 /// <summary>What restoring missing files did.</summary>
 public sealed record VaultRestoreFilesResult(

@@ -108,8 +108,19 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </Border>
-            <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding DecisionsSummary}"
-                       HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <!-- Search + quick filters (#656), in the same strip; Clear only while one is active -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+                <TextBox Text="{Binding SearchText}" Watermark="Search artist, title or path" Width="220" Height="28" MinHeight="28"
+                         Padding="8,0" VerticalContentAlignment="Center" FontSize="{StaticResource TextSizeBodySm}"/>
+                <ToggleButton Classes="chip" Content="Untagged" IsChecked="{Binding FilterUntagged}"
+                              ToolTip.Tip="Only files without artist or title"/>
+                <ToggleButton Classes="chip" Content="Lossless" IsChecked="{Binding FilterLossless}"
+                              ToolTip.Tip="Only FLAC, WAV, AIFF and ALAC files"/>
+                <ToggleButton Classes="chip" Content="In my library" IsChecked="{Binding FilterInLibrary}"
+                              ToolTip.Tip="Only files that match a track you already own"/>
+                <Button Classes="ghost small" Content="Clear" Command="{Binding ClearFiltersCommand}" IsVisible="{Binding HasActiveFilters}"
+                        ToolTip.Tip="Show every file in this lane again"/>
+            </StackPanel>
         </Grid>
 
         <!-- Where added files go, the space they need, and bulk actions for the shown lane -->
@@ -133,6 +144,8 @@
                 </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="caption mono" Text="{Binding DecisionsSummary}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                 <Button Classes="secondary small" Content="{Binding RetryFailedText}" Command="{Binding RetryFailedCommand}"
                         IsVisible="{Binding HasFailed}"
                         ToolTip.Tip="Check failed files again, or apply them again if the apply step failed"/>
@@ -238,10 +251,22 @@
 
         <!-- Column captions -->
         <Grid DockPanel.Dock="Top" ColumnDefinitions="32,3*,88,56,96,3*,184" Margin="8,4,8,4" IsVisible="{Binding HasRows}">
-            <TextBlock Grid.Column="1" Classes="caption" Text="TRACK · PATH ON DRIVE"/>
-            <TextBlock Grid.Column="2" Classes="caption" Text="FORMAT"/>
-            <TextBlock Grid.Column="3" Classes="caption" Text="TIME" HorizontalAlignment="Right" Margin="0,0,12,0"/>
-            <TextBlock Grid.Column="4" Classes="caption" Text="LANE"/>
+            <Button Grid.Column="1" Classes="ghost small" Padding="0" MinHeight="0" Command="{Binding SortCommand}" CommandParameter="Track"
+                    ToolTip.Tip="Sort by track (click again to reverse, a third time for drive order)">
+                <TextBlock Classes="caption" Text="{Binding SortTrackGlyph, StringFormat='TRACK · PATH ON DRIVE{0}'}"/>
+            </Button>
+            <Button Grid.Column="2" Classes="ghost small" Padding="0" MinHeight="0" Command="{Binding SortCommand}" CommandParameter="Format"
+                    ToolTip.Tip="Sort by format and bitrate">
+                <TextBlock Classes="caption" Text="{Binding SortFormatGlyph, StringFormat='FORMAT{0}'}"/>
+            </Button>
+            <Button Grid.Column="3" Classes="ghost small" Padding="0" MinHeight="0" Command="{Binding SortCommand}" CommandParameter="Time"
+                    HorizontalAlignment="Right" Margin="0,0,12,0" ToolTip.Tip="Sort by length">
+                <TextBlock Classes="caption" Text="{Binding SortTimeGlyph, StringFormat='TIME{0}'}"/>
+            </Button>
+            <Button Grid.Column="4" Classes="ghost small" Padding="0" MinHeight="0" Command="{Binding SortCommand}" CommandParameter="Lane"
+                    ToolTip.Tip="Sort by lane">
+                <TextBlock Classes="caption" Text="{Binding SortLaneGlyph, StringFormat='LANE{0}'}"/>
+            </Button>
             <TextBlock Grid.Column="5" Classes="caption" Text="WHY"/>
             <TextBlock Grid.Column="6" Classes="caption" Text="ACTION"/>
         </Grid>
