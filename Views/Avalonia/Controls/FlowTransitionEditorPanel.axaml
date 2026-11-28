@@ -203,7 +203,7 @@
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                                             <MenuItem Header="Save the mix-out as a memory cue" Command="{Binding ShareMixOutCommand}"
-                                                      ToolTip.Tip="Save this mix-out as a reusable memory cue in Workstation and Cue Forge. Other transitions keep their own timing."/>
+                                                      ToolTip.Tip="Save this mix-out as a reusable memory cue in Cue Forge. Other transitions keep their own timing."/>
                                             <MenuItem Header="Generate cues" Command="{Binding OutgoingEditor.GenerateCuesCommand}" CommandParameter="orbit"/>
                                             <MenuItem Header="Analyse again in Cue Forge" Command="{Binding FixOutgoingInCueForgeCommand}"/>
                                         </MenuFlyout>
@@ -367,7 +367,7 @@
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                                             <MenuItem Header="Save the mix-in as a memory cue" Command="{Binding ShareMixInCommand}"
-                                                      ToolTip.Tip="Save this mix-in as a reusable memory cue in Workstation and Cue Forge. Other transitions keep their own timing."/>
+                                                      ToolTip.Tip="Save this mix-in as a reusable memory cue in Cue Forge. Other transitions keep their own timing."/>
                                             <MenuItem Header="Generate cues" Command="{Binding IncomingEditor.GenerateCuesCommand}" CommandParameter="orbit"/>
                                             <MenuItem Header="Analyse again in Cue Forge" Command="{Binding FixIncomingInCueForgeCommand}"/>
                                         </MenuFlyout>

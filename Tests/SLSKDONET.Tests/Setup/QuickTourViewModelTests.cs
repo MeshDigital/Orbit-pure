@@ -8,27 +8,27 @@ namespace SLSKDONET.Tests.Setup;
 public class QuickTourViewModelTests
 {
     [Fact]
-    public void CoversTheTenMainAreas()
+    public void CoversTheNineMainAreas()
     {
-        Assert.Equal(10, QuickTourViewModel.AllSteps.Count);
-        Assert.Equal(new[] { "Search", "Downloads", "Import", "Library", "Analysis", "Cue Forge", "Flow Builder", "Edit Lab", "Workstation", "Settings" },
+        Assert.Equal(9, QuickTourViewModel.AllSteps.Count);
+        Assert.Equal(new[] { "Search", "Downloads", "Import", "Library", "Analysis", "Cue Forge", "Flow Builder", "Edit Lab", "Settings" },
             QuickTourViewModel.AllSteps.Select(s => s.Title));
     }
 
     [Fact]
-    public void AllVisible_WalksTenSteps_AndFinishMarksCompleted()
+    public void AllVisible_WalksNineSteps_AndFinishMarksCompleted()
     {
         var state = new FakeSetupState();
         var tour = new QuickTourViewModel(state, NullLogger.Instance);
         Assert.True(tour.Start(_ => true));
-        Assert.Equal("1 / 10", tour.PositionText);
+        Assert.Equal("1 / 9", tour.PositionText);
         Assert.Equal("NavSearch", tour.CurrentTarget);
 
-        for (var i = 0; i < 9; i++) tour.Next();
-        Assert.Equal("10 / 10", tour.PositionText);
+        for (var i = 0; i < 8; i++) tour.Next();
+        Assert.Equal("9 / 9", tour.PositionText);
         Assert.Equal("Finish", tour.NextLabel);
         tour.Back();
-        Assert.Equal("9 / 10", tour.PositionText);
+        Assert.Equal("8 / 9", tour.PositionText);
         tour.Next();
         tour.Next();
 
@@ -41,7 +41,7 @@ public class QuickTourViewModelTests
     {
         var tour = new QuickTourViewModel(new FakeSetupState(), NullLogger.Instance);
         // Collapsed EXPERIMENTAL group and no sidebar Settings: only the top-bar gear is visible for Settings.
-        var hidden = new[] { "NavCueForge", "NavEditLab", "NavFlowBuilder", "NavWorkstation", "NavSettings" };
+        var hidden = new[] { "NavCueForge", "NavEditLab", "NavFlowBuilder", "NavSettings" };
         Assert.True(tour.Start(name => !hidden.Contains(name)));
         Assert.Equal(6, tour.Count);
         Assert.Equal("1 / 6", tour.PositionText);
@@ -81,11 +81,11 @@ public class QuickTourViewModelTests
         var tour = new QuickTourViewModel(new FakeSetupState(), NullLogger.Instance);
         Assert.Equal(0.0, tour.Progress); // nothing started yet
         tour.Start(_ => true);
-        Assert.Equal(0.1, tour.Progress, 3); // 1 / 10
+        Assert.Equal(1.0 / 9, tour.Progress, 3); // 1 / 9
         tour.Next();
-        Assert.Equal(0.2, tour.Progress, 3); // 2 / 10
-        for (var i = 0; i < 8; i++) tour.Next();
-        Assert.Equal(1.0, tour.Progress, 3); // 10 / 10
+        Assert.Equal(2.0 / 9, tour.Progress, 3); // 2 / 9
+        for (var i = 0; i < 7; i++) tour.Next();
+        Assert.Equal(1.0, tour.Progress, 3); // 9 / 9
     }
 
     [Fact]

@@ -130,7 +130,8 @@
                         </MenuItem>
                         <MenuItem Header="Edit tags…" Command="{Binding RequestEditTagsCommand}"/>
                         <MenuItem Header="Add to playlist…" Command="{Binding AddToProjectCommand}"/>
-                        <MenuItem Header="Open in Workstation" Command="{Binding OpenWorkstationCommand}"/>
+                        <MenuItem Header="Locate file…" Command="{Binding LocateFileCommand}"
+                                  ToolTip.Tip="Point this track at its file after you moved or renamed it; cues, grid and analysis stay"/>
                         <MenuItem Header="Open in Edit Lab" Command="{Binding OpenInEditLabCommand}"/>
                         <MenuItem Header="Separate stems" Command="{Binding SeparateStemsCommand}"/>
                         <Separator/>

@@ -57,14 +57,14 @@ public class PlaylistTrackReadinessTests
     }
 
     [Fact]
-    public void CompletedTrackWithoutFilePath_OffersWorkstationRepair()
+    public void CompletedTrackWithoutFilePath_OffersLocateFile()
     {
         using var track = CreateTrack();
         track.Model.ResolvedFilePath = string.Empty;
 
         Assert.Equal("Locate file", track.PreparationStatus);
         Assert.True(track.NeedsFileRepair);
-        Assert.Same(track.OpenWorkstationCommand, track.PreparationRepairCommand);
+        Assert.Same(track.LocateFileCommand, track.PreparationRepairCommand);
     }
 
     [Fact]

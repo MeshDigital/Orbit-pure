@@ -233,18 +233,20 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 }
             }));
 
+        // The Workstation is retired (its jobs live in Cue Forge, Transitions and Edit Lab): stem
+        // requests open Edit Lab's stem rack, prep requests Cue Forge, "add to timeline" Transitions.
         _disposables.Add(_eventBus.GetEvent<OpenStemWorkspaceRequestEvent>()
-            .Subscribe(_ => Dispatcher.UIThread.Post(() =>
+            .Subscribe(evt => Dispatcher.UIThread.Post(() =>
             {
                 IsGlobalSidebarOpen = false;
-                _navigationService.NavigateTo("Workstation");
+                _navigationService.NavigateTo(evt.OpenStemRack ? "EditLab" : "CueForge");
             })));
 
         _disposables.Add(_eventBus.GetEvent<AddToTimelineRequestEvent>()
             .Subscribe(_ => Dispatcher.UIThread.Post(() =>
             {
                 IsGlobalSidebarOpen = false;
-                _navigationService.NavigateTo("Workstation");
+                _navigationService.NavigateTo("FlowBuilder");
             })));
 
         _disposables.Add(_eventBus.GetEvent<OpenConversationRequestedEvent>()
@@ -498,7 +500,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.RegisterPage("Intake", typeof(Avalonia.IntakePage));
         _navigationService.RegisterPage("Vault", typeof(Avalonia.VaultPage));
         _navigationService.RegisterPage("NowPlaying", typeof(Avalonia.NowPlayingPage));
-        _navigationService.RegisterPage("Workstation", typeof(Avalonia.WorkstationPage));
+        // "Workstation" is no longer a route (retired 2026-11-28); the page and its code stay for now.
         _navigationService.RegisterPage("EditLab", typeof(Avalonia.EditLabPage));
         _navigationService.RegisterPage("CueForge", typeof(Avalonia.CueForgePage));
         _navigationService.RegisterPage("Users", typeof(Avalonia.UsersPage));
@@ -844,7 +846,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 _eventBus.Publish(new ToastRequestedEvent(
                     "Labs kept on for your saved sets",
-                    "Sets, Workstation, and Edit Lab now live under Labs (Settings → Labs). We turned Labs on automatically because you have existing saved sets.",
+                    "Sets and Edit Lab now live under Labs (Settings → Labs). We turned Labs on automatically because you have existing saved sets.",
                     NotificationType.Information,
                     TimeSpan.FromSeconds(10)));
             }
@@ -1601,9 +1603,10 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.NavigateTo("Analysis");
     }
 
+    /// <summary>The retired Workstation's old entry points (and Decks/Timeline aliases) open Cue Forge.</summary>
     private void NavigateToWorkstation()
     {
-        _navigationService.NavigateTo("Workstation");
+        _navigationService.NavigateTo("CueForge");
     }
 
     /// <summary>Shows the Sets page, opened on the requested set when one is given.</summary>

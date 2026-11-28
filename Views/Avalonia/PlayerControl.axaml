@@ -200,10 +200,7 @@
                                     <MenuItem Header="Extract stems" Command="{Binding SeparateCurrentTrackStemsCommand}"/>
                                     <MenuItem Header="Open in inspector" Command="{Binding OpenCurrentTrackInspectorCommand}"/>
                                     <Separator/>
-                                    <MenuItem Header="Send to Workstation" Command="{Binding OpenCurrentTrackWorkstationCommand}"/>
                                     <MenuItem Header="Open in Flow" Command="{Binding OpenCurrentTrackFlowCommand}"/>
-                                    <MenuItem Header="Load to deck A" Command="{Binding LoadCurrentTrackToDeckACommand}"/>
-                                    <MenuItem Header="Load to deck B" Command="{Binding LoadCurrentTrackToDeckBCommand}"/>
                                     <Separator/>
                                     <MenuItem Header="Add to mix" Command="{Binding AddCurrentTrackToProjectCommand}"/>
                                     <MenuItem Header="Reveal in Explorer" Command="{Binding RevealCurrentTrackCommand}"/>

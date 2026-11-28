@@ -1724,14 +1724,14 @@ namespace SLSKDONET.ViewModels
         {
             if (CurrentTrack == null)
             {
-                PlaybackError = "Load a track before opening the workstation.";
+                PlaybackError = "Load a track first.";
                 HasPlaybackError = true;
                 return;
             }
 
             if (!CurrentTrack.IsCompleted || string.IsNullOrWhiteSpace(CurrentTrack.Model.ResolvedFilePath))
             {
-                PlaybackError = "Only completed local tracks can be sent to the workstation.";
+                PlaybackError = "Only completed local tracks can be opened for prep.";
                 HasPlaybackError = true;
                 return;
             }

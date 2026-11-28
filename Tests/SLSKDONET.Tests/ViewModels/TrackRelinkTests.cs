@@ -6,16 +6,17 @@ using Moq;
 using SLSKDONET.Data;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.ViewModels.Library;
 using SLSKDONET.ViewModels.Workstation;
 using Xunit;
 
 namespace SLSKDONET.Tests.ViewModels;
 
-public sealed class WorkstationTrackRelinkTests : IDisposable
+public sealed class TrackRelinkTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ORBIT_Relink_{Guid.NewGuid():N}");
 
-    public WorkstationTrackRelinkTests() => Directory.CreateDirectory(_tempDir);
+    public TrackRelinkTests() => Directory.CreateDirectory(_tempDir);
 
     public void Dispose()
     {
@@ -29,7 +30,7 @@ public sealed class WorkstationTrackRelinkTests : IDisposable
         var track = Track("stable-hash");
         var (library, files) = Dependencies(newPath);
 
-        var result = await WorkstationTrackRelink.RelinkAsync(track, library.Object, files.Object);
+        var result = await TrackRelink.RelinkAsync(track, library.Object, files.Object);
 
         Assert.Equal(TrackRelinkOutcome.Success, result.Outcome);
         Assert.Equal(newPath, result.FilePath);
@@ -42,7 +43,7 @@ public sealed class WorkstationTrackRelinkTests : IDisposable
         var track = Track("stable-hash");
         var (library, files) = Dependencies(null);
 
-        var result = await WorkstationTrackRelink.RelinkAsync(track, library.Object, files.Object);
+        var result = await TrackRelink.RelinkAsync(track, library.Object, files.Object);
 
         Assert.Equal(TrackRelinkOutcome.Cancelled, result.Outcome);
         library.Verify(service => service.UpdateTrackFilePathAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
@@ -55,7 +56,7 @@ public sealed class WorkstationTrackRelinkTests : IDisposable
         var track = Track("stable-hash");
         var (library, files) = Dependencies(missingPath);
 
-        var result = await WorkstationTrackRelink.RelinkAsync(track, library.Object, files.Object);
+        var result = await TrackRelink.RelinkAsync(track, library.Object, files.Object);
 
         Assert.Equal(TrackRelinkOutcome.InvalidFile, result.Outcome);
         library.Verify(service => service.UpdateTrackFilePathAsync(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
@@ -67,7 +68,7 @@ public sealed class WorkstationTrackRelinkTests : IDisposable
         var track = Track(string.Empty);
         var (library, files) = Dependencies(CreateAudioFile("unused.mp3"));
 
-        var result = await WorkstationTrackRelink.RelinkAsync(track, library.Object, files.Object);
+        var result = await TrackRelink.RelinkAsync(track, library.Object, files.Object);
 
         Assert.Equal(TrackRelinkOutcome.MissingIdentity, result.Outcome);
         files.VerifyNoOtherCalls();

@@ -7,7 +7,7 @@ using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Audio;
 
-namespace SLSKDONET.ViewModels.Workstation;
+namespace SLSKDONET.ViewModels.Library;
 
 internal enum TrackRelinkOutcome
 {
@@ -19,8 +19,9 @@ internal enum TrackRelinkOutcome
 
 internal sealed record TrackRelinkResult(TrackRelinkOutcome Outcome, string? FilePath = null);
 
-/// <summary>The side-effecting part of locating a moved track, kept separate from UI status updates.</summary>
-internal static class WorkstationTrackRelink
+/// <summary>The side-effecting part of locating a moved track, kept separate from UI status updates.
+/// Used by the Library's "Locate file…" (moved here from the retired Workstation).</summary>
+internal static class TrackRelink
 {
     public static async Task<TrackRelinkResult> RelinkAsync(
         PlaylistTrack track,

@@ -120,7 +120,6 @@ public class KeyboardProfile
             Bind(Key.F, KeyModifiers.Control, 0, KeyboardAction.SearchFocus),
 
             // Global navigation Ctrl+1-5 (mirrors existing shortcuts)
-            Bind(Key.D1, KeyModifiers.Control, 0, KeyboardAction.NavigateWorkstation),
             Bind(Key.D2, KeyModifiers.Control, 0, KeyboardAction.NavigateLibrary),
             Bind(Key.D3, KeyModifiers.Control, 0, KeyboardAction.NavigateDownloads),
             Bind(Key.D4, KeyModifiers.Control, 0, KeyboardAction.NavigateSearch),

@@ -35,7 +35,7 @@ namespace SLSKDONET.ViewModels
         public static string BuildTrackContextSummary(PlaylistTrackViewModel? track)
         {
             if (track == null)
-                return "Load a track to inspect analysis and send it to the workstation";
+                return "Load a track to inspect its analysis";
 
             var parts = new List<string>();
 
@@ -64,7 +64,7 @@ namespace SLSKDONET.ViewModels
         public static string BuildTrackWorkflowHint(PlaylistTrackViewModel? track)
         {
             if (track == null)
-                return "Queue a track to prep cues, inspect analysis, and route it into the workstation";
+                return "Queue a track to prep cues and inspect its analysis";
 
             var parts = new List<string>();
             parts.Add(track.IsCompleted
@@ -84,17 +84,17 @@ namespace SLSKDONET.ViewModels
         public static string BuildWorkstationPrepSummary(PlaylistTrackViewModel? track)
         {
             if (track == null)
-                return "Prep a track to route it into the workstation";
+                return "No track loaded";
 
             if (!track.IsCompleted)
-                return "Finish the download before workstation prep";
+                return "Finish the download first";
 
             bool hasPersistedCues = track.HasCues || !string.IsNullOrWhiteSpace(track.Model?.CuePointsJson);
             bool hasPersistedStems = HasPersistedStems(track);
 
             var parts = new List<string>
             {
-                track.HasAnalysisData && hasPersistedCues ? "Workstation ready" : track.HasAnalysisData ? "Analysis loaded" : "Analyze for waveform and timing",
+                track.HasAnalysisData && hasPersistedCues ? "Ready to mix" : track.HasAnalysisData ? "Analysis loaded" : "Analyze for waveform and timing",
                 hasPersistedCues ? "cue jumps ready" : "cue prep recommended",
                 hasPersistedStems ? "stem rack ready" : "stems on demand"
             };

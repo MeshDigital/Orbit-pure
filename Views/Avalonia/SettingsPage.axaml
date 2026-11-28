@@ -1453,12 +1453,12 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Labs experimental sets workstation edit lab knowledge agents'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Labs experimental sets edit lab knowledge agents'}">
                             <TextBlock Classes="section" Text="LABS"/>
                             <Border Classes="card">
                                 <Grid Classes="row" ColumnDefinitions="*,Auto">
                                     <StackPanel Classes="label">
-                                        <TextBlock Classes="body" Text="Enable Labs (Sets, Workstation, Edit Lab)"/>
+                                        <TextBlock Classes="body" Text="Enable Labs (Sets, Edit Lab)"/>
                                         <TextBlock Classes="caption" TextWrapping="Wrap"
                                                    Text="Shows the Labs section in the sidebar immediately. Background knowledge agents also follow this setting and take effect after a restart."/>
                                     </StackPanel>

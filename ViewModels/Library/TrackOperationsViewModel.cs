@@ -99,7 +99,8 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     public System.Windows.Input.ICommand AnalyseTrackCommand { get; }
     public System.Windows.Input.ICommand OpenAuditLogCommand { get; }
     /// <summary>Loads the track into the focused Workstation deck without starting playback.</summary>
-    public System.Windows.Input.ICommand OpenInWorkstationCommand { get; }
+    /// <summary>"Locate file…" for the clicked or lead-selected track (moved here from the retired Workstation).</summary>
+    public System.Windows.Input.ICommand LocateFileCommand { get; }
     public System.Windows.Input.ICommand OpenInCueForgeCommand { get; }
     /// <summary>New Edit Lab project with the track as its base, then shows the Edit Lab.</summary>
     public System.Windows.Input.ICommand OpenInEditLabCommand { get; }
@@ -190,7 +191,9 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         RegenerateCuesCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteRegenerateCues);
         RefreshBpmFromTagsCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteRefreshBpmFromTags);
         OpenAuditLogCommand = new RelayCommand<PlaylistTrackViewModel>(ExecuteOpenAuditLog);
-        OpenInWorkstationCommand = new RelayCommand<PlaylistTrackViewModel>(ExecuteOpenInWorkstation);
+        LocateFileCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(t => LocateFileAsync((t ?? LibraryViewModel?.Tracks.LeadSelectedTrack)?.Model));
+        _locateSubscription = eventBus.GetEvent<LocateTrackFileRequestEvent>()
+            .Subscribe(evt => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LocateFileAsync(evt.Track)));
         OpenInCueForgeCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteOpenInCueForge);
         OpenInEditLabCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteOpenInEditLab);
         SetColorTagCommand = new RelayCommand<string>(ExecuteSetColorTag);
@@ -966,23 +969,46 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             "Library.TrackSelection.AuditLog"));
     }
 
-    private void ExecuteOpenInWorkstation(PlaylistTrackViewModel? track)
+    private IDisposable? _locateSubscription;
+
+    /// <summary>
+    /// Lets the user pick the moved or renamed file for a track and re-points the library at it;
+    /// cues, grids and analysis stay attached (they're keyed by the track, not the path).
+    /// </summary>
+    internal async Task LocateFileAsync(PlaylistTrack? track)
     {
-        track ??= LibraryViewModel?.Tracks.LeadSelectedTrack;
         if (track == null)
         {
-            _notificationService.Show("Workstation", "Select a track to prepare in Workstation.", NotificationType.Warning);
+            _notificationService.Show("Locate file", "Select a track first.", NotificationType.Warning);
             return;
         }
-
-        if (!track.OpenWorkstationCommand.CanExecute(null))
+        try
         {
-            _notificationService.Show("Workstation", "This track is not available for preparation yet.", NotificationType.Warning);
-            return;
+            var result = await TrackRelink.RelinkAsync(track, _libraryService, _fileInteractionService);
+            switch (result.Outcome)
+            {
+                case TrackRelinkOutcome.Cancelled:
+                    return;
+                case TrackRelinkOutcome.InvalidFile:
+                    _notificationService.Show("Locate file", "That file doesn't exist. Nothing was changed.", NotificationType.Warning);
+                    return;
+                case TrackRelinkOutcome.MissingIdentity:
+                    _notificationService.Show("Locate file", "This row has no library identity yet, so it can't be re-pointed safely. Nothing was changed.", NotificationType.Warning);
+                    return;
+            }
+            track.ResolvedFilePath = result.FilePath!;
+            track.Status = TrackStatus.Downloaded;
+            if (track.AvailabilityState is TrackAvailabilityState.Ghost or TrackAvailabilityState.QueuedForDownload or TrackAvailabilityState.Downloading)
+                track.AvailabilityState = TrackAvailabilityState.LocalUnanalyzed;
+            _notificationService.Show("File located",
+                $"{track.Artist} – {track.Title} now points at {System.IO.Path.GetFileName(result.FilePath)}. Cues, grid and analysis were kept.",
+                NotificationType.Success);
         }
-
-        // Use the row's established handoff so context-menu and inspector actions behave identically.
-        track.OpenWorkstationCommand.Execute(null);
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Locate file failed for {Hash}", track.TrackUniqueHash);
+            _notificationService.Show("Locate file failed", ex.Message, NotificationType.Error);
+        }
     }
 
     /// <summary>
@@ -1129,6 +1155,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         if (_isDisposed) return;
+        _locateSubscription?.Dispose();
         if (_healthChangedHandler != null)
         {
             _dependencyHealthService.HealthChanged -= _healthChangedHandler;

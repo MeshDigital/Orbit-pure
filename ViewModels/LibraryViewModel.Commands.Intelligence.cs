@@ -464,27 +464,6 @@ public partial class LibraryViewModel
         Tracks.UpdateSelection(new[] { first, second });
     }
 
-    private void ExecuteOpenSelectedPairInWorkstation()
-    {
-        var selectedModels = Tracks.SelectedTracks
-            .Take(2)
-            .Where(track => track.Model != null)
-            .Select(track => track.Model)
-            .ToList();
-
-        if (selectedModels.Count < 2)
-        {
-            _notificationService.Show("Double Inspector", "Select two tracks first.", NotificationType.Information);
-            return;
-        }
-
-        _eventBus.Publish(new AddToTimelineRequestEvent(selectedModels));
-        _notificationService.Show(
-            "Double Inspector",
-            "Sent selected pair to Workstation timeline.",
-            NotificationType.Success);
-    }
-
     private void ExecuteAnalyzeSelectedPair()
     {
         var selected = Tracks.SelectedTracks.Take(2).ToList();
