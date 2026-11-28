@@ -2,6 +2,7 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.ReactiveUI;
 using Avalonia.Threading;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,7 @@ Environment.SetEnvironmentVariable("ORBIT_DB_PATH", Path.Combine(temp, "library.
 AppBuilder.Configure<SLSKDONET.App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+    .UseReactiveUI() // as the app does: ReactiveUI's main-thread scheduler is Avalonia's UI thread
     .SetupWithoutStarting();
 
 int width = 1440, height = 900;
@@ -36,6 +38,8 @@ try
     var only = Environment.GetEnvironmentVariable("SNAP_ONLY");
     if (only is null or "intake") Intake(output, temp, width, height);
     if (only is null or "vault") Vault(output, temp, width, height);
+    // Opt-in: builds ORBIT's real services on a throwaway profile (slow).
+    if (only == "workstation") WorkstationSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only is null or "cueforge")
     {
         CueForgeSnapshots.Render(output, width, height, (c, t, p, w, h, a, p2) => Snap(c, t, p, w, h, a, p2));
