@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using Moq;
 using SLSKDONET.Models;
@@ -10,9 +11,8 @@ namespace SLSKDONET.Tests.ViewModels;
 /// <summary>
 /// Covers PlayerViewModel.PeekNextIndex/SchedulePreloadNext — the logic that decides which
 /// track (if any) to hand the audio engine ahead of time for gapless/crossfade transitions.
-/// Shuffle mode is deliberately excluded from preloading because the real pick has side effects
-/// (recorded into shuffle history) that must only happen once, at the moment playback actually
-/// advances — these tests lock that boundary in.
+/// Shuffle draws its next track ahead of time (so it can be preloaded and mixed into) and only
+/// records shuffle history when that track actually starts.
 /// </summary>
 public class PlayerViewModelGaplessPreloadTests
 {
@@ -23,6 +23,7 @@ public class PlayerViewModelGaplessPreloadTests
         playerService = new Mock<IAudioPlayerService>();
         SetField(sut, "_playerService", playerService.Object);
         SetField(sut, "<Queue>k__BackingField", new System.Collections.ObjectModel.ObservableCollection<PlaylistTrackViewModel>());
+        SetField(sut, "_shuffleHistory", new List<int>());
 
         return sut;
     }
@@ -139,29 +140,70 @@ public class PlayerViewModelGaplessPreloadTests
     }
 
     [Fact]
-    public void PeekNextIndex_ReturnsNull_WhenShuffling()
+    public void PeekNextIndex_WhenShuffling_DrawsAnotherPlayableTrack_AndKeepsIt()
     {
+        // Shuffle used to return no next track, so nothing was preloaded and Auto-Mix never mixed.
         var sut = CreateSut(out _);
-        sut.Queue.Add(CreateTrack("a.mp3"));
-        sut.Queue.Add(CreateTrack("b.mp3"));
+        sut.Queue.Add(CreateTrack("s-a.mp3"));
+        sut.Queue.Add(CreateTrack("s-gone.mp3", exists: false));
+        sut.Queue.Add(CreateTrack("s-c.mp3"));
+        sut.Queue.Add(CreateTrack("s-d.mp3"));
         SetField(sut, "_currentQueueIndex", 0);
         SetProperty(sut, nameof(PlayerViewModel.IsShuffling), true);
 
-        Assert.Null(InvokePeekNextIndex(sut));
+        var first = InvokePeekNextIndex(sut);
+
+        Assert.Contains(first, new int?[] { 2, 3 });
+        for (int i = 0; i < 20; i++) Assert.Equal(first, InvokePeekNextIndex(sut)); // the planned pair stays put
+        Assert.Empty(GetField<List<int>>(sut, "_shuffleHistory")); // peeking doesn't record anything
     }
 
     [Fact]
-    public void SchedulePreloadNext_CancelsPreload_WhenShuffling()
+    public void PeekNextIndex_WhenShuffling_AvoidsRecentlyPlayedTracks()
+    {
+        var sut = CreateSut(out _);
+        for (int i = 0; i < 4; i++) sut.Queue.Add(CreateTrack($"r-{i}.mp3"));
+        SetField(sut, "_currentQueueIndex", 0);
+        GetField<List<int>>(sut, "_shuffleHistory").AddRange(new[] { 1, 2 });
+        SetProperty(sut, nameof(PlayerViewModel.IsShuffling), true);
+
+        Assert.Equal(3, InvokePeekNextIndex(sut));
+    }
+
+    [Fact]
+    public void WhenTheShufflePickStarts_ItIsRecorded_AndANewPickIsDrawn()
+    {
+        var sut = CreateSut(out _);
+        for (int i = 0; i < 3; i++) sut.Queue.Add(CreateTrack($"c-{i}.mp3"));
+        SetField(sut, "_currentQueueIndex", 0);
+        SetProperty(sut, nameof(PlayerViewModel.IsShuffling), true);
+        var picked = InvokePeekNextIndex(sut)!.Value;
+
+        SetField(sut, "_currentQueueIndex", picked);
+        typeof(PlayerViewModel).GetMethod("ConsumeShufflePick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, new object[] { picked });
+
+        Assert.Equal(new[] { picked }, GetField<List<int>>(sut, "_shuffleHistory"));
+        var next = InvokePeekNextIndex(sut);
+        Assert.NotNull(next);
+        Assert.NotEqual(picked, next);
+    }
+
+    [Fact]
+    public void SchedulePreloadNext_WhenShuffling_PreloadsTheShufflePick()
     {
         var sut = CreateSut(out var playerService);
-        sut.Queue.Add(CreateTrack("a.mp3"));
-        sut.Queue.Add(CreateTrack("b.mp3"));
+        sut.Queue.Add(CreateTrack("p-a.mp3"));
+        sut.Queue.Add(CreateTrack("p-b.mp3"));
         SetField(sut, "_currentQueueIndex", 0);
         SetProperty(sut, nameof(PlayerViewModel.IsShuffling), true);
 
         InvokeSchedulePreloadNext(sut);
 
-        playerService.Verify(p => p.CancelPreload(), Times.AtLeastOnce);
-        playerService.Verify(p => p.PreloadNext(It.IsAny<string>(), It.IsAny<double?>(), It.IsAny<SLSKDONET.Models.Timeline.TransitionModel?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<string?>()), Times.Never);
+        var expected = sut.Queue[1].Model!.ResolvedFilePath;
+        playerService.Verify(p => p.PreloadNext(expected, It.IsAny<double?>(), It.IsAny<SLSKDONET.Models.Timeline.TransitionModel?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<string?>()), Times.AtLeastOnce);
     }
+
+    private static T GetField<T>(object instance, string name) =>
+        (T)(instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new System.InvalidOperationException($"Field not found: {name}")).GetValue(instance)!;
 }

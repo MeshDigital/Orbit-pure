@@ -312,9 +312,10 @@ namespace SLSKDONET.ViewModels
             }
             else if (IsShuffling)
             {
-                nextIndex = GetRandomTrackIndex();
-                for (int attempt = 0; attempt < 10 && !IsPlayableQueueItem(nextIndex); attempt++)
-                    nextIndex = GetRandomTrackIndex();
+                // The shuffle pick drawn ahead of time (and already preloaded and mixed into), so
+                // "next" plays the track the transition was planned for. Nothing else playable:
+                // play the current track again, as shuffle always has.
+                nextIndex = PeekShuffleIndex() ?? CurrentQueueIndex;
             }
             else
             {
@@ -434,6 +435,7 @@ namespace SLSKDONET.ViewModels
         {
             CurrentQueueIndex = index;
             CurrentTrack = track;
+            ConsumeShufflePick(index);
 
             // CurrentFilePath prefers this cached path over CurrentTrack's, and it used to be set
             // only by LoadTrackCore. OnTrackAdvanced (the engine promoting its preloaded deck on a
@@ -765,22 +767,66 @@ namespace SLSKDONET.ViewModels
         }
 
         /// <summary>
-        /// Determines the next queue index without mutating any state (in particular, without
-        /// touching shuffle history) so it's safe to call speculatively for preloading. Shuffle
-        /// mode intentionally returns null — the actual pick has side effects (recorded into
-        /// shuffle history) that must only happen once, at the moment playback truly advances.
+        /// Determines the next queue index so it can be preloaded and mixed into, in the same order
+        /// PlayNextTrack decides it. Safe to call speculatively: shuffle history is only written when
+        /// a track actually starts (ConsumeShufflePick).
         /// </summary>
         private int? PeekNextIndex()
         {
             if (!Queue.Any()) return null;
-            if (IsShuffling) return null;
             if (RepeatMode == RepeatMode.One) return CurrentQueueIndex;
 
             // Flow plans the order while it is active, so the deck preloaded for the crossfade is the
             // track Flow actually picked — not merely "whatever came next in the queue".
             if (PeekFlowNextIndex() is int flowIndex) return flowIndex;
 
+            if (IsShuffling) return PeekShuffleIndex();
+
             return NextPlayableIndex(CurrentQueueIndex + 1, wrap: RepeatMode == RepeatMode.All);
+        }
+
+        /// <summary>The shuffled track drawn to play next (kept by reference: the queue can be edited).</summary>
+        private PlaylistTrackViewModel? _shuffleUpNext;
+
+        /// <summary>
+        /// The track shuffle plays next, drawn once and then kept until it starts, so it can be
+        /// preloaded and Auto-Mix can plan the transition into it. Shuffle used to decide only at
+        /// the moment of advancing, so nothing was preloaded and every shuffled track change was a
+        /// cold cut with no mix. Avoids the current track and, when it can, recently played ones.
+        /// </summary>
+        private int? PeekShuffleIndex()
+        {
+            if (_shuffleUpNext is { } kept)
+            {
+                int keptIndex = Queue.IndexOf(kept);
+                if (keptIndex >= 0 && keptIndex != CurrentQueueIndex && IsPlayableQueueItem(keptIndex))
+                    return keptIndex;
+            }
+
+            var candidates = Enumerable.Range(0, Queue.Count)
+                .Where(i => i != CurrentQueueIndex && IsPlayableQueueItem(i))
+                .ToList();
+            if (candidates.Count == 0)
+            {
+                _shuffleUpNext = null;
+                return null;
+            }
+
+            var notRecent = candidates.Where(i => !_shuffleHistory.Contains(i)).ToList();
+            var pool = notRecent.Count > 0 ? notRecent : candidates;
+            int pick = pool[Random.Shared.Next(pool.Count)];
+            _shuffleUpNext = Queue[pick];
+            return pick;
+        }
+
+        /// <summary>A track started: while shuffling, remember it (last 10) and draw a fresh next pick.</summary>
+        private void ConsumeShufflePick(int startedIndex)
+        {
+            _shuffleUpNext = null;
+            if (!IsShuffling) return;
+            _shuffleHistory.Add(startedIndex);
+            if (_shuffleHistory.Count > 10)
+                _shuffleHistory.RemoveAt(0);
         }
 
         /// <summary>
@@ -852,37 +898,13 @@ namespace SLSKDONET.ViewModels
             return CurrentQueueIndex > 0;
         }
         
-        private int GetRandomTrackIndex()
-        {
-            if (Queue.Count <= 1) return 0;
-            
-            var random = new Random();
-            int nextIndex;
-            int attempts = 0;
-            
-            do
-            {
-                nextIndex = random.Next(Queue.Count);
-                attempts++;
-            }
-            while (_shuffleHistory.Contains(nextIndex) && attempts < 10);
-            
-            // Track shuffle history (last 10 tracks)
-            _shuffleHistory.Add(nextIndex);
-            if (_shuffleHistory.Count > 10)
-            {
-                _shuffleHistory.RemoveAt(0);
-            }
-            
-            return nextIndex;
-        }
-        
         private void ToggleShuffle()
         {
             IsShuffling = !IsShuffling;
             if (!IsShuffling)
             {
                 _shuffleHistory.Clear();
+                _shuffleUpNext = null;
                 return;
             }
 
