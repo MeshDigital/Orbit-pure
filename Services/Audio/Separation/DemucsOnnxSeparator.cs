@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -11,15 +12,21 @@ using SLSKDONET.Models.Stem;
 namespace SLSKDONET.Services.Audio.Separation;
 
 /// <summary>
-/// IStemSeparator implementation using the Demucs v4 "4-stem" ONNX model.
-/// Produces four stems: Vocals, Drums, Bass, Other.
+/// IStemSeparator implementation running Demucs v4 ONNX models: Vocals, Drums, Bass, Other.
+/// The model set comes from <see cref="DemucsModelManager"/>: the htdemucs_ft bag (one specialist network
+/// per stem, each contributing only its own stem), the single htdemucs network, or a legacy export.
 ///
-/// GPU acceleration via DirectML (Windows) with automatic CPU fallback.
-/// Model: demucs-4s.onnx — MIT license.
+/// The networks are trained at 44.1 kHz, so audio at any other rate is resampled to 44.1 kHz on the way
+/// in and the stems back to the file's rate on the way out.
+///
+/// GPU acceleration via DirectML (Windows) with automatic CPU fallback. MIT-licensed models.
 /// </summary>
 public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 {
     private const string InputNodeName = "mix";
+
+    /// <summary>The rate every Demucs v4 network is trained and evaluated at.</summary>
+    public const int ModelSampleRate = 44_100;
 
     /// <summary>Chunk length used when the ONNX graph doesn't declare a fixed sample count
     /// (dynamic input shape). Matches the segment length Demucs models are typically trained/
@@ -39,72 +46,113 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
             { "vocals", StemType.Vocals },
         };
 
+    /// <summary>
+    /// Row order of a combined output tensor (1, sources, 2, samples): Demucs's source order, plus guitar
+    /// and piano for the 6-stem model (guitar has no <see cref="StemType"/>, so it is not kept).
+    /// </summary>
+    internal static readonly StemType?[] CombinedSourceOrder = { StemType.Drums, StemType.Bass, StemType.Other, StemType.Vocals, null, StemType.Piano };
+
+    /// <summary>Where a stem comes from in a model's outputs: a named output (Row -1) or a row of a combined one.</summary>
+    internal readonly record struct StemSlot(string OutputName, int Row, StemType Stem);
+
     private readonly DemucsModelManager _modelManager;
     private readonly ILogger<DemucsOnnxSeparator>? _logger;
     private readonly object _sessionLock = new();
-    private InferenceSession? _session;
+    private readonly Dictionary<string, (InferenceSession Session, bool OnGpu)> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _gpuFailed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _preferCpu;
 
-    // DemucsOnnxSeparator is a DI singleton — this one session is shared across the whole app,
+    // DemucsOnnxSeparator is a DI singleton — its sessions are shared across the whole app,
     // but the analysis pipeline processes many tracks concurrently. Concurrent Run() calls on one
     // session under the DirectML (GPU) execution provider crashed the whole process natively
     // elsewhere in this codebase (see DiscogsEffnetEmbeddingExtractor/EffnetClassifierHeadService)
     // — a managed try/catch alone can't stop that, only serializing Run() calls does.
     private readonly SemaphoreSlim _inferenceLock = new(1, 1);
 
-    public string Name => "Demucs v4 ONNX (4-stem)";
+    public string Name => $"Demucs v4 ONNX ({_modelManager.SetName})";
 
     public bool IsAvailable => _modelManager.IsAvailable
         && SLSKDONET.Services.Platform.HardwareCapabilities.Allows(SLSKDONET.Services.Platform.HardwareFeature.StemSeparation);
 
     public string ModelTag => _modelManager.ModelTag;
 
+    /// <summary>The execution provider of the last session created ("DirectML", "CPU", …), for tools.</summary>
+    public string? ExecutionProvider { get; private set; }
+
     public DemucsOnnxSeparator() : this(new DemucsModelManager(), null) { }
 
     public DemucsOnnxSeparator(DemucsModelManager modelManager, ILogger<DemucsOnnxSeparator>? logger = null)
+        : this(modelManager, logger, preferCpu: false) { }
+
+    /// <param name="preferCpu">Skip the GPU provider (benchmarks comparing CPU and GPU).</param>
+    public DemucsOnnxSeparator(DemucsModelManager modelManager, ILogger<DemucsOnnxSeparator>? logger, bool preferCpu)
     {
         _modelManager = modelManager;
         _logger = logger;
+        _preferCpu = preferCpu;
     }
 
     /// <summary>
-    /// Returns the shared inference session, creating it on first use. The ONNX model
-    /// (and its DirectML/CPU execution provider setup) is expensive to load — reusing
-    /// one session across every separation call instead of recreating it per-track is
-    /// the difference between paying that cost once per app run vs. once per track.
+    /// Returns the shared inference session for one model file, creating it on first use. A model
+    /// (and its DirectML/CPU execution provider setup) is expensive to load — reusing one session
+    /// across every separation call instead of recreating it per-track is the difference between
+    /// paying that cost once per app run vs. once per track.
     /// <see cref="InferenceSession.Run"/> is NOT safe to call concurrently under the DirectML
     /// execution provider (confirmed elsewhere in this codebase) — callers must serialize
-    /// through <see cref="_inferenceLock"/> around every Run() call on this shared session.
+    /// through <see cref="_inferenceLock"/> around every Run() call.
     /// </summary>
-    private InferenceSession GetOrCreateSession()
+    private (InferenceSession Session, bool OnGpu) GetOrCreateSession(string modelPath)
     {
-        if (_session != null) return _session;
-
         lock (_sessionLock)
         {
-            if (_session != null) return _session;
-
-            using var sessionOptions = new SessionOptions();
-            if (SLSKDONET.Services.Platform.OnnxExecutionProviderHelper.TryEnableHardwareProvider(sessionOptions, dmlDeviceId: 0, out var provider, out var dmlError))
-            {
-                _logger?.LogInformation("Demucs ONNX: {Provider} (GPU) execution provider enabled.", provider);
-            }
-            else if (dmlError is not null)
-            {
-                _logger?.LogWarning(dmlError, "Demucs ONNX: DirectML unavailable, falling back to CPU. Stem separation will be slower.");
-            }
-            else
-            {
-                _logger?.LogInformation("Demucs ONNX: using CPU execution provider.");
-            }
+            if (_sessions.TryGetValue(modelPath, out var existing)) return existing;
 
             var integrity = _modelManager.CheckIntegrity();
             if (integrity is not (DemucsModelIntegrity.Verified or DemucsModelIntegrity.Unpinned))
                 throw new InvalidOperationException(_modelManager.UnusableReason() ?? "Demucs model integrity check failed");
             if (integrity == DemucsModelIntegrity.Unpinned)
-                _logger?.LogWarning("Demucs ONNX: loading an unverified model (no checksum pinned yet), SHA-256 {Sha256}", _modelManager.Sha256);
-            _session = new InferenceSession(_modelManager.ModelPath, sessionOptions);
-            return _session;
+                _logger?.LogWarning("Demucs ONNX: loading an unverified model (no checksum pinned), {Path}", modelPath);
+
+            using var sessionOptions = new SessionOptions();
+            bool onGpu = false;
+            if (_preferCpu || _gpuFailed.Contains(modelPath))
+            {
+                ExecutionProvider = "CPU";
+            }
+            else if (SLSKDONET.Services.Platform.OnnxExecutionProviderHelper.TryEnableHardwareProvider(sessionOptions, dmlDeviceId: 0, out var provider, out var dmlError))
+            {
+                ExecutionProvider = provider.ToString();
+                onGpu = true;
+                _logger?.LogInformation("Demucs ONNX: {Provider} (GPU) execution provider enabled.", provider);
+            }
+            else
+            {
+                ExecutionProvider = "CPU";
+                if (dmlError is not null)
+                    _logger?.LogWarning(dmlError, "Demucs ONNX: DirectML unavailable, falling back to CPU. Stem separation will be slower.");
+                else
+                    _logger?.LogInformation("Demucs ONNX: using CPU execution provider.");
+            }
+
+            var session = new InferenceSession(modelPath, sessionOptions);
+            _sessions[modelPath] = (session, onGpu);
+            return (session, onGpu);
         }
+    }
+
+    /// <summary>
+    /// The GPU session failed: drop it and use the CPU for this model from now on. DirectML can't run the
+    /// htdemucs exports on an 8 GB RTX 5060 laptop GPU or its Intel UHD (out of memory in its fused graph;
+    /// with fusion off a chunk takes minutes; tested 2026-11-29), and the whole separation used to fail.
+    /// </summary>
+    private void FallBackToCpu(string modelPath, Exception error)
+    {
+        lock (_sessionLock)
+        {
+            _gpuFailed.Add(modelPath);
+            if (_sessions.Remove(modelPath, out var failed)) failed.Session.Dispose();
+        }
+        _logger?.LogWarning(error, "Demucs ONNX: the GPU couldn't run {Model}; using the CPU for it from now on (slower).", Path.GetFileName(modelPath));
     }
 
     /// <inheritdoc />
@@ -138,9 +186,9 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
     {
         Directory.CreateDirectory(outputDir);
 
-        // ── 1. Load and normalise audio ───────────────────────────────────
+        // ── 1. Load audio as interleaved stereo at the model's rate ──────
         float[] audio;
-        int sampleRate, channels, totalFrames;
+        int sampleRate, channels;
 
         using (var reader = SLSKDONET.Services.Audio.PlayableAudio.Open(inputPath, out _)) // AIFF-C/Opus/odd FLAC: ffmpeg-decoded copy
         {
@@ -149,35 +197,82 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
             var buf     = new float[reader.Length / sizeof(float)];
             int read    = reader.Read(buf, 0, buf.Length);
             audio       = buf[..read];
-            totalFrames = read / channels;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Convert to stereo interleaved (Demucs ONNX input shape is [1, 2, samples])
-        float[] stereo = ToStereoInterleaved(audio, totalFrames, channels);
+        // Demucs ONNX input shape is [1, 2, samples]; the networks only know 44.1 kHz.
+        float[] stereo = ToStereoInterleaved(audio, audio.Length / Math.Max(1, channels), channels);
+        if (sampleRate != ModelSampleRate)
+            stereo = ResampleInterleavedStereo(stereo, sampleRate, ModelSampleRate);
 
-        // ── 2. Chunked ONNX inference with weighted overlap-add ───────────
+        // ── 2. Run every model file of the set ─────────────────────────────
+        var stems = new Dictionary<StemType, float[]>();
+        foreach (var file in _modelManager.Files)
+        {
+            foreach (var (stem, buffer) in SeparateWithModel(file, stereo, cancellationToken))
+                stems[stem] = buffer;
+        }
+
+        if (stems.Count == 0)
+            throw new InvalidOperationException("The stem separation model produced no stems. Nothing was written.");
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // ── 3. Write stems to WAV at the file's own rate ────────────────────
+        var stemFiles = new Dictionary<StemType, string>();
+        foreach (var (stemType, modelRateBuf) in stems)
+        {
+            var buf = sampleRate == ModelSampleRate ? modelRateBuf : ResampleInterleavedStereo(modelRateBuf, ModelSampleRate, sampleRate);
+            string path = Path.Combine(outputDir, $"{stemType.ToString().ToLowerInvariant()}.wav");
+            using var writer = new NAudio.Wave.WaveFileWriter(
+                path, new NAudio.Wave.WaveFormat(sampleRate, 2));
+            writer.WriteSamples(buf, 0, buf.Length);
+
+            stemFiles[stemType] = path;
+        }
+
+        return stemFiles;
+    }
+
+    /// <summary>Runs one model file, on the GPU when it can and otherwise (or after a GPU failure) on the CPU.</summary>
+    private Dictionary<StemType, float[]> SeparateWithModel(DemucsModelFile file, float[] stereo, CancellationToken cancellationToken)
+    {
+        var (session, onGpu) = GetOrCreateSession(file.Path);
+        try
+        {
+            return RunModel(file, session, stereo, cancellationToken);
+        }
+        catch (OnnxRuntimeException ex) when (onGpu)
+        {
+            FallBackToCpu(file.Path, ex);
+            return RunModel(file, GetOrCreateSession(file.Path).Session, stereo, cancellationToken);
+        }
+    }
+
+    /// <summary>Chunked inference of one model file with weighted overlap-add; returns its stems (interleaved stereo).</summary>
+    private Dictionary<StemType, float[]> RunModel(DemucsModelFile file, InferenceSession session, float[] stereo, CancellationToken cancellationToken)
+    {
         // Running the whole track through in one shot doesn't match how Demucs models are
         // trained/evaluated (fixed-length segments) and scales memory with track length.
         // Chunk into overlapping segments, run each through the model, and stitch the results
         // back together with a tapered window so chunk boundaries don't produce audible seams.
-        var session = GetOrCreateSession();
-        int segmentSamples = ResolveSegmentSamples(session, sampleRate, totalFrames);
+        var slots = MapOutputs(
+            session.OutputMetadata.Select(o => (o.Key, o.Value.Dimensions)).ToList(),
+            file.Specialist);
+
+        int totalFrames = stereo.Length / 2;
+        int segmentSamples = ResolveSegmentSamples(session, ModelSampleRate, totalFrames);
         int overlapSamples = segmentSamples >= totalFrames ? 0 : Math.Max(1, (int)(segmentSamples * OverlapRatio));
         int strideSamples  = Math.Max(1, segmentSamples - overlapSamples);
         float[] window     = BuildOverlapWindow(segmentSamples);
 
-        var stemOutputs = new Dictionary<StemType, float[]>();
-        foreach (var stemType in OutputNodeToStemType.Values)
-        {
-            stemOutputs.TryAdd(stemType, new float[totalFrames * 2]);
-        }
+        var outputs = slots.Select(s => s.Stem).Distinct().ToDictionary(s => s, _ => new float[totalFrames * 2]);
         var weightAccum = new float[totalFrames];
 
         _logger?.LogDebug(
-            "Demucs ONNX: separating {Frames} samples in {SegmentSamples}-sample chunks (stride {Stride}, overlap {Overlap}).",
-            totalFrames, segmentSamples, strideSamples, overlapSamples);
+            "Demucs ONNX: {Model}: separating {Frames} samples in {SegmentSamples}-sample chunks (stride {Stride}, overlap {Overlap}).",
+            Path.GetFileName(file.Path), totalFrames, segmentSamples, strideSamples, overlapSamples);
 
         for (int start = 0; start < totalFrames; start += strideSamples)
         {
@@ -217,19 +312,25 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
             }
 
             using var _ = results;
-            foreach (var result in results)
+            foreach (var slot in slots)
             {
-                if (!OutputNodeToStemType.TryGetValue(result.Name, out var stemType)) continue;
-
-                var outTensor = result.AsTensor<float>();
-                var destBuf   = stemOutputs[stemType];
+                var outTensor = results.First(r => r.Name == slot.OutputName).AsTensor<float>();
+                var destBuf   = outputs[slot.Stem];
 
                 for (int i = 0; i < chunkLen; i++)
                 {
                     float w = window[i];
                     int destIdx = (start + i) * 2;
-                    destBuf[destIdx]     += outTensor[0, 0, i] * w;
-                    destBuf[destIdx + 1] += outTensor[0, 1, i] * w;
+                    if (slot.Row < 0)
+                    {
+                        destBuf[destIdx]     += outTensor[0, 0, i] * w;
+                        destBuf[destIdx + 1] += outTensor[0, 1, i] * w;
+                    }
+                    else
+                    {
+                        destBuf[destIdx]     += outTensor[0, slot.Row, 0, i] * w;
+                        destBuf[destIdx + 1] += outTensor[0, slot.Row, 1, i] * w;
+                    }
                 }
             }
 
@@ -243,7 +344,7 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 
         // Normalise: divide every sample by the total window weight applied to it, so
         // overlapping regions (summed from 2+ chunks) return to unity gain.
-        foreach (var buf in stemOutputs.Values)
+        foreach (var buf in outputs.Values)
         {
             for (int frame = 0; frame < totalFrames; frame++)
             {
@@ -254,21 +355,84 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
             }
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        return outputs;
+    }
 
-        // ── 3. Write stems to WAV ──────────────────────────────────────────
-        var stemFiles = new Dictionary<StemType, string>();
-        foreach (var (stemType, buf) in stemOutputs)
+    /// <summary>
+    /// Which stems a model's outputs carry: named outputs ("drums", "vocals", … each (1, 2, samples)), or one
+    /// combined output (1, sources, 2, samples) in <see cref="CombinedSourceOrder"/>. A specialist keeps only
+    /// its own stem. Throws when nothing is recognised: a model with unknown outputs used to write silent stems.
+    /// </summary>
+    internal static List<StemSlot> MapOutputs(IReadOnlyList<(string Name, int[] Dims)> outputs, StemType? specialist)
+    {
+        var slots = new List<StemSlot>();
+        foreach (var (name, dims) in outputs)
         {
-            string path = Path.Combine(outputDir, $"{stemType.ToString().ToLowerInvariant()}.wav");
-            using var writer = new NAudio.Wave.WaveFileWriter(
-                path, new NAudio.Wave.WaveFormat(sampleRate, 2));
-            writer.WriteSamples(buf, 0, buf.Length);
-
-            stemFiles[stemType] = path;
+            if (OutputNodeToStemType.TryGetValue(name, out var named))
+            {
+                slots.Add(new StemSlot(name, -1, named));
+            }
+            else if (dims.Length == 4)
+            {
+                int sources = dims[1] > 0 ? dims[1] : 4;
+                for (int row = 0; row < Math.Min(sources, CombinedSourceOrder.Length); row++)
+                    if (CombinedSourceOrder[row] is { } stem)
+                        slots.Add(new StemSlot(name, row, stem));
+            }
         }
 
-        return stemFiles;
+        if (specialist is { } own)
+            slots = slots.Where(s => s.Stem == own).ToList();
+
+        if (slots.Count == 0)
+            throw new InvalidOperationException(
+                "The stem separation model's outputs aren't recognised ("
+                + string.Join(", ", outputs.Select(o => $"{o.Name}[{string.Join("x", o.Dims)}]")) + ")"
+                + (specialist is { } wanted ? $" for its {wanted} stem" : "") + ".");
+        return slots;
+    }
+
+    /// <summary>Resamples interleaved stereo with the offset-safe WDL resampler; the length scales with the rate.</summary>
+    internal static float[] ResampleInterleavedStereo(float[] stereo, int fromRate, int toRate)
+    {
+        if (fromRate == toRate) return stereo;
+        var resampler = OffsetSafeResampler.Create(new InterleavedArraySampleProvider(stereo, fromRate), toRate);
+        long expectedFrames = (long)Math.Round(stereo.Length / 2.0 * toRate / fromRate);
+        var result = new float[expectedFrames * 2];
+        int written = 0;
+        var block = new float[8192];
+        while (written < result.Length)
+        {
+            int read = resampler.Read(block, 0, Math.Min(block.Length, result.Length - written));
+            if (read <= 0) break;
+            Array.Copy(block, 0, result, written, read);
+            written += read;
+        }
+        return result; // a shortfall at the very end (the resampler's tail) stays silent: well under a millisecond
+    }
+
+    /// <summary>Interleaved stereo float array as a sample provider (input to the resampler).</summary>
+    private sealed class InterleavedArraySampleProvider : NAudio.Wave.ISampleProvider
+    {
+        private readonly float[] _samples;
+        private int _position;
+
+        public InterleavedArraySampleProvider(float[] samples, int rate)
+        {
+            _samples = samples;
+            WaveFormat = NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(rate, 2);
+        }
+
+        public NAudio.Wave.WaveFormat WaveFormat { get; }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int n = Math.Min(count, _samples.Length - _position);
+            if (n <= 0) return 0;
+            Array.Copy(_samples, _position, buffer, offset, n);
+            _position += n;
+            return n;
+        }
     }
 
     /// <summary>
@@ -298,8 +462,8 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
     }
 
     /// <summary>
-    /// Raised-cosine (Hann) taper used to weight each chunk's contribution during overlap-add,
-    /// floored well above zero so the final per-sample normalisation never divides by ~0 at the
+    /// Triangular taper (the weight Demucs's reference apply_model uses) for each chunk's contribution
+    /// during overlap-add — a Hann taper measured 27 dB from the PyTorch output — floored well above zero so the final per-sample normalisation never divides by ~0 at the
     /// very start/end of the track (where only one chunk contributes).
     /// </summary>
     internal static float[] BuildOverlapWindow(int length)
@@ -311,10 +475,12 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
             return window;
         }
 
+        // Demucs's own apply_model weight: a triangle over the whole segment (1 … n/2 … 1), peak 1.
+        int half = length / 2;
         for (int i = 0; i < length; i++)
         {
-            double raisedCosine = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * i / (length - 1));
-            window[i] = (float)Math.Max(raisedCosine, 0.01);
+            double triangle = i < half ? (i + 1) / (double)half : (length - i) / (double)(length - half);
+            window[i] = (float)Math.Max(triangle, 0.01);
         }
 
         return window;
@@ -327,12 +493,12 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
     {
         if (channels == 2) return audio;
 
-        // Mono → duplicate to both channels
+        // Mono → duplicate to both channels; more than two channels → the first two.
         var stereo = new float[frames * 2];
         for (int i = 0; i < frames; i++)
         {
-            stereo[i * 2]     = audio[i];
-            stereo[i * 2 + 1] = audio[i];
+            stereo[i * 2]     = audio[i * channels];
+            stereo[i * 2 + 1] = audio[i * channels + (channels > 1 ? 1 : 0)];
         }
         return stereo;
     }
@@ -341,8 +507,8 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
     {
         lock (_sessionLock)
         {
-            _session?.Dispose();
-            _session = null;
+            foreach (var (session, _) in _sessions.Values) session.Dispose();
+            _sessions.Clear();
         }
         _inferenceLock.Dispose();
     }
