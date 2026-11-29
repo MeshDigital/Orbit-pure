@@ -61,7 +61,9 @@ public static class FirstRunDetector
     //      cleaner Rekordbox cue layout + playlist sync, and 30k-track performance budgets (#598).
     // 22 = v0.5.2 stable: adds Intake (check a drive before it joins the library) and Backup to a drive,
     //      Back/Forward page history, and the 48 kHz crackle + limiter fixes, so beta testers who saw 21 see it too.
-    public const int CurrentSetupVersion = 22;
+    // 23 = Components (Settings + the wizard's new Downloads step, offered to upgraders too), downloadable stem
+    //      separation models, shuffle Auto-Mix, Transitions fixes, Workstation retired, Backup/Intake additions.
+    public const int CurrentSetupVersion = 23;
 
     /// <param name="fallbackDownloadDirectory">
     /// The folder ORBIT fills in when config.ini has none (<see cref="Configuration.AppConfig.FallbackDownloadDirectory"/>).

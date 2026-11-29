@@ -38,6 +38,7 @@ try
     var only = Environment.GetEnvironmentVariable("SNAP_ONLY");
     if (only is null or "intake") Intake(output, temp, width, height);
     if (only is null or "vault") Vault(output, temp, width, height);
+    if (only is null or "components") Components(output, temp, width, height);
     // Opt-in: builds ORBIT's real services on a throwaway profile (slow).
     if (only == "workstation") WorkstationSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "transitions") TransitionsSnapshots.Run(output, temp, width, height, Save, Pump);
@@ -208,6 +209,28 @@ static void Vault(string output, string temp, int width, int height)
         path2: Path.Combine(output, "vault-4-other-computer.png"));
 }
 
+/// <summary>Settings → Components with this PC's real catalog (sandbox profile), then a download that fails.</summary>
+static void Components(string output, string temp, int width, int height)
+{
+    Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", Path.Combine(temp, "profile-components"));
+    var catalog = SLSKDONET.Services.Components.ComponentCatalog.Build(new SLSKDONET.Services.Platform.DefaultToolLocator(), ffmpeg: null);
+    var manager = new SLSKDONET.Services.Components.ComponentManager(catalog, handler: new NotFoundHandler());
+    var vm = new SLSKDONET.ViewModels.Components.ComponentsViewModel(manager, postToUi: a => a());
+    var view = new ScrollViewer { Padding = new Thickness(24), Content = new SLSKDONET.Views.Avalonia.Controls.ComponentsList { DataContext = vm } };
+    Snap(view, Task.CompletedTask, Path.Combine(output, "components-1-list.png"), width, height,
+        after: () => Wait(vm.Rows.First(r => r.Id == "fpcalc").InstallAsync()),
+        path2: Path.Combine(output, "components-2-failed-download.png"));
+
+    // A real download through the same code (Chromaprint, 2 MB, from GitHub) into the sandbox profile.
+    var realManager = new SLSKDONET.Services.Components.ComponentManager(SLSKDONET.Services.Components.ComponentCatalog.Build(new SLSKDONET.Services.Platform.DefaultToolLocator(), ffmpeg: null));
+    var realVm = new SLSKDONET.ViewModels.Components.ComponentsViewModel(realManager, postToUi: a => a());
+    var fpcalc = realVm.Rows.First(r => r.Id == "fpcalc");
+    Wait(fpcalc.InstallAsync());
+    Console.WriteLine($"fpcalc: {fpcalc.StatusText}; message: {fpcalc.Message ?? "-"}; file: {new SLSKDONET.Services.Platform.DefaultToolLocator().Locate(SLSKDONET.Services.Platform.ExternalTool.Fpcalc)}");
+    Snap(new ScrollViewer { Padding = new Thickness(24), Content = new SLSKDONET.Views.Avalonia.Controls.ComponentsList { DataContext = realVm } },
+        Task.CompletedTask, Path.Combine(output, "components-3-installed.png"), width, height);
+}
+
 static void Snap(Control content, Task load, string? path, int width, int height, Action? after = null, string? path2 = null)
 {
     var window = new Window { Width = width, Height = height, Content = content };
@@ -300,4 +323,12 @@ sealed class FixedCompare : IIntakeCompareService
             new IntakeCompareSide(@"D:\Music\DnB\Sub Focus - Solar System.mp3", true, "mp3", 192, 44100, 0, 8_700_000, 364, 16000, "TranscodedMediumBitrate"),
             new IntakeCompareSide(@"E:\DnB\Sub Focus - Solar System (Extended Mix).flac", true, "flac", 1004, 44100, 16, 45_600_000, 364, 21800, "GenuineLossless"),
             new[] { "DnB Peak", "Liquid Warmup", "Fabric set 2026" }, 9, 0.026));
+}
+
+
+/// <summary>Every request 404s: shows how a failed download reads (nothing is fetched).</summary>
+sealed class NotFoundHandler : System.Net.Http.HttpMessageHandler
+{
+    protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken ct) =>
+        Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
 }

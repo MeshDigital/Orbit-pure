@@ -64,7 +64,8 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
         ISetupEnrichmentGateway? enrichment = null,
         SLSKDONET.ViewModels.Activity.BackgroundActivityHubViewModel? activity = null,
         Action<Action>? postToUi = null,
-        SetupWizardMode mode = SetupWizardMode.FirstRun)
+        SetupWizardMode mode = SetupWizardMode.FirstRun,
+        SLSKDONET.ViewModels.Components.ComponentsViewModel? components = null)
     {
         _state = state;
         _notifications = notifications;
@@ -78,6 +79,7 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
         Connections = new ConnectionsStepViewModel(spotify, logger);
         Metadata = enrichment == null ? null : new MetadataStepViewModel(enrichment, logger, postToUi);
         Audio = new AudioStepViewModel(audio, settings, logger);
+        Downloads = components == null ? null : new ComponentsStepViewModel(components);
         Done = new DoneStepViewModel(libraryFolders) { Metadata = Metadata, Activity = activity };
 
         // Metadata comes after Connections: its Spotify row shows the state that step left.
@@ -92,6 +94,7 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
             steps.Add(Connections);
             if (Metadata != null) steps.Add(Metadata);
             steps.Add(Audio);
+            if (Downloads != null) steps.Add(Downloads);
         }
         else
         {
@@ -99,6 +102,8 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
             // Epic #508 / #514: Offer Connections step in upgrade mode only to users who are NOT already connected.
             if (!spotify.IsConnected)
                 steps.Add(Connections);
+            // Setup v23: the Downloads step (Components) is new, so upgraders are offered it too.
+            if (Downloads != null) steps.Add(Downloads);
         }
         steps.Add(Done);
         Steps = new ReadOnlyCollection<SetupStepViewModel>(steps);
@@ -130,6 +135,8 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
     public FoldersStepViewModel Folders { get; }
     public ConnectionsStepViewModel Connections { get; }
     public AudioStepViewModel Audio { get; }
+    /// <summary>Optional downloads (null without a component manager, e.g. in tests).</summary>
+    public ComponentsStepViewModel? Downloads { get; }
     public DoneStepViewModel Done { get; }
 
     /// <summary>"Metadata and artwork" (null when the app has no enrichment pipeline, e.g. tests).</summary>

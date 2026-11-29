@@ -721,6 +721,16 @@
                             </DataTemplate>
 
                             <!-- 6. Done -->
+                            <DataTemplate DataType="setup:ComponentsStepViewModel" x:DataType="setup:ComponentsStepViewModel">
+                                <StackPanel Spacing="24">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="h2" Text="{Binding Title}"/>
+                                        <TextBlock Classes="body-sm" Foreground="{StaticResource BrushText1}" Text="{Binding Subtitle}"/>
+                                    </StackPanel>
+                                    <controls:ComponentsList DataContext="{Binding Components}"/>
+                                </StackPanel>
+                            </DataTemplate>
+
                             <DataTemplate DataType="setup:DoneStepViewModel" x:DataType="setup:DoneStepViewModel">
                                 <StackPanel Spacing="16">
                                     <StackPanel Spacing="4">

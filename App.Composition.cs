@@ -284,6 +284,15 @@ public partial class App
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<Services.Diagnostics.FeedbackReportService>(); // top-bar "Send feedback" zip
         services.AddSingleton<Services.Platform.FfmpegInstallerService>();
+        // Settings → Components / the wizard's Downloads step: every dependency, downloaded on request (checksum-pinned).
+        services.AddSingleton(sp => new SLSKDONET.Services.Components.ComponentManager(
+            SLSKDONET.Services.Components.ComponentCatalog.Build(
+                sp.GetRequiredService<SLSKDONET.Services.Platform.IToolLocator>(),
+                sp.GetService<Services.Platform.FfmpegInstallerService>()),
+            sp.GetService<ILogger<SLSKDONET.Services.Components.ComponentManager>>()));
+        services.AddSingleton(sp => new ViewModels.Components.ComponentsViewModel(
+            sp.GetRequiredService<SLSKDONET.Services.Components.ComponentManager>(),
+            sp.GetService<INotificationService>()));
         services.AddSingleton<SLSKDONET.Services.Update.GitHubUpdateService>(sp =>
             new SLSKDONET.Services.Update.GitHubUpdateService(
                 sp.GetRequiredService<System.Net.Http.IHttpClientFactory>().CreateClient(),
@@ -427,7 +436,8 @@ public partial class App
                 notifications: sp.GetService<INotificationService>(),
                 enrichment: sp.GetService<Services.Setup.ISetupEnrichmentGateway>(),
                 activity: sp.GetService<ViewModels.Activity.BackgroundActivityHubViewModel>(),
-                mode: mode),
+                mode: mode,
+                components: sp.GetService<ViewModels.Components.ComponentsViewModel>()),
             sp.GetRequiredService<Services.Setup.ISetupStateStore>(),
             sp.GetRequiredService<ILogger<ViewModels.Setup.SetupShellViewModel>>(),
             sp.GetRequiredService<IEventBus>(),

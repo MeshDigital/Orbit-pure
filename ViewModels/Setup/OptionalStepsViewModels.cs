@@ -516,3 +516,24 @@ public sealed class DoneStepViewModel : SetupStepViewModel
         ScanStarted = true;
     }
 }
+
+/// <summary>
+/// Optional downloads (FFmpeg, stem separation models, Chromaprint, …): the same list as Settings →
+/// Components, so a download started here keeps going after the wizard closes and shows up there.
+/// </summary>
+public sealed class ComponentsStepViewModel : SetupStepViewModel
+{
+    public ComponentsStepViewModel(SLSKDONET.ViewModels.Components.ComponentsViewModel components) => Components = components;
+
+    public SLSKDONET.ViewModels.Components.ComponentsViewModel Components { get; }
+
+    public override string Title => "Downloads";
+    public override string ShortTitle => "Downloads";
+    public override string Subtitle => "Optional extras. Download what you want now, or any time later in Settings → Components.";
+    public override bool CanSkip => true;
+    public override string? SkipNote => "Everything here can be downloaded later in Settings → Components.";
+
+    public override void OnShown() => Components.RefreshAll();
+
+    public override string SummaryDetail => Components.Summary;
+}
