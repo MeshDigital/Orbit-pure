@@ -123,11 +123,15 @@ public class NativeDependencyHealthService
         var toolsFlat    = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Tools", ESSENTIA_EXECUTABLE);
         var toolsNested  = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Tools", "Essentia", ESSENTIA_EXECUTABLE);
         var toolsPath    = File.Exists(toolsFlat) ? toolsFlat : toolsNested;
+        // The analysis runs whatever the tool locator finds (EssentiaRunner), including a copy downloaded
+        // again from Settings → Components; check that same file.
+        if (!File.Exists(toolsPath) && Platform.ToolLocator.Current.Locate(Platform.ExternalTool.Essentia) is { } located)
+            toolsPath = located;
         string finalPath = toolsPath;
 
         if (!File.Exists(toolsPath))
         {
-            return new DependencyStatus("Essentia", false, "N/A", toolsPath, "Binary not found in Tools/ or Tools/Essentia/");
+            return new DependencyStatus("Essentia", false, "N/A", toolsPath, "Binary not found in Tools/ or Tools/Essentia/ (download it in Settings → Components)");
         }
 
         try

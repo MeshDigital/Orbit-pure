@@ -37,7 +37,7 @@ public sealed class CueDetrService : IDisposable
     public CueDetrService(ILogger<CueDetrService> logger, string? modelPath = null)
     {
         _logger = logger;
-        _modelPath = modelPath ?? Path.Combine(AppContext.BaseDirectory, DefaultModelRelativePath);
+        _modelPath = modelPath ?? SLSKDONET.Services.Components.ModelFiles.Find("cue-detr.onnx");
     }
 
     public bool IsAvailable { get { EnsureLoaded(); return _session != null; } }

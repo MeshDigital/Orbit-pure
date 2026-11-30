@@ -821,13 +821,14 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         // TensorFlow checkpoints the legacy Essentia path referenced.
         var expected = new[]
         {
-            Path.Combine("Tools", "Essentia", "models", "discogs-effnet-bsdynamic-1.onnx"),
-            Path.Combine("Tools", "Essentia", "models", "mtg_jamendo_genre-discogs-effnet-1.onnx"),
-            Path.Combine("Tools", "Essentia", "models", "genre_discogs400-discogs-effnet-1.json"),
+            "discogs-effnet-bsdynamic-1.onnx",
+            "mtg_jamendo_genre-discogs-effnet-1.onnx",
+            "genre_discogs400-discogs-effnet-1.json",
         };
 
+        // Bundled with ORBIT, or downloaded again from Settings → Components.
         var missing = expected
-            .Select(p => Path.Combine(AppContext.BaseDirectory, p))
+            .Select(name => SLSKDONET.Services.Components.ModelFiles.Find(name))
             .Where(p => !File.Exists(p))
             .ToList();
 

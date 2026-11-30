@@ -71,7 +71,7 @@ public sealed class DiscogsEffnetEmbeddingExtractor : IDisposable
         string? modelPath = null)
     {
         _logger    = logger ?? throw new ArgumentNullException(nameof(logger));
-        _modelPath = modelPath ?? Path.Combine(AppContext.BaseDirectory, DefaultModelRelativePath);
+        _modelPath = modelPath ?? SLSKDONET.Services.Components.ModelFiles.Find(Path.GetFileName(DefaultModelRelativePath));
     }
 
     /// <summary>True when the ONNX model file exists and was loaded successfully.</summary>

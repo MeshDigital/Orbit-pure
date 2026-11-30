@@ -49,7 +49,8 @@ public sealed class FfmpegInstallerService
     internal HttpClient Http { get; set; } = new() { Timeout = TimeSpan.FromMinutes(15) };
 
     public static string InstallDirectory => Path.Combine(OrbitPaths.LocalRoot, "ORBIT", "tools", "ffmpeg");
-    public static string ManagedFfmpegPath => Path.Combine(InstallDirectory, "ffmpeg.exe");
+    /// <summary>ORBIT's own FFmpeg: installed here on Windows, downloaded from Settings → Components on macOS/Linux.</summary>
+    public static string ManagedFfmpegPath => Path.Combine(InstallDirectory, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
 
     /// <summary>Where this instance installs; tests point it at a temp folder instead of AppData.</summary>
     internal string TargetDirectory { get; set; } = InstallDirectory;

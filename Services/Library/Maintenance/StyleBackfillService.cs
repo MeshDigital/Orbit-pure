@@ -45,7 +45,7 @@ public sealed class StyleBackfillService
 
     private string? DefaultCurrentTag()
     {
-        var model = System.IO.Path.Combine(AppContext.BaseDirectory, "Tools", "Essentia", "models", "discogs-effnet-bsdynamic-1.onnx");
+        var model = SLSKDONET.Services.Components.ModelFiles.Find("discogs-effnet-bsdynamic-1.onnx");
         try
         {
             // An LFS pointer file is ~130 bytes: no real model, so no "current" tag to compare against.

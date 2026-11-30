@@ -34,7 +34,7 @@ public sealed class DiscogsStyleLabels
     public DiscogsStyleLabels(ILogger<DiscogsStyleLabels> logger, string? labelsPath = null)
     {
         _logger = logger;
-        _labelsPath = labelsPath ?? Path.Combine(AppContext.BaseDirectory, DefaultLabelsRelativePath);
+        _labelsPath = labelsPath ?? SLSKDONET.Services.Components.ModelFiles.Find(Path.GetFileName(DefaultLabelsRelativePath));
         _all = new Lazy<IReadOnlyList<DiscogsStyle>>(Load, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 

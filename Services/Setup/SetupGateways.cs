@@ -400,8 +400,8 @@ public static class AnalysisModelInventory
 
     public static AnalysisModelStatus Check(string? baseDirectory = null)
     {
-        var dir = ModelsDirectory(baseDirectory);
-        var missing = CoreModels.Where(m => !File.Exists(Path.Combine(dir, m.File))).Select(m => m.File).ToList();
+        // Bundled with ORBIT, or downloaded again from Settings → Components.
+        var missing = CoreModels.Where(m => !SLSKDONET.Services.Components.ModelFiles.Exists(m.File, baseDirectory)).Select(m => m.File).ToList();
         return new AnalysisModelStatus(CoreModels.Count - missing.Count, CoreModels.Count, missing);
     }
 }
