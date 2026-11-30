@@ -96,7 +96,9 @@ public class BackgroundActivityHubTests
 
         gate.SetResult(new LibraryImportResult { Added = 3000, FilesFound = 3000 });
         sw.Restart();
-        while (import.IsRunning && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(5);
+        // Wait for what's asserted: the hub's "done" state lands just after the import stops running
+        // (CI under coverage asserted in between and saw an empty chip).
+        while (!hub.Import.IsFinished && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(5);
         Assert.True(hub.Import.IsFinished);
         Assert.Equal("Import done · 3,000 added", hub.ChipText);
 
