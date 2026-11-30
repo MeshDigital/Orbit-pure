@@ -30,7 +30,7 @@ public sealed class ComponentRowViewModel : ReactiveObject
         _manager = manager;
         _notifications = notifications;
         _post = post;
-        _installCommand = new AsyncRelayCommand(InstallAsync, () => _state == ComponentState.NotInstalled);
+        _installCommand = new AsyncRelayCommand(InstallAsync, () => CanStartInstall);
         _removeCommand = new RelayCommand(Remove, () => _state != ComponentState.Installing && Definition.CanRemove);
         _cancelCommand = new RelayCommand(() => _cts?.Cancel(), () => _state == ComponentState.Installing);
         Refresh();
@@ -52,7 +52,9 @@ public sealed class ComponentRowViewModel : ReactiveObject
     public ComponentState State => _state;
     public bool IsInstalling => _state == ComponentState.Installing;
     public bool IsReady => _state is ComponentState.Installed or ComponentState.Included;
-    public bool ShowInstall => _state == ComponentState.NotInstalled;
+    /// <summary>Not installed yet, or a bundled file that went missing and can be downloaded again.</summary>
+    private bool CanStartInstall => _state == ComponentState.NotInstalled || (_state == ComponentState.Missing && Definition.CanDownload);
+    public bool ShowInstall => CanStartInstall;
     public bool ShowRemove => _state == ComponentState.Installed && Definition.CanRemove;
     public bool ShowManualHint => _state is ComponentState.Unsupported or ComponentState.Missing && !string.IsNullOrEmpty(Definition.ManualHint);
     public string? ManualHint => Definition.ManualHint;
