@@ -134,7 +134,7 @@ public sealed class DemucsModelManager
     public string? UnusableReason() => CheckIntegrity() switch
     {
         DemucsModelIntegrity.Missing =>
-            $"The stem separation model isn't installed. Put the htdemucs ONNX files ({HtDemucsFileName}, or the four htdemucs_ft_*.onnx files) or a Demucs v4 4-stem export named {ModelFileName} in {GetUserModelDirectory()}.",
+            "The stem separation model isn't installed. Download it in Settings → Components (Stem separation).",
         DemucsModelIntegrity.Mismatch =>
             $"A stem separation model file in {Path.GetDirectoryName(ModelPath)} doesn't match the expected file (it may be corrupt or replaced), so it was not loaded. Download it again.",
         _ => null,
@@ -214,8 +214,10 @@ public sealed class DemucsModelManager
 
     private static IReadOnlyList<DemucsModelFile> ResolveDefaultSet() => ResolveSet(new[]
     {
-        // 1. Bundled in the Tools directory (ships with the application), 2. user AppData.
+        // 1. Bundled in the Tools directory (ships with the application), 2. downloaded from Settings →
+        // Components (%LocalAppData%\ORBIT\models), 3. placed by hand in the legacy user folder.
         Path.Combine(AppContext.BaseDirectory, "Tools", "Essentia", "models"),
+        SLSKDONET.Services.Components.ComponentCatalog.ModelsDirectory,
         GetUserModelDirectory(),
     });
 }

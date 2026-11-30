@@ -106,6 +106,10 @@ public partial class SettingsViewModel
 
     /// <summary>Settings → Connection → Metadata sources (null in design/test construction).</summary>
     public MetadataSourcesSettingsViewModel? MetadataSources { get; }
+
+    /// <summary>Settings → Components: every dependency, downloadable on request.</summary>
+    public Components.ComponentsViewModel? Components { get; }
+    public bool HasComponents => Components != null;
     public bool HasMetadataSources => MetadataSources != null;
 
     /// <summary>True while the library enrichment run (MetadataEnrichmentOrchestrator) works.</summary>
@@ -422,9 +426,11 @@ public partial class SettingsViewModel
         Services.KnowledgeLifecycle.RekordboxHistoryImportService? historyImport = null,
         Settings.PersonalGenreSettingsViewModel? personalGenre = null,
         Services.Platform.FfmpegInstallerService? ffmpegInstaller = null,
-        Services.Rekordbox.RekordboxDbWriteService? rekordboxWriter = null)
+        Services.Rekordbox.RekordboxDbWriteService? rekordboxWriter = null,
+        Components.ComponentsViewModel? components = null)
     {
         _logger = logger;
+        Components = components;
         _rekordboxWriter = rekordboxWriter;
         PersonalGenre = personalGenre;
         _ffmpegInstaller = ffmpegInstaller;

@@ -1,0 +1,169 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using ReactiveUI;
+using SLSKDONET.Services.Components;
+using SLSKDONET.Views;
+
+namespace SLSKDONET.ViewModels.Components;
+
+/// <summary>One dependency in the Components list: what it is, its size and status, and download / cancel / remove.</summary>
+public sealed class ComponentRowViewModel : ReactiveObject
+{
+    private readonly ComponentManager _manager;
+    private readonly INotificationService? _notifications;
+    private readonly Action<Action> _post;
+    private readonly AsyncRelayCommand _installCommand;
+    private readonly RelayCommand _removeCommand;
+    private readonly RelayCommand _cancelCommand;
+    private CancellationTokenSource? _cts;
+    private ComponentState _state;
+    private double _progress;
+    private string? _message;
+
+    public ComponentRowViewModel(ComponentDefinition definition, ComponentManager manager, INotificationService? notifications, Action<Action> post)
+    {
+        Definition = definition;
+        _manager = manager;
+        _notifications = notifications;
+        _post = post;
+        _installCommand = new AsyncRelayCommand(InstallAsync, () => _state == ComponentState.NotInstalled);
+        _removeCommand = new RelayCommand(Remove, () => _state != ComponentState.Installing && Definition.CanRemove);
+        _cancelCommand = new RelayCommand(() => _cts?.Cancel(), () => _state == ComponentState.Installing);
+        Refresh();
+    }
+
+    public ComponentDefinition Definition { get; }
+    public string Id => Definition.Id;
+    public string Name => Definition.Name;
+    public string Purpose => Definition.Purpose;
+    public string Unlocks => Definition.Unlocks;
+    public string Source => Definition.Source;
+    public string? Estimate => Definition.Estimate;
+    public bool HasEstimate => !string.IsNullOrEmpty(Definition.Estimate);
+    public bool IsBundled => Definition.Kind == ComponentKind.Bundled;
+
+    /// <summary>"316 MB" for downloads; empty for bundled components.</summary>
+    public string SizeText => Definition.CanDownload ? FormatBytes(Definition.DownloadBytes) : string.Empty;
+
+    public ComponentState State => _state;
+    public bool IsInstalling => _state == ComponentState.Installing;
+    public bool IsReady => _state is ComponentState.Installed or ComponentState.Included;
+    public bool ShowInstall => _state == ComponentState.NotInstalled;
+    public bool ShowRemove => _state == ComponentState.Installed && Definition.CanRemove;
+    public bool ShowManualHint => _state is ComponentState.Unsupported or ComponentState.Missing && !string.IsNullOrEmpty(Definition.ManualHint);
+    public string? ManualHint => Definition.ManualHint;
+
+    public string StatusText => _state switch
+    {
+        ComponentState.Installed => "Installed",
+        ComponentState.Included => "Included",
+        ComponentState.Installing => $"Downloading {(int)Math.Round(_progress * 100)}%",
+        ComponentState.Missing => "Missing",
+        ComponentState.Unsupported => "Not available here",
+        _ => "Not installed",
+    };
+
+    /// <summary>0–100 while downloading.</summary>
+    public double ProgressPercent => _progress * 100;
+
+    /// <summary>The last install/remove outcome, e.g. why a download failed.</summary>
+    public string? Message { get => _message; private set { this.RaiseAndSetIfChanged(ref _message, value); this.RaisePropertyChanged(nameof(HasMessage)); } }
+    public bool HasMessage => !string.IsNullOrEmpty(_message);
+
+    public ICommand InstallCommand => _installCommand;
+    public ICommand RemoveCommand => _removeCommand;
+    public ICommand CancelCommand => _cancelCommand;
+
+    public void Refresh()
+    {
+        _state = _manager.StateOf(Definition);
+        foreach (var name in new[] { nameof(State), nameof(IsInstalling), nameof(IsReady), nameof(ShowInstall), nameof(ShowRemove), nameof(ShowManualHint), nameof(StatusText) })
+            this.RaisePropertyChanged(name);
+        _installCommand.RaiseCanExecuteChanged();
+        _removeCommand.RaiseCanExecuteChanged();
+        _cancelCommand.RaiseCanExecuteChanged();
+    }
+
+    internal async Task InstallAsync()
+    {
+        _cts = new CancellationTokenSource();
+        Message = null;
+        _progress = 0;
+        var progress = new Progress<double>(p => _post(() =>
+        {
+            _progress = p;
+            this.RaisePropertyChanged(nameof(ProgressPercent));
+            this.RaisePropertyChanged(nameof(StatusText));
+        }));
+        var task = _manager.InstallAsync(Definition, progress, _cts.Token);
+        Refresh(); // Installing
+        var result = await task;
+        _cts.Dispose();
+        _cts = null;
+        Refresh();
+        Message = result.Success ? null : result.Message;
+        _notifications?.Show(result.Success ? "Component installed" : "Download failed", result.Message,
+            result.Success ? NotificationType.Success : NotificationType.Error);
+    }
+
+    private void Remove()
+    {
+        var result = _manager.Remove(Definition);
+        Refresh();
+        Message = result.Success ? null : result.Message;
+        if (!result.Success) _notifications?.Show("Couldn't remove", result.Message, NotificationType.Warning);
+    }
+
+    internal static string FormatBytes(long bytes) =>
+        bytes >= 1_000_000_000 ? FormattableString.Invariant($"{bytes / 1_000_000_000.0:0.##} GB")
+        : bytes >= 1_000_000 ? FormattableString.Invariant($"{bytes / 1_000_000.0:0} MB")
+        : FormattableString.Invariant($"{Math.Max(1, bytes / 1000)} KB");
+}
+
+/// <summary>
+/// Every dependency ORBIT uses (Settings → Components and the setup wizard's Downloads step): download what
+/// you want, when you want, with checksum-verified files in ORBIT's own folder.
+/// </summary>
+public sealed class ComponentsViewModel : ReactiveObject, IDisposable
+{
+    private readonly ComponentManager _manager;
+    private readonly Action<Action> _post;
+
+    public ComponentsViewModel(ComponentManager manager, INotificationService? notifications = null, Action<Action>? postToUi = null)
+    {
+        _manager = manager;
+        _post = postToUi ?? (a =>
+        {
+            if (Avalonia.Application.Current == null) a();
+            else Avalonia.Threading.Dispatcher.UIThread.Post(a);
+        });
+        Rows = new ObservableCollection<ComponentRowViewModel>(manager.Components.Select(c => new ComponentRowViewModel(c, manager, notifications, _post)));
+        _manager.Changed += OnChanged;
+    }
+
+    public ObservableCollection<ComponentRowViewModel> Rows { get; }
+    public System.Collections.Generic.IEnumerable<ComponentRowViewModel> Downloadable => Rows.Where(r => !r.IsBundled);
+    public System.Collections.Generic.IEnumerable<ComponentRowViewModel> Included => Rows.Where(r => r.IsBundled);
+
+    /// <summary>"3 of 7 ready" for headers and the wizard summary.</summary>
+    public string Summary => $"{Rows.Count(r => r.IsReady)} of {Rows.Count} ready";
+
+    /// <summary>Re-checks every row (e.g. after FFmpeg was found on PATH).</summary>
+    public void RefreshAll()
+    {
+        foreach (var row in Rows) row.Refresh();
+        this.RaisePropertyChanged(nameof(Summary));
+    }
+
+    private void OnChanged(string id) => _post(() =>
+    {
+        Rows.FirstOrDefault(r => r.Id == id)?.Refresh();
+        this.RaisePropertyChanged(nameof(Summary));
+    });
+
+    public void Dispose() => _manager.Changed -= OnChanged;
+}

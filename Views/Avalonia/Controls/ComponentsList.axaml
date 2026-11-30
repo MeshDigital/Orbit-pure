@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:comp="clr-namespace:SLSKDONET.ViewModels.Components"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.ComponentsList"
+             x:DataType="comp:ComponentsViewModel">
+    <!-- Every dependency ORBIT uses: downloads first (download / cancel / remove), then what ships with ORBIT.
+         Shared by Settings → Components and the setup wizard's Downloads step. -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="ComponentRow" x:DataType="comp:ComponentRowViewModel">
+            <Grid Classes="row" ColumnDefinitions="*,Auto">
+                <StackPanel Classes="label" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Classes="status-dot" VerticalAlignment="Center"
+                                 Classes.success="{Binding IsReady}"
+                                 Classes.info="{Binding IsInstalling}"
+                                 Classes.warning="{Binding ShowManualHint}"/>
+                        <TextBlock Classes="body" Text="{Binding Name}"/>
+                        <TextBlock Classes="caption mono" Text="{Binding StatusText}" VerticalAlignment="Center"/>
+                        <TextBlock Classes="caption mono" Text="{Binding SizeText}" VerticalAlignment="Center"
+                                   IsVisible="{Binding !IsReady}"/>
+                    </StackPanel>
+                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Purpose}"/>
+                    <TextBlock Classes="caption" TextWrapping="Wrap">
+                        <Run Text="Used for: "/><Run Text="{Binding Unlocks}"/>
+                    </TextBlock>
+                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Estimate}" IsVisible="{Binding HasEstimate}"/>
+                    <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Source}"/>
+                    <ProgressBar Classes="meter" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+                                 IsVisible="{Binding IsInstalling}"/>
+                    <TextBlock Classes="caption warning" TextWrapping="Wrap" Text="{Binding ManualHint}" IsVisible="{Binding ShowManualHint}"/>
+                    <TextBlock Classes="caption error" TextWrapping="Wrap" Text="{Binding Message}" IsVisible="{Binding HasMessage}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                    <Button Classes="primary small" Content="Download" Command="{Binding InstallCommand}"
+                            IsVisible="{Binding ShowInstall}"
+                            ToolTip.Tip="Download it into ORBIT's own folder; the file is checked against its published checksum before use"/>
+                    <Button Classes="secondary small" Content="Cancel" Command="{Binding CancelCommand}"
+                            IsVisible="{Binding IsInstalling}"/>
+                    <Button Classes="ghost small" Content="Remove" Command="{Binding RemoveCommand}"
+                            IsVisible="{Binding ShowRemove}"
+                            ToolTip.Tip="Delete the downloaded files (you can download them again any time)"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel Spacing="16">
+        <StackPanel Spacing="8">
+            <TextBlock Classes="section" Text="DOWNLOADS"/>
+            <Border Classes="card">
+                <ItemsControl ItemsSource="{Binding Downloadable}" ItemTemplate="{StaticResource ComponentRow}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+        <StackPanel Spacing="8">
+            <TextBlock Classes="section" Text="INCLUDED WITH ORBIT"/>
+            <Border Classes="card">
+                <ItemsControl ItemsSource="{Binding Included}" ItemTemplate="{StaticResource ComponentRow}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

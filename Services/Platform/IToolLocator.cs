@@ -53,6 +53,7 @@ public sealed class DefaultToolLocator : IToolLocator
     private readonly string _pathEnv;
     private readonly string _systemDirectory;
     private readonly string? _managedFfmpegPath;
+    private readonly string? _managedToolsDirectory;
     private readonly Func<string, bool> _fileExists;
 
     public DefaultToolLocator(
@@ -63,7 +64,8 @@ public sealed class DefaultToolLocator : IToolLocator
         string? pathEnv = null,
         string? systemDirectory = null,
         string? managedFfmpegPath = null,
-        Func<string, bool>? fileExists = null)
+        Func<string, bool>? fileExists = null,
+        string? managedToolsDirectory = null)
     {
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
         _isWindows = isWindows ?? OperatingSystem.IsWindows();
@@ -73,6 +75,7 @@ public sealed class DefaultToolLocator : IToolLocator
         _systemDirectory = systemDirectory ?? Environment.SystemDirectory;
         _managedFfmpegPath = managedFfmpegPath ?? FfmpegInstallerService.ManagedFfmpegPath;
         _fileExists = fileExists ?? File.Exists;
+        _managedToolsDirectory = managedToolsDirectory ?? Path.Combine(SLSKDONET.Data.OrbitPaths.LocalRoot, "ORBIT", "tools");
     }
 
     public string CurrentRid => _rid;
@@ -114,6 +117,12 @@ public sealed class DefaultToolLocator : IToolLocator
 
             if (!string.IsNullOrWhiteSpace(_managedFfmpegPath))
                 candidates.Add(_managedFfmpegPath);
+        }
+        else if (tool == ExternalTool.Fpcalc && !string.IsNullOrWhiteSpace(_managedToolsDirectory))
+        {
+            // Downloaded from Settings → Components.
+            foreach (var name in names)
+                candidates.Add(Path.Combine(_managedToolsDirectory, "chromaprint", name));
         }
         else if (tool == ExternalTool.Essentia)
         {

@@ -50,7 +50,7 @@ public class EditLabSourceService
     public virtual bool CanSeparate => _separator?.IsAvailable == true;
 
     public virtual string SeparatorUnavailableReason =>
-        $"The stem separation model isn't installed ({DemucsModelManager.ModelFileName}). Put it in {DemucsModelManager.GetUserModelDirectory()} to enable stems.";
+        "The stem separation model isn't installed. Download it in Settings → Components (Stem separation) to enable stems.";
 
     public virtual async Task<IReadOnlyList<EditLibraryHit>> SearchAsync(string query, int limit = 40)
     {
