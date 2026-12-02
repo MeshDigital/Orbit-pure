@@ -229,6 +229,17 @@ static void Components(string output, string temp, int width, int height)
     Console.WriteLine($"fpcalc: {fpcalc.StatusText}; message: {fpcalc.Message ?? "-"}; file: {new SLSKDONET.Services.Platform.DefaultToolLocator().Locate(SLSKDONET.Services.Platform.ExternalTool.Fpcalc)}");
     Snap(new ScrollViewer { Padding = new Thickness(24), Content = new SLSKDONET.Views.Avalonia.Controls.ComponentsList { DataContext = realVm } },
         Task.CompletedTask, Path.Combine(output, "components-3-installed.png"), width, height);
+
+    // Real downloads of the re-downloadable included models (ORBIT's release) and of FFmpeg for Linux
+    // (martin-riedl.de): download, checksum and unpacking checked here; the Linux binary isn't run.
+    var genre = realManager.Find("genre-models")!;
+    var genreResult = realManager.InstallAsync(genre).GetAwaiter().GetResult();
+    Console.WriteLine($"genre-models: {genreResult.Success} {genreResult.Message} files: {Directory.GetFiles(SLSKDONET.Services.Components.ComponentCatalog.ModelsDirectory).Length}");
+    var linuxCatalog = SLSKDONET.Services.Components.ComponentCatalog.Build(new SLSKDONET.Services.Platform.DefaultToolLocator(rid: "linux-x64", isWindows: false, isMacOS: false), ffmpeg: null);
+    var linuxFfmpeg = linuxCatalog.Single(c => c.Id == "ffmpeg");
+    var ffResult = new SLSKDONET.Services.Components.ComponentManager(linuxCatalog).InstallAsync(linuxFfmpeg).GetAwaiter().GetResult();
+    var ffPath = Path.Combine(linuxFfmpeg.InstallDirectory!, "ffmpeg");
+    Console.WriteLine($"ffmpeg linux-x64: {ffResult.Success} {ffResult.Message} size: {(File.Exists(ffPath) ? new FileInfo(ffPath).Length : -1)}");
 }
 
 static void Snap(Control content, Task load, string? path, int width, int height, Action? after = null, string? path2 = null)

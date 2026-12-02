@@ -128,6 +128,10 @@ public sealed class DefaultToolLocator : IToolLocator
         {
             foreach (var name in names)
                 candidates.Add(Path.Combine(_baseDirectory, "Tools", "essentia", name));
+            // Downloaded again from Settings → Components.
+            if (!string.IsNullOrWhiteSpace(_managedToolsDirectory))
+                foreach (var name in names)
+                    candidates.Add(Path.Combine(_managedToolsDirectory, "essentia", name));
         }
         else if (tool == ExternalTool.Curl && _isWindows && !string.IsNullOrWhiteSpace(_systemDirectory))
         {

@@ -62,7 +62,7 @@ public sealed class ComponentManager
         if (_installing.ContainsKey(component.Id)) return ComponentState.Installing;
         bool present = SafePresent(component);
         if (component.Kind == ComponentKind.Bundled)
-            return present ? ComponentState.Included : component.CanDownload ? ComponentState.NotInstalled : ComponentState.Missing;
+            return present ? ComponentState.Included : ComponentState.Missing; // downloadable again when CanDownload
         if (present) return ComponentState.Installed;
         return component.CanDownload ? ComponentState.NotInstalled : ComponentState.Unsupported;
     }
@@ -131,7 +131,7 @@ public sealed class ComponentManager
         }
         progress?.Report(1.0);
         _logger?.LogInformation("[Components] Installed {Component} into {Dir}", component.Id, dir);
-        return new ComponentResult(true, $"{component.Name} installed.");
+        return new ComponentResult(true, component.RestartToUse ? $"{component.Name} installed. Restart ORBIT to use it." : $"{component.Name} installed.");
     }
 
     private async Task DownloadOneAsync(string dir, ComponentDownload file, IProgress<long> progress, CancellationToken ct)

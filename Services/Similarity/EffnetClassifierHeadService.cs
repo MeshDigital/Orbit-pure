@@ -72,13 +72,12 @@ public sealed class EffnetClassifierHeadService : IDisposable, IJamendoGenreHead
         // TensorFlow graph's node names ("model/Placeholder", "model/Sigmoid"/"model/Softmax"),
         // but the actual ONNX export renames them to "embeddings" (input) / "activations" (output)
         // uniformly across all these classifier heads.
-        string modelsDir = Path.Combine(AppContext.BaseDirectory, "Tools", "Essentia", "models");
-        _jamendoGenre   = new Head(Path.Combine(modelsDir, "mtg_jamendo_genre-discogs-effnet-1.onnx"), JamendoLabels.Length, logger);
-        _moodHappy      = new Head(Path.Combine(modelsDir, "mood_happy-discogs-effnet-1.onnx"), 2, logger);
-        _moodSad        = new Head(Path.Combine(modelsDir, "mood_sad-discogs-effnet-1.onnx"), 2, logger);
-        _moodRelaxed    = new Head(Path.Combine(modelsDir, "mood_relaxed-discogs-effnet-1.onnx"), 2, logger);
-        _moodParty      = new Head(Path.Combine(modelsDir, "mood_party-discogs-effnet-1.onnx"), 2, logger);
-        _moodAggressive = new Head(Path.Combine(modelsDir, "mood_aggressive-discogs-effnet-1.onnx"), 2, logger);
+        _jamendoGenre   = new Head(SLSKDONET.Services.Components.ModelFiles.Find("mtg_jamendo_genre-discogs-effnet-1.onnx"), JamendoLabels.Length, logger);
+        _moodHappy      = new Head(SLSKDONET.Services.Components.ModelFiles.Find("mood_happy-discogs-effnet-1.onnx"), 2, logger);
+        _moodSad        = new Head(SLSKDONET.Services.Components.ModelFiles.Find("mood_sad-discogs-effnet-1.onnx"), 2, logger);
+        _moodRelaxed    = new Head(SLSKDONET.Services.Components.ModelFiles.Find("mood_relaxed-discogs-effnet-1.onnx"), 2, logger);
+        _moodParty      = new Head(SLSKDONET.Services.Components.ModelFiles.Find("mood_party-discogs-effnet-1.onnx"), 2, logger);
+        _moodAggressive = new Head(SLSKDONET.Services.Components.ModelFiles.Find("mood_aggressive-discogs-effnet-1.onnx"), 2, logger);
     }
 
     /// <summary>True when at least the genre classifier head loaded successfully.</summary>
