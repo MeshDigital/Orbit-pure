@@ -73,7 +73,7 @@ public sealed class DefaultToolLocator : IToolLocator
         _rid = rid ?? DetectRid(_isWindows, _isMacOS, RuntimeInformation.ProcessArchitecture);
         _pathEnv = pathEnv ?? Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         _systemDirectory = systemDirectory ?? Environment.SystemDirectory;
-        _managedFfmpegPath = managedFfmpegPath ?? FfmpegInstallerService.ManagedFfmpegPath;
+        _managedFfmpegPath = managedFfmpegPath ?? Path.Combine(FfmpegInstallerService.InstallDirectory, _isWindows ? "ffmpeg.exe" : "ffmpeg");
         _fileExists = fileExists ?? File.Exists;
         _managedToolsDirectory = managedToolsDirectory ?? Path.Combine(SLSKDONET.Data.OrbitPaths.LocalRoot, "ORBIT", "tools");
     }
@@ -150,7 +150,7 @@ public sealed class DefaultToolLocator : IToolLocator
                 foreach (var name in names)
                 {
                     try { candidates.Add(Path.Combine(dir, name)); }
-                    catch { /* intentional: ignore malformed PATH entries */ }
+                    catch (ArgumentException) { /* intentional: ignore malformed PATH entries */ }
                 }
             }
         }

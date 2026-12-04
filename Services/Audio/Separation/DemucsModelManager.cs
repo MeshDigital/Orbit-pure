@@ -170,15 +170,10 @@ public sealed class DemucsModelManager
         }
     }
 
-    /// <summary>The user-writable folder where the model is expected when it isn't bundled.</summary>
-    public static string GetUserModelDirectory()
-    {
-        string dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Antigravity", "Models");
-        Directory.CreateDirectory(dir);
-        return dir;
-    }
+    /// <summary>The user-writable folder where the model is expected when it isn't bundled (read-only path lookup; does not create the folder).</summary>
+    public static string GetUserModelDirectory() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Antigravity", "Models");
 
     private string? ExpectedHashFor(string path)
     {
