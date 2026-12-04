@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,8 @@ public sealed record IntakeApplyProgress(int Done, int Total, string? CurrentFil
 public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int UpgradesQueued, int Failed,
     int PlaylistsCreated = 0, string? PlaylistError = null)
 {
+    public bool HasProblems => Failed > 0 || PlaylistError != null;
+
     public string Summary =>
         (string.Join(", ", new[]
         {
@@ -205,7 +208,7 @@ public sealed class IntakeApplyService
 
         foreach (var item in items)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested) break;
             progress?.Report(new IntakeApplyProgress(done, items.Count, item.RelativePath));
             try
             {
@@ -215,7 +218,11 @@ public sealed class IntakeApplyService
                         item.AppliedPath = await CopyIntoLibraryAsync(item, TargetFor(item, session), ct).ConfigureAwait(false);
                         toImport.Add(item);
                         if (toImport.Count >= ImportBatchSize)
-                            kept += await ImportBatchAsync(toImport, ct).ConfigureAwait(false);
+                        {
+                            var batch = await ImportBatchAsync(toImport, ct).ConfigureAwait(false);
+                            kept += batch.Imported;
+                            failed += batch.Failed;
+                        }
                         break;
                     case IntakeAction.Replace:
                         var staged = await StageForReplaceAsync(item, ct).ConfigureAwait(false);
@@ -239,7 +246,7 @@ public sealed class IntakeApplyService
                         break;
                 }
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Intake apply: {Action} failed for {Path}", item.Action, item.SourcePath);
@@ -249,7 +256,11 @@ public sealed class IntakeApplyService
             done++;
         }
 
-        kept += await ImportBatchAsync(toImport, ct).ConfigureAwait(false);
+        // Also when stopped: files already copied are added, so none sit in the library folder unlisted.
+        var last = await ImportBatchAsync(toImport, CancellationToken.None).ConfigureAwait(false);
+        kept += last.Imported;
+        failed += last.Failed;
+        ct.ThrowIfCancellationRequested();
 
         if (upgradeItems.Count > 0)
         {
@@ -349,17 +360,30 @@ public sealed class IntakeApplyService
 
     /// <summary>
     /// Copies the file to its template path through a temporary name, so a half-copied file never
-    /// looks like a finished one. A file already there with the same size is this file from an
-    /// interrupted Apply; any other file already there gets a " (2)" name instead of being overwritten.
+    /// looks like a finished one. A copy of this very file already there (an interrupted Apply, a retry) is
+    /// used as it is; any other file already there gets a " (2)" name instead of being overwritten.
     /// </summary>
     private async Task<string> CopyIntoLibraryAsync(IntakeItemEntity item, string target, CancellationToken ct)
     {
-        if (File.Exists(target) && new FileInfo(target).Length == item.SizeBytes)
+        if (item.AppliedPath is { } earlier && await IsSameFileAsync(item.SourcePath, earlier, ct).ConfigureAwait(false))
+            return earlier;
+        if (await IsSameFileAsync(item.SourcePath, target, ct).ConfigureAwait(false))
             return target;
         target = FreeName(target);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         await CopyVerifiedAsync(item.SourcePath, target, item.SizeBytes, ct).ConfigureAwait(false);
         return target;
+    }
+
+    /// <summary>Same bytes, not just the same size: loops and CBR files of one length are equally large.</summary>
+    private static async Task<bool> IsSameFileAsync(string source, string existing, CancellationToken ct)
+    {
+        if (!File.Exists(existing) || !File.Exists(source) || new FileInfo(existing).Length != new FileInfo(source).Length) return false;
+        await using var a = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var b = new FileStream(existing, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var hashA = await SHA256.HashDataAsync(a, ct).ConfigureAwait(false);
+        var hashB = await SHA256.HashDataAsync(b, ct).ConfigureAwait(false);
+        return hashA.AsSpan().SequenceEqual(hashB);
     }
 
     private async Task<string> StageForReplaceAsync(IntakeItemEntity item, CancellationToken ct)
@@ -392,9 +416,9 @@ public sealed class IntakeApplyService
         }
     }
 
-    private async Task<int> ImportBatchAsync(List<IntakeItemEntity> batch, CancellationToken ct)
+    private async Task<(int Imported, int Failed)> ImportBatchAsync(List<IntakeItemEntity> batch, CancellationToken ct)
     {
-        if (batch.Count == 0) return 0;
+        if (batch.Count == 0) return (0, 0);
         var snapshot = batch.ToList();
         batch.Clear();
         try
@@ -407,11 +431,11 @@ public sealed class IntakeApplyService
             _logger.LogWarning(ex, "Intake apply: adding {Count} copied files to the library failed", snapshot.Count);
             foreach (var i in snapshot)
                 await MarkAsync(i, IntakeItemStatus.Failed, $"Copied to {i.AppliedPath} but not added to the library: {ex.Message}", ct).ConfigureAwait(false);
-            return 0;
+            return (0, snapshot.Count);
         }
         foreach (var i in snapshot)
             await MarkAsync(i, IntakeItemStatus.Applied, null, ct).ConfigureAwait(false);
-        return snapshot.Count;
+        return (snapshot.Count, 0);
     }
 
     private async Task MarkAsync(IntakeItemEntity item, IntakeItemStatus status, string? error, CancellationToken ct)

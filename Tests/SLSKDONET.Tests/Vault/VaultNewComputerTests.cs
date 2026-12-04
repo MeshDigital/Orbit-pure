@@ -14,6 +14,7 @@ using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Library.Files;
 using SLSKDONET.Services.Vault;
+using SLSKDONET.ViewModels.Vault;
 using Xunit;
 
 namespace SLSKDONET.Tests.Vault;
@@ -102,5 +103,52 @@ public sealed class VaultNewComputerTests : IDisposable
             Assert.Equal(newFile, (await db.PlaylistTracks.SingleAsync()).ResolvedFilePath);
             Assert.Equal(newFile, (await db.Tracks.SingleAsync()).LocalFilePath);
         }
+    }
+
+    /// <summary>The music went back first, then the database was restored: nothing is missing, yet the
+    /// library points at the other computer's folder. The page must still offer to re-point it.</summary>
+    [Fact]
+    public async Task NewComputer_MusicAlreadyHere_TheBackupPageCanStillPointTheLibraryAtIt()
+    {
+        var oldHome = Path.Combine(_root, "ComputerA", "Music");
+        var oldFile = Path.Combine(oldHome, "Drop.flac");
+        Directory.CreateDirectory(oldHome);
+        File.WriteAllBytes(oldFile, new byte[] { 1, 2, 3 });
+        await using (var db = new AppDbContext())
+        {
+            db.LibraryFolders.Add(new LibraryFolderEntity { FolderPath = oldHome });
+            db.LibraryEntries.Add(new LibraryEntryEntity
+            {
+                UniqueHash = "drop", Artist = "A", Title = "Drop", FilePath = oldFile,
+                AvailabilityState = TrackAvailabilityState.Ready, AudioContentHash = "pcm:drop",
+            });
+            await db.SaveChangesAsync();
+        }
+        var vault = VaultService.ResolveVaultRoot(Path.Combine(_root, "BackupDrive"));
+        Directory.CreateDirectory(Path.GetDirectoryName(vault)!);
+        Assert.True((await ServiceFor("device-a.json").BackupAsync(vault)).IsHealthy);
+        var newHome = Path.Combine(_root, "ComputerB", "Music");
+        Directory.CreateDirectory(Path.GetDirectoryName(newHome)!);
+        Directory.Move(oldHome, newHome); // copied over by hand
+        Directory.Delete(Path.Combine(_root, "ComputerA"));
+
+        var dialogs = new Mock<IDialogService>();
+        dialogs.Setup(d => d.OpenFolderDialogAsync(It.IsAny<string>())).ReturnsAsync(newHome);
+        var local = new VaultLocalState(Path.Combine(_root, "device-b.json"), NullLogger<VaultLocalState>.Instance);
+        local.RememberVault(vault);
+        using var vm = new VaultViewModel(ServiceFor("device-b.json"), local, dialogs.Object, NullLogger<VaultViewModel>.Instance, null, () => _scope.DbPath);
+        await vm.LoadAsync();
+        await vm.PlanRestoreCommand.ExecuteAsync(null);
+        Assert.False(vm.RestoreFilesCommand.CanExecute(null)); // no folder chosen yet
+        var row = Assert.Single(vm.RootRows);
+        await row.ChooseFolderCommand.ExecuteAsync(row);
+
+        Assert.Equal(0, Assert.Single(vm.RootRows).Plan.MissingHere);
+        Assert.True(vm.RestoreFilesCommand.CanExecute(null));
+        await vm.RestoreFilesCommand.ExecuteAsync(null);
+
+        await using (var db = new AppDbContext())
+            Assert.Equal(Path.Combine(newHome, "Drop.flac"), (await db.LibraryEntries.SingleAsync()).FilePath);
+        Assert.True(vm.RestoreFilesCommand.CanExecute(null)); // and again after a later database restore
     }
 }

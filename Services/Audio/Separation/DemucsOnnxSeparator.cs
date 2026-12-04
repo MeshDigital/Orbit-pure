@@ -57,17 +57,10 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 
     private readonly DemucsModelManager _modelManager;
     private readonly ILogger<DemucsOnnxSeparator>? _logger;
-    private readonly object _sessionLock = new();
-    private readonly Dictionary<string, (InferenceSession Session, bool OnGpu)> _sessions = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _gpuFailed = new(StringComparer.OrdinalIgnoreCase);
     private readonly bool _preferCpu;
 
-    // DemucsOnnxSeparator is a DI singleton — its sessions are shared across the whole app,
-    // but the analysis pipeline processes many tracks concurrently. Concurrent Run() calls on one
-    // session under the DirectML (GPU) execution provider crashed the whole process natively
-    // elsewhere in this codebase (see DiscogsEffnetEmbeddingExtractor/EffnetClassifierHeadService)
-    // — a managed try/catch alone can't stop that, only serializing Run() calls does.
-    private readonly SemaphoreSlim _inferenceLock = new(1, 1);
+    // A DI singleton: its sessions are shared by every track being separated (vocal detection, Edit Lab).
+    private readonly ExclusiveSessions<InferenceSession> _sessions;
 
     public string Name => $"Demucs v4 ONNX ({_modelManager.SetName})";
 
@@ -90,70 +83,52 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         _modelManager = modelManager;
         _logger = logger;
         _preferCpu = preferCpu;
+        _sessions = new ExclusiveSessions<InferenceSession>(CreateSession, ex => ex is OnnxRuntimeException, LogCpuFallback);
     }
 
     /// <summary>
-    /// Returns the shared inference session for one model file, creating it on first use. A model
-    /// (and its DirectML/CPU execution provider setup) is expensive to load — reusing one session
-    /// across every separation call instead of recreating it per-track is the difference between
-    /// paying that cost once per app run vs. once per track.
-    /// <see cref="InferenceSession.Run"/> is NOT safe to call concurrently under the DirectML
-    /// execution provider (confirmed elsewhere in this codebase) — callers must serialize
-    /// through <see cref="_inferenceLock"/> around every Run() call.
+    /// Loads one model file. A model (and its DirectML/CPU execution provider setup) is expensive to load, so
+    /// <see cref="ExclusiveSessions{TSession}"/> keeps the session for the next track.
     /// </summary>
-    private (InferenceSession Session, bool OnGpu) GetOrCreateSession(string modelPath)
+    private (InferenceSession Session, bool OnGpu) CreateSession(string modelPath, bool allowGpu)
     {
-        lock (_sessionLock)
+        var integrity = _modelManager.CheckIntegrity();
+        if (integrity is not (DemucsModelIntegrity.Verified or DemucsModelIntegrity.Unpinned))
+            throw new InvalidOperationException(_modelManager.UnusableReason() ?? "Demucs model integrity check failed");
+        if (integrity == DemucsModelIntegrity.Unpinned)
+            _logger?.LogWarning("Demucs ONNX: loading an unverified model (no checksum pinned), {Path}", modelPath);
+
+        using var sessionOptions = new SessionOptions();
+        bool onGpu = false;
+        if (_preferCpu || !allowGpu)
         {
-            if (_sessions.TryGetValue(modelPath, out var existing)) return existing;
-
-            var integrity = _modelManager.CheckIntegrity();
-            if (integrity is not (DemucsModelIntegrity.Verified or DemucsModelIntegrity.Unpinned))
-                throw new InvalidOperationException(_modelManager.UnusableReason() ?? "Demucs model integrity check failed");
-            if (integrity == DemucsModelIntegrity.Unpinned)
-                _logger?.LogWarning("Demucs ONNX: loading an unverified model (no checksum pinned), {Path}", modelPath);
-
-            using var sessionOptions = new SessionOptions();
-            bool onGpu = false;
-            if (_preferCpu || _gpuFailed.Contains(modelPath))
-            {
-                ExecutionProvider = "CPU";
-            }
-            else if (SLSKDONET.Services.Platform.OnnxExecutionProviderHelper.TryEnableHardwareProvider(sessionOptions, dmlDeviceId: 0, out var provider, out var dmlError))
-            {
-                ExecutionProvider = provider.ToString();
-                onGpu = true;
-                _logger?.LogInformation("Demucs ONNX: {Provider} (GPU) execution provider enabled.", provider);
-            }
+            ExecutionProvider = "CPU";
+        }
+        else if (SLSKDONET.Services.Platform.OnnxExecutionProviderHelper.TryEnableHardwareProvider(sessionOptions, dmlDeviceId: 0, out var provider, out var dmlError))
+        {
+            ExecutionProvider = provider.ToString();
+            onGpu = true;
+            _logger?.LogInformation("Demucs ONNX: {Provider} (GPU) execution provider enabled.", provider);
+        }
+        else
+        {
+            ExecutionProvider = "CPU";
+            if (dmlError is not null)
+                _logger?.LogWarning(dmlError, "Demucs ONNX: DirectML unavailable, falling back to CPU. Stem separation will be slower.");
             else
-            {
-                ExecutionProvider = "CPU";
-                if (dmlError is not null)
-                    _logger?.LogWarning(dmlError, "Demucs ONNX: DirectML unavailable, falling back to CPU. Stem separation will be slower.");
-                else
-                    _logger?.LogInformation("Demucs ONNX: using CPU execution provider.");
-            }
-
-            var session = new InferenceSession(modelPath, sessionOptions);
-            _sessions[modelPath] = (session, onGpu);
-            return (session, onGpu);
+                _logger?.LogInformation("Demucs ONNX: using CPU execution provider.");
         }
+
+        return (new InferenceSession(modelPath, sessionOptions), onGpu);
     }
 
     /// <summary>
-    /// The GPU session failed: drop it and use the CPU for this model from now on. DirectML can't run the
-    /// htdemucs exports on an 8 GB RTX 5060 laptop GPU or its Intel UHD (out of memory in its fused graph;
-    /// with fusion off a chunk takes minutes; tested 2026-11-29), and the whole separation used to fail.
+    /// The GPU session failed; the CPU runs this model from now on. DirectML can't run the htdemucs exports on
+    /// an 8 GB RTX 5060 laptop GPU or its Intel UHD (out of memory in its fused graph; with fusion off a chunk
+    /// takes minutes; tested 2026-11-29), and the whole separation used to fail.
     /// </summary>
-    private void FallBackToCpu(string modelPath, Exception error)
-    {
-        lock (_sessionLock)
-        {
-            _gpuFailed.Add(modelPath);
-            if (_sessions.Remove(modelPath, out var failed)) failed.Session.Dispose();
-        }
+    private void LogCpuFallback(string modelPath, Exception error) =>
         _logger?.LogWarning(error, "Demucs ONNX: the GPU couldn't run {Model}; using the CPU for it from now on (slower).", Path.GetFileName(modelPath));
-    }
 
     /// <inheritdoc />
     public Task<Dictionary<StemType, string>> SeparateAsync(
@@ -235,7 +210,7 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         var stems = new Dictionary<StemType, float[]>();
         foreach (var file in files)
         {
-            foreach (var (stem, buffer) in SeparateWithModel(file, stereo, cancellationToken))
+            foreach (var (stem, buffer) in RunModel(file, stereo, cancellationToken))
                 stems[stem] = buffer;
         }
 
@@ -260,34 +235,17 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         return stemFiles;
     }
 
-    /// <summary>Runs one model file, on the GPU when it can and otherwise (or after a GPU failure) on the CPU.</summary>
-    private Dictionary<StemType, float[]> SeparateWithModel(DemucsModelFile file, float[] stereo, CancellationToken cancellationToken)
-    {
-        var (session, onGpu) = GetOrCreateSession(file.Path);
-        try
-        {
-            return RunModel(file, session, stereo, cancellationToken);
-        }
-        catch (OnnxRuntimeException ex) when (onGpu)
-        {
-            FallBackToCpu(file.Path, ex);
-            return RunModel(file, GetOrCreateSession(file.Path).Session, stereo, cancellationToken);
-        }
-    }
-
     /// <summary>Chunked inference of one model file with weighted overlap-add; returns its stems (interleaved stereo).</summary>
-    private Dictionary<StemType, float[]> RunModel(DemucsModelFile file, InferenceSession session, float[] stereo, CancellationToken cancellationToken)
+    private Dictionary<StemType, float[]> RunModel(DemucsModelFile file, float[] stereo, CancellationToken cancellationToken)
     {
         // Running the whole track through in one shot doesn't match how Demucs models are
         // trained/evaluated (fixed-length segments) and scales memory with track length.
         // Chunk into overlapping segments, run each through the model, and stitch the results
         // back together with a tapered window so chunk boundaries don't produce audible seams.
-        var slots = MapOutputs(
-            session.OutputMetadata.Select(o => (o.Key, o.Value.Dimensions)).ToList(),
-            file.Specialist);
-
         int totalFrames = stereo.Length / 2;
-        int segmentSamples = ResolveSegmentSamples(session, ModelSampleRate, totalFrames);
+        var (slots, segmentSamples) = _sessions.Run(file.Path, session => (
+            MapOutputs(session.OutputMetadata.Select(o => (o.Key, o.Value.Dimensions)).ToList(), file.Specialist),
+            ResolveSegmentSamples(session, ModelSampleRate, totalFrames)), cancellationToken);
         int overlapSamples = segmentSamples >= totalFrames ? 0 : Math.Max(1, (int)(segmentSamples * OverlapRatio));
         int strideSamples  = Math.Max(1, segmentSamples - overlapSamples);
         float[] window     = BuildOverlapWindow(segmentSamples);
@@ -316,47 +274,20 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 
             var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(InputNodeName, chunkTensor) };
 
-            _inferenceLock.Wait(cancellationToken);
-            IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results;
+            int chunkStart = start;
             try
             {
-                results = session.Run(inputs);
+                _sessions.Run(file.Path, session =>
+                {
+                    using var results = session.Run(inputs);
+                    AddChunk(results, chunkStart, chunkLen);
+                    return true;
+                }, cancellationToken);
             }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger?.LogError(ex, "Demucs ONNX: inference failed on chunk at sample {Start}.", start);
                 throw;
-            }
-            finally
-            {
-                _inferenceLock.Release();
-            }
-
-            using var _ = results;
-            foreach (var slot in slots)
-            {
-                var outTensor = results.First(r => r.Name == slot.OutputName).AsTensor<float>();
-                var destBuf   = outputs[slot.Stem];
-
-                for (int i = 0; i < chunkLen; i++)
-                {
-                    float w = window[i];
-                    int destIdx = (start + i) * 2;
-                    if (slot.Row < 0)
-                    {
-                        destBuf[destIdx]     += outTensor[0, 0, i] * w;
-                        destBuf[destIdx + 1] += outTensor[0, 1, i] * w;
-                    }
-                    else
-                    {
-                        destBuf[destIdx]     += outTensor[0, slot.Row, 0, i] * w;
-                        destBuf[destIdx + 1] += outTensor[0, slot.Row, 1, i] * w;
-                    }
-                }
             }
 
             for (int i = 0; i < chunkLen; i++)
@@ -381,6 +312,31 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         }
 
         return outputs;
+
+        void AddChunk(IReadOnlyCollection<DisposableNamedOnnxValue> results, int start, int chunkLen)
+        {
+            foreach (var slot in slots)
+            {
+                var outTensor = results.First(r => r.Name == slot.OutputName).AsTensor<float>();
+                var destBuf   = outputs[slot.Stem];
+
+                for (int i = 0; i < chunkLen; i++)
+                {
+                    float w = window[i];
+                    int destIdx = (start + i) * 2;
+                    if (slot.Row < 0)
+                    {
+                        destBuf[destIdx]     += outTensor[0, 0, i] * w;
+                        destBuf[destIdx + 1] += outTensor[0, 1, i] * w;
+                    }
+                    else
+                    {
+                        destBuf[destIdx]     += outTensor[0, slot.Row, 0, i] * w;
+                        destBuf[destIdx + 1] += outTensor[0, slot.Row, 1, i] * w;
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -528,13 +484,5 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         return stereo;
     }
 
-    public void Dispose()
-    {
-        lock (_sessionLock)
-        {
-            foreach (var (session, _) in _sessions.Values) session.Dispose();
-            _sessions.Clear();
-        }
-        _inferenceLock.Dispose();
-    }
+    public void Dispose() => _sessions.Dispose();
 }

@@ -523,6 +523,68 @@ public sealed class VaultServiceTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Vault, VaultService.RemovedFolder)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARemovedTracksCopy_ThatIsInUse_StaysListed_AndIsHandledNextTime(bool duringBackup)
+    {
+        if (!OperatingSystem.IsWindows()) return; // elsewhere an open file can be moved
+        var gone = Track("Gone.flac");
+        await _service.BackupAsync(Vault);
+        await RemoveFromLibrary(gone);
+        if (duringBackup) await _service.SetMoveRemovedOnBackupAsync(Vault, true);
+
+        using (new FileStream(CopyOf("Gone.flac"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (duringBackup) await _service.BackupAsync(Vault);
+            else Assert.Equal(0, await _service.MoveRemovedAsync(Vault));
+        }
+
+        Assert.True(File.Exists(CopyOf("Gone.flac")));
+        Assert.Contains(await IndexAsync(), e => e.RelativePath == "Gone.flac");
+        Assert.Equal(1, await _service.MoveRemovedAsync(Vault));
+        Assert.False(File.Exists(CopyOf("Gone.flac")));
+    }
+
+    [Fact]
+    public async Task ScheduledRestore_SnapshotDamagedSinceItWasChosen_LeavesTheLibraryAlone()
+    {
+        Track("A.flac");
+        await _service.BackupAsync(Vault);
+        _service.ScheduleDatabaseRestore(Vault);
+        File.WriteAllBytes(Path.Combine(Vault, VaultService.SnapshotFile), new byte[4096]); // the drive went bad before the restart
+        var before = File.ReadAllBytes(_dbPath);
+
+        var outcome = VaultPendingRestore.ApplyIfScheduled(_dbPath);
+
+        Assert.False(outcome!.Applied);
+        Assert.Equal(before, File.ReadAllBytes(_dbPath));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(_dbPath)!, "*.vault-incoming*"));
+    }
+
+    [Fact]
+    public void SwapSnapshot_NewOneCantBeMovedIn_PutsThePreviousOneBack()
+    {
+        var target = Path.Combine(_drive, "library.db");
+        File.WriteAllText(target, "previous");
+
+        Assert.ThrowsAny<IOException>(() => VaultService.SwapSnapshot(Path.Combine(_drive, "gone.part"), target));
+        Assert.Equal("previous", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public void SwapSnapshot_AfterASwapThatWasCutOff_StillArchivesThePreviousOne()
+    {
+        var target = Path.Combine(_drive, "library.db");
+        File.WriteAllText(target + ".outgoing", "previous");
+        File.WriteAllText(target + ".part", "new");
+
+        var previous = VaultService.SwapSnapshot(target + ".part", target);
+
+        Assert.Equal("new", File.ReadAllText(target));
+        Assert.Equal("previous", File.ReadAllText(previous!));
+    }
+
     // ── album art, Edit Lab projects, fingerprints ──────────────────────────
 
     private string AppData(string relative, string content = "cover-bytes")

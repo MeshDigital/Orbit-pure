@@ -141,11 +141,60 @@ public sealed class IntakeApplyServiceTests : IDisposable
 
         var result = await _service.ApplyAsync(_sessionId);
 
-        Assert.Equal(0, result.Kept);
+        Assert.Equal((0, 1), (result.Kept, result.Failed));
+        Assert.Equal("1 failed", result.Summary);
         var item = Items()["keep.flac"];
         Assert.Equal(IntakeItemStatus.Failed, item.Status);
         Assert.Contains("not added to the library", item.Error);
         Assert.True(File.Exists(item.AppliedPath));
+    }
+
+    [Fact]
+    public async Task Apply_TwoDifferentFilesOfTheSameNameAndSize_AreBothCopied()
+    {
+        Folders("A/kick.wav", "B/kick.wav"); // loops of the same length are the same size to the byte
+        Item("A/kick.wav", IntakeAction.Keep);
+        Item("B/kick.wav", IntakeAction.Keep);
+        File.WriteAllBytes(Path.Combine(_source, "B/kick.wav"), new byte[] { 1, 2, 3, 4 });
+
+        await _service.ApplyAsync(_sessionId);
+
+        var items = Items();
+        Assert.Equal(new byte[] { 7, 7, 7, 7 }, File.ReadAllBytes(items["A/kick.wav"].AppliedPath!));
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, File.ReadAllBytes(items["B/kick.wav"].AppliedPath!));
+    }
+
+    [Fact]
+    public async Task Apply_Stopped_AddsTheFilesAlreadyCopiedToTheLibrary()
+    {
+        Item("a.flac", IntakeAction.Keep);
+        Item("b.flac", IntakeAction.Keep);
+        using var cts = new CancellationTokenSource();
+        _writer.OnTargetPath = i => { if (i.RelativePath == "b.flac") cts.Cancel(); };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _service.ApplyAsync(_sessionId, null, cts.Token));
+
+        var items = Items();
+        Assert.Equal(IntakeItemStatus.Applied, items["a.flac"].Status);
+        Assert.Equal(IntakeItemStatus.Scanned, items["b.flac"].Status);
+        Assert.Equal(new[] { items["a.flac"].AppliedPath }, _writer.Imported);
+    }
+
+    [Fact]
+    public async Task Apply_RetryAfterAFailedImport_ReusesTheCopy()
+    {
+        Item("track.flac", IntakeAction.Keep, size: 10);
+        Directory.CreateDirectory(Path.Combine(_library, "Artist"));
+        File.WriteAllBytes(Path.Combine(_library, "Artist", "track.flac"), new byte[] { 1 }); // so the copy is "track (2).flac"
+        _writer.ImportThrows = true;
+        await _service.ApplyAsync(_sessionId);
+        _writer.ImportThrows = false;
+        await _service.RetryFailedAsync(_sessionId);
+
+        await _service.ApplyAsync(_sessionId);
+
+        Assert.Equal(new[] { "track (2).flac", "track.flac" },
+            Directory.GetFiles(Path.Combine(_library, "Artist")).Select(Path.GetFileName).OrderBy(n => n));
     }
 
     [Fact]
@@ -269,7 +318,13 @@ public sealed class IntakeApplyServiceTests : IDisposable
         public string? PlaylistGroup;
         public readonly List<IntakeFolderPlaylist> Playlists = new();
 
-        public string TargetPathFor(IntakeItemEntity item) => Path.Combine(LibraryRoot, item.Artist ?? "Unknown", Path.GetFileName(item.SourcePath));
+        public Action<IntakeItemEntity>? OnTargetPath;
+
+        public string TargetPathFor(IntakeItemEntity item)
+        {
+            OnTargetPath?.Invoke(item);
+            return Path.Combine(LibraryRoot, item.Artist ?? "Unknown", Path.GetFileName(item.SourcePath));
+        }
 
         public Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct)
         {
