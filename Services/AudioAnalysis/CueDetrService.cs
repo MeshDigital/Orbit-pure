@@ -27,16 +27,19 @@ public sealed class CueDetrService : IDisposable
     private const int BatchWindows = 8;
 
     private readonly ILogger<CueDetrService> _logger;
-    private readonly string _modelPath;
+    private readonly string? _explicitModelPath;
+    private string _modelPath;
     private readonly SemaphoreSlim _inferenceLock = new(1, 1); // one Run at a time (DirectML is not re-entrant safe)
     private readonly object _loadGate = new();
     private InferenceSession? _session;
     private bool _loadAttempted;
+    private bool _loggedMissing;
     private string? _modelTag;
 
     public CueDetrService(ILogger<CueDetrService> logger, string? modelPath = null)
     {
         _logger = logger;
+        _explicitModelPath = modelPath;
         _modelPath = modelPath ?? SLSKDONET.Services.Components.ModelFiles.Find("cue-detr.onnx");
     }
 
@@ -140,18 +143,28 @@ public sealed class CueDetrService : IDisposable
         lock (_loadGate)
         {
             if (_loadAttempted) return;
-            _loadAttempted = true;
             if (!SLSKDONET.Services.Platform.HardwareCapabilities.Allows(SLSKDONET.Services.Platform.HardwareFeature.AiTagging))
             {
+                _loadAttempted = true;
                 _logger.LogWarning("[CueDetr] AI cue points are switched off on this machine: {Reason}",
                     SLSKDONET.Services.Platform.HardwareCapabilities.Current.VerdictFor(SLSKDONET.Services.Platform.HardwareFeature.AiTagging).Reason);
                 return;
             }
+            // Re-resolve when no explicit path was given so a model downloaded at runtime via
+            // Settings → Components (or the Track menu / Prep for Mix prompt) works without a restart.
+            if (_explicitModelPath == null && !File.Exists(_modelPath))
+                _modelPath = SLSKDONET.Services.Components.ModelFiles.Find("cue-detr.onnx");
+
             if (!File.Exists(_modelPath))
             {
-                _logger.LogWarning("[CueDetr] Model not found at {Path}; AI cue points are disabled.", _modelPath);
+                if (!_loggedMissing)
+                {
+                    _loggedMissing = true;
+                    _logger.LogInformation("[CueDetr] Optional model not installed at {Path}; download from Settings → Components to enable AI cue points.", _modelPath);
+                }
                 return;
             }
+            _loadAttempted = true;
             try
             {
                 try

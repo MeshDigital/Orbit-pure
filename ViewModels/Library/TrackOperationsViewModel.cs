@@ -240,8 +240,8 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         if (_cueDetrCues == null) return;
         if (!_cueDetrCues.IsModelAvailable)
         {
-            _notificationService.Show("CUE-DETR", "The CUE-DETR model (Tools/Essentia/models/cue-detr.onnx) isn't installed.", Views.NotificationType.Warning);
-            return;
+            if (!await OfferCueDetrDownloadAsync())
+                return;
         }
         var mode = modeText == "ai" ? Engine.Analysis.CueDetr.CueSourceMode.AiOnly : Engine.Analysis.CueDetr.CueSourceMode.Compare;
         var selected = LibraryViewModel?.Tracks.SelectedTracks?.ToList() ?? [];
@@ -281,6 +281,40 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             : $"{done} track(s): {agreed} ORBIT cue(s) marked ✓AI where CUE-DETR agrees; CUE-DETR's other points added as cyan \"AI\" cues ({ai} AI points in total).";
         if (problems.Count > 0) summary += $" Skipped {problems.Count}: {string.Join("; ", problems.Take(3))}";
         _notificationService.Show("CUE-DETR", summary, problems.Count == 0 ? Views.NotificationType.Success : Views.NotificationType.Warning);
+    }
+
+    /// <summary>
+    /// Offers to download the optional CUE-DETR model (~159 MB) via <see cref="Services.Components.ComponentManager"/>
+    /// when invoked from the track menu without the model installed. Returns true when the model is ready to run.
+    /// </summary>
+    internal async Task<bool> OfferCueDetrDownloadAsync()
+    {
+        var components = _services?.GetService(typeof(Services.Components.ComponentManager)) as Services.Components.ComponentManager;
+        var def = components?.Find("cue-detr");
+        if (components == null || def is not { CanDownload: true })
+        {
+            _notificationService.Show(
+                "CUE-DETR",
+                "The optional CUE-DETR model (~159 MB) isn't installed. Download it in Settings → Components.",
+                Views.NotificationType.Warning);
+            return false;
+        }
+
+        var confirmed = await _dialogService.ConfirmAsync(
+            "Download AI cue model (CUE-DETR)?",
+            "CUE-DETR (~159 MB) is an optional download that suggests DJ cue points from the audio. Download it now?",
+            "Download (159 MB)",
+            "Not now");
+        if (!confirmed) return false;
+
+        _notificationService.Show("CUE-DETR", "Downloading AI cue model (~159 MB)…", Views.NotificationType.Information);
+        var result = await components.InstallAsync(def);
+        _notificationService.Show(
+            result.Success ? "CUE-DETR installed" : "CUE-DETR download failed",
+            result.Message,
+            result.Success ? Views.NotificationType.Success : Views.NotificationType.Error);
+
+        return result.Success && (_cueDetrCues?.IsModelAvailable ?? false);
     }
 
     /// <summary>

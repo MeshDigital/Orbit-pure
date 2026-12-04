@@ -57,13 +57,25 @@ public sealed class ComponentPlatformTests : IDisposable
     [Fact]
     public void AMissingIncludedModel_ShowsMissing_WithADownloadButton()
     {
-        var cueDetr = Catalog("win-x64").Single(c => c.Id == "cue-detr");
-        var manager = new ComponentManager(new[] { cueDetr });
+        var genre = Catalog("win-x64").Single(c => c.Id == "genre-models");
+        var manager = new ComponentManager(new[] { genre });
 
-        Assert.Equal(ComponentState.Missing, manager.StateOf(cueDetr));
-        var row = new ComponentRowViewModel(cueDetr, manager, null, a => a());
+        Assert.Equal(ComponentState.Missing, manager.StateOf(genre));
+        var row = new ComponentRowViewModel(genre, manager, null, a => a());
         Assert.True(row.ShowInstall);
         Assert.Equal("Missing", row.StatusText);
+    }
+
+    [Fact]
+    public void CueDetr_IsAnOptionalDownload_NotBundled()
+    {
+        var cueDetr = Catalog("win-x64").Single(c => c.Id == "cue-detr");
+        Assert.Equal(ComponentKind.Download, cueDetr.Kind);
+        Assert.False(cueDetr.RestartToUse);
+        Assert.Single(cueDetr.Downloads);
+
+        var manager = new ComponentManager(new[] { cueDetr });
+        Assert.Equal(ComponentState.NotInstalled, manager.StateOf(cueDetr));
     }
 
     [Fact]

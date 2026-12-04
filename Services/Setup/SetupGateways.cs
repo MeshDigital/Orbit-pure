@@ -392,7 +392,6 @@ public static class AnalysisModelInventory
         ("mood_relaxed-discogs-effnet-1.onnx", "mood"),
         ("mood_party-discogs-effnet-1.onnx", "mood"),
         ("mood_aggressive-discogs-effnet-1.onnx", "mood"),
-        ("cue-detr.onnx", "cue confidence"),
     };
 
     public static string ModelsDirectory(string? baseDirectory = null) =>
