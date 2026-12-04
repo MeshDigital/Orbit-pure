@@ -3109,6 +3109,21 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 48. Lyrics looked up per track (#676); a row without text means "none found".
+            if (!TableExists("TrackLyrics"))
+            {
+                _logger.LogInformation("Patching Schema: Creating TrackLyrics...");
+                command.CommandText = @"
+                    CREATE TABLE IF NOT EXISTS ""TrackLyrics"" (
+                        ""TrackUniqueHash"" TEXT NOT NULL CONSTRAINT ""PK_TrackLyrics"" PRIMARY KEY,
+                        ""SyncedLyrics""    TEXT NULL,
+                        ""PlainLyrics""     TEXT NULL,
+                        ""IsInstrumental""  INTEGER NOT NULL,
+                        ""FetchedAt""       TEXT NOT NULL
+                    );";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

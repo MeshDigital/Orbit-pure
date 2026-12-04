@@ -216,6 +216,9 @@ public partial class App
         // Audio Player
         services.AddSingleton<IAudioPlayerService, AudioPlayerService>();
         services.AddSingleton<ILibraryPreviewPlayer, LibraryPreviewPlayer>();
+        // Lyrics next to the player (#676); looked up only when the user turned lyrics on.
+        services.AddHttpClient<Services.Lyrics.ILyricsService, Services.Lyrics.LrclibLyricsService>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddSingleton<ViewModels.LyricsViewModel>();
         services.AddSingleton<PlayerViewModel>();
 
         // Entertainment Engine Services

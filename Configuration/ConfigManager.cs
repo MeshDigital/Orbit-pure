@@ -158,6 +158,9 @@ public class ConfigManager
                 AutoDownloadExcludedPhrases = config["AutoDownload:ExcludedPhrases"] ?? "remix,cover,live,acoustic",
                 AutoDownloadDiagnosticsEnabled = bool.TryParse(config["AutoDownload:DiagnosticsEnabled"], out var adde) && adde,
 
+                // [Lyrics]
+                LyricsEnabled = bool.TryParse(config["Lyrics:Enabled"], out var lyr) && lyr,
+
                 // [Updates]
                 EnableUpdateCheck = bool.TryParse(config["Updates:EnableCheck"], out var euc) ? euc : true,
                 LastUpdateCheckUtc = DateTime.TryParse(config["Updates:LastCheckUtc"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var luc) ? luc : null,
@@ -393,6 +396,9 @@ public class ConfigManager
         iniContent.AppendLine($"ExcludedPhrases = {config.AutoDownloadExcludedPhrases}");
         iniContent.AppendLine($"DiagnosticsEnabled = {config.AutoDownloadDiagnosticsEnabled}");
 
+        iniContent.AppendLine();
+        iniContent.AppendLine("[Lyrics]");
+        iniContent.AppendLine($"Enabled = {config.LyricsEnabled}");
         iniContent.AppendLine();
         iniContent.AppendLine("[Updates]");
         iniContent.AppendLine($"EnableCheck = {config.EnableUpdateCheck}");
