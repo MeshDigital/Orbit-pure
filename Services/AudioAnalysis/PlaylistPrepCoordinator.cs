@@ -50,6 +50,10 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
     private readonly IEventBus? _eventBus;
     private readonly INotificationService? _notificationService;
     private readonly ILogger<PlaylistPrepCoordinator>? _logger;
+    private readonly Configuration.ConfigManager? _configManager;
+    private readonly CueDetrCueService? _cueDetrCueService;
+    private readonly Services.Components.ComponentManager? _componentManager;
+    private readonly IDialogService? _dialogService;
     private readonly object _gate = new();
     private CancellationTokenSource? _activeCts;
 
@@ -63,16 +67,26 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
         IPlaylistPrepService prepService,
         IEventBus? eventBus = null,
         INotificationService? notificationService = null,
-        ILogger<PlaylistPrepCoordinator>? logger = null)
+        ILogger<PlaylistPrepCoordinator>? logger = null,
+        Configuration.ConfigManager? configManager = null,
+        CueDetrCueService? cueDetrCueService = null,
+        Services.Components.ComponentManager? componentManager = null,
+        IDialogService? dialogService = null)
     {
         _prepService = prepService ?? throw new ArgumentNullException(nameof(prepService));
         _eventBus = eventBus;
         _notificationService = notificationService;
         _logger = logger;
+        _configManager = configManager;
+        _cueDetrCueService = cueDetrCueService;
+        _componentManager = componentManager;
+        _dialogService = dialogService;
     }
 
     public async Task<PlaylistPrepResult> RunAsync(Guid playlistId, string playlistTitle)
     {
+        await OfferCueDetrDownloadIfNeededAsync().ConfigureAwait(false);
+
         CancellationTokenSource cts;
         lock (_gate)
         {
@@ -182,6 +196,57 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
         {
             _activeCts?.Cancel();
         }
+    }
+
+    /// <summary>
+    /// When the user has enabled CUE-DETR in Prep for Mix settings but the optional model isn't
+    /// installed yet, offer to download it instead of silently skipping (#696).
+    /// </summary>
+    internal async Task OfferCueDetrDownloadIfNeededAsync()
+    {
+        if (_configManager?.GetCurrent().PrepForMixRunCueDetr != true) return;
+        if (_cueDetrCueService is null || _cueDetrCueService.IsModelAvailable) return;
+
+        var def = _componentManager?.Find("cue-detr");
+        if (_dialogService == null || _componentManager == null || def is not { CanDownload: true })
+        {
+            _notificationService?.Show(
+                "CUE-DETR not installed",
+                "Prep for Mix has CUE-DETR enabled, but the optional model (~159 MB) isn't installed. Download it in Settings → Components.",
+                Views.NotificationType.Warning);
+            return;
+        }
+
+        bool confirmed;
+        try
+        {
+            var confirmTask = Avalonia.Application.Current != null
+                ? Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => _dialogService.ConfirmAsync(
+                    "Download AI cue model (CUE-DETR)?",
+                    "Prep for Mix is set to run CUE-DETR, but the optional model (~159 MB) isn't installed yet. Download it now before prepping this playlist?",
+                    "Download & Prep",
+                    "Prep without CUE-DETR"))
+                : _dialogService.ConfirmAsync(
+                    "Download AI cue model (CUE-DETR)?",
+                    "Prep for Mix is set to run CUE-DETR, but the optional model (~159 MB) isn't installed yet. Download it now before prepping this playlist?",
+                    "Download & Prep",
+                    "Prep without CUE-DETR");
+            confirmed = await confirmTask.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "[PlaylistPrepCoordinator] Could not prompt for CUE-DETR download");
+            return;
+        }
+
+        if (!confirmed) return;
+
+        _notificationService?.Show("CUE-DETR", "Downloading AI cue model (~159 MB)…", Views.NotificationType.Information);
+        var result = await _componentManager.InstallAsync(def).ConfigureAwait(false);
+        _notificationService?.Show(
+            result.Success ? "CUE-DETR installed" : "CUE-DETR download failed",
+            result.Message,
+            result.Success ? Views.NotificationType.Success : Views.NotificationType.Error);
     }
 
     private void Publish(

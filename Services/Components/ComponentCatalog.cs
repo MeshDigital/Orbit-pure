@@ -225,14 +225,13 @@ public static class ComponentCatalog
                 Id = "cue-detr",
                 Name = "AI cue points (CUE-DETR)",
                 Purpose = "Suggests cue points the way DJs place them.",
-                Unlocks = "AI cue suggestions in Cue Forge",
-                Source = "CUE-DETR (ETH Zürich DISCO, MIT), converted to ONNX; included with ORBIT",
-                Kind = ComponentKind.Bundled,
+                Unlocks = "AI cue suggestions in Cue Forge and Prep for Mix",
+                Source = "CUE-DETR (ETH Zürich DISCO, MIT), converted to ONNX",
+                Kind = ComponentKind.Download,
                 InstallDirectory = ModelsDirectory,
                 Downloads = new[] { CueDetrFile },
-                RestartToUse = true,
+                RestartToUse = false,
                 IsPresent = () => ModelFiles.Exists("cue-detr.onnx", baseDir),
-                ManualHint = "Missing from ORBIT's folder: download it again here.",
             },
         };
         return list;
