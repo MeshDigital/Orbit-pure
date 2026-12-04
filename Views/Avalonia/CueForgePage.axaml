@@ -338,6 +338,7 @@
                                     <CheckBox Content="Onset density" IsChecked="{Binding ShowOnsetDensity}"/>
                                     <CheckBox Content="Phrase sections" IsChecked="{Binding ShowPhraseSections}"/>
                                     <CheckBox Content="Beat grid" IsChecked="{Binding ShowBeatGrid}"/>
+                                    <CheckBox Content="Lyrics lane" IsChecked="{Binding ShowLyrics}"/>
                                     <Border Classes="divider" Margin="0,4"/>
                                     <TextBlock Classes="section" Text="VOCALS"/>
                                     <Grid ColumnDefinitions="Auto,*">
@@ -348,6 +349,17 @@
                                             IsVisible="{Binding CanMeasureVocals}" ToolTip.Tip="Finds where the vocals are; takes about a minute"/>
                                     <Button Classes="secondary small" Content="Get the stem model" Command="{Binding GetStemModelCommand}"
                                             IsVisible="{Binding NeedsStemModel}" ToolTip.Tip="Vocals need a stem separation model: download one in Settings → Components"/>
+                                    <Border Classes="divider" Margin="0,4"/>
+                                    <TextBlock Classes="section" Text="LYRICS"/>
+                                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding LyricsStatus}"
+                                               IsVisible="{Binding ShowLyrics}"/>
+                                    <TextBlock Classes="caption muted" TextWrapping="Wrap"
+                                               Text="Lyrics come from lrclib.net (artist and title only). Cached in your library."
+                                               IsVisible="{Binding NeedsLyricsConsent}"/>
+                                    <Button Classes="primary small" Content="Turn on lyrics" Command="{Binding EnableLyricsCommand}"
+                                            IsVisible="{Binding NeedsLyricsConsent}"/>
+                                    <Button Classes="secondary small" Content="Try again" Command="{Binding RetryLyricsCommand}"
+                                            IsVisible="{Binding CanRetryLyrics}"/>
                                     <Border Classes="divider" Margin="0,4"/>
                                     <TextBlock Classes="section" Text="VERTICAL GAIN"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -581,8 +593,9 @@
 
             <!-- Detail waveform -->
             <Border Grid.Row="2" Classes="inset" Margin="24,8,24,8" Padding="0" ClipToBounds="True" MinHeight="160">
-                <Panel>
-                    <ctrl:CueForgeWaveformControl x:Name="Waveform"
+                <Grid RowDefinitions="*,Auto">
+                    <Panel Grid.Row="0">
+                        <ctrl:CueForgeWaveformControl x:Name="Waveform"
                         Background="{StaticResource BrushBg0}"
                         Cues="{Binding Session.Cues}"
                         Revision="{Binding Session.CueRevision}"
@@ -644,7 +657,25 @@
                         <TextBlock Classes="caption" Text="Run the complete analysis here to generate the waveform, beat grid, loudness and all other available metrics."/>
                         <Button Classes="secondary" Content="{Binding WaveformRefreshActionLabel}" Command="{Binding RefreshWaveformCommand}" HorizontalAlignment="Center"/>
                     </StackPanel>
-                </Panel>
+                    </Panel>
+                    <!-- Lyrics lane (#676): timed lines aligned with the waveform; click a line to jump there and drop a cue. -->
+                    <Border Grid.Row="1" Height="26" IsVisible="{Binding ShowLyrics}"
+                            Background="{StaticResource BrushBg1}"
+                            BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0">
+                        <ctrl:LyricLaneControl
+                            Lines="{Binding TimedLyricLines}"
+                            DurationSeconds="{Binding TrackDuration}"
+                            ZoomLevel="{Binding WaveformZoom}"
+                            ViewOffset="{Binding WaveformScroll}"
+                            CurrentPlayPosition="{Binding CurrentPlayPosition}"
+                            StatusText="{Binding LyricsStatus}"
+                            LineClickedCommand="{Binding SeekPlayheadCommand}"
+                            Foreground="{StaticResource BrushText0}"
+                            MutedForeground="{StaticResource BrushText2}"
+                            AccentBrush="{StaticResource BrushAccent}"
+                            TickBrush="{StaticResource BrushBorder1}"/>
+                    </Border>
+                </Grid>
             </Border>
 
             <StackPanel Grid.Row="3" Margin="24,0,24,8" Spacing="8">

@@ -354,6 +354,7 @@ public class AppConfig
     public bool WaveformShowVocalGhost { get; set; } = false;
     public bool WaveformShowPhraseSections { get; set; } = false;
     public bool WaveformShowBeatGrid { get; set; } = true;
+    public bool WaveformShowLyrics { get; set; } = false;
     public float WaveformGain { get; set; } = 1.0f;
 
     // Library smart insert (segment-aware playlist intelligence)

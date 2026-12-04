@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using SLSKDONET.Configuration;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
@@ -266,6 +267,106 @@ public sealed class LyricsViewModelTests
             if (Gate != null) await Gate.Task.WaitAsync(ct);
             if (Fail) throw new HttpRequestException("offline");
             return new TrackLyrics(new[] { new LyricLine(10, "one"), new LyricLine(20, "two") }, IsTimed: true);
+        }
+    }
+}
+
+public sealed class CueForgeLyricsLaneTests
+{
+    private readonly AppConfig _config = new();
+    private readonly StubLyrics _lyrics = new();
+
+    private CueForgeViewModel CreateVm()
+    {
+        var cues = new Moq.Mock<SLSKDONET.Services.ICuePointService>();
+        cues.Setup(s => s.GetByTrackIdAsync(Moq.It.IsAny<string>(), Moq.It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CuePointEntity>());
+
+        var transport = new Moq.Mock<ICueForgeTransport> { DefaultValue = Moq.DefaultValue.Mock };
+        transport.SetupGet(t => t.CurrentTrackChanged).Returns(System.Reactive.Linq.Observable.Never<CueForgeTrackRef>());
+        transport.SetupGet(t => t.PositionChanged).Returns(System.Reactive.Linq.Observable.Never<(double, double)>());
+        transport.SetupGet(t => t.IsPlayingChanged).Returns(System.Reactive.Linq.Observable.Never<bool>());
+        transport.SetupGet(t => t.IncomingMixChanged).Returns(System.Reactive.Linq.Observable.Never<CueForgeIncomingMixInfo>());
+
+        return new CueForgeViewModel(
+            cues.Object, transport.Object, _config,
+            ui: a => { a(); return Task.CompletedTask; },
+            lyricsService: _lyrics);
+    }
+
+    [Fact]
+    public async Task OffByDefault_NeverLooksUpUntilEnabledAndShown()
+    {
+        using var vm = CreateVm();
+        await vm.LoadTrackAsync("h1", "Latch", "Disclosure");
+        await vm.LyricsLoading;
+        Assert.Equal(0, _lyrics.Calls);
+
+        vm.ShowLyrics = true;
+        await vm.LyricsLoading;
+        Assert.Equal(0, _lyrics.Calls);
+        Assert.True(vm.NeedsLyricsConsent);
+        Assert.False(string.IsNullOrWhiteSpace(vm.LyricsStatus));
+
+        vm.EnableLyricsCommand.Execute().Subscribe();
+        await vm.LyricsLoading;
+        Assert.Equal(1, _lyrics.Calls);
+        Assert.False(vm.NeedsLyricsConsent);
+        Assert.Equal(2, vm.TimedLyricLines!.Count);
+        Assert.Equal("2 timed lines", vm.LyricsStatus);
+    }
+
+    [Fact]
+    public async Task NoMatch_AndUntimedWords_ShowClearStatusNeverBlank()
+    {
+        _config.LyricsEnabled = true;
+        _config.WaveformShowLyrics = true;
+        using var vm = CreateVm();
+
+        _lyrics.Result = null;
+        await vm.LoadTrackAsync("h-none", "Unknown", "Artist");
+        await vm.LyricsLoading;
+        Assert.Null(vm.TimedLyricLines);
+        Assert.Equal("No lyrics found.", vm.LyricsStatus);
+
+        _lyrics.Result = new TrackLyrics(new[] { new LyricLine(0, "words only") }, IsTimed: false);
+        await vm.LoadTrackAsync("h-words", "Edit", "Artist");
+        await vm.LyricsLoading;
+        Assert.Null(vm.TimedLyricLines);
+        Assert.Contains("Words only", vm.LyricsStatus);
+    }
+
+    [Fact]
+    public async Task SiteUnreachable_SetsCanRetry_AndRetryRecovers()
+    {
+        _config.LyricsEnabled = true;
+        _config.WaveformShowLyrics = true;
+        _lyrics.Fail = true;
+        using var vm = CreateVm();
+
+        await vm.LoadTrackAsync("h-err", "Latch", "Disclosure");
+        await vm.LyricsLoading;
+        Assert.True(vm.CanRetryLyrics);
+        Assert.Contains("can't be reached", vm.LyricsStatus);
+
+        _lyrics.Fail = false;
+        vm.RetryLyricsCommand.Execute().Subscribe();
+        await vm.LyricsLoading;
+        Assert.False(vm.CanRetryLyrics);
+        Assert.Equal(2, vm.TimedLyricLines!.Count);
+    }
+
+    private sealed class StubLyrics : ILyricsService
+    {
+        public int Calls;
+        public bool Fail;
+        public TrackLyrics? Result = new(new[] { new LyricLine(10, "one"), new LyricLine(20, "two") }, IsTimed: true);
+
+        public Task<TrackLyrics?> GetAsync(string trackHash, string artist, string title, string? filePath, CancellationToken ct = default)
+        {
+            Calls++;
+            if (Fail) throw new HttpRequestException("offline");
+            return Task.FromResult(Result);
         }
     }
 }
