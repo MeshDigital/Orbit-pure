@@ -101,7 +101,7 @@ public sealed class VaultService
         var byKey = index.ToDictionary(e => Key(e.RootId, e.RelativePath), StringComparer.OrdinalIgnoreCase);
 
         // Refuse up front rather than fill the drive halfway (the snapshot above is small and kept).
-        long toCopy = 0;
+        long toCopy = EstimateAppData(vaultRoot).Bytes;
         foreach (var t in tracks)
         {
             if (!File.Exists(t.FilePath)) continue;
@@ -110,7 +110,7 @@ public sealed class VaultService
             if (!IsUpToDate(byKey.GetValueOrDefault(Key(r.Id, rel)), info.Length, t.ContentHash, info.LastWriteTimeUtc))
                 toCopy += info.Length;
         }
-        if (FreeBytes(vaultRoot) is long free && toCopy > free)
+        if (FreeBytesAt(vaultRoot) is long free && toCopy > free)
         {
             await SaveProgressAsync(vaultRoot, manifest, byKey.Values, ct).ConfigureAwait(false);
             throw new IOException($"The backup drive is too small: this backup needs {SLSKDONET.Utils.NumFormat.Size(toCopy)} more, "
@@ -260,12 +260,19 @@ public sealed class VaultService
         return (files + appFiles, bytes + appBytes, FreeBytes(vaultRoot));
     }
 
+    /// <summary>Free space where a path is; replaceable in tests.</summary>
+    internal Func<string, long?> FreeBytesAt { get; init; } = FreeBytes;
+
     internal static long? FreeBytes(string path)
     {
         try
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(path));
-            return string.IsNullOrEmpty(root) ? null : new DriveInfo(root).AvailableFreeSpace;
+            // Windows wants the drive ("E:\\"). Elsewhere every path starts at "/", which is the system disk, so ask
+            // for the folder itself (or its nearest existing parent).
+            var at = Path.GetFullPath(path);
+            if (OperatingSystem.IsWindows()) at = Path.GetPathRoot(at);
+            else while (!string.IsNullOrEmpty(at) && !Directory.Exists(at)) at = Path.GetDirectoryName(at);
+            return string.IsNullOrEmpty(at) ? null : new DriveInfo(at).AvailableFreeSpace;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
@@ -532,13 +539,14 @@ public sealed class VaultService
     {
         int copied = 0, failed = 0, done = 0;
         long bytes = 0;
-        foreach (var (name, folder) in _appDataFolders())
+        var folders = _appDataFolders().Select(f => (f.Name, f.Path, Files: AppDataFiles(f.Path).ToList())).ToList();
+        int total = folders.Sum(f => f.Files.Count);
+        foreach (var (name, folder, files) in folders)
         {
-            var files = AppDataFiles(folder).ToList();
             foreach (var f in files)
             {
                 ct.ThrowIfCancellationRequested();
-                progress?.Report(new VaultProgress("Copying album art and Edit Lab projects", done++, files.Count, f.Name));
+                progress?.Report(new VaultProgress("Copying album art and Edit Lab projects", done++, total, f.Name));
                 var target = Path.Combine(vaultRoot, AppDataFolder, name, Path.GetRelativePath(folder, f.FullName));
                 if (SameFile(f, target)) continue;
                 try

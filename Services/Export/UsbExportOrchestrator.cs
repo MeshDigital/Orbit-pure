@@ -117,7 +117,7 @@ public sealed class UsbExportOrchestrator
             }
 
             long needed = toCopy.Values.Sum(t => t.Source.Length);
-            if (FreeSpace(folder) is { } free && free < needed)
+            if (Vault.VaultService.FreeBytes(folder) is { } free && free < needed)
                 return new MusicCopyResult(0, alreadyThere, missing, Array.Empty<string>(),
                     $"Not enough space: {UsbExportPlanner.FormatBytes(needed)} needed, {UsbExportPlanner.FormatBytes(free)} free. Nothing was copied.");
 
@@ -155,16 +155,6 @@ public sealed class UsbExportOrchestrator
         var id = string.IsNullOrEmpty(track.TrackUniqueHash) ? track.ResolvedFilePath : track.TrackUniqueHash;
         var shortId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id)))[..8].ToLowerInvariant();
         return Path.Combine(folder, $"{UsbExportLayout.SafeFolder($"{track.Artist} - {track.Title}")} [{shortId}]{Path.GetExtension(track.ResolvedFilePath)}");
-    }
-
-    private long? FreeSpace(string folder)
-    {
-        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace; }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(ex, "Couldn't read the free space for {Folder}", folder); // e.g. a network share
-            return null;
-        }
     }
 
     // ─── FilesAndXml ─────────────────────────────────────────────────────────
