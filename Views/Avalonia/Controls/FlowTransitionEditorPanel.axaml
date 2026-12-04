@@ -238,6 +238,11 @@
                                 </Button>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Button Classes="ghost small" Content="Vocals" Command="{Binding MeasureOutgoingVocalsCommand}"
+                                        IsVisible="{Binding CanMeasureOutgoingVocals}"
+                                        ToolTip.Tip="Measure vocal sections for this deck (takes about a minute)"/>
+                                <TextBlock Classes="caption muted" Text="Measuring vocals…" VerticalAlignment="Center" Margin="0,0,4,0"
+                                           IsVisible="{Binding IsMeasuringOutgoingVocals}"/>
                                 <Button Classes="icon small" Command="{Binding ZoomOutgoingOutCommand}" ToolTip.Tip="Zoom out (this deck)">
                                     <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
                                 </Button>
@@ -408,6 +413,11 @@
                                 </Button>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Button Classes="ghost small" Content="Vocals" Command="{Binding MeasureIncomingVocalsCommand}"
+                                        IsVisible="{Binding CanMeasureIncomingVocals}"
+                                        ToolTip.Tip="Measure vocal sections for this deck (takes about a minute)"/>
+                                <TextBlock Classes="caption muted" Text="Measuring vocals…" VerticalAlignment="Center" Margin="0,0,4,0"
+                                           IsVisible="{Binding IsMeasuringIncomingVocals}"/>
                                 <Button Classes="icon small" Command="{Binding ZoomIncomingOutCommand}" ToolTip.Tip="Zoom out (this deck)">
                                     <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
                                 </Button>

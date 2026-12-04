@@ -54,6 +54,7 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
     private readonly CueDetrCueService? _cueDetrCueService;
     private readonly Services.Components.ComponentManager? _componentManager;
     private readonly IDialogService? _dialogService;
+    private readonly IVocalActivityService? _vocalActivity;
     private readonly object _gate = new();
     private CancellationTokenSource? _activeCts;
 
@@ -71,7 +72,8 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
         Configuration.ConfigManager? configManager = null,
         CueDetrCueService? cueDetrCueService = null,
         Services.Components.ComponentManager? componentManager = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IVocalActivityService? vocalActivity = null)
     {
         _prepService = prepService ?? throw new ArgumentNullException(nameof(prepService));
         _eventBus = eventBus;
@@ -81,6 +83,7 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
         _cueDetrCueService = cueDetrCueService;
         _componentManager = componentManager;
         _dialogService = dialogService;
+        _vocalActivity = vocalActivity;
     }
 
     public async Task<PlaylistPrepResult> RunAsync(Guid playlistId, string playlistTitle)
@@ -117,6 +120,10 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
             Completed = result.Prepared + result.Skipped + result.Failed;
             Total = result.TotalEligible;
 
+            var vocalsSkippedNote = _vocalActivity is { IsAvailable: false }
+                ? " Vocals were skipped (download a stem model in Settings → Components)."
+                : string.Empty;
+
             if (result.WasCancelled)
             {
                 _notificationService?.Show(
@@ -129,7 +136,7 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
                 var firstError = result.Errors.Count > 0 ? $" ({result.Errors[0]})" : string.Empty;
                 _notificationService?.Show(
                     "Prep for Mix finished with issues",
-                    $"'{ActivePlaylistTitle}': {result.Prepared} prepped, {result.Skipped} already ready, {result.Failed} failed{firstError}.",
+                    $"'{ActivePlaylistTitle}': {result.Prepared} prepped, {result.Skipped} already ready, {result.Failed} failed{firstError}.{vocalsSkippedNote}",
                     Views.NotificationType.Warning);
             }
             else if (result.TotalEligible == 0)
@@ -143,7 +150,7 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
             {
                 _notificationService?.Show(
                     "Prep for Mix complete",
-                    $"'{ActivePlaylistTitle}': {result.Prepared} prepped, {result.Skipped} already ready.",
+                    $"'{ActivePlaylistTitle}': {result.Prepared} prepped, {result.Skipped} already ready.{vocalsSkippedNote}",
                     Views.NotificationType.Success);
             }
 

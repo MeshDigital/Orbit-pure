@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive;
 using System.Reactive.Linq;
+using Microsoft.Extensions.Logging;
 using ReactiveUI;
 using SLSKDONET.Models;
 
@@ -104,6 +105,46 @@ public partial class MixTransitionViewModel
     /// <summary>Waveform right-click on a cue → "Edit in Cue Forge" (the cue's seconds).</summary>
     public ReactiveCommand<double, Unit> EditOutgoingInCueForgeAtCommand { get; private set; } = null!;
     public ReactiveCommand<double, Unit> EditIncomingInCueForgeAtCommand { get; private set; } = null!;
+    /// <summary>Measures vocal sections for the outgoing / incoming deck track on demand (#690).</summary>
+    public ReactiveCommand<Unit, Unit> MeasureOutgoingVocalsCommand { get; private set; } = null!;
+    public ReactiveCommand<Unit, Unit> MeasureIncomingVocalsCommand { get; private set; } = null!;
+
+    private bool _isMeasuringOutgoingVocals;
+    public bool IsMeasuringOutgoingVocals
+    {
+        get => _isMeasuringOutgoingVocals;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _isMeasuringOutgoingVocals, value);
+            this.RaisePropertyChanged(nameof(CanMeasureOutgoingVocals));
+        }
+    }
+
+    private bool _isMeasuringIncomingVocals;
+    public bool IsMeasuringIncomingVocals
+    {
+        get => _isMeasuringIncomingVocals;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _isMeasuringIncomingVocals, value);
+            this.RaisePropertyChanged(nameof(CanMeasureIncomingVocals));
+        }
+    }
+
+    private SLSKDONET.Services.AudioAnalysis.IVocalActivityService? VocalService =>
+        _serviceProvider?.GetService(typeof(SLSKDONET.Services.AudioAnalysis.IVocalActivityService)) as SLSKDONET.Services.AudioAnalysis.IVocalActivityService;
+
+    public bool CanMeasureOutgoingVocals =>
+        !IsMeasuringOutgoingVocals
+        && OutgoingVocalSections is null
+        && !string.IsNullOrWhiteSpace(OutgoingTrack?.Model?.TrackUniqueHash)
+        && VocalService?.IsAvailable == true;
+
+    public bool CanMeasureIncomingVocals =>
+        !IsMeasuringIncomingVocals
+        && IncomingVocalSections is null
+        && !string.IsNullOrWhiteSpace(IncomingTrack?.Model?.TrackUniqueHash)
+        && VocalService?.IsAvailable == true;
 
     private void InitDeckControls()
     {
@@ -125,10 +166,49 @@ public partial class MixTransitionViewModel
         SetMixInAtCommand = ReactiveCommand.Create<double>(s => SetMixPointAt(isOutgoing: false, s));
         EditOutgoingInCueForgeAtCommand = ReactiveCommand.CreateFromTask<double>(s => OpenTrackInCueForgeAsync(OutgoingTrack, focusSeconds: s));
         EditIncomingInCueForgeAtCommand = ReactiveCommand.CreateFromTask<double>(s => OpenTrackInCueForgeAsync(IncomingTrack, focusSeconds: s));
+        MeasureOutgoingVocalsCommand = ReactiveCommand.CreateFromTask(() => MeasureDeckVocalsAsync(isOutgoing: true));
+        MeasureIncomingVocalsCommand = ReactiveCommand.CreateFromTask(() => MeasureDeckVocalsAsync(isOutgoing: false));
 
         // The rails' "this is the mix point" highlight follows every mix-point change.
         this.WhenAnyValue(x => x.SourceTriggerSeconds, x => x.NudgeSeconds).Subscribe(_ => MarkRailMixPoints(_outgoingCueRail, EffectiveSourceTriggerSeconds));
         this.WhenAnyValue(x => x.TargetTriggerSeconds).Subscribe(_ => MarkRailMixPoints(_incomingCueRail, TargetTriggerSeconds));
+    }
+
+    internal async System.Threading.Tasks.Task MeasureDeckVocalsAsync(bool isOutgoing)
+    {
+        var track = isOutgoing ? OutgoingTrack : IncomingTrack;
+        var hash = track?.Model?.TrackUniqueHash;
+        var vocalService = VocalService;
+        if (string.IsNullOrWhiteSpace(hash) || vocalService is not { IsAvailable: true }) return;
+        if (isOutgoing ? IsMeasuringOutgoingVocals : IsMeasuringIncomingVocals) return;
+
+        if (isOutgoing) IsMeasuringOutgoingVocals = true;
+        else IsMeasuringIncomingVocals = true;
+
+        try
+        {
+            await vocalService.EnsureVocalDataAsync(new[] { hash });
+            if (_serviceProvider?.GetService(typeof(SLSKDONET.Services.Transitions.TransitionPlanService)) is SLSKDONET.Services.Transitions.TransitionPlanService planService)
+            {
+                var updated = await planService.LoadStructureAsync(hash);
+                var currentHash = (isOutgoing ? OutgoingTrack : IncomingTrack)?.Model?.TrackUniqueHash;
+                if (string.Equals(currentHash, hash, StringComparison.Ordinal))
+                {
+                    if (isOutgoing) _outStructure = updated;
+                    else _inStructure = updated;
+                    ApplyStructureToDecks();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[MixTransitionVM] Measuring vocals failed for {Hash}", hash);
+        }
+        finally
+        {
+            if (isOutgoing) IsMeasuringOutgoingVocals = false;
+            else IsMeasuringIncomingVocals = false;
+        }
     }
 
     /// <summary>Rebuilds both rails and pickers from the decks' cue sessions (every cue edit).</summary>
