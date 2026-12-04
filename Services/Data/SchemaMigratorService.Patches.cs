@@ -3146,6 +3146,15 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 47. Vocal sections (#672): where the vocals start, stop and come back, as [[start, end], ...]
+            // in seconds. NULL = not measured with the stem-vs-mix rule yet (older curves get measured again).
+            if (TableExists("audio_features") && !ColumnExists("audio_features", "VocalSectionsJson"))
+            {
+                _logger.LogInformation("Patching Schema: Adding VocalSectionsJson to audio_features...");
+                command.CommandText = @"ALTER TABLE ""audio_features"" ADD COLUMN ""VocalSectionsJson"" TEXT NULL;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

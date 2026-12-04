@@ -635,6 +635,12 @@ public class AudioFeaturesEntity
     /// </summary>
     public float? VocalEndSeconds { get; set; }
 
+    /// <summary>
+    /// Where the vocals are, as <c>[[start, end], ...]</c> in seconds (#672): sections where the separated
+    /// vocal stem carries a real share of the mix, short gaps closed. Null = not measured with this rule yet.
+    /// </summary>
+    public string? VocalSectionsJson { get; set; }
+
 
     /// <summary>
     /// Phase 17: Persisted DJ Cue Points (JSON blob).
