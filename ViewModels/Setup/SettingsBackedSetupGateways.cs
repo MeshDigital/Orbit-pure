@@ -53,30 +53,50 @@ public sealed class SettingsSpotifySetupGateway : ISpotifySetupGateway, IDisposa
     public void Dispose() => _auth.AuthenticationChanged -= _handler;
 }
 
-/// <summary>Audio devices, FFmpeg and model checks, reusing what Settings → Playback / Advanced use.</summary>
+/// <summary>Audio devices, FFmpeg and model checks, reusing what Settings → Playback / Advanced and Components use.</summary>
 public sealed class SettingsAudioSetupGateway : IAudioSetupGateway
 {
     private readonly SettingsViewModel _settings;
     private readonly ILogger<SettingsAudioSetupGateway> _logger;
     private readonly SLSKDONET.Services.Platform.FfmpegInstallerService? _ffmpegInstaller;
+    private readonly SLSKDONET.Services.Components.ComponentManager? _components;
 
     public SettingsAudioSetupGateway(SettingsViewModel settings, ILogger<SettingsAudioSetupGateway> logger,
-        SLSKDONET.Services.Platform.FfmpegInstallerService? ffmpegInstaller = null)
+        SLSKDONET.Services.Platform.FfmpegInstallerService? ffmpegInstaller = null,
+        SLSKDONET.Services.Components.ComponentManager? components = null)
     {
         _settings = settings;
         _logger = logger;
         _ffmpegInstaller = ffmpegInstaller;
+        _components = components;
     }
 
     public SLSKDONET.Services.Platform.HardwareProfile Hardware => SLSKDONET.Services.Platform.HardwareCapabilities.Current;
 
-    public bool CanInstallFfmpeg => _ffmpegInstaller != null && SLSKDONET.Services.Platform.FfmpegInstallerService.CanAutoInstall;
+    public bool CanInstallFfmpeg =>
+        _components?.Find("ffmpeg")?.CanDownload
+        ?? (_ffmpegInstaller != null && SLSKDONET.Services.Platform.FfmpegInstallerService.CanAutoInstall);
 
     public string ManualFfmpegHint => SLSKDONET.Services.Platform.FfmpegInstallerService.ManualInstallHint;
 
-    public Task<SLSKDONET.Services.Platform.FfmpegInstallResult> InstallFfmpegAsync(IProgress<double>? progress) =>
-        _ffmpegInstaller?.InstallAsync(progress)
-        ?? Task.FromResult(new SLSKDONET.Services.Platform.FfmpegInstallResult(false, ManualFfmpegHint));
+    public async Task<SLSKDONET.Services.Platform.FfmpegInstallResult> InstallFfmpegAsync(IProgress<double>? progress)
+    {
+        // Route through ComponentManager so the wizard's Audio step and Downloads step share
+        // one install lock, state notifications, and cross-platform (macOS/Linux + Windows) downloads.
+        if (_components?.Find("ffmpeg") is { CanDownload: true } ff)
+        {
+            var result = await _components.InstallAsync(ff, progress);
+            return new SLSKDONET.Services.Platform.FfmpegInstallResult(
+                result.Success,
+                result.Message,
+                result.Success ? SLSKDONET.Services.Platform.FfmpegInstallerService.ManagedFfmpegPath : null);
+        }
+
+        if (_ffmpegInstaller != null)
+            return await _ffmpegInstaller.InstallAsync(progress);
+
+        return new SLSKDONET.Services.Platform.FfmpegInstallResult(false, ManualFfmpegHint);
+    }
 
     public IReadOnlyList<string> OutputModes => SettingsViewModel.AvailableAudioOutputModes;
 

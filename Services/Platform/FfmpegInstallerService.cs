@@ -20,13 +20,13 @@ public sealed record FfmpegInstallResult(bool Success, string Message, string? P
 /// the licence are kept. Linux and macOS get their package manager's FFmpeg instead (installing
 /// system packages needs the user's password, so ORBIT only tells them the command).
 /// </summary>
-public sealed class FfmpegInstallerService
+public sealed class FfmpegInstallerService : IDisposable
 {
     public const string Version = "9.0.2";
     public const string DownloadUrl = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip";
     /// <summary>Matches the checksum gyan.dev publishes next to the build.</summary>
     public const string Sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba";
-    private const long ExpectedSizeBytes = 114_768_076;
+    internal const long ExpectedSizeBytes = 114_768_076;
 
     private static readonly string[] KeptEntries = { "bin/ffmpeg.exe", "bin/ffprobe.exe", "LICENSE" };
 
@@ -34,6 +34,7 @@ public sealed class FfmpegInstallerService
     private readonly NativeDependencyHealthService? _health;
     private readonly IEventBus? _eventBus;
     private readonly SemaphoreSlim _installLock = new(1, 1);
+    private int _disposed;
 
     public FfmpegInstallerService(
         ILogger<FfmpegInstallerService> logger,
@@ -122,7 +123,7 @@ public sealed class FfmpegInstallerService
         await _installLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (File.Exists(TargetFfmpegPath))
+            if (File.Exists(TargetFfmpegPath) && new FileInfo(TargetFfmpegPath).Length > 0)
                 return new FfmpegInstallResult(true, "FFmpeg is installed.", TargetFfmpegPath);
 
             Directory.CreateDirectory(TargetDirectory);
@@ -131,15 +132,15 @@ public sealed class FfmpegInstallerService
             {
                 _logger.LogInformation("Installing FFmpeg {Version} from {Url}", Version, DownloadUrl);
                 await DownloadVerifiedAsync(zipPath, progress, ct).ConfigureAwait(false);
-                Extract(zipPath);
+                await ExtractAsync(zipPath, ct).ConfigureAwait(false);
             }
             finally
             {
                 TryDelete(zipPath);
             }
 
-            if (!File.Exists(TargetFfmpegPath))
-                return new FfmpegInstallResult(false, "The FFmpeg download didn't contain ffmpeg.exe.");
+            if (!File.Exists(TargetFfmpegPath) || new FileInfo(TargetFfmpegPath).Length == 0)
+                return new FfmpegInstallResult(false, "The FFmpeg download didn't contain a usable ffmpeg.exe.");
 
             _logger.LogInformation("FFmpeg {Version} installed to {Dir}", Version, TargetDirectory);
             return new FfmpegInstallResult(true, $"FFmpeg {Version} installed.", TargetFfmpegPath);
@@ -188,21 +189,42 @@ public sealed class FfmpegInstallerService
             throw new InvalidDataException($"The FFmpeg download was corrupted or changed (checksum {actual[..12]}…). Nothing was installed.");
     }
 
-    private void Extract(string zipPath)
+    private async Task ExtractAsync(string zipPath, CancellationToken ct)
     {
         using var zip = ZipFile.OpenRead(zipPath);
         foreach (var entry in zip.Entries)
         {
+            ct.ThrowIfCancellationRequested();
             // Entries sit under "ffmpeg-9.0.2-essentials_build/".
-            var slash = entry.FullName.IndexOf('/');
-            var relative = slash >= 0 ? entry.FullName[(slash + 1)..] : entry.FullName;
+            var normalized = entry.FullName.Replace('\\', '/');
+            var slash = normalized.IndexOf('/');
+            var relative = slash >= 0 ? normalized[(slash + 1)..] : normalized;
             if (Array.IndexOf(KeptEntries, relative) < 0) continue;
 
             var target = Path.Combine(TargetDirectory, Path.GetFileName(relative));
             var temp = target + ".tmp";
-            entry.ExtractToFile(temp, overwrite: true);
-            File.Move(temp, target, overwrite: true);
+            try
+            {
+                await using (var input = entry.Open())
+                await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                {
+                    await input.CopyToAsync(output, ct).ConfigureAwait(false);
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(temp, target, overwrite: true);
+            }
+            finally
+            {
+                TryDelete(temp);
+            }
         }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+        Http.Dispose();
+        _installLock.Dispose();
     }
 
     private void TryDelete(string path)

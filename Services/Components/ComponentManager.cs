@@ -35,11 +35,12 @@ public sealed record ComponentResult(bool Success, string Message);
 /// its pinned SHA-256 and size before it is used; a failed or cancelled download leaves nothing behind and
 /// is reported as failed, never as installed.
 /// </summary>
-public sealed class ComponentManager
+public sealed class ComponentManager : IDisposable
 {
     private readonly HttpClient _http;
     private readonly ILogger<ComponentManager>? _logger;
     private readonly ConcurrentDictionary<string, bool> _installing = new();
+    private int _disposed;
 
     public ComponentManager(IReadOnlyList<ComponentDefinition> components, ILogger<ComponentManager>? logger = null, HttpMessageHandler? handler = null)
     {
@@ -136,6 +137,9 @@ public sealed class ComponentManager
 
     private async Task DownloadOneAsync(string dir, ComponentDownload file, IProgress<long> progress, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(file.TargetFileName) || Path.GetFileName(file.TargetFileName) != file.TargetFileName)
+            throw new InvalidDataException($"Invalid target file name: {file.TargetFileName}");
+
         var target = Path.Combine(dir, file.TargetFileName);
         var partial = target + ".partial";
         var extracted = target + ".extracting";
@@ -164,12 +168,14 @@ public sealed class ComponentManager
 
             if (file.ArchiveEntry is { } entry)
             {
-                ExtractEntry(partial, file.Url, entry, extracted);
+                await ExtractEntryAsync(partial, file.Url, entry, extracted, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
                 File.Move(extracted, target, overwrite: true);
                 File.Delete(partial);
             }
             else
             {
+                ct.ThrowIfCancellationRequested();
                 File.Move(partial, target, overwrite: true);
             }
 
@@ -184,31 +190,46 @@ public sealed class ComponentManager
         }
     }
 
-    /// <summary>Takes one named file out of a .zip or .tar.gz.</summary>
-    internal static void ExtractEntry(string archive, string url, string entryName, string destination)
+    /// <summary>Takes one named file out of a .zip or .tar.gz, honouring cancellation during unpacking.</summary>
+    internal static async Task ExtractEntryAsync(string archive, string url, string entryName, string destination, CancellationToken ct = default)
     {
-        if (url.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;
+        if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             using var zip = ZipFile.OpenRead(archive);
             var entry = zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/') == entryName)
                 ?? throw new InvalidDataException($"{entryName} isn't in the downloaded archive.");
-            entry.ExtractToFile(destination, overwrite: true);
+            await using var input = entry.Open();
+            await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            await input.CopyToAsync(output, ct).ConfigureAwait(false);
             return;
         }
-        if (url.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
+        if (path.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
         {
-            using var gz = new GZipStream(File.OpenRead(archive), CompressionMode.Decompress);
-            using var tar = new TarReader(gz);
-            while (tar.GetNextEntry() is { } entry)
+            await using var raw = File.OpenRead(archive);
+            await using var gz = new GZipStream(raw, CompressionMode.Decompress);
+            await using var tar = new TarReader(gz);
+            while (await tar.GetNextEntryAsync(copyData: false, ct).ConfigureAwait(false) is { } entry)
             {
-                if (entry.Name.TrimStart('.', '/') != entryName || entry.DataStream is null) continue;
-                using var output = File.Create(destination);
-                entry.DataStream.CopyTo(output);
+                ct.ThrowIfCancellationRequested();
+                if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
+                var normalized = NormalizeArchivePath(entry.Name);
+                if (normalized != entryName || entry.DataStream is null) continue;
+                await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await entry.DataStream.CopyToAsync(output, ct).ConfigureAwait(false);
                 return;
             }
             throw new InvalidDataException($"{entryName} isn't in the downloaded archive.");
         }
         throw new InvalidDataException($"Unknown archive type: {url}");
+    }
+
+    private static string NormalizeArchivePath(string name)
+    {
+        var normalized = name.Replace('\\', '/');
+        while (normalized.StartsWith("./", StringComparison.Ordinal))
+            normalized = normalized[2..];
+        return normalized.TrimStart('/');
     }
 
     /// <summary>Deletes the files ORBIT downloaded for <paramref name="component"/>.</summary>
@@ -237,20 +258,48 @@ public sealed class ComponentManager
     private static bool IsVerified(string path, ComponentDownload file)
     {
         if (!File.Exists(path)) return false;
-        if (file.ArchiveEntry != null) return true; // the archive's hash was checked when it was extracted
+        // Archived downloads pin the archive's hash, not the extracted binary's — never skip
+        // an existing file on explicit install/reinstall, because it may be empty or damaged.
+        if (file.ArchiveEntry != null) return false;
         if (new FileInfo(path).Length != file.SizeBytes) return false;
         using var stream = File.OpenRead(path);
         return string.Equals(Convert.ToHexString(SHA256.HashData(stream)), file.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void EnsureFreeSpace(string dir, long bytes)
+    internal void EnsureFreeSpace(string dir, long bytes)
     {
         if (bytes <= 0) return;
-        var root = Path.GetPathRoot(Path.GetFullPath(dir));
+        string? root;
+        try
+        {
+            root = Path.GetPathRoot(Path.GetFullPath(dir));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            _logger?.LogWarning(ex, "[Components] Couldn't determine drive for {Dir}; skipping free-space check", dir);
+            return;
+        }
         if (string.IsNullOrEmpty(root)) return;
-        var free = new DriveInfo(root).AvailableFreeSpace;
+
+        long free;
+        try
+        {
+            free = new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is ArgumentException or DriveNotFoundException or NotSupportedException or UnauthorizedAccessException or IOException)
+        {
+            // UNC paths (\\server\share) and some virtual mounts throw from DriveInfo; proceed rather than blocking installs.
+            _logger?.LogWarning(ex, "[Components] Free-space check unavailable for {Root}; continuing", root);
+            return;
+        }
         if (free < bytes)
             throw new IOException($"not enough free space on {root} ({SLSKDONET.Utils.CountFormat.N(free / 1_048_576)} MB free, {SLSKDONET.Utils.CountFormat.N(bytes / 1_048_576)} MB needed).");
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+        _http.Dispose();
     }
 
     private void TryDelete(string path)
