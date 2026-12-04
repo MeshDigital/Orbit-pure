@@ -26,7 +26,7 @@
             <StackPanel Spacing="2">
                 <RadioButton GroupName="MoveCopy" Content="Copy" IsChecked="{Binding IsCopy}" FontWeight="SemiBold"/>
                 <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0"
-                           Text="Duplicates the file to the destination for external use, e.g. staging a USB stick. The library keeps pointing at the original."/>
+                           Text="Copies the files, including the tags and album art inside them, to a drive or folder. Copies already there are skipped. Your library keeps using the originals. This isn't a backup."/>
             </StackPanel>
         </StackPanel>
 

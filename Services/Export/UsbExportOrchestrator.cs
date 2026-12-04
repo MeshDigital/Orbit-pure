@@ -15,6 +15,11 @@ namespace SLSKDONET.Services.Export;
 
 public enum ExportMode { XmlOnly, FilesAndXml }
 
+/// <summary>
+/// What copying a selection to a drive did. <see cref="Problem"/> is set when nothing was copied at all, and says why.
+/// </summary>
+public sealed record MusicCopyResult(int Copied, int AlreadyThere, int Missing, IReadOnlyList<string> Failed, string? Problem = null);
+
 public record ExportProgress(int Total, int Copied, int Skipped, string CurrentFile, bool IsComplete);
 
 /// <summary>
@@ -77,6 +82,89 @@ public sealed class UsbExportOrchestrator
             await ExportFilesAndXmlAsync(playlistName, tracks, destinationRoot, progress, ct, folderId, confirmOverwrite, layoutMode);
         else
             await ExportXmlOnlyAsync(playlistName, tracks, destinationRoot, progress, ct, folderId, confirmOverwrite);
+    }
+
+    // ─── Copy a selection ────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Copies the music files of <paramref name="tracks"/> (with the tags and album art inside them) into
+    /// <paramref name="folder"/> (#692). Copies that are up to date are skipped, so running it again only adds what's
+    /// new or changed. A track's file name carries its id, so it never replaces anything but its own older copy.
+    /// </summary>
+    public Task<MusicCopyResult> CopyTracksAsync(
+        IReadOnlyList<PlaylistTrack> tracks, string folder, IProgress<(int Done, int Total)>? progress = null, CancellationToken ct = default) =>
+        Task.Run(() =>
+        {
+            for (var dir = new DirectoryInfo(Path.GetFullPath(folder)); dir != null; dir = dir.Parent)
+                if (Vault.VaultService.IsVault(dir.FullName))
+                    return new MusicCopyResult(0, 0, 0, Array.Empty<string>(),
+                        "That folder belongs to an ORBIT Backup. Choose another one, so this copy can't be mistaken for your backup.");
+
+            int missing = 0, alreadyThere = 0, copied = 0;
+            var toCopy = new Dictionary<string, (PlaylistTrack Track, FileInfo Source)>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var track in tracks)
+            {
+                if (string.IsNullOrEmpty(track.ResolvedFilePath) || !File.Exists(track.ResolvedFilePath)) { missing++; continue; }
+                var source = new FileInfo(track.ResolvedFilePath);
+                var target = CopyDestPath(folder, track);
+                if (!seen.Add(target)) continue; // the same track, selected from two playlists
+                var existing = new FileInfo(target);
+                if (existing.Exists && existing.Length == source.Length && existing.LastWriteTimeUtc.AddSeconds(2) >= source.LastWriteTimeUtc) // FAT rounds to 2 s
+                    alreadyThere++;
+                else
+                    toCopy[target] = (track, source);
+            }
+
+            long needed = toCopy.Values.Sum(t => t.Source.Length);
+            if (FreeSpace(folder) is { } free && free < needed)
+                return new MusicCopyResult(0, alreadyThere, missing, Array.Empty<string>(),
+                    $"Not enough space: {UsbExportPlanner.FormatBytes(needed)} needed, {UsbExportPlanner.FormatBytes(free)} free. Nothing was copied.");
+
+            var failed = new List<string>();
+            foreach (var (target, (track, source)) in toCopy)
+            {
+                ct.ThrowIfCancellationRequested();
+                progress?.Report((copied + failed.Count, toCopy.Count));
+                var part = target + ".part";
+                try
+                {
+                    File.Copy(source.FullName, part, overwrite: true); // keeps the file's date, which the check above relies on
+                    File.Move(part, target, overwrite: true);
+                    copied++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogError(ex, "Couldn't copy {Source} to {Target}", source.FullName, target);
+                    failed.Add($"{track.Artist} - {track.Title}");
+                    try { File.Delete(part); }
+                    catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogWarning(cleanup, "Couldn't remove the unfinished copy {Part}", part);
+                    }
+                }
+            }
+            _logger.LogInformation("Copied {Copied} tracks to {Folder}: {There} already there, {Missing} without a file, {Failed} failed",
+                copied, folder, alreadyThere, missing, failed.Count);
+            return new MusicCopyResult(copied, alreadyThere, missing, failed);
+        }, ct);
+
+    /// <summary>"Artist - Title [id].ext", the same name on every copy of the same track.</summary>
+    internal static string CopyDestPath(string folder, PlaylistTrack track)
+    {
+        var id = string.IsNullOrEmpty(track.TrackUniqueHash) ? track.ResolvedFilePath : track.TrackUniqueHash;
+        var shortId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id)))[..8].ToLowerInvariant();
+        return Path.Combine(folder, $"{UsbExportLayout.SafeFolder($"{track.Artist} - {track.Title}")} [{shortId}]{Path.GetExtension(track.ResolvedFilePath)}");
+    }
+
+    private long? FreeSpace(string folder)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Couldn't read the free space for {Folder}", folder); // e.g. a network share
+            return null;
+        }
     }
 
     // ─── FilesAndXml ─────────────────────────────────────────────────────────
