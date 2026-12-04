@@ -91,6 +91,7 @@ static class CueForgeSnapshots
         {
             TrackUniqueHash = Hash,
             Bpm = (float)Bpm,
+            VocalSectionsJson = "[[30.0,75.0],[120.0,165.0]]",
             TrackDuration = (float)Duration,
             DownbeatOffsetSeconds = 0.12f,
             Key = "8A",

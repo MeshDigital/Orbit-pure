@@ -394,8 +394,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private float[]? _energyCurveData;
     public float[]? EnergyCurveData { get => _energyCurveData; set => this.RaiseAndSetIfChanged(ref _energyCurveData, value); }
 
-    private float[]? _vocalDensityCurveData;
-    public float[]? VocalDensityCurveData { get => _vocalDensityCurveData; set => this.RaiseAndSetIfChanged(ref _vocalDensityCurveData, value); }
 
     private float[]? _onsetDensityCurveData;
     public float[]? OnsetDensityCurveData { get => _onsetDensityCurveData; set => this.RaiseAndSetIfChanged(ref _onsetDensityCurveData, value); }
@@ -435,13 +433,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         set { if (_showOnsetDensity == value) return; this.RaiseAndSetIfChanged(ref _showOnsetDensity, value); SaveWaveformPreferences(); }
     }
 
-    private bool _showVocalGhost;
-    public bool ShowVocalGhost
-    {
-        get => _showVocalGhost;
-        set { if (_showVocalGhost == value) return; this.RaiseAndSetIfChanged(ref _showVocalGhost, value); SaveWaveformPreferences(); }
-    }
-
     private bool _showPhraseSections;
     public bool ShowPhraseSections
     {
@@ -476,7 +467,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         _config.WaveformShowEnergyCurve = ShowEnergyCurve;
         _config.WaveformShowOnsetDensity = ShowOnsetDensity;
-        _config.WaveformShowVocalGhost = ShowVocalGhost;
         _config.WaveformShowPhraseSections = ShowPhraseSections;
         _config.WaveformShowBeatGrid = ShowBeatGrid;
         _config.WaveformGain = (float)WaveformGain;
@@ -1028,10 +1018,44 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private IReadOnlyList<Engine.Analysis.VocalSection>? _vocalSections;
 
     /// <summary>Where the vocals are on the open track; null when not measured yet.</summary>
-    public IReadOnlyList<Engine.Analysis.VocalSection>? VocalSections { get => _vocalSections; private set => this.RaiseAndSetIfChanged(ref _vocalSections, value); }
+    public IReadOnlyList<Engine.Analysis.VocalSection>? VocalSections
+    {
+        get => _vocalSections;
+        private set { this.RaiseAndSetIfChanged(ref _vocalSections, value); RaiseVocalStatus(); }
+    }
 
     /// <summary>True while the open track's vocals are being measured in the background.</summary>
-    public bool IsMeasuringVocals { get => _isMeasuringVocals; private set => this.RaiseAndSetIfChanged(ref _isMeasuringVocals, value); }
+    public bool IsMeasuringVocals
+    {
+        get => _isMeasuringVocals;
+        private set { this.RaiseAndSetIfChanged(ref _isMeasuringVocals, value); RaiseVocalStatus(); }
+    }
+
+    /// <summary>What the Layers menu says about the open track's vocals.</summary>
+    public string VocalStatus =>
+        IsMeasuringVocals ? "Measuring vocals…"
+        : VocalSections is not { } sections ? "Not measured"
+        : sections.Count == 0 ? "No vocals found"
+        : $"{sections.Count} vocal {(sections.Count == 1 ? "part" : "parts")}";
+
+    private bool VocalsUnknown => !string.IsNullOrEmpty(TrackHash) && VocalSections == null && !IsMeasuringVocals;
+
+    /// <summary>Offer "Measure": not measured yet and a stem model is installed.</summary>
+    public bool CanMeasureVocals => VocalsUnknown && _vocalActivity is { IsAvailable: true };
+
+    /// <summary>Offer "Get the stem model": nothing can be measured without one.</summary>
+    public bool NeedsStemModel => VocalsUnknown && _vocalActivity is { IsAvailable: false };
+
+    public ReactiveCommand<Unit, Unit> MeasureVocalsCommand { get; }
+    public ReactiveCommand<Unit, Unit> GetStemModelCommand { get; }
+
+    /// <summary>Re-reads the vocal status; also called when the Layers menu opens (a model may have been downloaded).</summary>
+    public void RaiseVocalStatus()
+    {
+        this.RaisePropertyChanged(nameof(VocalStatus));
+        this.RaisePropertyChanged(nameof(CanMeasureVocals));
+        this.RaisePropertyChanged(nameof(NeedsStemModel));
+    }
 
     /// <summary>Called for every track that opens: the previous track's measurement stops and its state is cleared.</summary>
     private void StopVocalMeasurement()
@@ -1061,7 +1085,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 if (features == null || TrackHash != hash) return;
                 await _ui(() =>
                 {
-                    VocalDensityCurveData = ParseJsonFloatArray(features.VocalDensityCurveJson);
                     VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
                 });
             }
@@ -1127,6 +1150,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         Services.AudioAnalysis.IVocalActivityService? vocalActivity = null)
     {
         _vocalActivity = vocalActivity;
+        MeasureVocalsCommand = ReactiveCommand.Create(() => { if (TrackHash is { Length: > 0 } hash) StartVocalMeasurement(hash); });
+        GetStemModelCommand = ReactiveCommand.Create(() => _eventBus?.Publish(new NavigateToPageEvent("Settings")));
         _cueService = cueService;
         _transport = transport;
         _config = config;
@@ -1145,7 +1170,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             ProfileComparisonOptions.Add(new CueGenerationProfileOption(profile, isSelected: true));
         _showEnergyCurve = config.WaveformShowEnergyCurve;
         _showOnsetDensity = config.WaveformShowOnsetDensity;
-        _showVocalGhost = config.WaveformShowVocalGhost;
         _showPhraseSections = config.WaveformShowPhraseSections;
         _showBeatGrid = config.WaveformShowBeatGrid;
         WaveformGain = Math.Clamp((double)config.WaveformGain, 1.0, 2.0);
@@ -1556,7 +1580,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 else IsWaveformMissing = true;
 
                 EnergyCurveData = ParseJsonFloatArray(features.EnergyCurveJson);
-                VocalDensityCurveData = ParseJsonFloatArray(features.VocalDensityCurveJson);
                 VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
                 // #673: a track opened without vocal sections gets them measured in the background (stem model installed).
                 if (!Engine.Analysis.VocalActivity.IsMeasured(features))
@@ -1604,7 +1627,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 _analysedBpm = 0; _analysedDownbeat = 0;
                 TrackDuration = 300.0;
                 UpdateCamelotKeyDisplay("");
-                EnergyCurveData = null; VocalDensityCurveData = null; OnsetDensityCurveData = null;
+                EnergyCurveData = null; OnsetDensityCurveData = null;
                 await _ui(() => PhraseSegments.Clear());
                 TrackLoadError = "This track hasn't been analysed yet. Use Analyse track now below, or Re-analyse track in Preparation, to generate its complete analysis here.";
             }
@@ -2646,11 +2669,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private void UpdateVocalWarning()
     {
-        // Reads the CURRENT track's curve (it used to cache the first track's curve forever).
-        var curve = VocalDensityCurveData;
-        if (curve is null || curve.Length == 0 || TrackDuration <= 0) { IsInVocalRegion = false; return; }
-        int idx = (int)Math.Clamp(CurrentPlayPosition / TrackDuration * curve.Length, 0, curve.Length - 1);
-        IsInVocalRegion = curve[idx] > 0.4f;
+        // The measured sections of the CURRENT track; unmeasured tracks never warn.
+        double position = CurrentPlayPosition;
+        IsInVocalRegion = VocalSections is { } sections && sections.Any(v => position >= v.Start && position < v.End);
     }
 
     // ── Fast-path AnalysisPipelineResult reconstruction ────────────────────

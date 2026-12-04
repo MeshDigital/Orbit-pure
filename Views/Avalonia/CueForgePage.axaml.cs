@@ -37,7 +37,7 @@ public partial class CueForgePage : UserControl
         Waveform.ScrubbingChanged += (_, scrubbing) => _vm?.SetScrubbing(scrubbing);
         Waveform.ContextRequested += OnWaveformContextRequested;
         WorkspaceGrid.SizeChanged += (_, _) => ApplyResponsiveLayout();
-        LayersButton.Click += (_, _) => PreparationButton.Flyout?.Hide();
+        LayersButton.Click += (_, _) => { PreparationButton.Flyout?.Hide(); _vm?.RaiseVocalStatus(); };
         PreparationButton.Click += (_, _) => LayersButton.Flyout?.Hide();
         PreparationSplitter.DragCompleted += (_, _) =>
         {

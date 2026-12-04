@@ -712,6 +712,35 @@ public class CueForgeViewModelEditingTests
     }
 
     [Fact]
+    public async Task TheLayersMenu_SaysWhatIsKnownAboutTheVocals_AndOffersTheNextStep()
+    {
+        var features = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240, VocalSectionsJson = "[[12.0,80.0],[120.0,200.0]]" };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.GetAudioFeaturesByHashAsync(Hash)).ReturnsAsync(() => features);
+        var vocals = new FakeVocals { IsAvailable = false };
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        Assert.Equal("2 vocal parts", vm.VocalStatus);
+        Assert.False(vm.CanMeasureVocals);
+        Assert.False(vm.NeedsStemModel);
+
+        features.VocalSectionsJson = "[]";
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        Assert.Equal("No vocals found", vm.VocalStatus);
+
+        features.VocalSectionsJson = null; // nothing measured and no model
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        Assert.Equal("Not measured", vm.VocalStatus);
+        Assert.True(vm.NeedsStemModel);
+
+        vocals.IsAvailable = true; // the model was downloaded meanwhile
+        Assert.True(vm.CanMeasureVocals);
+        Assert.False(vm.NeedsStemModel);
+    }
+
+    [Fact]
     public async Task OpeningAMeasuredTrack_StopsThePreviousTracksMeasurement()
     {
         var open = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240 };

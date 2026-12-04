@@ -214,6 +214,22 @@ public class TransitionDeckControlsTests
 
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
+    [Fact]
+    public void ATrackWithoutAStoredLength_GetsItFromItsAnalysis_AndAStoredLengthIsKept()
+    {
+        // A 0 s deck shows no mix region, cue markers or vocal bar.
+        var structure = new SLSKDONET.Engine.Transitions.TrackStructure { DurationSeconds = 96 };
+        var unknown = new PlaylistTrackViewModel(new PlaylistTrack { Title = "A", Artist = "B" });
+        var known = new PlaylistTrackViewModel(new PlaylistTrack { Title = "A", Artist = "B", CanonicalDuration = 300_000 });
+        Assert.Equal(0, unknown.WaveformData.DurationSeconds);
+
+        MixTransitionViewModel.FillMissingLength(unknown, structure);
+        MixTransitionViewModel.FillMissingLength(known, structure);
+
+        Assert.Equal(96, unknown.WaveformData.DurationSeconds);
+        Assert.Equal(300, known.WaveformData.DurationSeconds);
+    }
+
     private static async Task<MixTransitionViewModel> LoadedEditorAsync(List<CuePointEntity>? cueRows = null)
     {
         var repo = new Mock<ITransitionRepository>();

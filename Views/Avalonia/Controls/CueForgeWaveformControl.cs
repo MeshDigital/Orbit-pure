@@ -135,9 +135,6 @@ public class CueForgeWaveformControl : Control
         AvaloniaProperty.Register<CueForgeWaveformControl, float[]?>(nameof(EnergyCurve));
     public float[]? EnergyCurve { get => GetValue(EnergyCurveProperty); set => SetValue(EnergyCurveProperty, value); }
 
-    public static readonly StyledProperty<float[]?> VocalDensityCurveProperty =
-        AvaloniaProperty.Register<CueForgeWaveformControl, float[]?>(nameof(VocalDensityCurve));
-    public float[]? VocalDensityCurve { get => GetValue(VocalDensityCurveProperty); set => SetValue(VocalDensityCurveProperty, value); }
 
     public static readonly StyledProperty<float[]?> OnsetDensityCurveProperty =
         AvaloniaProperty.Register<CueForgeWaveformControl, float[]?>(nameof(OnsetDensityCurve));
@@ -151,9 +148,6 @@ public class CueForgeWaveformControl : Control
         AvaloniaProperty.Register<CueForgeWaveformControl, bool>(nameof(ShowOnsetDensity));
     public bool ShowOnsetDensity { get => GetValue(ShowOnsetDensityProperty); set => SetValue(ShowOnsetDensityProperty, value); }
 
-    public static readonly StyledProperty<bool> ShowVocalGhostProperty =
-        AvaloniaProperty.Register<CueForgeWaveformControl, bool>(nameof(ShowVocalGhost));
-    public bool ShowVocalGhost { get => GetValue(ShowVocalGhostProperty); set => SetValue(ShowVocalGhostProperty, value); }
 
     public static readonly StyledProperty<bool> ShowPhraseSectionsProperty =
         AvaloniaProperty.Register<CueForgeWaveformControl, bool>(nameof(ShowPhraseSections));
@@ -453,7 +447,7 @@ public class CueForgeWaveformControl : Control
         _staticDirty = false;
     }
 
-    /// <summary>Writes background + vocal/onset tint + RGB waveform columns into a pixel buffer.</summary>
+    /// <summary>Writes background + onset tint + RGB waveform columns into a pixel buffer.</summary>
     private void RenderWavePixels(int w, int h, double scale)
     {
         if (_waveBitmap == null || _waveBitmap.PixelSize.Width != w || _waveBitmap.PixelSize.Height != h)
@@ -467,7 +461,6 @@ public class CueForgeWaveformControl : Control
 
         var bg = (Background as ISolidColorBrush)?.Color ?? Color.FromRgb(15, 16, 18);
         var low = WaveformLow; var mid = WaveformMid; var high = WaveformHigh;
-        var vocal = ShowVocalGhost ? VocalDensityCurve : null;
         var onset = ShowOnsetDensity ? OnsetDensityCurve : null;
         double gain = Math.Clamp(WaveformGain, 1.0, 2.0);
         double dur = TrackDuration;
@@ -483,15 +476,10 @@ public class CueForgeWaveformControl : Control
             double t1 = XToTime((x + 1) / scale, w / scale);
             double frac0 = dur > 0 ? t0 / dur : 0;
 
-            // Column background, tinted by vocal / onset density at this time.
+            // Column background, tinted by onset density at this time.
             float br = bg.R, bgc = bg.G, bb = bg.B;
             if (frac0 >= 0 && frac0 <= 1)
             {
-                if (vocal is { Length: > 1 })
-                {
-                    float v = vocal[(int)Math.Clamp(frac0 * vocal.Length, 0, vocal.Length - 1)];
-                    if (v > 0.3f) { float a = v * 0.18f; br += (229 - br) * a; bgc += (96 - bgc) * a; bb += (90 - bb) * a; }
-                }
                 if (onset is { Length: > 1 })
                 {
                     float d = onset[(int)Math.Clamp(frac0 * onset.Length, 0, onset.Length - 1)];
@@ -1328,9 +1316,9 @@ public class CueForgeWaveformControl : Control
             change.Property == TrackDurationProperty || change.Property == BackgroundProperty ||
             change.Property == WaveformLowProperty || change.Property == WaveformMidProperty ||
             change.Property == WaveformHighProperty || change.Property == EnergyCurveProperty ||
-            change.Property == VocalDensityCurveProperty || change.Property == OnsetDensityCurveProperty ||
+            change.Property == OnsetDensityCurveProperty ||
             change.Property == ShowEnergyCurveProperty || change.Property == ShowOnsetDensityProperty ||
-            change.Property == ShowVocalGhostProperty || change.Property == ShowPhraseSectionsProperty ||
+            change.Property == ShowPhraseSectionsProperty ||
             change.Property == ShowBeatGridProperty || change.Property == WaveformGainProperty ||
             change.Property == ZoomLevelProperty || change.Property == ScrollOffsetProperty ||
             change.Property == SelectedCueProperty ||
