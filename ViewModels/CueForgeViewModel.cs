@@ -1020,6 +1020,67 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     /// <summary>Set when <see cref="LoadTrackAsync"/> fails partway through so the UI isn't left silently half-loaded.</summary>
     public string? TrackLoadError { get => _trackLoadError; private set => this.RaiseAndSetIfChanged(ref _trackLoadError, value); }
 
+    // ── Vocals (#673) ──────────────────────────────────────────────────────
+
+    private readonly Services.AudioAnalysis.IVocalActivityService? _vocalActivity;
+    private CancellationTokenSource? _vocalCts;
+    private bool _isMeasuringVocals;
+    private IReadOnlyList<Engine.Analysis.VocalSection>? _vocalSections;
+
+    /// <summary>Where the vocals are on the open track; null when not measured yet.</summary>
+    public IReadOnlyList<Engine.Analysis.VocalSection>? VocalSections { get => _vocalSections; private set => this.RaiseAndSetIfChanged(ref _vocalSections, value); }
+
+    /// <summary>True while the open track's vocals are being measured in the background.</summary>
+    public bool IsMeasuringVocals { get => _isMeasuringVocals; private set => this.RaiseAndSetIfChanged(ref _isMeasuringVocals, value); }
+
+    /// <summary>Called for every track that opens: the previous track's measurement stops and its state is cleared.</summary>
+    private void StopVocalMeasurement()
+    {
+        _vocalCts?.Cancel();
+        _vocalCts = null;
+        IsMeasuringVocals = false;
+    }
+
+    /// <summary>
+    /// Measures the open track's vocals in the background. Opening another track cancels it, so browsing
+    /// doesn't queue a minute of CPU work per track; a finished measurement is stored either way.
+    /// </summary>
+    private void StartVocalMeasurement(string hash)
+    {
+        StopVocalMeasurement();
+        if (_vocalActivity is not { IsAvailable: true } vocal) return;
+        var cts = _vocalCts = new CancellationTokenSource();
+        IsMeasuringVocals = true;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await vocal.EnsureVocalDataAsync(new[] { hash }, cts.Token);
+                if (cts.IsCancellationRequested || TrackHash != hash || _libraryService == null) return;
+                var features = await _libraryService.GetAudioFeaturesByHashAsync(hash);
+                if (features == null || TrackHash != hash) return;
+                await _ui(() =>
+                {
+                    VocalDensityCurveData = ParseJsonFloatArray(features.VocalDensityCurveJson);
+                    VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // another track was opened: nothing to show for this one
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[CueForge] Measuring vocals for {Hash} failed", hash);
+            }
+            finally
+            {
+                if (ReferenceEquals(_vocalCts, cts))
+                    await _ui(() => IsMeasuringVocals = false);
+            }
+        });
+    }
+
     // ── Constructors ───────────────────────────────────────────────────────
 
     public CueForgeViewModel(
@@ -1036,10 +1097,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         IEventBus eventBus,
         CueSessionRegistry cueSessions,
         Services.Rekordbox.RekordboxLibraryService rekordbox,
-        Services.AudioAnalysis.IBeatGridEditService gridEditService)
+        Services.AudioAnalysis.IBeatGridEditService gridEditService,
+        Services.AudioAnalysis.IVocalActivityService? vocalActivity = null)
         : this(cueService, new PlayerViewModelCueForgeTransport(playerViewModel, databaseService), config,
                libraryService, engineCueService, camelotKeyService, logger, configManager, dialogService, eventBus,
-               cueSessions, ui: null, restoreSession: true, rekordbox: rekordbox, gridEditService: gridEditService)
+               cueSessions, ui: null, restoreSession: true, rekordbox: rekordbox, gridEditService: gridEditService,
+               vocalActivity: vocalActivity)
     {
     }
 
@@ -1060,8 +1123,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         Func<Action, Task>? ui = null,
         bool restoreSession = false,
         Services.Rekordbox.RekordboxLibraryService? rekordbox = null,
-        Services.AudioAnalysis.IBeatGridEditService? gridEditService = null)
+        Services.AudioAnalysis.IBeatGridEditService? gridEditService = null,
+        Services.AudioAnalysis.IVocalActivityService? vocalActivity = null)
     {
+        _vocalActivity = vocalActivity;
         _cueService = cueService;
         _transport = transport;
         _config = config;
@@ -1445,6 +1510,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             var entities = await _cueService.GetByTrackIdAsync(trackHash);
             if (version != _loadVersion) return;
 
+            StopVocalMeasurement();
+            VocalSections = null;
             var features = _libraryService == null ? null : await _libraryService.GetAudioFeaturesByHashAsync(trackHash);
             if (version != _loadVersion) return;
             string? genre = null;
@@ -1490,6 +1557,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
                 EnergyCurveData = ParseJsonFloatArray(features.EnergyCurveJson);
                 VocalDensityCurveData = ParseJsonFloatArray(features.VocalDensityCurveJson);
+                VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
+                // #673: a track opened without vocal sections gets them measured in the background (stem model installed).
+                if (!Engine.Analysis.VocalActivity.IsMeasured(features))
+                    StartVocalMeasurement(trackHash);
 
                 var beatGrid = ParseJsonFloatArray(features.BeatGridJson)?.Select(f => (double)f).ToList()
                                ?? new List<double>();
@@ -2647,6 +2718,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _vocalCts?.Cancel();
         Session.Dispose();
         _disposables.Dispose();
     }

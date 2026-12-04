@@ -140,6 +140,83 @@ public class PlaylistPrepServiceTests
     }
 
     [Fact]
+    public async Task PrepareAsync_MeasuresVocals_ForReadyTracksWithoutSections_AndSkipsMeasuredOnes()
+    {
+        // #673: with a stem model installed, Prep for Mix fills vocal sections; a track that already has them is skipped.
+        using var scope = new FreshDatabaseScope();
+        var factory = await CreateFreshFactoryAsync();
+        var playlistId = Guid.NewGuid();
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            db.PlaylistTracks.Add(MakePlaylistTrack(playlistId, "no-vocals", "Ready, vocals unknown", 0));
+            db.AudioFeatures.Add(MakeReadyFeatures("no-vocals"));
+            db.CuePoints.AddRange(MakeReadyCues("no-vocals"));
+
+            db.PlaylistTracks.Add(MakePlaylistTrack(playlistId, "measured", "Ready, vocals measured", 1));
+            var measured = MakeReadyFeatures("measured");
+            measured.VocalSectionsJson = "[[10.0,40.0]]";
+            db.AudioFeatures.Add(measured);
+            db.CuePoints.AddRange(MakeReadyCues("measured"));
+            await db.SaveChangesAsync();
+        }
+
+        var vocalCalls = new List<string>();
+        var progress = new List<string>();
+        var svc = new PlaylistPrepService(
+            factory,
+            audioAnalysisOverride: (_, _, _, _) => Task.FromResult(true),
+            structureAndCuesOverride: (_, _, _) => Task.FromResult(true),
+            eligibilityOverride: _ => true,
+            vocalOverride: (hash, _) => { vocalCalls.Add(hash); return Task.CompletedTask; });
+
+        var result = await svc.PrepareAsync(playlistId, new SyncProgress(p => progress.Add(p.StatusText)));
+
+        Assert.Equal(new[] { "no-vocals" }, vocalCalls);
+        Assert.Equal(1, result.Prepared);
+        Assert.Equal(1, result.Skipped);
+        Assert.Contains(progress, m => m.StartsWith("Measuring vocals", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PrepareAsync_WithoutAStemModel_DoesNotTouchVocals()
+    {
+        using var scope = new FreshDatabaseScope();
+        var factory = await CreateFreshFactoryAsync();
+        var playlistId = Guid.NewGuid();
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            db.PlaylistTracks.Add(MakePlaylistTrack(playlistId, "ready-2", "Ready Track", 0));
+            db.AudioFeatures.Add(MakeReadyFeatures("ready-2"));
+            db.CuePoints.AddRange(MakeReadyCues("ready-2"));
+            await db.SaveChangesAsync();
+        }
+
+        var svc = new PlaylistPrepService(factory,
+            audioAnalysisOverride: (_, _, _, _) => Task.FromResult(true),
+            structureAndCuesOverride: (_, _, _) => Task.FromResult(true),
+            eligibilityOverride: _ => true);
+
+        var result = await svc.PrepareAsync(playlistId);
+
+        Assert.Equal(1, result.Skipped); // no model: still "ready", nothing run
+    }
+
+    [Theory]
+    [InlineData(12, "10 s")]
+    [InlineData(58, "60 s")]
+    [InlineData(200, "3 min")]
+    public void TheVocalTimeEstimate_ReadsNaturally(double seconds, string expected) =>
+        Assert.Equal(expected, PlaylistPrepService.FormatEstimate(seconds));
+
+    private sealed class SyncProgress : IProgress<PlaylistPrepProgress>
+    {
+        private readonly Action<PlaylistPrepProgress> _report;
+        public SyncProgress(Action<PlaylistPrepProgress> report) => _report = report;
+        public void Report(PlaylistPrepProgress value) => _report(value);
+    }
+
+    [Fact]
     public async Task PrepareAsync_PartlyDoneTracks_RunOnlyMissingSteps()
     {
         using var scope = new FreshDatabaseScope();
