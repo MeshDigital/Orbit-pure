@@ -37,7 +37,6 @@ public class CueForgeWaveformPreferenceTests
         {
             WaveformShowEnergyCurve = true,
             WaveformShowOnsetDensity = true,
-            WaveformShowVocalGhost = true,
             WaveformShowPhraseSections = true,
             WaveformGain = 1.5f,
         };
@@ -45,7 +44,6 @@ public class CueForgeWaveformPreferenceTests
 
         Assert.True(vm.ShowEnergyCurve);
         Assert.True(vm.ShowOnsetDensity);
-        Assert.True(vm.ShowVocalGhost);
         Assert.True(vm.ShowPhraseSections);
         Assert.Equal(1.5, vm.WaveformGain);
 
@@ -53,7 +51,6 @@ public class CueForgeWaveformPreferenceTests
         vm.ShowOnsetDensity = false;
         Assert.False(config.WaveformShowEnergyCurve);
         Assert.False(config.WaveformShowOnsetDensity);
-        Assert.True(config.WaveformShowVocalGhost);
     }
 
     [Fact]

@@ -451,6 +451,28 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     // loaded or when a track isn't analysed — then those presets fall back to the old suggestion.
     private SLSKDONET.Engine.Transitions.TrackStructure? _outStructure, _inStructure;
 
+    /// <summary>Where each deck's track has vocals, for the bar under its waveform; null when not measured.</summary>
+    public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? OutgoingVocalSections => _outStructure?.VocalSections;
+    public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? IncomingVocalSections => _inStructure?.VocalSections;
+
+    internal static void FillMissingLength(PlaylistTrackViewModel? track, SLSKDONET.Engine.Transitions.TrackStructure? structure)
+    {
+        if (track?.WaveformData is { DurationSeconds: <= 0 } waveform && structure is { DurationSeconds: > 0 })
+            waveform.DurationSeconds = structure.DurationSeconds;
+    }
+
+    private void ApplyStructureToDecks()
+    {
+        // Rows without a stored length (about 9 % of a real library) got a 0 s deck: no mix region, cue markers or
+        // vocal bar. The analysis knows the length.
+        FillMissingLength(OutgoingTrack, _outStructure);
+        FillMissingLength(IncomingTrack, _inStructure);
+        this.RaisePropertyChanged(nameof(OutgoingDurationSeconds));
+        this.RaisePropertyChanged(nameof(IncomingDurationSeconds));
+        this.RaisePropertyChanged(nameof(OutgoingVocalSections));
+        this.RaisePropertyChanged(nameof(IncomingVocalSections));
+    }
+
     private string _selectedPreset = "Auto";
     public string SelectedPreset
     {
@@ -1328,6 +1350,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
                 _logger.LogDebug(ex, "No structure for {Outgoing}->{Incoming}; planned presets use the cue suggestion", outgoing.TrackUniqueHash, incoming.TrackUniqueHash);
             }
         }
+        ApplyStructureToDecks();
 
         if (applied?.SourceTriggerSeconds is double savedSource && applied.TargetTriggerSeconds is double savedTarget)
         {
@@ -1437,6 +1460,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             if (OutgoingEditor.TrackHash != outHash || IncomingEditor.TrackHash != inHash) return;
             _outStructure = outStructure;
             _inStructure = inStructure;
+            ApplyStructureToDecks();
             if (TransitionPresetLibrary.IsStructurePlanned(SelectedPreset) && ApplyStructurePlan(SelectedPreset))
                 TransitionPointReasoning = "Re-planned from the updated cues · " + TransitionPointReasoning;
         }
@@ -1695,8 +1719,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public double TransitionWindowSeconds => LiveModel.DurationBeats * BeatSeconds(ProjectBpm);
     public double OutgoingRegionEndSeconds => EffectiveSourceTriggerSeconds + TransitionWindowSeconds;
     public double IncomingRegionEndSeconds => TargetTriggerSeconds + TransitionWindowSeconds * IncomingPlaybackRate;
-    public double OutgoingDurationSeconds => WaveformDataA?.DurationSeconds is > 0 and var d ? d : OutgoingTrack?.Model?.Duration ?? 0;
-    public double IncomingDurationSeconds => WaveformDataB?.DurationSeconds is > 0 and var d ? d : IncomingTrack?.Model?.Duration ?? 0;
+    public double OutgoingDurationSeconds => WaveformDataA?.DurationSeconds is > 0 and var d ? d : OutgoingTrack?.Model?.Duration is > 0 and var m ? m : _outStructure?.DurationSeconds ?? 0;
+    public double IncomingDurationSeconds => WaveformDataB?.DurationSeconds is > 0 and var d ? d : IncomingTrack?.Model?.Duration is > 0 and var m ? m : _inStructure?.DurationSeconds ?? 0;
     public string TransitionWindowDisplay => NumFormat.Seconds(TransitionWindowSeconds);
 
     private void RaiseRegionChanged()

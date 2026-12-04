@@ -78,6 +78,8 @@ static class TransitionsSnapshots
                 if (!db.CuePoints.Any(c => c.TrackUniqueHash == $"tr-{i}"))
                     foreach (var (sec, type, label) in new[] { (0.0, CuePointType.Intro, "Intro"), (22.07, CuePointType.Build, "Build"), (44.14, CuePointType.Drop, "Drop"), (77.24, CuePointType.Outro, "Outro") })
                         db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"tr-{i}", TimestampInSeconds = sec, Type = type, Label = label });
+            // Vocal sections as a measured track has them: two parts with a break.
+            foreach (var f in db.AudioFeatures) f.VocalSectionsJson = "[[20.0,44.0],[60.0,80.0]]";
             db.SaveChanges();
         }
 

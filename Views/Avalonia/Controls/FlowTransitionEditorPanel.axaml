@@ -304,6 +304,12 @@
                                     Foreground="{StaticResource BrushAccent}"
                                     Background="Transparent"
                                     PlayheadBrush="{StaticResource BrushText1}"/>
+                                <controls:VocalBandOverlay Height="4" VerticalAlignment="Bottom"
+                                                           Sections="{Binding OutgoingVocalSections}"
+                                                           DurationSeconds="{Binding OutgoingDurationSeconds}"
+                                                           ZoomLevel="{Binding OutgoingZoomLevel}"
+                                                           ViewOffset="{Binding OutgoingViewOffset}"
+                                                           Fill="{StaticResource BrushStemVocals}"/>
                             </Panel>
                         </Border>
                         <Panel IsVisible="{Binding IsCueEditMode}">
@@ -468,6 +474,12 @@
                                     Foreground="{StaticResource BrushInfo}"
                                     Background="Transparent"
                                     PlayheadBrush="{StaticResource BrushText1}"/>
+                                <controls:VocalBandOverlay Height="4" VerticalAlignment="Bottom"
+                                                           Sections="{Binding IncomingVocalSections}"
+                                                           DurationSeconds="{Binding IncomingDurationSeconds}"
+                                                           ZoomLevel="{Binding IncomingZoomLevel}"
+                                                           ViewOffset="{Binding IncomingViewOffset}"
+                                                           Fill="{StaticResource BrushStemVocals}"/>
                             </Panel>
                         </Border>
                         <Panel IsVisible="{Binding IsCueEditMode}">
