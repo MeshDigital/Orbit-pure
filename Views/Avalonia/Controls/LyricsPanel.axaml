@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.LyricsPanel"
+             x:DataType="vm:LyricsViewModel"
+             x:CompileBindings="True">
+    <Grid RowDefinitions="Auto,Auto,*">
+        <TextBlock Classes="section" Text="LYRICS" Margin="16,16,16,8"/>
+
+        <StackPanel Grid.Row="1" Spacing="8" Margin="16,0,16,8">
+            <StackPanel Spacing="12" IsVisible="{Binding NeedsConsent}">
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Lyrics come from lrclib.net, a free lyrics site. ORBIT sends it the artist and title of the track you're playing, and nothing else. Lyrics are then kept in your library."/>
+                <Button Classes="primary small" Content="Turn on lyrics" Command="{Binding TurnOnCommand}"/>
+            </StackPanel>
+            <StackPanel Spacing="8" IsVisible="{Binding !NeedsConsent}">
+                <TextBlock Classes="caption" Text="Looking for lyrics…" IsVisible="{Binding IsLoading}"/>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Status}" IsVisible="{Binding HasStatus}"/>
+                <Button Classes="secondary small" Content="Try again" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}"/>
+            </StackPanel>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" IsVisible="{Binding !NeedsConsent}">
+            <ItemsControl x:Name="LineList" ItemsSource="{Binding Lines}" Margin="8,0,8,16">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LyricLineViewModel">
+                        <Button Classes="ghost" Command="{Binding SeekCommand}" IsHitTestVisible="{Binding IsTimed}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
+                            <TextBlock Classes="body" Classes.muted="{Binding IsDimmed}" Text="{Binding Text}" TextWrapping="Wrap"/>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

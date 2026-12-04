@@ -95,6 +95,34 @@ public sealed class VaultServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AppData_CountsTowardsTheFreeSpace_AndItsProgressNeverPassesTheTotal()
+    {
+        var folders = new[] { ("artwork", 3), ("edits", 2) }.Select(f =>
+        {
+            var path = Directory.CreateDirectory(Path.Combine(_root, "AppData", f.Item1)).FullName;
+            for (int i = 0; i < f.Item2; i++) File.WriteAllBytes(Path.Combine(path, $"{i}.bin"), new byte[100]);
+            return (Name: f.Item1, Path: path);
+        }).ToList();
+        VaultService Service(long free) => new(new Factory(_options),
+            new VaultLocalState(Path.Combine(_root, "AppData", "vault-device.json"), NullLogger<VaultLocalState>.Instance),
+            NullLogger<VaultService>.Instance, () => _dbPath, appDataFolders: () => folders) { FreeBytesAt = _ => free };
+
+        await Assert.ThrowsAsync<IOException>(() => Service(free: 499).BackupAsync(Vault)); // 5 files of 100 bytes
+
+        var reports = new Reports();
+        await Service(free: 500).BackupAsync(Vault, reports);
+        var appData = reports.All.Where(p => p.Phase.StartsWith("Copying album art")).ToList();
+        Assert.Equal(5, appData.Count);
+        Assert.All(appData, p => Assert.True(p.Done < p.Total && p.Total == 5, $"{p.Done} of {p.Total}"));
+    }
+
+    private sealed class Reports : IProgress<VaultProgress>
+    {
+        public System.Collections.Generic.List<VaultProgress> All { get; } = new();
+        public void Report(VaultProgress value) => All.Add(value);
+    }
+
+    [Fact]
     public async Task SecondBackup_CopiesOnlyWhatChanged_AndKeepsThePreviousSnapshot()
     {
         var one = Track("One.flac");

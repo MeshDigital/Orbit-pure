@@ -901,6 +901,21 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Settings → Playback → Lyrics (#676).</summary>
+    public bool LyricsEnabled
+    {
+        get => _config.LyricsEnabled;
+        set
+        {
+            if (_config.LyricsEnabled != value)
+            {
+                _config.LyricsEnabled = value;
+                OnPropertyChanged();
+                SaveSettings();
+            }
+        }
+    }
+
     public bool WaveformShowPhraseSections
     {
         get => _config.WaveformShowPhraseSections;

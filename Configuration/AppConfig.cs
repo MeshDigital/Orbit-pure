@@ -340,6 +340,9 @@ public class AppConfig
     // version. No telemetry, no account/PII involved; opt-out toggle provided for consistency with
     // this app's other network-touching features.
     public bool EnableUpdateCheck { get; set; } = true;
+
+    /// <summary>Look up lyrics on lrclib.net while the lyrics panel is open (#676). Off until the user turns it on.</summary>
+    public bool LyricsEnabled { get; set; }
     public DateTime? LastUpdateCheckUtc { get; set; }
     public string? LastSeenUpdateVersion { get; set; } // Suppresses re-notifying for a build/state already shown
 
@@ -351,6 +354,7 @@ public class AppConfig
     public bool WaveformShowVocalGhost { get; set; } = false;
     public bool WaveformShowPhraseSections { get; set; } = false;
     public bool WaveformShowBeatGrid { get; set; } = true;
+    public bool WaveformShowLyrics { get; set; } = false;
     public float WaveformGain { get; set; } = 1.0f;
 
     // Library smart insert (segment-aware playlist intelligence)
