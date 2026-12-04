@@ -14,13 +14,14 @@ public static class ModelFiles
         Path.Combine(baseDirectory ?? AppContext.BaseDirectory, "Tools", "Essentia", "models");
 
     /// <summary>The bundled file if present, else the downloaded one if present, else the bundled path (for messages).</summary>
-    public static string Find(string fileName, string? baseDirectory = null)
+    public static string Find(string fileName, string? baseDirectory = null, string? downloadDirectory = null)
     {
         var bundled = Path.Combine(BundledDirectory(baseDirectory), fileName);
         if (File.Exists(bundled)) return bundled;
-        var downloaded = Path.Combine(ComponentCatalog.ModelsDirectory, fileName);
+        var downloaded = Path.Combine(downloadDirectory ?? ComponentCatalog.ModelsDirectory, fileName);
         return File.Exists(downloaded) ? downloaded : bundled;
     }
 
-    public static bool Exists(string fileName, string? baseDirectory = null) => File.Exists(Find(fileName, baseDirectory));
+    public static bool Exists(string fileName, string? baseDirectory = null, string? downloadDirectory = null) =>
+        File.Exists(Find(fileName, baseDirectory, downloadDirectory));
 }

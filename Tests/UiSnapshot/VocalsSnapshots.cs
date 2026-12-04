@@ -20,7 +20,7 @@ static class VocalsSnapshots
     {
         var file = Environment.GetEnvironmentVariable("SNAP_VOCAL_FILE");
         var model = Environment.GetEnvironmentVariable("SNAP_STEM_MODEL");
-        if (file is null || !File.Exists(file) || model is null || !File.Exists(model))
+        if (file is null || !File.Exists(file) || model is null || !(File.Exists(model) || Directory.Exists(model)))
         {
             Console.WriteLine("vocals: set SNAP_VOCAL_FILE and SNAP_STEM_MODEL");
             return;
@@ -32,7 +32,9 @@ static class VocalsSnapshots
         Environment.SetEnvironmentVariable("ORBIT_DB_PATH", Path.Combine(profile, "library.db"));
         // The model goes where Settings → Components puts it.
         Directory.CreateDirectory(SLSKDONET.Services.Components.ComponentCatalog.ModelsDirectory);
-        File.Copy(model, Path.Combine(SLSKDONET.Services.Components.ComponentCatalog.ModelsDirectory, Path.GetFileName(model)), overwrite: true);
+        // A folder means the high-quality set (htdemucs_ft_*.onnx).
+        foreach (var source in Directory.Exists(model) ? SLSKDONET.Services.Audio.Separation.DemucsModelManager.HtDemucsFtFiles.Select(f => Path.Combine(model, f.FileName)) : new[] { model })
+            File.Copy(source, Path.Combine(SLSKDONET.Services.Components.ComponentCatalog.ModelsDirectory, Path.GetFileName(source)), overwrite: true);
 
         var services = new ServiceCollection();
         SLSKDONET.App.ConfigureSharedServices(services);

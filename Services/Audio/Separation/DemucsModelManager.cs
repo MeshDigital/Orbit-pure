@@ -75,7 +75,8 @@ public sealed class DemucsModelManager
     /// <summary>Pin for the legacy <see cref="ModelFileName"/>; none was ever published.</summary>
     public static readonly string? PinnedSha256 = null;
 
-    private readonly IReadOnlyList<DemucsModelFile> _files;
+    private readonly IReadOnlyList<DemucsModelFile>? _fixedFiles;
+    private readonly IReadOnlyList<string>? _folders;
     private readonly string? _expectedSha256;
     private readonly object _hashGate = new();
     private readonly Dictionary<string, (string Hash, DateTime Stamp)> _hashes = new(StringComparer.OrdinalIgnoreCase);
@@ -84,7 +85,7 @@ public sealed class DemucsModelManager
     /// <param name="expectedSha256">Overrides the pinned checksum for <paramref name="customModelPath"/> (tests).</param>
     public DemucsModelManager(string? customModelPath = null, string? expectedSha256 = null)
     {
-        _files = customModelPath is null ? ResolveDefaultSet() : new[] { new DemucsModelFile(customModelPath) };
+        _fixedFiles = customModelPath is null ? null : new[] { new DemucsModelFile(customModelPath) };
         _expectedSha256 = expectedSha256;
     }
 
@@ -92,35 +93,45 @@ public sealed class DemucsModelManager
     public DemucsModelManager(IReadOnlyList<DemucsModelFile> files)
     {
         if (files.Count == 0) throw new ArgumentException("A model set needs at least one file.", nameof(files));
-        _files = files;
+        _fixedFiles = files;
     }
 
-    /// <summary>The files that make up the model set, in the order they are run.</summary>
-    public IReadOnlyList<DemucsModelFile> Files => _files;
+    /// <summary>Looks for the model set in <paramref name="folders"/> (tests).</summary>
+    internal static DemucsModelManager InFolders(params string[] folders) => new(folders, marker: true);
+
+    private DemucsModelManager(IReadOnlyList<string> folders, bool marker) => _folders = folders;
+
+    /// <summary>
+    /// The files that make up the model set, in the order they are run. Looked up each time: a model downloaded
+    /// from Settings → Components is used straight away (it used to take a restart).
+    /// </summary>
+    public IReadOnlyList<DemucsModelFile> Files => _fixedFiles ?? (_folders is null ? ResolveDefaultSet() : ResolveSet(_folders));
 
     /// <summary>"htdemucs_ft" for the bag, otherwise the single file's name ("htdemucs", "demucs-4s", …).</summary>
-    public string SetName =>
-        _files.Count == HtDemucsFtFiles.Count && _files.All(f => f.Specialist is not null) ? "htdemucs_ft"
-        : _files.Count == 1 ? Path.GetFileNameWithoutExtension(_files[0].Path)
+    public string SetName => NameOf(Files);
+
+    private static string NameOf(IReadOnlyList<DemucsModelFile> files) =>
+        files.Count == HtDemucsFtFiles.Count && files.All(f => f.Specialist is not null) ? "htdemucs_ft"
+        : files.Count == 1 ? Path.GetFileNameWithoutExtension(files[0].Path)
         : "demucs";
 
     /// <summary>Path of the (first) model file, for messages.</summary>
-    public string ModelPath => _files[0].Path;
+    public string ModelPath => Files[0].Path;
 
     /// <summary>True if every model file exists on disk (they may still fail <see cref="CheckIntegrity"/>).</summary>
-    public bool IsAvailable => _files.All(f => File.Exists(f.Path));
+    public bool IsAvailable => Files.All(f => File.Exists(f.Path));
 
     /// <summary>True when the model exists and is not a known mismatch: safe to load.</summary>
     public bool IsUsable => CheckIntegrity() is DemucsModelIntegrity.Verified or DemucsModelIntegrity.Unpinned;
 
     /// <summary>Full SHA-256 of the (first) model file (hex, upper case), cached until the file changes; null when missing.</summary>
-    public string? Sha256 => HashOf(_files[0].Path);
+    public string? Sha256 => HashOf(Files[0].Path);
 
     /// <summary>Compares every file with the checksum pinned for it.</summary>
     public DemucsModelIntegrity CheckIntegrity()
     {
         var result = DemucsModelIntegrity.Verified;
-        foreach (var file in _files)
+        foreach (var file in Files)
         {
             if (HashOf(file.Path) is not { } actual) return DemucsModelIntegrity.Missing;
             var expected = ExpectedHashFor(file.Path);
@@ -149,12 +160,13 @@ public sealed class DemucsModelManager
     {
         get
         {
-            var hashes = _files.Select(f => HashOf(f.Path)).ToList();
+            var files = Files;
+            var hashes = files.Select(f => HashOf(f.Path)).ToList();
             if (hashes.Any(h => h is null)) return "demucs-4s-missing";
             var combined = hashes.Count == 1
                 ? hashes[0]!
                 : Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(string.Join("|", hashes))));
-            return SetName + "-" + combined[..8].ToLowerInvariant();
+            return NameOf(files) + "-" + combined[..8].ToLowerInvariant();
         }
     }
 

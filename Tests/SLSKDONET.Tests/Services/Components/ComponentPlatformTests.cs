@@ -69,24 +69,16 @@ public sealed class ComponentPlatformTests : IDisposable
     [Fact]
     public void ModelFiles_UseTheBundledCopy_ThenTheDownloadedOne()
     {
-        const string name = "test-model-" + "x.onnx";
-        var bundledDir = Directory.CreateDirectory(ModelFiles.BundledDirectory(_dir)).FullName;
-        var downloaded = Path.Combine(ComponentCatalog.ModelsDirectory, name);
-        Directory.CreateDirectory(ComponentCatalog.ModelsDirectory);
-        try
-        {
-            Assert.False(ModelFiles.Exists(name, _dir));
+        const string name = "test-model.onnx";
+        var bundled = Directory.CreateDirectory(ModelFiles.BundledDirectory(_dir)).FullName;
+        var downloads = Directory.CreateDirectory(Path.Combine(_dir, "downloads")).FullName;
+        Assert.False(ModelFiles.Exists(name, _dir, downloads));
 
-            File.WriteAllBytes(downloaded, new byte[] { 1 });
-            Assert.Equal(downloaded, ModelFiles.Find(name, _dir));
+        File.WriteAllBytes(Path.Combine(downloads, name), new byte[] { 1 });
+        Assert.Equal(Path.Combine(downloads, name), ModelFiles.Find(name, _dir, downloads));
 
-            File.WriteAllBytes(Path.Combine(bundledDir, name), new byte[] { 2 });
-            Assert.Equal(Path.Combine(bundledDir, name), ModelFiles.Find(name, _dir));
-        }
-        finally
-        {
-            File.Delete(downloaded);
-        }
+        File.WriteAllBytes(Path.Combine(bundled, name), new byte[] { 2 });
+        Assert.Equal(Path.Combine(bundled, name), ModelFiles.Find(name, _dir, downloads));
     }
 
     [Fact]
