@@ -39,7 +39,7 @@ public interface IVocalActivityService
     Task EnsureVocalDataAsync(IReadOnlyCollection<string> hashes, CancellationToken ct = default);
 }
 
-public sealed class VocalActivityService : IVocalActivityService
+public sealed class VocalActivityService : IVocalActivityService, IDisposable
 {
     /// <summary>RMS window for the vocal curve, in seconds.</summary>
     public const double WindowSeconds = 0.5;
@@ -52,24 +52,47 @@ public sealed class VocalActivityService : IVocalActivityService
     private const int MaxConcurrentSeparations = 2;
 
     /// <summary>
+    /// One stem separation peaks at 5–7 GB RAM (#690). On PCs with 16 GB RAM or less (allowing slack
+    /// up to 18 GB for reporting variance), serialize separations to 1 at a time to avoid OOM.
+    /// </summary>
+    internal const long LowMemoryConcurrencyThresholdBytes = 18L * Platform.HardwareProfile.GB;
+
+    internal static int ResolveConcurrency(long totalMemoryBytes) =>
+        totalMemoryBytes > 0 && totalMemoryBytes <= LowMemoryConcurrencyThresholdBytes
+            ? 1
+            : MaxConcurrentSeparations;
+
+    /// <summary>
     /// How long one track may take; a stuck separation must not block the whole set (#304). Grows with the track:
     /// a fixed 5 minutes cut off long tracks on a slower processor.
     /// </summary>
     internal Func<double, TimeSpan> TimeoutFor { get; set; } = trackSeconds => TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(Math.Max(0, trackSeconds) * 2);
 
-    private readonly SemaphoreSlim _separationGate = new(MaxConcurrentSeparations, MaxConcurrentSeparations);
+    private readonly SemaphoreSlim _separationGate;
     private readonly IEventBus _eventBus;
+    private int _disposed;
+
+    internal int MaxConcurrency { get; }
 
     public VocalActivityService(
         IDbContextFactory<AppDbContext> dbFactory,
         CachedStemSeparator separator,
         ILogger<VocalActivityService> logger,
-        IEventBus eventBus)
+        IEventBus eventBus,
+        int? maxConcurrentSeparations = null)
     {
         _dbFactory = dbFactory;
         _separator = separator;
         _logger = logger;
         _eventBus = eventBus;
+        MaxConcurrency = Math.Max(1, maxConcurrentSeparations ?? ResolveConcurrency(Platform.HardwareCapabilities.Current.TotalMemoryBytes));
+        _separationGate = new SemaphoreSlim(MaxConcurrency, MaxConcurrency);
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+        _separationGate.Dispose();
     }
 
     public bool IsAvailable => _separator.IsAvailable;

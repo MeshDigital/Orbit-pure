@@ -249,25 +249,16 @@ public sealed class ComponentManagerTests : IDisposable
     [Fact]
     public async Task ComponentRowViewModel_DisposeCancelsActiveInstall()
     {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken install = default;
         var component = new ComponentDefinition
         {
             Id = "slow", Name = "Slow", Purpose = "p", Unlocks = "u", Source = "s",
             Kind = ComponentKind.Download,
             CustomInstall = async (_, ct) =>
             {
-                started.TrySetResult();
-                try
-                {
-                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
-                    return (true, "ok");
-                }
-                catch (OperationCanceledException)
-                {
-                    cancelled.TrySetResult();
-                    throw;
-                }
+                install = ct;
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return (true, "ok");
             },
             IsPresent = () => false,
         };
@@ -276,11 +267,13 @@ public sealed class ComponentManagerTests : IDisposable
         var vm = new SLSKDONET.ViewModels.Components.ComponentsViewModel(manager, postToUi: a => a());
         var row = Assert.Single(vm.Rows);
 
-        var installTask = row.InstallAsync();
-        await started.Task;
+        var installTask = row.InstallAsync(); // runs up to the endless delay before returning
+        Assert.True(install.CanBeCanceled);
+        Assert.False(install.IsCancellationRequested);
         vm.Dispose();
 
-        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // Checked on the token itself: waiting for the cancelled install with a time limit failed on busy CI machines.
+        Assert.True(install.IsCancellationRequested);
         await installTask;
     }
 

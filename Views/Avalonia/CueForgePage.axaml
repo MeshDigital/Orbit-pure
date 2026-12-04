@@ -340,10 +340,10 @@
                                     <CheckBox Content="Beat grid" IsChecked="{Binding ShowBeatGrid}"/>
                                     <Border Classes="divider" Margin="0,4"/>
                                     <TextBlock Classes="section" Text="VOCALS"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Border Width="12" Height="4" VerticalAlignment="Center" Background="{StaticResource BrushStemVocals}"/>
-                                        <TextBlock Classes="caption" VerticalAlignment="Center" Text="{Binding VocalStatus}"/>
-                                    </StackPanel>
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border Grid.Column="0" Width="12" Height="4" Margin="0,0,8,0" VerticalAlignment="Center" Background="{StaticResource BrushStemVocals}"/>
+                                        <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding VocalStatus}"/>
+                                    </Grid>
                                     <Button Classes="secondary small" Content="Measure vocals" Command="{Binding MeasureVocalsCommand}"
                                             IsVisible="{Binding CanMeasureVocals}" ToolTip.Tip="Finds where the vocals are; takes about a minute"/>
                                     <Button Classes="secondary small" Content="Get the stem model" Command="{Binding GetStemModelCommand}"
