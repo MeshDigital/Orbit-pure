@@ -32,15 +32,4 @@
     <None Include="TestData\CueDetr\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Legacy tests for components removed during cleanup/refactor. -->
-    <Compile Remove="Services\PersonalClassifierTests.cs" />
-    <Compile Remove="Services\PhraseAlignmentTests.cs" />
-    <Compile Remove="Services\SetlistStressTestServiceTests.cs" />
-    <Compile Remove="Services\StyleClassifierTests.cs" />
-    <Compile Remove="Services\VocalIntelligenceTests.cs" />
-    <Compile Remove="Services\TransferFailureClassificationTests.cs" />
-    <Compile Remove="ViewModels\TheaterModeViewModelTests.cs" />
-  </ItemGroup>
-
 </Project>

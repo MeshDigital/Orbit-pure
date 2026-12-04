@@ -35,12 +35,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
-      <_Parameter1>SLSKDONET.Tests</_Parameter1>
-    </AssemblyAttribute>
-  </ItemGroup>
-
-  <ItemGroup>
     <Compile Remove="External\**" />
     <InternalsVisibleTo Include="SLSKDONET.Tests" />
     <InternalsVisibleTo Include="MixBenchmark" />
@@ -166,7 +160,6 @@
     <PackageReference Include="Avalonia.ReactiveUI" Version="11.2.2" />
     <PackageReference Include="Avalonia.Diagnostics" Version="11.2.2" Condition="'$(Configuration)' == 'Debug'" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.2.2" />
-    <PackageReference Include="Avalonia.Controls.TreeDataGrid" Version="11.1.1" />
     <PackageReference Include="Avalonia.Xaml.Behaviors" Version="11.2.0.7" />
   </ItemGroup>
 

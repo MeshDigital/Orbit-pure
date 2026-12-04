@@ -31,7 +31,6 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | Avalonia.Controls.DataGrid | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | Avalonia.Controls.ItemsRepeater | 11.1.5 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/ |
 | Avalonia.Controls.Skia | 11.2.0 | MIT | Copyright © Wiesław Šoltés 2024 | https://github.com/wieslawsoltes/Svg.Skia |
-| Avalonia.Controls.TreeDataGrid | 11.1.1 | not stated | Copyright © AvaloniaUI 2025 |  |
 | Avalonia.Desktop | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | Avalonia.Diagnostics | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | Avalonia.Fonts.Inter | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |

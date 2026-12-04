@@ -139,7 +139,7 @@ public class PlaylistExportM3uTests : IDisposable
         var downloadedA = new PlaylistTrack { Id = Guid.NewGuid(), Title = "Here A", Artist = "Artist", ResolvedFilePath = CreateAudioFile("a.wav"), TrackUniqueHash = "artist|a" };
         var downloadedB = new PlaylistTrack { Id = Guid.NewGuid(), Title = "Here B", Artist = "Artist", ResolvedFilePath = CreateAudioFile("b.wav"), TrackUniqueHash = "artist|b" };
         var notDownloaded = new PlaylistTrack { Id = Guid.NewGuid(), Title = "Not Downloaded", Artist = "Artist", ResolvedFilePath = Path.Combine(_tempDir, "missing.mp3"), TrackUniqueHash = "artist|missing" };
-        var noPathAtAll = new PlaylistTrack { Id = Guid.NewGuid(), Title = "Pending", Artist = "Artist", ResolvedFilePath = null, TrackUniqueHash = "artist|pending" };
+        var noPathAtAll = new PlaylistTrack { Id = Guid.NewGuid(), Title = "Pending", Artist = "Artist", ResolvedFilePath = null!, TrackUniqueHash = "artist|pending" };
         var outputPath = Path.Combine(_tempDir, "playlist.m3u8");
 
         var result = await service.ExportToM3uAsync(

@@ -132,9 +132,9 @@ public class CommentTracklistParserTests
         var tracks = CommentTracklistParser.Parse(Sample1001Tracklist, out _);
 
         Assert.DoesNotContain(tracks, t =>
-            t.Artist.Contains("backlink", System.StringComparison.OrdinalIgnoreCase) ||
-            t.Title.Contains("backlink", System.StringComparison.OrdinalIgnoreCase) ||
-            t.Title.Contains("1001.tl", System.StringComparison.OrdinalIgnoreCase));
+            (t.Artist?.Contains("backlink", System.StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (t.Title?.Contains("backlink", System.StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (t.Title?.Contains("1001.tl", System.StringComparison.OrdinalIgnoreCase) ?? false));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class CommentTracklistParserTests
         var tracks = CommentTracklistParser.Parse(Sample1001Tracklist, out _);
 
         Assert.Equal(5, tracks.Count);
-        Assert.Contains(tracks, t => t.Artist.Contains("Synergy") && t.Title.Contains("Stay"));
+        Assert.Contains(tracks, t => (t.Artist?.Contains("Synergy") ?? false) && (t.Title?.Contains("Stay") ?? false));
     }
 
     [Fact]
@@ -184,9 +184,9 @@ public class CommentTracklistParserTests
         var tracks = CommentTracklistParser.Parse(input);
 
         Assert.Equal(2, tracks.Count);
-        Assert.DoesNotContain(tracks, t => t.Title.Equals("ID", System.StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(tracks, t => t.Artist.Contains("Missy Elliott"));
-        Assert.Contains(tracks, t => t.Artist.Contains("SOTA"));
+        Assert.DoesNotContain(tracks, t => string.Equals(t.Title, "ID", System.StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(tracks, t => t.Artist?.Contains("Missy Elliott") ?? false);
+        Assert.Contains(tracks, t => t.Artist?.Contains("SOTA") ?? false);
     }
 
     [Fact]
@@ -207,10 +207,10 @@ public class CommentTracklistParserTests
         var tracks = CommentTracklistParser.Parse(input);
 
         Assert.Single(tracks);
-        Assert.Contains(tracks, t => t.Title.Contains("light years"));
-        Assert.DoesNotContain(tracks, t => t.Artist.Contains("Kanine"));
-        Assert.DoesNotContain(tracks, t => t.Title.Contains("Born Slippy"));
-        Assert.DoesNotContain(tracks, t => t.Title.Contains("The Weekend"));
+        Assert.Contains(tracks, t => t.Title?.Contains("light years") ?? false);
+        Assert.DoesNotContain(tracks, t => t.Artist?.Contains("Kanine") ?? false);
+        Assert.DoesNotContain(tracks, t => t.Title?.Contains("Born Slippy") ?? false);
+        Assert.DoesNotContain(tracks, t => t.Title?.Contains("The Weekend") ?? false);
     }
 
     [Theory]
@@ -249,6 +249,6 @@ public class CommentTracklistParserTests
 
         Assert.Equal("Friction - Elevate: Live 005 2026-07-16", detectedTitle);
         Assert.Single(tracks);
-        Assert.Contains(tracks, t => t.Artist.Contains("Missy Elliott"));
+        Assert.Contains(tracks, t => t.Artist?.Contains("Missy Elliott") ?? false);
     }
 }

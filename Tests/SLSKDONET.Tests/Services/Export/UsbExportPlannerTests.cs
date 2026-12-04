@@ -53,7 +53,7 @@ public class UsbExportPlannerTests : IDisposable
         var a = MakeFile("a.flac", "x");
         var plan = UsbExportPlanner.Plan(new[]
         {
-            new UsbExportTrack("h1", a, MakeTrack(null, null, null, "a.flac")),
+            new UsbExportTrack("h1", a, MakeTrack(null!, null, null, "a.flac")),
         }, UsbLayoutMode.ByPlaylist, _ => "My Set");
 
         Assert.Equal(Path.Combine("My Set", "a.flac"), Assert.Single(plan.Items).RelativeTargetPath);
@@ -65,7 +65,7 @@ public class UsbExportPlannerTests : IDisposable
         var a = MakeFile("a.flac", "x");
         var plan = UsbExportPlanner.Plan(new[]
         {
-            new UsbExportTrack("h1", a, MakeTrack(null, null, null, "a.flac")),
+            new UsbExportTrack("h1", a, MakeTrack(null!, null, null, "a.flac")),
         }, UsbLayoutMode.ByBpmBracket);
 
         Assert.Equal(Path.Combine("Unknown", "a.flac"), Assert.Single(plan.Items).RelativeTargetPath);

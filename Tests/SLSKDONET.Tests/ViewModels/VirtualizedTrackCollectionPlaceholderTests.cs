@@ -55,7 +55,7 @@ public class VirtualizedTrackCollectionPlaceholderTests
         Assert.True(sut[0].IsPlaceholder);
         await sut.LoadPageAsync(0);
 
-        Assert.Equal(0, sut.Count);
+        Assert.Empty(sut);
         Assert.True(sut.HasLoadError);
         Assert.False(string.IsNullOrEmpty(sut.LoadErrorMessage));
     }
@@ -69,7 +69,7 @@ public class VirtualizedTrackCollectionPlaceholderTests
 
         await sut.LoadPageAsync(0);
 
-        Assert.Equal(0, sut.Count);
+        Assert.Empty(sut);
         Assert.True(sut.HasLoadError);
     }
 
@@ -96,7 +96,7 @@ public class VirtualizedTrackCollectionPlaceholderTests
         var sut = Build(count: () => 0, rowsAvailable: (_, _) => 0);
         await WaitUntil(() => sut.Count != -1);
 
-        Assert.Equal(0, sut.Count);
+        Assert.Empty(sut);
         Assert.False(sut.HasLoadError);
     }
 }

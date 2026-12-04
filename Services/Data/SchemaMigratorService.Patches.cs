@@ -1408,53 +1408,7 @@ public partial class SchemaMigratorService
                 }
             }
 
-            // 8. Phase 17: GenreCueTemplates Table
-            if (!TableExists("GenreCueTemplates"))
-            {
-                _logger.LogInformation("Patching Schema: Creating GenreCueTemplates table...");
-                command.CommandText = @"
-                    CREATE TABLE ""GenreCueTemplates"" (
-                        ""Id"" INTEGER PRIMARY KEY AUTOINCREMENT,
-                        ""GenreName"" TEXT NOT NULL,
-                        ""DisplayName"" TEXT NULL,
-                        ""IsBuiltIn"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue1Target"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue1OffsetBars"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue1Color"" TEXT NOT NULL DEFAULT '#FF0000',
-                        ""Cue1Label"" TEXT NULL,
-                        ""Cue2Target"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue2OffsetBars"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue2Color"" TEXT NOT NULL DEFAULT '#00FF00',
-                        ""Cue2Label"" TEXT NULL,
-                        ""Cue3Target"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue3OffsetBars"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue3Color"" TEXT NOT NULL DEFAULT '#0000FF',
-                        ""Cue3Label"" TEXT NULL,
-                        ""Cue4Target"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue4OffsetBars"" INTEGER NOT NULL DEFAULT 0,
-                        ""Cue4Color"" TEXT NOT NULL DEFAULT '#FFFF00',
-                        ""Cue4Label"" TEXT NULL,
-                        ""Cue5Target"" INTEGER NULL,
-                        ""Cue5OffsetBars"" INTEGER NULL,
-                        ""Cue5Color"" TEXT NULL,
-                        ""Cue5Label"" TEXT NULL,
-                        ""Cue6Target"" INTEGER NULL,
-                        ""Cue6OffsetBars"" INTEGER NULL,
-                        ""Cue6Color"" TEXT NULL,
-                        ""Cue6Label"" TEXT NULL,
-                        ""Cue7Target"" INTEGER NULL,
-                        ""Cue7OffsetBars"" INTEGER NULL,
-                        ""Cue7Color"" TEXT NULL,
-                        ""Cue7Label"" TEXT NULL,
-                        ""Cue8Target"" INTEGER NULL,
-                        ""Cue8OffsetBars"" INTEGER NULL,
-                        ""Cue8Color"" TEXT NULL,
-                        ""Cue8Label"" TEXT NULL
-                    );
-                    CREATE INDEX ""IX_GenreCueTemplates_GenreName"" ON ""GenreCueTemplates"" (""GenreName"");
-                ";
-                await command.ExecuteNonQueryAsync();
-            }
+            // 8. Phase 17 (GenreCueTemplates) retired — genre-based countdown cues no longer use it (#689).
 
             // 9. Phase 20: Smart Playlists (Projects Table)
             if (TableExists("Projects"))

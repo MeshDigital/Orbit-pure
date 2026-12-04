@@ -501,16 +501,16 @@ public sealed class SetsViewModelTests : IDisposable
     {
         var setId = Guid.NewGuid();
         var pooled = new Mock<ISetProjectService>();
-        pooled.Setup(s => s.GetSetsAsync(It.IsAny<bool>())).Returns(async () =>
+        pooled.Setup(s => s.GetSetsAsync(It.IsAny<bool>())).Returns(() => Task.Run<IReadOnlyList<SetSummary>>(() =>
         {
-            await Task.Run(() => System.Threading.Thread.Sleep(5)).ConfigureAwait(false);
-            return (IReadOnlyList<SetSummary>)new[] { new SetSummary(setId, "Friday", SLSKDONET.Data.Entities.SetProjectStatus.Draft, 1, DateTime.UtcNow) };
-        });
-        pooled.Setup(s => s.GetSlotsAsync(setId)).Returns(async () =>
+            System.Threading.Thread.Sleep(5);
+            return new[] { new SetSummary(setId, "Friday", SLSKDONET.Data.Entities.SetProjectStatus.Draft, 1, DateTime.UtcNow) };
+        }));
+        pooled.Setup(s => s.GetSlotsAsync(setId)).Returns(() => Task.Run<IReadOnlyList<SetSlotInfo>>(() =>
         {
-            await Task.Run(() => System.Threading.Thread.Sleep(5)).ConfigureAwait(false);
-            return (IReadOnlyList<SetSlotInfo>)new[] { new SetSlotInfo(Guid.NewGuid(), 0, "h", "T", "A", true, SLSKDONET.Data.Entities.SetSlotRole.Builder, null, null, null, null) };
-        });
+            System.Threading.Thread.Sleep(5);
+            return new[] { new SetSlotInfo(Guid.NewGuid(), 0, "h", "T", "A", true, SLSKDONET.Data.Entities.SetSlotRole.Builder, null, null, null, null) };
+        }));
         var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
 
         var contextThread = await SingleThreadContext.RunAsync(async () =>

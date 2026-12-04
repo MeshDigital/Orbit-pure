@@ -897,9 +897,9 @@ public class WorkstationDeckViewModelTests
             Status = TrackStatus.Missing,
             Artist = "Ghost Artist",
             Title = "Ghost Track",
-            ResolvedFilePath = null,
+            ResolvedFilePath = null!,
             BPM = 120,
-            WaveformData = null
+            WaveformData = null!
         };
 
         var exception = await Record.ExceptionAsync(async () =>

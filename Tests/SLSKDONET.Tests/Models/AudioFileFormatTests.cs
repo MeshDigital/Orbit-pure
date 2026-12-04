@@ -41,7 +41,7 @@ public class AudioFileFormatTests
     [Fact]
     public void QualityBadge_HidesWhenNothingIsKnown()
     {
-        var vm = new PlaylistTrackViewModel(new PlaylistTrack { Format = null, ResolvedFilePath = null });
+        var vm = new PlaylistTrackViewModel(new PlaylistTrack { Format = null, ResolvedFilePath = null! });
 
         Assert.Equal(string.Empty, vm.QualityBadgeText);
         Assert.False(vm.HasQualityBadge);

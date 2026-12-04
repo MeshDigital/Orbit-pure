@@ -141,7 +141,7 @@ public class MemoryMappedAudioReaderTests : IDisposable
         stream.Seek(100, SeekOrigin.Begin);
 
         var tail = new byte[data.Length - 100];
-        stream.Read(tail, 0, tail.Length);
+        stream.ReadExactly(tail);
 
         Assert.Equal(data[100..], tail);
     }
@@ -204,7 +204,7 @@ public class MemoryMappedAudioReaderTests : IDisposable
 
         Assert.Equal(data.Length, stream.Length);
         var result = new byte[data.Length];
-        stream.Read(result, 0, result.Length);
+        stream.ReadExactly(result);
         Assert.Equal(data, result);
     }
 
@@ -220,7 +220,7 @@ public class MemoryMappedAudioReaderTests : IDisposable
 
         Assert.Equal(data.Length, stream.Length);
         var result = new byte[data.Length];
-        stream.Read(result, 0, result.Length);
+        stream.ReadExactly(result);
         Assert.Equal(data, result);
     }
 }
