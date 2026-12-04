@@ -353,6 +353,7 @@ namespace SLSKDONET.ViewModels
                     AttachCurrentTrackObservers(previousTrack, value);
                     RaiseCurrentTrackSummaryProperties();
                     ResetAndLoadBeatGrid(value);
+                    Lyrics?.SetTrack(value?.Model);
                 }
             }
         }
@@ -888,6 +889,24 @@ namespace SLSKDONET.ViewModels
         public ICommand ToggleMuteCommand { get; }
         public ICommand ResetPitchCommand { get; }
         public ICommand SeekCommand { get; } // Phase 12.6: Waveform Seeking
+
+        /// <summary>The lyrics panel on Now Playing (#676).</summary>
+        public LyricsViewModel? Lyrics { get; }
+        public ICommand? ToggleLyricsCommand { get; }
+
+        private void ToggleLyrics()
+        {
+            if (Lyrics == null) return;
+            // The queue and the lyrics share the side column: asking for lyrics always shows them.
+            bool show = !Lyrics.IsOpen || IsQueueOpen;
+            if (show) IsQueueOpen = false;
+            Lyrics.IsOpen = show;
+        }
+
+        private void SeekToSeconds(double seconds)
+        {
+            if (LengthMs > 0) Seek((float)Math.Clamp(seconds * 1000.0 / LengthMs, 0, 1));
+        }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand JumpToIntroCommand { get; }
@@ -959,8 +978,11 @@ namespace SLSKDONET.ViewModels
             return true;
         }
 
-        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null)
+        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null)
         {
+            Lyrics = lyrics;
+            if (lyrics != null) lyrics.Seek = SeekToSeconds;
+            ToggleLyricsCommand = new RelayCommand(ToggleLyrics, () => Lyrics != null);
             _transitionPlayLog = transitionPlayLog;
             _notificationService = notificationService;
             _playerService = playerService;
@@ -1268,6 +1290,7 @@ namespace SLSKDONET.ViewModels
                 .Subscribe(e =>
                 {
                     _elapsedSecondsSinceStart = e.EventArgs / 1000.0;
+                    Lyrics?.SetPosition(_elapsedSecondsSinceStart);
                     if (_beatGridSeconds is { Length: > 0 } beats)
                         UpdateBeatPulseFromGrid(beats, _elapsedSecondsSinceStart);
                 })

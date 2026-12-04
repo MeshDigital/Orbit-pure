@@ -158,6 +158,9 @@ public class ConfigManager
                 AutoDownloadExcludedPhrases = config["AutoDownload:ExcludedPhrases"] ?? "remix,cover,live,acoustic",
                 AutoDownloadDiagnosticsEnabled = bool.TryParse(config["AutoDownload:DiagnosticsEnabled"], out var adde) && adde,
 
+                // [Lyrics]
+                LyricsEnabled = bool.TryParse(config["Lyrics:Enabled"], out var lyr) && lyr,
+
                 // [Updates]
                 EnableUpdateCheck = bool.TryParse(config["Updates:EnableCheck"], out var euc) ? euc : true,
                 LastUpdateCheckUtc = DateTime.TryParse(config["Updates:LastCheckUtc"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var luc) ? luc : null,
@@ -169,6 +172,7 @@ public class ConfigManager
                 WaveformShowVocalGhost = bool.TryParse(config["Waveform:ShowVocalGhost"], out var wsvg) ? wsvg : true,
                 WaveformShowPhraseSections = bool.TryParse(config["Waveform:ShowPhraseSections"], out var wsps) ? wsps : true,
                 WaveformShowBeatGrid = bool.TryParse(config["Waveform:ShowBeatGrid"], out var wsbg) ? wsbg : true,
+                WaveformShowLyrics = bool.TryParse(config["Waveform:ShowLyrics"], out var wslyr) && wslyr,
                 WaveformGain = float.TryParse(config["Waveform:Gain"], System.Globalization.CultureInfo.InvariantCulture, out var wg) ? wg : 1.0f,
 
                 // [Library] & Upgrade Scout
@@ -394,6 +398,9 @@ public class ConfigManager
         iniContent.AppendLine($"DiagnosticsEnabled = {config.AutoDownloadDiagnosticsEnabled}");
 
         iniContent.AppendLine();
+        iniContent.AppendLine("[Lyrics]");
+        iniContent.AppendLine($"Enabled = {config.LyricsEnabled}");
+        iniContent.AppendLine();
         iniContent.AppendLine("[Updates]");
         iniContent.AppendLine($"EnableCheck = {config.EnableUpdateCheck}");
         if (config.LastUpdateCheckUtc.HasValue)
@@ -408,6 +415,7 @@ public class ConfigManager
         iniContent.AppendLine($"ShowVocalGhost = {config.WaveformShowVocalGhost}");
         iniContent.AppendLine($"ShowPhraseSections = {config.WaveformShowPhraseSections}");
         iniContent.AppendLine($"ShowBeatGrid = {config.WaveformShowBeatGrid}");
+        iniContent.AppendLine($"ShowLyrics = {config.WaveformShowLyrics}");
         iniContent.AppendLine($"Gain = {config.WaveformGain.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         iniContent.AppendLine();

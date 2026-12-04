@@ -1275,6 +1275,20 @@
                             </Border>
                         </StackPanel>
 
+                        <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Lyrics lrclib words karaoke privacy'}">
+                            <TextBlock Classes="section" Text="LYRICS"/>
+                            <Border Classes="card">
+                                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                    <StackPanel Classes="label">
+                                        <TextBlock Classes="body" Text="Look up lyrics"/>
+                                        <TextBlock Classes="caption" Text="When the lyrics panel on Now Playing is open, ORBIT sends the artist and title of the track to lrclib.net, and nothing else."/>
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding LyricsEnabled, Mode=TwoWay}"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

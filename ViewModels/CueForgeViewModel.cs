@@ -447,6 +447,13 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         set { if (_showBeatGrid == value) return; this.RaiseAndSetIfChanged(ref _showBeatGrid, value); SaveWaveformPreferences(); }
     }
 
+    private bool _showLyrics;
+    public bool ShowLyrics
+    {
+        get => _showLyrics;
+        set { if (_showLyrics == value) return; this.RaiseAndSetIfChanged(ref _showLyrics, value); SaveWaveformPreferences(); RefreshLyrics(); }
+    }
+
     private double _waveformGain = 1.0;
     public double WaveformGain
     {
@@ -469,6 +476,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _config.WaveformShowOnsetDensity = ShowOnsetDensity;
         _config.WaveformShowPhraseSections = ShowPhraseSections;
         _config.WaveformShowBeatGrid = ShowBeatGrid;
+        _config.WaveformShowLyrics = ShowLyrics;
         _config.WaveformGain = (float)WaveformGain;
         try { _configManager?.Save(_config); }
         catch (Exception ex) { _logger.LogWarning(ex, "CueForge: couldn't save waveform appearance preferences"); }
@@ -1104,6 +1112,181 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         });
     }
 
+    // ── Lyrics (#676) ──────────────────────────────────────────────────────
+
+    private readonly Services.Lyrics.ILyricsService? _lyricsService;
+    private CancellationTokenSource? _lyricsCts;
+    private string? _lyricsHash;
+    private bool _isLoadingLyrics;
+    private bool _canRetryLyrics;
+    private string _lyricsStatus = string.Empty;
+    private IReadOnlyList<Services.Lyrics.LyricLine>? _timedLyricLines;
+
+    /// <summary>Timed lyric lines for the open track's waveform lane; null when none are available.</summary>
+    public IReadOnlyList<Services.Lyrics.LyricLine>? TimedLyricLines
+    {
+        get => _timedLyricLines;
+        private set => this.RaiseAndSetIfChanged(ref _timedLyricLines, value);
+    }
+
+    public bool IsLoadingLyrics
+    {
+        get => _isLoadingLyrics;
+        private set => this.RaiseAndSetIfChanged(ref _isLoadingLyrics, value);
+    }
+
+    public bool CanRetryLyrics
+    {
+        get => _canRetryLyrics;
+        private set => this.RaiseAndSetIfChanged(ref _canRetryLyrics, value);
+    }
+
+    /// <summary>True until the user agrees to lyrics lookups on lrclib.net.</summary>
+    public bool NeedsLyricsConsent => !_config.LyricsEnabled;
+
+    /// <summary>What the Layers menu and empty lyrics lane say about the open track's lyrics.</summary>
+    public string LyricsStatus
+    {
+        get => _lyricsStatus;
+        private set => this.RaiseAndSetIfChanged(ref _lyricsStatus, value);
+    }
+
+    public ReactiveCommand<Unit, Unit> EnableLyricsCommand { get; }
+    public ReactiveCommand<Unit, Unit> RetryLyricsCommand { get; }
+
+    /// <summary>The lyrics lookup in progress, for tests.</summary>
+    internal Task LyricsLoading { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Re-reads the lyrics setting; also called when the Layers menu opens.</summary>
+    public void RaiseLyricsStatus()
+    {
+        this.RaisePropertyChanged(nameof(NeedsLyricsConsent));
+        RefreshLyrics();
+    }
+
+    private void EnableLyrics()
+    {
+        _config.LyricsEnabled = true;
+        try { _configManager?.Save(_config); }
+        catch (Exception ex) { _logger.LogWarning(ex, "[CueForge] Couldn't save LyricsEnabled; it applies until ORBIT closes"); }
+        this.RaisePropertyChanged(nameof(NeedsLyricsConsent));
+        if (!ShowLyrics) ShowLyrics = true;
+        else RefreshLyrics();
+    }
+
+    private void StopLyricsLookup(bool clear = true)
+    {
+        _lyricsCts?.Cancel();
+        _lyricsCts = null;
+        IsLoadingLyrics = false;
+        if (clear)
+        {
+            _lyricsHash = null;
+            TimedLyricLines = null;
+            CanRetryLyrics = false;
+            LyricsStatus = string.Empty;
+        }
+    }
+
+    private void RefreshLyrics()
+    {
+        this.RaisePropertyChanged(nameof(NeedsLyricsConsent));
+        if (!ShowLyrics)
+        {
+            _lyricsCts?.Cancel();
+            if (IsLoadingLyrics) { IsLoadingLyrics = false; _lyricsHash = null; }
+            return;
+        }
+        if (NeedsLyricsConsent)
+        {
+            StopLyricsLookup(clear: true);
+            LyricsStatus = "Lyrics are off — turn them on in Layers or Settings.";
+            return;
+        }
+        var hash = TrackHash;
+        if (string.IsNullOrEmpty(hash))
+        {
+            StopLyricsLookup(clear: true);
+            LyricsStatus = "Open a track to see its lyrics.";
+            return;
+        }
+        if (_lyricsService == null)
+        {
+            StopLyricsLookup(clear: true);
+            LyricsStatus = "No lyrics found.";
+            return;
+        }
+        if (hash == _lyricsHash && !CanRetryLyrics) return;
+
+        StopLyricsLookup(clear: true);
+        _lyricsHash = hash;
+        var cts = _lyricsCts = new CancellationTokenSource();
+        IsLoadingLyrics = true;
+        LyricsStatus = "Looking for lyrics…";
+        string artist = TrackArtist, title = TrackName;
+        string? filePath = _trackFilePath;
+        LyricsLoading = LoadLyricsAsync(hash, artist, title, filePath, cts);
+    }
+
+    private async Task LoadLyricsAsync(string hash, string artist, string title, string? filePath, CancellationTokenSource cts)
+    {
+        var ct = cts.Token;
+        try
+        {
+            var lyrics = await Task.Run(() => _lyricsService!.GetAsync(hash, artist, title, filePath, ct), ct);
+            if (ct.IsCancellationRequested || TrackHash != hash) return;
+            await _ui(() =>
+            {
+                if (ct.IsCancellationRequested || TrackHash != hash) return;
+                if (lyrics == null)
+                {
+                    TimedLyricLines = null;
+                    LyricsStatus = "No lyrics found.";
+                }
+                else if (lyrics.IsInstrumental)
+                {
+                    TimedLyricLines = null;
+                    LyricsStatus = "This track is instrumental.";
+                }
+                else if (!lyrics.IsTimed || lyrics.Lines.Count == 0)
+                {
+                    TimedLyricLines = null;
+                    LyricsStatus = "Words only — no timing was found for this version.";
+                }
+                else
+                {
+                    TimedLyricLines = lyrics.Lines;
+                    LyricsStatus = $"{lyrics.Lines.Count} timed {(lyrics.Lines.Count == 1 ? "line" : "lines")}";
+                }
+                CanRetryLyrics = false;
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[CueForge] Lyrics lookup failed for {Hash}", hash);
+            if (ct.IsCancellationRequested || TrackHash != hash) return;
+            await _ui(() =>
+            {
+                if (ct.IsCancellationRequested || TrackHash != hash) return;
+                TimedLyricLines = null;
+                LyricsStatus = ex is System.Net.Http.HttpRequestException or TaskCanceledException
+                    ? "lrclib.net can't be reached right now."
+                    : "The lyrics couldn't be loaded.";
+                CanRetryLyrics = true;
+                _lyricsHash = null;
+            });
+        }
+        finally
+        {
+            if (ReferenceEquals(_lyricsCts, cts))
+                await _ui(() => IsLoadingLyrics = false);
+        }
+    }
+
     // ── Constructors ───────────────────────────────────────────────────────
 
     public CueForgeViewModel(
@@ -1121,11 +1304,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         CueSessionRegistry cueSessions,
         Services.Rekordbox.RekordboxLibraryService rekordbox,
         Services.AudioAnalysis.IBeatGridEditService gridEditService,
-        Services.AudioAnalysis.IVocalActivityService? vocalActivity = null)
+        Services.AudioAnalysis.IVocalActivityService? vocalActivity = null,
+        Services.Lyrics.ILyricsService? lyricsService = null)
         : this(cueService, new PlayerViewModelCueForgeTransport(playerViewModel, databaseService), config,
                libraryService, engineCueService, camelotKeyService, logger, configManager, dialogService, eventBus,
                cueSessions, ui: null, restoreSession: true, rekordbox: rekordbox, gridEditService: gridEditService,
-               vocalActivity: vocalActivity)
+               vocalActivity: vocalActivity, lyricsService: lyricsService)
     {
     }
 
@@ -1147,11 +1331,15 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         bool restoreSession = false,
         Services.Rekordbox.RekordboxLibraryService? rekordbox = null,
         Services.AudioAnalysis.IBeatGridEditService? gridEditService = null,
-        Services.AudioAnalysis.IVocalActivityService? vocalActivity = null)
+        Services.AudioAnalysis.IVocalActivityService? vocalActivity = null,
+        Services.Lyrics.ILyricsService? lyricsService = null)
     {
         _vocalActivity = vocalActivity;
+        _lyricsService = lyricsService;
         MeasureVocalsCommand = ReactiveCommand.Create(() => { if (TrackHash is { Length: > 0 } hash) StartVocalMeasurement(hash); });
         GetStemModelCommand = ReactiveCommand.Create(() => _eventBus?.Publish(new NavigateToPageEvent("Settings")));
+        EnableLyricsCommand = ReactiveCommand.Create(EnableLyrics);
+        RetryLyricsCommand = ReactiveCommand.Create(() => { _lyricsHash = null; CanRetryLyrics = false; RefreshLyrics(); });
         _cueService = cueService;
         _transport = transport;
         _config = config;
@@ -1172,6 +1360,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _showOnsetDensity = config.WaveformShowOnsetDensity;
         _showPhraseSections = config.WaveformShowPhraseSections;
         _showBeatGrid = config.WaveformShowBeatGrid;
+        _showLyrics = config.WaveformShowLyrics;
         WaveformGain = Math.Clamp((double)config.WaveformGain, 1.0, 2.0);
 
         Session = new CueEditorSession(cueService, new SharedPlayerAudition(this),
@@ -1536,6 +1725,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
             StopVocalMeasurement();
             VocalSections = null;
+            StopLyricsLookup(clear: true);
+            RefreshLyrics();
             var features = _libraryService == null ? null : await _libraryService.GetAudioFeaturesByHashAsync(trackHash);
             if (version != _loadVersion) return;
             string? genre = null;
@@ -2740,6 +2931,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         _vocalCts?.Cancel();
+        _lyricsCts?.Cancel();
         Session.Dispose();
         _disposables.Dispose();
     }

@@ -24,10 +24,22 @@ static class CueForgeSnapshots
         var vm = Create();
         snap(new CueForgePage(vm), vm.LoadTrackAsync(Hash, "Afterglow (Original Mix)", "Wilkinson"),
             Path.Combine(output, $"cueforge-2-loaded-{width}.png"), width, height, null, null);
+
+        // The lyrics lane under the waveform (#676), whole track and zoomed in.
+        vm = Create(new AppConfig { LyricsEnabled = true, WaveformShowLyrics = true });
+        snap(new CueForgePage(vm), vm.LoadTrackAsync(Hash, "Afterglow (Original Mix)", "Wilkinson"),
+            Path.Combine(output, $"cueforge-3-lyrics-{width}.png"), width, height,
+            () => { vm.WaveformZoom = 8; vm.WaveformScroll = 0.1; }, Path.Combine(output, $"cueforge-4-lyrics-zoomed-{width}.png"));
     }
 
-    static CueForgeViewModel Create()
+    static CueForgeViewModel Create(AppConfig? config = null)
     {
+        var lyrics = new Mock<SLSKDONET.Services.Lyrics.ILyricsService>();
+        lyrics.Setup(l => l.GetAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult<SLSKDONET.Services.Lyrics.TrackLyrics?>(new(
+                Enumerable.Range(0, 24).Select(i => new SLSKDONET.Services.Lyrics.LyricLine(30 + i * 4 + (i >= 12 ? 42 : 0),
+                    i % 3 == 2 ? "Every window holds a spark tonight" : "City lights are rolling by")).ToList(), IsTimed: true)));
+
         var cues = new Mock<ICuePointService>();
         cues.Setup(s => s.GetByTrackIdAsync(Hash, It.IsAny<CancellationToken>())).ReturnsAsync(Cues());
 
@@ -41,8 +53,8 @@ static class CueForgeSnapshots
         transport.SetupGet(t => t.IsPlayingChanged).Returns(Observable.Never<bool>());
         transport.SetupGet(t => t.IncomingMixChanged).Returns(Observable.Never<CueForgeIncomingMixInfo>());
 
-        return new CueForgeViewModel(cues.Object, transport.Object, new AppConfig(),
-            libraryService: library.Object, ui: a => { a(); return Task.CompletedTask; });
+        return new CueForgeViewModel(cues.Object, transport.Object, config ?? new AppConfig(),
+            libraryService: library.Object, ui: a => { a(); return Task.CompletedTask; }, lyricsService: lyrics.Object);
     }
 
     static double Bar => 4 * 60 / Bpm;

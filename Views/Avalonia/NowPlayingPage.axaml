@@ -47,6 +47,10 @@
                 <ToggleButton Classes="chip" Content="Ambient" IsChecked="{Binding IsAmbientMode, Mode=OneWay}"
                               Command="{Binding ToggleAmbientModeCommand}" ToolTip.Tip="Slow, calm visuals"/>
                 <Border Classes="divider vertical" Height="20" Margin="4,0"/>
+                <Button Classes="icon" Classes.active="{Binding Lyrics.IsOpen, FallbackValue=False}"
+                        Command="{Binding ToggleLyricsCommand}" ToolTip.Tip="Lyrics">
+                    <PathIcon Data="{StaticResource icon_mic}"/>
+                </Button>
                 <Button Classes="icon" Classes.active="{Binding IsQueueOpen}"
                         Command="{Binding ToggleQueueCommand}" ToolTip.Tip="Queue">
                     <PathIcon Data="{StaticResource icon_queue}"/>
@@ -226,8 +230,13 @@
             </Grid>
 
             <!-- ── Side column: details, or the queue when it is open ── -->
-            <Border Grid.Column="1" Width="320" Margin="24,0,0,0" Classes="card" Padding="16"
-                    IsVisible="{Binding !IsQueueOpen}">
+            <Border Grid.Column="1" Width="320" Margin="24,0,0,0" Classes="card" Padding="16">
+                <Border.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="!IsQueueOpen"/>
+                        <Binding Path="!Lyrics.IsOpen" FallbackValue="True"/>
+                    </MultiBinding>
+                </Border.IsVisible>
                 <StackPanel Spacing="8">
                     <TextBlock Classes="section" Text="TRACK"/>
                     <Grid Classes="kv" ColumnDefinitions="80,*">
@@ -371,6 +380,16 @@
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Width="360" Margin="24,0,0,0" Classes="card" Padding="0" ClipToBounds="True">
+                <Border.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="!IsQueueOpen"/>
+                        <Binding Path="Lyrics.IsOpen" FallbackValue="False"/>
+                    </MultiBinding>
+                </Border.IsVisible>
+                <controls:LyricsPanel DataContext="{Binding Lyrics}"/>
             </Border>
 
             <Border Grid.Column="1" Width="360" Margin="24,0,0,0" Classes="card" Padding="0"
