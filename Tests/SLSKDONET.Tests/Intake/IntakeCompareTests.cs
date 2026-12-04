@@ -196,6 +196,49 @@ public sealed class IntakeCompareTests : IDisposable
         Assert.False(Row(item, (_, _) => Task.CompletedTask).CanCompare);
     }
 
+    [Fact]
+    public async Task Dispose_CancelsInFlightComparisonWithoutSettingError()
+    {
+        var id = SeedMatchedItem();
+        IntakeItemEntity item;
+        await using (var db = new AppDbContext(_options)) item = await db.IntakeItems.SingleAsync(i => i.Id == id);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowService = new SlowCompareService(started, cancelled);
+
+        var row = Row(item, (_, _) => Task.CompletedTask);
+        var vm = new IntakeCompareViewModel(row, new FakePlayer(), (_, _) => Task.CompletedTask, () => { }, NullLogger.Instance);
+
+        var loadTask = vm.LoadAsync(slowService);
+        await started.Task;
+        vm.Dispose();
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await loadTask;
+        Assert.False(vm.HasError);
+    }
+
+    private sealed class SlowCompareService : IIntakeCompareService
+    {
+        private readonly TaskCompletionSource _started;
+        private readonly TaskCompletionSource _cancelled;
+        public SlowCompareService(TaskCompletionSource started, TaskCompletionSource cancelled) { _started = started; _cancelled = cancelled; }
+        public async Task<IntakeComparison?> CompareAsync(string itemId, CancellationToken ct = default)
+        {
+            _started.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                _cancelled.TrySetResult();
+                throw;
+            }
+        }
+    }
+
     private sealed class Factory : IDbContextFactory<AppDbContext>
     {
         private readonly DbContextOptions<AppDbContext> _options;

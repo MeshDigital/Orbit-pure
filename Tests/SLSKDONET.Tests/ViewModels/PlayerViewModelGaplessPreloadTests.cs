@@ -23,7 +23,7 @@ public class PlayerViewModelGaplessPreloadTests
         playerService = new Mock<IAudioPlayerService>();
         SetField(sut, "_playerService", playerService.Object);
         SetField(sut, "<Queue>k__BackingField", new System.Collections.ObjectModel.ObservableCollection<PlaylistTrackViewModel>());
-        SetField(sut, "_shuffleHistory", new List<int>());
+        SetField(sut, "_shuffleHistory", new List<PlaylistTrackViewModel>());
 
         return sut;
     }
@@ -155,7 +155,7 @@ public class PlayerViewModelGaplessPreloadTests
 
         Assert.Contains(first, new int?[] { 2, 3 });
         for (int i = 0; i < 20; i++) Assert.Equal(first, InvokePeekNextIndex(sut)); // the planned pair stays put
-        Assert.Empty(GetField<List<int>>(sut, "_shuffleHistory")); // peeking doesn't record anything
+        Assert.Empty(GetField<List<PlaylistTrackViewModel>>(sut, "_shuffleHistory")); // peeking doesn't record anything
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class PlayerViewModelGaplessPreloadTests
         var sut = CreateSut(out _);
         for (int i = 0; i < 4; i++) sut.Queue.Add(CreateTrack($"r-{i}.mp3"));
         SetField(sut, "_currentQueueIndex", 0);
-        GetField<List<int>>(sut, "_shuffleHistory").AddRange(new[] { 1, 2 });
+        GetField<List<PlaylistTrackViewModel>>(sut, "_shuffleHistory").AddRange(new[] { sut.Queue[1], sut.Queue[2] });
         SetProperty(sut, nameof(PlayerViewModel.IsShuffling), true);
 
         Assert.Equal(3, InvokePeekNextIndex(sut));
@@ -182,10 +182,37 @@ public class PlayerViewModelGaplessPreloadTests
         SetField(sut, "_currentQueueIndex", picked);
         typeof(PlayerViewModel).GetMethod("ConsumeShufflePick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, new object[] { picked });
 
-        Assert.Equal(new[] { picked }, GetField<List<int>>(sut, "_shuffleHistory"));
+        Assert.Equal(new[] { sut.Queue[picked] }, GetField<List<PlaylistTrackViewModel>>(sut, "_shuffleHistory"));
         var next = InvokePeekNextIndex(sut);
         Assert.NotNull(next);
         Assert.NotEqual(picked, next);
+    }
+
+    [Fact]
+    public void PeekNextIndex_ShuffleHistoryTracksByReference_WhenQueueIsEdited()
+    {
+        var sut = CreateSut(out _);
+        var t0 = CreateTrack("q-0.mp3");
+        var t1 = CreateTrack("q-1.mp3");
+        var t2 = CreateTrack("q-2.mp3");
+        sut.Queue.Add(t0);
+        sut.Queue.Add(t1);
+        sut.Queue.Add(t2);
+        SetProperty(sut, nameof(PlayerViewModel.IsShuffling), true);
+
+        // Record t1 in shuffle history, then insert a new track at index 0 so t1 shifts to index 2.
+        typeof(PlayerViewModel).GetMethod("ConsumeShufflePick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, new object[] { 1 });
+        var inserted = CreateTrack("q-new.mp3");
+        sut.Queue.Insert(0, inserted);
+        SetField(sut, "_currentQueueIndex", 0); // playing inserted
+        // Only t0 (index 1), t1 (index 2, in history), t2 (index 3) remain; t1 must be skipped over unplayed tracks.
+        for (int trial = 0; trial < 20; trial++)
+        {
+            SetField(sut, "_shuffleUpNext", null);
+            var next = InvokePeekNextIndex(sut);
+            Assert.NotNull(next);
+            Assert.NotSame(t1, sut.Queue[next.Value]);
+        }
     }
 
     [Fact]

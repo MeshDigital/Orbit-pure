@@ -866,8 +866,8 @@ namespace SLSKDONET.ViewModels
             _ = _configManager.SaveAsync(_config);
         }
         
-        // Shuffle history to prevent immediate repeats
-        private readonly List<int> _shuffleHistory = new();
+        // Shuffle history to prevent immediate repeats (kept by reference: the queue can be edited)
+        private readonly List<PlaylistTrackViewModel> _shuffleHistory = new();
 
         public ICommand TogglePlayPauseCommand { get; }
         public ICommand StopCommand { get; }
