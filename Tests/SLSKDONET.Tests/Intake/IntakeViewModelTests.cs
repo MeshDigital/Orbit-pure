@@ -178,6 +178,33 @@ public sealed class IntakeViewModelTests
     }
 
     [Fact]
+    public async Task Apply_FolderPlaylistsFailed_IsAWarning_NotASuccess()
+    {
+        Seed(IntakeSessionStatus.Ready, ("a.flac", IntakeLane.Good, IntakeAction.Skip, IntakeItemStatus.Scanned));
+        using (var db = new AppDbContext(_options))
+        {
+            (await db.IntakeSessions.SingleAsync()).FoldersAsPlaylists = true;
+            await db.SaveChangesAsync();
+        }
+        var writer = new Mock<IIntakeLibraryWriter>();
+        writer.SetupGet(w => w.LibraryRoot).Returns(Path.GetTempPath());
+        writer.Setup(w => w.SyncFolderPlaylistsAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<IntakeFolderPlaylist>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("database is locked"));
+        var notifications = new Mock<SLSKDONET.Views.INotificationService>();
+        var factory = new Factory(_options);
+        var vm = new IntakeViewModel(
+            new IntakeScanService(factory, Mock.Of<IIntakeFileInspector>(), NullLogger<IntakeScanService>.Instance),
+            new IntakeApplyService(factory, writer.Object, NullLogger<IntakeApplyService>.Instance),
+            factory, Mock.Of<IDialogService>(), NullLogger<IntakeViewModel>.Instance, notifications.Object);
+        await vm.LoadAsync();
+
+        await vm.ApplyCommand.ExecuteAsync(null);
+
+        notifications.Verify(n => n.Show(It.IsAny<string>(), It.Is<string>(m => m.Contains("database is locked")),
+            SLSKDONET.Views.NotificationType.Warning, It.IsAny<TimeSpan?>(), It.IsAny<string?>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ApplyOptions_OfferTheLibraryFolders_AndAreSavedOnTheSession()
     {
         Seed(IntakeSessionStatus.Ready, ("a.flac", IntakeLane.Good, IntakeAction.Keep, IntakeItemStatus.Scanned));

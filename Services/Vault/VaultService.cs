@@ -207,8 +207,9 @@ public sealed class VaultService
         {
             var currentIndex = byKey.Values.ToList();
             var removed = await FindRemovedAsync(vaultRoot, manifest, currentIndex, ct).ConfigureAwait(false);
-            movedRemoved = HandleRemoved(vaultRoot, manifest, removed, delete: false);
-            foreach (var e in removed) byKey.Remove(Key(e.RootId, e.RelativePath));
+            var gone = HandleRemoved(vaultRoot, manifest, removed, delete: false);
+            movedRemoved = gone.Count;
+            foreach (var e in gone) byKey.Remove(Key(e.RootId, e.RelativePath));
         }
 
         // 5. Album art, Edit Lab projects and fingerprints (not in library.db).
@@ -667,16 +668,20 @@ public sealed class VaultService
             ?? throw new InvalidOperationException("This folder isn't an ORBIT Vault.");
         var index = await LoadIndexAsync(vaultRoot, ct).ConfigureAwait(false);
         var removed = await FindRemovedAsync(vaultRoot, manifest, index, ct).ConfigureAwait(false);
-        int handled = HandleRemoved(vaultRoot, manifest, removed, delete);
-        var keep = index.Except(removed).ToList();
+        var gone = HandleRemoved(vaultRoot, manifest, removed, delete);
+        var keep = index.Except(gone).ToList();
         await SaveProgressAsync(vaultRoot, manifest, keep, ct).ConfigureAwait(false);
-        _logger.LogInformation("Vault: {Verb} {Count} copies of tracks no longer in the library", delete ? "deleted" : "moved to _Removed", handled);
-        return handled;
+        _logger.LogInformation("Vault: {Verb} {Count} copies of tracks no longer in the library", delete ? "deleted" : "moved to _Removed", gone.Count);
+        return gone.Count;
     }
 
-    private int HandleRemoved(string vaultRoot, VaultManifest manifest, IReadOnlyList<VaultFileEntry> removed, bool delete)
+    /// <summary>
+    /// Moves or deletes the copies and returns the entries whose copy is no longer in Music/. A copy that
+    /// couldn't be moved (in use) isn't returned: it must stay in the index, or nothing would find it again.
+    /// </summary>
+    private List<VaultFileEntry> HandleRemoved(string vaultRoot, VaultManifest manifest, IReadOnlyList<VaultFileEntry> removed, bool delete)
     {
-        int handled = 0;
+        var gone = new List<VaultFileEntry>();
         foreach (var e in removed)
         {
             var root = manifest.Roots.FirstOrDefault(r => r.Id == e.RootId);
@@ -684,7 +689,7 @@ public sealed class VaultService
             var copy = VaultCopyPath(vaultRoot, root, e.RelativePath);
             try
             {
-                if (!File.Exists(copy)) { handled++; continue; }
+                if (!File.Exists(copy)) { gone.Add(e); continue; }
                 if (delete)
                 {
                     File.Delete(copy);
@@ -695,14 +700,14 @@ public sealed class VaultService
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.Move(copy, target, overwrite: true);
                 }
-                handled++;
+                gone.Add(e);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning(ex, "Vault: couldn't {Verb} {Path}", delete ? "delete" : "move", copy);
             }
         }
-        return handled;
+        return gone;
     }
 
     private async Task<List<VaultFileEntry>> FindRemovedAsync(string vaultRoot, VaultManifest manifest, List<VaultFileEntry> index, CancellationToken ct)
@@ -973,19 +978,30 @@ public sealed class VaultService
             File.Delete(temp);
             throw new InvalidDataException($"The database snapshot failed its check ({check}); the Vault's previous snapshot is kept.");
         }
-        if (File.Exists(target))
+        RotateSnapshots(vaultRoot, SwapSnapshot(temp, target));
+    }
+
+    /// <summary>
+    /// Puts the new snapshot in place and returns where the previous one went (null when there was none),
+    /// to be archived under the time it was taken (moves keep the last-write time). If the new one can't be
+    /// moved in, the previous one is put back: the Vault is never left without a library.db.
+    /// </summary>
+    internal static string? SwapSnapshot(string temp, string target)
+    {
+        var outgoing = target + ".outgoing";
+        if (File.Exists(target)) File.Move(target, outgoing, overwrite: true);
+        // else: an .outgoing left by a swap that was cut off (drive unplugged) is still the previous snapshot
+        bool hasPrevious = File.Exists(outgoing);
+        try
         {
-            // The outgoing latest is archived under the time it was taken (moves keep the last-write time).
-            var outgoing = target + ".outgoing";
-            File.Move(target, outgoing, overwrite: true);
             File.Move(temp, target);
-            RotateSnapshots(vaultRoot, outgoing);
         }
-        else
+        catch
         {
-            File.Move(temp, target);
-            RotateSnapshots(vaultRoot, null);
+            if (hasPrevious) File.Move(outgoing, target);
+            throw;
         }
+        return hasPrevious ? outgoing : null;
     }
 
     internal static (string Check, int Tracks) CheckSnapshot(string path)
@@ -1120,7 +1136,10 @@ public sealed class VaultService
     {
         var temp = path + PartSuffix;
         await using (var s = File.Create(temp))
+        {
             await JsonSerializer.SerializeAsync(s, value, Json, ct).ConfigureAwait(false);
+            s.Flush(flushToDisk: true); // before the rename, or unplugging the drive can leave an empty file under the real name
+        }
         File.Move(temp, path, overwrite: true);
     }
 }

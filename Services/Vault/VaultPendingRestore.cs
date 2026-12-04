@@ -65,6 +65,13 @@ public static class VaultPendingRestore
         {
             // Nothing live changes until the snapshot is fully copied next to the database.
             File.Copy(snapshot, temp, overwrite: true);
+            // It was checked when the restore was staged, but the drive may have gone bad since.
+            var (check, _) = VaultService.CheckSnapshot(temp);
+            if (check != "ok")
+            {
+                DeleteIncoming(temp);
+                return new VaultRestoreOutcome(false, $"The library restore was skipped: the Vault's snapshot is damaged ({check}). Your library was left as it was.", null);
+            }
 
             if (File.Exists(dbPath))
             {
@@ -78,7 +85,7 @@ public static class VaultPendingRestore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            TryDelete(temp);
+            DeleteIncoming(temp);
             return new VaultRestoreOutcome(false, $"The library restore failed before anything changed: {ex.Message}", safety);
         }
 
@@ -88,6 +95,7 @@ public static class VaultPendingRestore
             foreach (var side in new[] { "-wal", "-shm" })
                 if (File.Exists(dbPath + side)) File.Delete(dbPath + side);
             File.Move(temp, dbPath, overwrite: true);
+            DeleteIncoming(temp);
             return new VaultRestoreOutcome(true, "Your library was restored from the Vault. The previous library was saved first.", safety);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -107,9 +115,17 @@ public static class VaultPendingRestore
                         $"The library restore failed ({ex.Message}) and putting the previous library back failed too ({rollback.Message}). Your previous library is saved in {safety}.", safety);
                 }
             }
-            TryDelete(temp);
+            DeleteIncoming(temp);
             return new VaultRestoreOutcome(false, $"The library restore failed: {ex.Message}. Your library was left as it was.", safety);
         }
+    }
+
+    /// <summary>The incoming copy and the -wal/-shm SQLite may have made while checking it.</summary>
+    private static void DeleteIncoming(string temp)
+    {
+        TryDelete(temp);
+        TryDelete(temp + "-wal");
+        TryDelete(temp + "-shm");
     }
 
     private static void TryDelete(string path)
