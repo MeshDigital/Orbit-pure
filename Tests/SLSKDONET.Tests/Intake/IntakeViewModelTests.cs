@@ -80,7 +80,7 @@ public sealed class IntakeViewModelTests
     }
 
     [Fact]
-    public void OpenSession_LoadsItsRows_UnderAQueuedUiContext()
+    public async Task OpenSession_LoadsItsRows_UnderAQueuedUiContext()
     {
         // Regression: the session used to be set through a posted callback, so on the real UI
         // thread the rows were reloaded before the session existed and the review showed 0 files.
@@ -94,7 +94,7 @@ public sealed class IntakeViewModelTests
             var vm = Create();
             var load = vm.LoadAsync();
             context.RunUntil(() => load.IsCompleted);
-            load.GetAwaiter().GetResult();
+            await load;
             Assert.Equal(2, vm.Rows.Count);
             Assert.Equal(1, vm.LaneFilters.Single(f => f.Lane == IntakeLane.Reject).Count);
         }

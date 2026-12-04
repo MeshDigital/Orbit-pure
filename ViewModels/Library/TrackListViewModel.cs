@@ -48,8 +48,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
 
     public TrackOperationsViewModel? Operations { get; set; }
 
-    public HierarchicalLibraryViewModel Hierarchical { get; }
-    
     private readonly System.Reactive.Subjects.Subject<System.Reactive.Unit> _refreshRequestSubject = new();
     private readonly System.Reactive.Subjects.Subject<System.Reactive.Unit> _liveRowsRequest = new();
 
@@ -1097,8 +1095,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         SuggestReorderForBetterFlowCommand = ReactiveCommand.CreateFromTask(SuggestReorderForBetterFlowAsync);
         DismissFlowWarningCommand = ReactiveCommand.Create(() => { FlowWarningDismissed = true; });
 
-        Hierarchical = new HierarchicalLibraryViewModel(config, downloadManager, artworkCache, eventBus, _logger);
-        
         ToggleColumnFilterStripCommand = ReactiveCommand.Create(() => IsColumnFilterStripVisible = !IsColumnFilterStripVisible);
 
         SortByColumnCommand = ReactiveCommand.Create<TrackSortColumn>(ExecuteSortByColumn);

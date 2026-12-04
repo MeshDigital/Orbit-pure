@@ -98,7 +98,7 @@ public class BackgroundJobQueueTests
         cts.Cancel();
         await workerTask;
 
-        Assert.True(executed.Task.Result);
+        Assert.True(await executed.Task);
         // At minimum: mid-progress + completion event
         Assert.Contains(progressEvents, p => p.Fraction == 0.5);
         Assert.Contains(progressEvents, p => p.IsCompleted || p.IsFailed);

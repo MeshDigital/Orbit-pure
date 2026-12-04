@@ -212,7 +212,11 @@ public sealed class ImportEnrichmentAnalysisConcurrencyTests : IDisposable
         await stub;
         Volatile.Write(ref analysisRunning, 0);
         if (manualStart != null) await manualStart;
-        await WaitUntilAsync(() => !orchestrator.IsRunning && store.CountPendingAsync().GetAwaiter().GetResult() == 0, TimeSpan.FromSeconds(90));
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(90);
+        while ((orchestrator.IsRunning || await store.CountPendingAsync() > 0) && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        Assert.False(orchestrator.IsRunning);
+        Assert.Equal(0, await store.CountPendingAsync());
         sw.Stop();
         hub.ApplyNow();
 

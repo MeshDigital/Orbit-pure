@@ -41,7 +41,7 @@ public class PathProviderServiceTests
     {
         var path = MakeService("{artist}/../{title}").GetTrackPath(MakeTrack("Artist", "Album", "Title"));
 
-        Assert.True(path.StartsWith(DownloadDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        Assert.StartsWith(DownloadDir + Path.DirectorySeparatorChar, path, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("..", path);
     }
 

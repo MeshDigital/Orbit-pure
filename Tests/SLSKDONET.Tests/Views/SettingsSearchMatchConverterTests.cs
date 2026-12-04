@@ -19,7 +19,7 @@ public class SettingsSearchMatchConverterTests
     [InlineData("   ")]
     public void EmptyOrWhitespaceSearch_AlwaysVisible(string? searchText)
     {
-        var result = _sut.Convert(searchText, typeof(bool), "Soulseek Connection username", null);
+        var result = _sut.Convert(searchText, typeof(bool), "Soulseek Connection username", System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(true, result);
     }
@@ -27,7 +27,7 @@ public class SettingsSearchMatchConverterTests
     [Fact]
     public void MatchingSubstring_CaseInsensitive_ReturnsTrue()
     {
-        var result = _sut.Convert("USERNAME", typeof(bool), "Soulseek Connection username auto-connect", null);
+        var result = _sut.Convert("USERNAME", typeof(bool), "Soulseek Connection username auto-connect", System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(true, result);
     }
@@ -35,7 +35,7 @@ public class SettingsSearchMatchConverterTests
     [Fact]
     public void NonMatchingSubstring_ReturnsFalse()
     {
-        var result = _sut.Convert("bitrate", typeof(bool), "Soulseek Connection username auto-connect", null);
+        var result = _sut.Convert("bitrate", typeof(bool), "Soulseek Connection username auto-connect", System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(false, result);
     }
@@ -43,7 +43,7 @@ public class SettingsSearchMatchConverterTests
     [Fact]
     public void NullKeywords_NonEmptySearch_ReturnsFalse()
     {
-        var result = _sut.Convert("anything", typeof(bool), null, null);
+        var result = _sut.Convert("anything", typeof(bool), null, System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(false, result);
     }

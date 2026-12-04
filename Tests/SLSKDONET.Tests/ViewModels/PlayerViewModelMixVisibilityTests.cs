@@ -42,7 +42,7 @@ public class PlayerViewModelMixVisibilityTests
             Artist = "Artist",
             Title = "Title",
             Status = TrackStatus.Downloaded,
-            ResolvedFilePath = filePath,
+            ResolvedFilePath = filePath!,
         });
 
     private static void SetField(object instance, string name, object? value)

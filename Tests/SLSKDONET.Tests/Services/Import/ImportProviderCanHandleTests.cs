@@ -151,7 +151,7 @@ public class ImportProviderCanHandleTests
     [InlineData("/home/user/tracks.CSV")]
     public void CsvProvider_CanHandle_CsvExtensions(string path)
     {
-        Assert.True(path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase));
+        Assert.EndsWith(".csv", path, StringComparison.OrdinalIgnoreCase);
     }
 
     // ── SpotifyScraperInputSource: static helpers ──────────────────────────
