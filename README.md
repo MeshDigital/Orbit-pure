@@ -81,4 +81,4 @@ Optional: the Settings page can install an additional AI phrase-detection engine
 
 Contributions are welcome — especially anything that makes search results more trustworthy, downloads more reliable, or the UI less cluttered. Try to keep changes focused and tested.
 
-License: GPL-3.0
+License: [GPL-3.0](LICENSE). Third-party licences: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The bundled genre and mood models are licensed for non-commercial use only.
