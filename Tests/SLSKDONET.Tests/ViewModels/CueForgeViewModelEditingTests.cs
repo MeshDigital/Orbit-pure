@@ -676,6 +676,87 @@ public class CueForgeViewModelEditingTests
         Assert.Equal("third", vm.TrackHash); // next steps through that playlist
     }
 
+    // ── #673: vocals measured in the background when a track opens ────────────────
+
+    private sealed class FakeVocals : IVocalActivityService
+    {
+        public bool IsAvailable { get; set; } = true;
+        public List<string> Measured { get; } = new();
+        public Func<string, Task>? OnMeasure;
+        public CancellationToken LastToken;
+        public async Task EnsureVocalDataAsync(IReadOnlyCollection<string> hashes, CancellationToken ct = default)
+        {
+            LastToken = ct;
+            Measured.AddRange(hashes);
+            if (OnMeasure != null) foreach (var h in hashes) await OnMeasure(h);
+        }
+    }
+
+    [Fact]
+    public async Task OpeningATrackWithoutVocalSections_MeasuresThem_AndShowsThem()
+    {
+        var features = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240 };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.GetAudioFeaturesByHashAsync(Hash)).ReturnsAsync(() => features);
+        var vocals = new FakeVocals { OnMeasure = _ => { features.VocalSectionsJson = "[[12.0,80.0]]"; return Task.CompletedTask; } };
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while ((vm.VocalSections == null || vm.IsMeasuringVocals) && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+
+        Assert.Equal(new[] { Hash }, vocals.Measured);
+        Assert.Equal(new[] { new SLSKDONET.Engine.Analysis.VocalSection(12, 80) }, vm.VocalSections);
+        Assert.False(vm.IsMeasuringVocals);
+    }
+
+    [Fact]
+    public async Task OpeningAMeasuredTrack_StopsThePreviousTracksMeasurement()
+    {
+        var open = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240 };
+        var measured = new AudioFeaturesEntity { TrackUniqueHash = "track-b", Bpm = 174f, TrackDuration = 240, VocalSectionsJson = "[[1.0,5.0]]" };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.GetAudioFeaturesByHashAsync(Hash)).ReturnsAsync(open);
+        library.Setup(l => l.GetAudioFeaturesByHashAsync("track-b")).ReturnsAsync(measured);
+        var never = new TaskCompletionSource();
+        var vocals = new FakeVocals { OnMeasure = _ => never.Task };
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (vocals.Measured.Count == 0 && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+        Assert.True(vm.IsMeasuringVocals);
+
+        await vm.LoadTrackAsync("track-b", "Next", "Artist");
+
+        Assert.True(vocals.LastToken.IsCancellationRequested);
+        Assert.False(vm.IsMeasuringVocals);
+        Assert.Equal(new[] { new SLSKDONET.Engine.Analysis.VocalSection(1, 5) }, vm.VocalSections);
+        never.SetResult();
+    }
+
+    [Fact]
+    public async Task OpeningAMeasuredTrack_OrWithoutAModel_DoesNotMeasure()
+    {
+        var features = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240, VocalSectionsJson = "[]" };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.GetAudioFeaturesByHashAsync(Hash)).ReturnsAsync(() => features);
+        var vocals = new FakeVocals();
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        features.VocalSectionsJson = null;
+        vocals.IsAvailable = false;
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        await Task.Delay(100);
+
+        Assert.Empty(vocals.Measured);
+        Assert.False(vm.IsMeasuringVocals);
+    }
+
     // ── Beat jump and beat-grid fixes ──────────────────────────────────────────
 
     /// <summary>Flux Pavilion - Emotional (MUST DIE! Remix): 150 BPM, first downbeat 2.0076 s, 4:03.</summary>

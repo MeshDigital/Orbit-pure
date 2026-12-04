@@ -78,6 +78,14 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
     private readonly Func<string, string, CancellationToken, Task<bool>>? _cueDetrOverride;
     private readonly Func<bool>? _runCueDetrSettingOverride;
     private readonly Func<PlaylistTrack, bool>? _eligibilityOverride;
+    private readonly IVocalActivityService? _vocalActivity;
+    private readonly Func<string, CancellationToken, Task>? _vocalOverride;
+
+    /// <summary>
+    /// Seconds of work per second of audio for the vocal pass, refined from each measured track (#673). Starts at
+    /// the standard model's CPU speed on the 2026-11-29 test laptop (about 0.23× real time).
+    /// </summary>
+    private double _vocalSecondsPerAudioSecond = 0.25;
 
     public PlaylistPrepService(
         IDbContextFactory<AppDbContext> dbFactory,
@@ -86,8 +94,10 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
         IEventBus? eventBus = null,
         ConfigManager? configManager = null,
         ILogger<PlaylistPrepService>? logger = null,
-        CueDetrCueService? cueDetrCueService = null)
+        CueDetrCueService? cueDetrCueService = null,
+        IVocalActivityService? vocalActivity = null)
     {
+        _vocalActivity = vocalActivity;
         _dbFactory = dbFactory ?? throw new ArgumentNullException(nameof(dbFactory));
         _audioAnalysisService = audioAnalysisService;
         _analyzeJob = analyzeJob;
@@ -105,8 +115,10 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
         IEventBus? eventBus = null,
         ILogger<PlaylistPrepService>? logger = null,
         Func<string, string, CancellationToken, Task<bool>>? cueDetrOverride = null,
-        Func<bool>? runCueDetrSettingOverride = null)
+        Func<bool>? runCueDetrSettingOverride = null,
+        Func<string, CancellationToken, Task>? vocalOverride = null)
     {
+        _vocalOverride = vocalOverride;
         _dbFactory = dbFactory ?? throw new ArgumentNullException(nameof(dbFactory));
         _audioAnalysisOverride = audioAnalysisOverride ?? throw new ArgumentNullException(nameof(audioAnalysisOverride));
         _structureAndCuesOverride = structureAndCuesOverride ?? throw new ArgumentNullException(nameof(structureAndCuesOverride));
@@ -203,8 +215,10 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
                 var (features, cues) = await LoadTrackStateAsync(hash, cancellationToken).ConfigureAwait(false);
                 var readiness = TrackMixReadinessEvaluator.Evaluate(features, cues);
                 bool needsCueDetr = ShouldRunCueDetr() && string.IsNullOrWhiteSpace(features?.CueDetrJson);
+                // #673: measure where the vocals are when a stem model is installed and the track has no sections yet.
+                bool needsVocals = CanMeasureVocals && !(features != null && SLSKDONET.Engine.Analysis.VocalActivity.IsMeasured(features));
 
-                if (readiness.IsReady && !needsCueDetr)
+                if (readiness.IsReady && !needsCueDetr && !needsVocals)
                 {
                     skipped++;
                     completed++;
@@ -280,6 +294,27 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
                         $"CUE-DETR {label}… ({completed + 1}/{total})"));
 
                     await RunCueDetrAsync(hash, track.ResolvedFilePath, cancellationToken).ConfigureAwait(false);
+                }
+
+                // Step 4 (#673): vocal sections, for Auto-Mix's vocal check and the waveform. Optional like
+                // CUE-DETR: a vocal pass that finds nothing never fails the track.
+                if (!stepFailed && needsVocals)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        wasCancelled = true;
+                        break;
+                    }
+                    ranAnyStep = true;
+                    double audioSeconds = features?.TrackDuration > 0 ? features.TrackDuration : 0;
+                    string estimate = audioSeconds > 0 ? $" (about {FormatEstimate(audioSeconds * _vocalSecondsPerAudioSecond)})" : string.Empty;
+                    progress?.Report(new PlaylistPrepProgress(
+                        completed, total, prepared, skipped, failed, label,
+                        $"Measuring vocals {label}{estimate}… ({completed + 1}/{total})"));
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    await RunVocalsAsync(hash, cancellationToken).ConfigureAwait(false);
+                    if (audioSeconds > 0 && sw.Elapsed.TotalSeconds > 1)
+                        _vocalSecondsPerAudioSecond = sw.Elapsed.TotalSeconds / audioSeconds;
                 }
 
                 if (stepFailed)
@@ -399,6 +434,17 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
 
         return await _analyzeJob.RegenerateCuesOnlyAsync(trackUniqueHash, ct).ConfigureAwait(false);
     }
+
+    private bool CanMeasureVocals => _vocalOverride is not null || (_vocalActivity?.IsAvailable ?? false);
+
+    private Task RunVocalsAsync(string trackUniqueHash, CancellationToken ct) =>
+        _vocalOverride is not null
+            ? _vocalOverride(trackUniqueHash, ct)
+            : _vocalActivity!.EnsureVocalDataAsync(new[] { trackUniqueHash }, ct);
+
+    /// <summary>"45 s", "3 min".</summary>
+    internal static string FormatEstimate(double seconds) =>
+        seconds < 90 ? $"{Math.Max(5, (int)Math.Round(seconds / 5) * 5)} s" : $"{(int)Math.Round(seconds / 60)} min";
 
     private bool ShouldRunCueDetr()
     {
