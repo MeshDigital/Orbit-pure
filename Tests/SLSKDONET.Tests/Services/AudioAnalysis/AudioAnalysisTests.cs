@@ -356,10 +356,14 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
         }
 
         [Fact]
-        public void GetUserModelDirectory_ReturnsExistingDirectory()
+        public void GetUserModelDirectory_OnlyReturnsThePath()
         {
-            string dir = DemucsModelManager.GetUserModelDirectory();
-            Assert.True(System.IO.Directory.Exists(dir));
+            string expected = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Antigravity", "Models");
+            bool existed = System.IO.Directory.Exists(expected);
+
+            Assert.Equal(expected, DemucsModelManager.GetUserModelDirectory());
+            Assert.Equal(existed, System.IO.Directory.Exists(expected)); // looking a path up doesn't create it
         }
     }
 
