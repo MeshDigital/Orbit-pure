@@ -471,6 +471,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(IncomingDurationSeconds));
         this.RaisePropertyChanged(nameof(OutgoingVocalSections));
         this.RaisePropertyChanged(nameof(IncomingVocalSections));
+        this.RaisePropertyChanged(nameof(CanMeasureOutgoingVocals));
+        this.RaisePropertyChanged(nameof(CanMeasureIncomingVocals));
     }
 
     private string _selectedPreset = "Auto";
