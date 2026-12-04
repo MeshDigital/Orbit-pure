@@ -3124,6 +3124,14 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 49. Folders left out of an Intake session (#691), offered again for the same source.
+            if (TableExists("IntakeSessions") && !ColumnExists("IntakeSessions", "ExcludedFoldersJson"))
+            {
+                _logger.LogInformation("Patching Schema: Adding ExcludedFoldersJson to IntakeSessions...");
+                command.CommandText = @"ALTER TABLE ""IntakeSessions"" ADD COLUMN ""ExcludedFoldersJson"" TEXT NULL;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

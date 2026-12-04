@@ -89,6 +89,25 @@ static void Intake(string output, string temp, int width, int height)
     }
     Snap(new IntakePage(vm), vm.LoadAsync(), Path.Combine(output, "intake-4-paused.png"), width, height);
 
+    // Choosing the folders to check (#691): the real start flow on a generated folder tree.
+    var drive = Path.Combine(temp, "DJ SSD");
+    foreach (var (dir, n) in new[] { ("", 3), ("House", 24), ("House/Deep", 41), ("House/Tech", 18), ("Drum & Bass/Liquid", 63), ("Drum & Bass/Neuro", 37), ("Samples/Vocals", 12), ("A folder with a very long name that doesn't fit in the space there is for it on a normal sized window, so it has to be cut off", 5) })
+    {
+        Directory.CreateDirectory(Path.Combine(drive, dir));
+        for (int i = 0; i < n; i++) File.WriteAllBytes(Path.Combine(drive, dir, $"{i:00}.mp3"), new byte[20_000 + i * 900]);
+    }
+    var dialogs = new Moq.Mock<IDialogService>();
+    dialogs.Setup(d => d.OpenFolderDialogAsync(Moq.It.IsAny<string>())).Returns(Task.FromResult<string?>(drive));
+    (vm, _) = IntakeVm(dialogs: dialogs.Object);
+    Snap(new IntakePage(vm), vm.LoadAsync(), null, width, height, after: () =>
+    {
+        vm.ChooseSourceCommand.Execute(null);
+        for (int i = 0; i < 20 && vm.FolderChoice == null; i++) Pump();
+        vm.FolderChoice!.Rows.Single(r => r.Name == "Samples").IsChecked = false;
+        vm.FolderChoice.Rows.Single(r => r.Name == "House").ToggleCommand.Execute(null);
+        vm.FolderChoice.Rows.Single(r => r.Name == "Deep").IsChecked = false;
+    }, path2: Path.Combine(output, "intake-6-folders.png"));
+
     // Comparing a better copy with the library's (#653).
     (vm, options) = IntakeVm(new FixedCompare());
     SeedReview(options);
@@ -100,13 +119,13 @@ static void Intake(string output, string temp, int width, int height)
     }, path2: Path.Combine(output, "intake-5-compare.png"));
 }
 
-static (IntakeViewModel, DbContextOptions<AppDbContext>) IntakeVm(IIntakeCompareService? compare = null)
+static (IntakeViewModel, DbContextOptions<AppDbContext>) IntakeVm(IIntakeCompareService? compare = null, IDialogService? dialogs = null)
 {
     var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"snap-{Guid.NewGuid():N}").Options;
     var factory = new Factory(options);
     var scan = new IntakeScanService(factory, new NoInspector(), NullLogger<IntakeScanService>.Instance);
     var apply = new IntakeApplyService(factory, new NoWriter(), NullLogger<IntakeApplyService>.Instance);
-    var vm = new IntakeViewModel(scan, apply, factory, Null<IDialogService>(), NullLogger<IntakeViewModel>.Instance, compare: compare);
+    var vm = new IntakeViewModel(scan, apply, factory, dialogs ?? Null<IDialogService>(), NullLogger<IntakeViewModel>.Instance, compare: compare);
     return (vm, options);
 }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,9 @@ using SLSKDONET.Services.Matching;
 namespace SLSKDONET.Services.Intake;
 
 public sealed record IntakeScanProgress(int Done, int Total, int Failed, string? CurrentFile);
+
+/// <summary>The audio files found on a drive or folder, before anything is checked.</summary>
+public sealed record IntakeListing(string Root, string Label, IReadOnlyList<(string Path, long Size)> Files, int Junk);
 
 /// <summary>Files per lane in one session.</summary>
 public sealed record IntakeSessionSummary(
@@ -59,25 +63,64 @@ public sealed class IntakeScanService
     public int MaxParallelism { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
 
     /// <summary>
-    /// Lists every audio file under <paramref name="sourceRoot"/> into a new session. Non-audio
-    /// files, macOS "._" resource forks and hidden/system files are counted as junk and left out.
+    /// Lists every audio file under <paramref name="sourceRoot"/>. Non-audio files, macOS "._" resource
+    /// forks and hidden/system files are counted as junk and left out.
     /// </summary>
-    public async Task<IntakeSessionEntity> CreateSessionAsync(string sourceRoot, bool deepDecodeCheck, CancellationToken ct = default)
+    public async Task<IntakeListing> ListAsync(string sourceRoot, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot))
             throw new DirectoryNotFoundException($"The folder {sourceRoot} doesn't exist or isn't connected.");
 
         var root = Path.GetFullPath(sourceRoot);
+        var (files, junk) = await Task.Run(() => ListAudioFiles(root, ct), ct).ConfigureAwait(false);
+        return new IntakeListing(root, LabelFor(root), files, junk);
+    }
+
+    /// <summary>The folders left out the last time this drive or folder was taken in (#691).</summary>
+    public async Task<IReadOnlyCollection<string>> LastExcludedFoldersAsync(string root, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        var json = await db.IntakeSessions.AsNoTracking().Where(s => s.SourceRoot == root)
+            .OrderByDescending(s => s.CreatedAt).Select(s => s.ExcludedFoldersJson).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return json == null ? Array.Empty<string>() : JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>();
+    }
+
+    /// <summary>The folder a file is in, relative to the source with '/'; empty for the source itself.</summary>
+    internal static string RelativeFolder(string root, string filePath)
+    {
+        var folder = Path.GetRelativePath(root, Path.GetDirectoryName(filePath)!).Replace('\\', '/');
+        return folder == "." ? string.Empty : folder;
+    }
+
+    /// <summary>"a/b" leaves out the files directly in a/b; "a/b/" everything below it too.</summary>
+    internal static bool IsExcluded(string folder, IReadOnlyCollection<string> excluded)
+    {
+        if (excluded.Count == 0) return false;
+        if (excluded.Contains(folder) || excluded.Contains("/")) return true;
+        for (int i = folder.Length; i > 0; i = folder.LastIndexOf('/', i - 1))
+            if (excluded.Contains(folder[..i] + "/")) return true;
+        return false;
+    }
+
+    public async Task<IntakeSessionEntity> CreateSessionAsync(string sourceRoot, bool deepDecodeCheck, CancellationToken ct = default) =>
+        await CreateSessionAsync(await ListAsync(sourceRoot, ct).ConfigureAwait(false), deepDecodeCheck, Array.Empty<string>(), ct).ConfigureAwait(false);
+
+    /// <summary>Starts a session with the listed files, without those in <paramref name="excludedFolders"/>.</summary>
+    public async Task<IntakeSessionEntity> CreateSessionAsync(
+        IntakeListing listing, bool deepDecodeCheck, IReadOnlyCollection<string> excludedFolders, CancellationToken ct = default)
+    {
+        var root = listing.Root;
+        var excluded = excludedFolders.ToHashSet(StringComparer.Ordinal);
+        var files = listing.Files.Where(f => !IsExcluded(RelativeFolder(root, f.Path), excluded)).ToList();
         var session = new IntakeSessionEntity
         {
             SourceRoot = root,
-            Label = LabelFor(root),
+            Label = listing.Label,
             DeepDecodeCheck = deepDecodeCheck,
             Status = IntakeSessionStatus.Scanning,
+            JunkCount = listing.Junk,
+            ExcludedFoldersJson = excluded.Count == 0 ? null : JsonSerializer.Serialize(excluded),
         };
-
-        var (files, junk) = await Task.Run(() => ListAudioFiles(root, ct), ct).ConfigureAwait(false);
-        session.JunkCount = junk;
 
         await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
         {
@@ -99,7 +142,7 @@ public sealed class IntakeScanService
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        _logger.LogInformation("Intake session {Id} for {Root}: {Files} audio files, {Junk} skipped", session.Id, root, files.Count, junk);
+        _logger.LogInformation("Intake session {Id} for {Root}: {Files} of {Found} audio files, {Junk} other files skipped", session.Id, root, files.Count, listing.Files.Count, listing.Junk);
         return session;
     }
 
