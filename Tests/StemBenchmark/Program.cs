@@ -290,6 +290,7 @@ internal static class Bench
             ("Singularity worker (p99 −12 dB)", (v, m) => VocalRules.SingularityWorker(v, Rate)),
             ("Singularity song map (p95 −20 dB)", (v, m) => VocalRules.SingularitySongMap(v, Rate)),
             ("Vocal vs mix (−10 dB share, −45 dB floor)", (v, m) => VocalRules.VsMix(v, m, Rate)),
+            ("ORBIT shipped (#672 sections)", (v, m) => VocalRules.Shipped(v, m, Rate)),
         };
         // Detection runs on the stems of each model; the ONNX run when there is one, else the PyTorch
         // reference of the same model (the parity table shows how close the two are).
@@ -304,7 +305,7 @@ internal static class Bench
                 if (!File.Exists(vocalPath)) continue;
                 var vocal = VocalRules.Mono(ReadWav(vocalPath));
                 var mix = VocalRules.Mono(ReadWav(Path.Combine(dir, "mix.wav")));
-                var masks = rules.Select(r => VocalRules.Sections(r.Run(vocal, mix))).ToArray();
+                var masks = rules.Select(r => r.Name.StartsWith("ORBIT shipped") ? r.Run(vocal, mix) : VocalRules.Sections(r.Run(vocal, mix))).ToArray();
                 var reference = track.Label == "vocal" ? await Lyrics.ReferenceMaskAsync(track, dir, masks[0].Length) : null;
                 rows.Add((track, reference, masks));
             }

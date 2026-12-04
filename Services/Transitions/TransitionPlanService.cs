@@ -64,6 +64,7 @@ public sealed class TransitionPlanService
             LastSound = LastSoundSeconds(f.EnergyCurveJson, f.TrackDuration),
             VocalStart = f.VocalStartSeconds,
             VocalEnd = f.VocalEndSeconds,
+            VocalSections = SLSKDONET.Engine.Analysis.VocalActivity.ParseSections(f.VocalSectionsJson),
             Energy = Math.Clamp(f.Energy, 0, 1),
             IntroEndMarker = ordered.FirstOrDefault(c => c.Type == CuePointType.IntroEnd)?.TimestampInSeconds,
             OutroStartMarker = ordered.LastOrDefault(c => c.Type == CuePointType.OutroStart)?.TimestampInSeconds,

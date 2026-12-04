@@ -85,6 +85,17 @@ internal static class VocalRules
         return result;
     }
 
+    /// <summary>The rule ORBIT ships (#672): Engine/Analysis/VocalActivity.FromStemAndMix, its sections as a frame mask.</summary>
+    public static bool[] Shipped(float[] vocal, float[] mix, int rate)
+    {
+        static double[] Db(float[] mono, int rate) => SLSKDONET.Engine.Analysis.VocalActivity.FrameDb(mono, 1, rate);
+        var r = SLSKDONET.Engine.Analysis.VocalActivity.FromStemAndMix(Db(vocal, rate), Db(mix, rate));
+        var mask = new bool[Math.Min(vocal.Length, mix.Length) / (rate / 10)];
+        foreach (var s in r.Sections!)
+            for (int f = (int)Math.Round(s.Start * 10); f < Math.Min(mask.Length, (int)Math.Round(s.End * 10)); f++) mask[f] = true;
+        return mask;
+    }
+
     /// <summary>What a waveform band would show: gaps under <paramref name="mergeMs"/> closed, runs under <paramref name="minMs"/> dropped.</summary>
     public static bool[] Sections(bool[] mask, int mergeMs = 1500, int minMs = 1000)
     {

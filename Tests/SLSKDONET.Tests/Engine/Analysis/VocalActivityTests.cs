@@ -81,10 +81,11 @@ public class VocalActivityTests
     }
 
     [Fact]
-    public void IsMeasured_IsTrueOnceACurveWasWritten()
+    public void IsMeasured_OnlyOnceSectionsWereWritten_SoOldCurvesAreMeasuredAgain()
     {
+        // #672: 65 tracks carried a curve from a pre-stem method; a curve alone no longer counts.
         Assert.False(VocalActivity.IsMeasured(new AudioFeaturesEntity()));
-        Assert.False(VocalActivity.IsMeasured(new AudioFeaturesEntity { VocalDensityCurveJson = "[]" }));
-        Assert.True(VocalActivity.IsMeasured(new AudioFeaturesEntity { VocalDensityCurveJson = "[0,0.1]" }));
+        Assert.False(VocalActivity.IsMeasured(new AudioFeaturesEntity { VocalDensityCurveJson = "[0,0.1]" }));
+        Assert.True(VocalActivity.IsMeasured(new AudioFeaturesEntity { VocalSectionsJson = "[]" })); // a measured instrumental
     }
 }

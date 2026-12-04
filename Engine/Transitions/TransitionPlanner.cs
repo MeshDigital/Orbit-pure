@@ -20,6 +20,8 @@ public sealed record TrackStructure
     public double? LastSound { get; init; }
     public double? VocalStart { get; init; }
     public double? VocalEnd { get; init; }
+    /// <summary>Where the vocals are (#672); null when the track hasn't been measured with the section rule.</summary>
+    public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? VocalSections { get; init; }
     /// <summary>0..1.</summary>
     public double Energy { get; init; } = 0.5;
     /// <summary>The track's "Intro end" section marker (set in Cue Forge / Flow Builder); trusted over
@@ -353,12 +355,15 @@ public static class TransitionPlanner
     }
 
     /// <summary>
-    /// Vocals of a track are active somewhere in [start, start+length). Only the stored vocal
-    /// range is known, so a track whose "vocals" span nearly all of it (a detector reading
-    /// everything as voice) isn't treated as a clash source — that would block every mix.
+    /// Vocals of a track are active somewhere in [start, start+length). With measured sections (#672) that is
+    /// exact: a breakdown between two choruses is free. Without them only the first-to-last span is known, so a
+    /// track whose "vocals" span nearly all of it (a detector reading everything as voice) isn't treated as a
+    /// clash source — that would block every mix.
     /// </summary>
     public static bool VocalsOverlap(TrackStructure t, double start, double length)
     {
+        if (t.VocalSections is { } sections)
+            return sections.Any(s => s.Overlaps(start, length));
         if (t.VocalStart is not { } vs || t.VocalEnd is not { } ve || ve <= vs) return false;
         if (t.DurationSeconds > 0 && (ve - vs) / t.DurationSeconds > 0.85) return false;
         return vs < start + length && ve > start;

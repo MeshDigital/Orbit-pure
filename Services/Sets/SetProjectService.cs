@@ -244,7 +244,7 @@ public sealed class SetProjectService : ISetProjectService
         await using var db = await _dbFactory.CreateDbContextAsync().ConfigureAwait(false);
         var features = await db.AudioFeatures.AsNoTracking()
             .Where(f => list.Contains(f.TrackUniqueHash))
-            .Select(f => new { f.TrackUniqueHash, f.TrackDuration, f.VocalStartSeconds, f.VocalEndSeconds })
+            .Select(f => new { f.TrackUniqueHash, f.TrackDuration, f.VocalStartSeconds, f.VocalEndSeconds, f.VocalSectionsJson })
             .ToListAsync().ConfigureAwait(false);
         var cueTypes = new[] { CuePointType.Intro, CuePointType.MixIn, CuePointType.OutroStart, CuePointType.MixOut };
         var cues = await db.CuePoints.AsNoTracking()
@@ -267,7 +267,8 @@ public sealed class SetProjectService : ISetProjectService
                 Cue(CuePointType.MixOut, last: true),
                 Cue(CuePointType.OutroStart, last: true),
                 f.VocalStartSeconds,
-                f.VocalEndSeconds);
+                f.VocalEndSeconds,
+                SLSKDONET.Engine.Analysis.VocalActivity.ParseSections(f.VocalSectionsJson));
         }
         return result;
     }

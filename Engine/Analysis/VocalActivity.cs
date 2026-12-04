@@ -15,7 +15,15 @@ public sealed record VocalActivityResult(
     float? EndSeconds,
     VocalType Type,
     float Intensity,
-    string CurveJson);
+    string CurveJson,
+    IReadOnlyList<VocalSection>? Sections = null);
+
+/// <summary>A stretch of singing, in seconds (#672).</summary>
+public readonly record struct VocalSection(double Start, double End)
+{
+    public double Length => End - Start;
+    public bool Overlaps(double start, double length) => Start < start + length && End > start;
+}
 
 /// <summary>
 /// Turns a per-window RMS curve of an isolated vocal stem into the vocal fields analysis stores:
@@ -106,11 +114,168 @@ public static class VocalActivity
         features.DetectedVocalType = result.Type;
         features.VocalIntensity = result.Intensity;
         features.VocalDensityCurveJson = result.CurveJson;
+        if (result.Sections != null)
+            features.VocalSectionsJson = SectionsJson(result.Sections);
     }
 
-    /// <summary>True when a row has been measured (a successful run always writes a curve, even for instrumentals).</summary>
-    public static bool IsMeasured(AudioFeaturesEntity features) =>
-        !string.IsNullOrEmpty(features.VocalDensityCurveJson) && features.VocalDensityCurveJson != "[]";
+    /// <summary>
+    /// True when a row has been measured with the stem-vs-mix rule (#672). A curve alone doesn't count: 65 tracks on
+    /// the owner's library carried a curve from an older, pre-stem method, and they must be measured again.
+    /// </summary>
+    public static bool IsMeasured(AudioFeaturesEntity features) => features.VocalSectionsJson != null;
+
+    // ── #672: sections from the vocal stem compared with the mix ─────────────────────────────
+
+    /// <summary>Analysis frame for the stem-vs-mix rule.</summary>
+    public const double FrameSeconds = 0.1;
+
+    /// <summary>A frame sings when the vocal stem is within this many dB of the whole mix in that frame…</summary>
+    public const double ShareOfMixDb = -10;
+
+    /// <summary>…and louder than this (absolute, dBFS): quiet frames and bleed don't count.</summary>
+    public const double VocalFloorDb = -45;
+
+    /// <summary>Gaps shorter than this inside the singing are closed (a breath, a short pause).</summary>
+    public const double MergeGapSeconds = 1.5;
+
+    /// <summary>Sections shorter than this are dropped (a stray syllable, a hit that leaked into the stem).</summary>
+    public const double MinSectionSeconds = 1.0;
+
+    /// <summary>
+    /// Where a track sings, from the energy of its separated vocal stem compared with the mix, per
+    /// <see cref="FrameSeconds"/> frame (both in dB, <see cref="FrameDb"/>). Measured on 21 library tracks against
+    /// timed lyrics (StemBenchmark, 2026-11-29): the same F1 as the stem-only rules (0.92–0.93) and the least
+    /// singing marked on instrumentals, because on an instrumental the "vocal" stem is bleed far below the mix.
+    /// </summary>
+    public static VocalActivityResult FromStemAndMix(IReadOnlyList<double> vocalDb, IReadOnlyList<double> mixDb)
+    {
+        int n = Math.Min(vocalDb.Count, mixDb.Count);
+        if (n == 0)
+            return new VocalActivityResult(0, null, null, VocalType.Instrumental, 0, "[]", Array.Empty<VocalSection>());
+
+        var voiced = new bool[n];
+        for (int f = 0; f < n; f++)
+            voiced[f] = vocalDb[f] - mixDb[f] >= ShareOfMixDb && vocalDb[f] >= VocalFloorDb;
+
+        var sections = Sections(voiced, FrameSeconds);
+        double sung = sections.Sum(s => s.Length);
+        double duration = n * FrameSeconds;
+        float density = (float)Math.Clamp(sung / duration, 0, 1);
+
+        var type = density < InstrumentalDensity ? VocalType.Instrumental
+            : density < LeadVocalDensity ? VocalType.VocalChops
+            : VocalType.LeadVocal;
+
+        // Intensity: how loud the singing is relative to the stem's loudest frame, over the sung frames.
+        double peak = double.NegativeInfinity;
+        for (int f = 0; f < n; f++) peak = Math.Max(peak, vocalDb[f]);
+        double sum = 0;
+        int count = 0;
+        foreach (var s in sections)
+            for (int f = (int)Math.Round(s.Start / FrameSeconds); f < Math.Min(n, (int)Math.Round(s.End / FrameSeconds)); f++)
+            {
+                sum += Math.Pow(10, (vocalDb[f] - peak) / 20);
+                count++;
+            }
+
+        return new VocalActivityResult(
+            density,
+            sections.Count > 0 ? (float)sections[0].Start : null,
+            sections.Count > 0 ? (float)sections[^1].End : null,
+            type,
+            count > 0 ? (float)(sum / count) : 0f,
+            DownsampledCurve(vocalDb, n, peak),
+            sections);
+    }
+
+    /// <summary>Voiced frames → sections: gaps under <see cref="MergeGapSeconds"/> closed, runs under <see cref="MinSectionSeconds"/> dropped.</summary>
+    public static List<VocalSection> Sections(IReadOnlyList<bool> voiced, double frameSeconds)
+    {
+        var runs = new List<(int Start, int End)>();
+        for (int i = 0; i < voiced.Count;)
+        {
+            if (!voiced[i]) { i++; continue; }
+            int j = i;
+            while (j < voiced.Count && voiced[j]) j++;
+            runs.Add((i, j));
+            i = j;
+        }
+
+        int mergeFrames = (int)Math.Round(MergeGapSeconds / frameSeconds);
+        var merged = new List<(int Start, int End)>();
+        foreach (var run in runs)
+        {
+            if (merged.Count > 0 && run.Start - merged[^1].End < mergeFrames)
+                merged[^1] = (merged[^1].Start, run.End);
+            else
+                merged.Add(run);
+        }
+
+        int minFrames = (int)Math.Round(MinSectionSeconds / frameSeconds);
+        return merged
+            .Where(r => r.End - r.Start >= minFrames)
+            .Select(r => new VocalSection(Math.Round(r.Start * frameSeconds, 1), Math.Round(r.End * frameSeconds, 1)))
+            .ToList();
+    }
+
+    /// <summary>Energy per frame in dB (10·log10 of the mean square), interleaved PCM averaged to mono.</summary>
+    public static double[] FrameDb(float[] interleaved, int channels, int sampleRate, double frameSeconds = FrameSeconds, CancellationToken ct = default)
+    {
+        if (interleaved.Length == 0 || channels <= 0 || sampleRate <= 0) return Array.Empty<double>();
+        int frameLen = Math.Max(1, (int)Math.Round(sampleRate * frameSeconds));
+        int frames = interleaved.Length / channels / frameLen;
+        var db = new double[frames];
+        for (int f = 0; f < frames; f++)
+        {
+            ct.ThrowIfCancellationRequested();
+            double sum = 0;
+            for (int i = f * frameLen; i < (f + 1) * frameLen; i++)
+            {
+                float sample = 0f;
+                for (int c = 0; c < channels; c++) sample += interleaved[i * channels + c];
+                sample /= channels;
+                sum += (double)sample * sample;
+            }
+            db[f] = 10 * Math.Log10(sum / frameLen + 1e-12);
+        }
+        return db;
+    }
+
+    public static string SectionsJson(IEnumerable<VocalSection> sections) =>
+        "[" + string.Join(",", sections.Select(s => string.Create(CultureInfo.InvariantCulture, $"[{s.Start:0.0},{s.End:0.0}]"))) + "]";
+
+    /// <summary>Stored sections; null when the track hasn't been measured with the section rule (or the JSON is damaged).</summary>
+    public static IReadOnlyList<VocalSection>? ParseSections(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.EnumerateArray()
+                .Select(e => new VocalSection(e[0].GetDouble(), e[1].GetDouble()))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            Serilog.Log.Warning(ex, "[VocalActivity] Unreadable vocal sections {Json}", json.Length > 80 ? json[..80] : json);
+            return null;
+        }
+    }
+
+    /// <summary>The vocal level per 0.5 s (max of its frames) relative to the loudest frame, 0..1, for the waveform curve.</summary>
+    private static string DownsampledCurve(IReadOnlyList<double> vocalDb, int n, double peak)
+    {
+        int per = (int)Math.Round(0.5 / FrameSeconds);
+        var parts = new List<string>();
+        for (int f = 0; f < n; f += per)
+        {
+            double max = double.NegativeInfinity;
+            for (int k = f; k < Math.Min(n, f + per); k++) max = Math.Max(max, vocalDb[k]);
+            double level = Math.Clamp(Math.Pow(10, (max - peak) / 20), 0, 1);
+            parts.Add(level.ToString("0.##", CultureInfo.InvariantCulture));
+        }
+        return "[" + string.Join(",", parts) + "]";
+    }
 
     /// <summary>RMS per window over interleaved float PCM, averaged to mono. The final partial window is kept (#303).</summary>
     public static float[] ComputeWindowRms(float[] interleaved, int channels, int sampleRate, double windowSeconds, CancellationToken ct = default)

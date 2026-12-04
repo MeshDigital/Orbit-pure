@@ -169,13 +169,14 @@ public sealed class VocalActivityService : IVocalActivityService
                 return;
             }
 
-            var rms = await Task.Run(() => ReadStemRms(vocalPath, WindowSeconds, ct), ct).ConfigureAwait(false);
-            if (rms.Length == 0)
+            // #672: the vocal stem compared with the mix, frame by frame (see VocalActivity.FromStemAndMix).
+            var (vocalDb, mixDb) = await Task.Run(() => (ReadFrameDb(vocalPath, ct), ReadFrameDb(path, ct)), ct).ConfigureAwait(false);
+            if (vocalDb.Length == 0 || mixDb.Length == 0)
             {
-                _logger.LogInformation("[VocalActivity] The vocal stem for {Hash} decoded empty; vocal fields left unset.", hash);
+                _logger.LogInformation("[VocalActivity] The vocal stem or the track for {Hash} decoded empty; vocal fields left unset.", hash);
                 return;
             }
-            var result = VocalActivity.FromStemRms(rms, WindowSeconds);
+            var result = VocalActivity.FromStemAndMix(vocalDb, mixDb);
 
             await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
             {
@@ -186,8 +187,8 @@ public sealed class VocalActivityService : IVocalActivityService
             }
 
             _logger.LogInformation(
-                "[VocalActivity] {Hash}: density {Density:0.00} → {Type}, span {Start:F1}s–{End:F1}s.",
-                hash, result.Density, result.Type, result.StartSeconds, result.EndSeconds);
+                "[VocalActivity] {Hash}: density {Density:0.00} → {Type}, {Sections} section(s), span {Start:F1}s–{End:F1}s.",
+                hash, result.Density, result.Type, result.Sections?.Count ?? 0, result.StartSeconds, result.EndSeconds);
         }
         finally
         {
@@ -241,6 +242,15 @@ public sealed class VocalActivityService : IVocalActivityService
     /// Reads an isolated vocal stem into one RMS value per <paramref name="windowSeconds"/> window,
     /// streaming window-at-a-time so a long stem is never loaded as one full allocation (#303).
     /// </summary>
+    /// <summary>Energy per <see cref="VocalActivity.FrameSeconds"/> frame of a whole file, in dB (stem WAV or the original track).</summary>
+    internal static double[] ReadFrameDb(string path, CancellationToken ct)
+    {
+        using var reader = SLSKDONET.Services.Audio.PlayableAudio.Open(path, out _);
+        var buffer = new float[reader.Length / sizeof(float)];
+        int read = reader.Read(buffer, 0, buffer.Length);
+        return VocalActivity.FrameDb(buffer[..read], reader.WaveFormat.Channels, reader.WaveFormat.SampleRate, VocalActivity.FrameSeconds, ct);
+    }
+
     internal static float[] ReadStemRms(string vocalPath, double windowSeconds, CancellationToken ct)
     {
         using var reader = new AudioFileReader(vocalPath);

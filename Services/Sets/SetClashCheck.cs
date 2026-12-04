@@ -15,8 +15,15 @@ public sealed record TrackMixData(
     double? MixOutSeconds,
     double? OutroStartSeconds,
     double? VocalStartSeconds,
-    double? VocalEndSeconds)
+    double? VocalEndSeconds,
+    IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? VocalSections = null)
 {
+    /// <summary>Vocals somewhere in [start, end): the measured sections (#672) when there are any, else the first-to-last span.</summary>
+    public bool SingsBetween(double start, double end) =>
+        VocalSections is { } sections
+            ? sections.Any(s => s.Overlaps(start, end - start))
+            : VocalEndSeconds > start && VocalStartSeconds < end;
+
     public bool HasVocalSpan => VocalStartSeconds is double s && VocalEndSeconds is double e && e > s;
 
     /// <summary>True when the outgoing mix window can be placed (a mix-out/outro cue, or the length).</summary>
@@ -130,8 +137,8 @@ public static class SetClashCheck
         var inStart = incoming.MixInSeconds ?? 0;
         var inEnd = inStart + window;
 
-        var outgoingSings = outgoing.VocalEndSeconds > outStart && outgoing.VocalStartSeconds < outEnd;
-        var incomingSings = incoming.VocalEndSeconds > inStart && incoming.VocalStartSeconds < inEnd;
+        var outgoingSings = outgoing.SingsBetween(outStart, outEnd);
+        var incomingSings = incoming.SingsBetween(inStart, inEnd);
         return outgoingSings && incomingSings;
     }
 }
