@@ -43,6 +43,9 @@ public sealed class LyricLaneControl : Control
     private static readonly Typeface LaneTypeface = new(FontFamily.Default, FontStyle.Normal, FontWeight.Normal);
     private static readonly Typeface ActiveTypeface = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
 
+    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+
+    private Pen? _tickPen, _activeTickPen;
     private int _hoverIndex = -1;
 
     static LyricLaneControl()
@@ -100,8 +103,10 @@ public sealed class LyricLaneControl : Control
         int activeIndex = -1;
         for (int i = 0; i < lines.Count && lines[i].Seconds <= pos; i++) activeIndex = i;
 
-        var tickPen = new Pen(tick, 1);
-        var activeTickPen = new Pen(accent, 1.5);
+        // Drawn many times a second during playback: pens are made again only when a colour changes.
+        if (!ReferenceEquals(_tickPen?.Brush, tick)) _tickPen = new Pen(tick, 1);
+        if (!ReferenceEquals(_activeTickPen?.Brush, accent)) _activeTickPen = new Pen(accent, 1.5);
+        Pen tickPen = _tickPen!, activeTickPen = _activeTickPen!;
 
         for (int i = 0; i < lines.Count; i++)
         {
@@ -148,7 +153,7 @@ public sealed class LyricLaneControl : Control
         int hit = HitTestLine(e.GetPosition(this).X);
         if (hit == _hoverIndex) return;
         _hoverIndex = hit;
-        Cursor = hit >= 0 ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        Cursor = hit >= 0 ? HandCursor : Cursor.Default;
         if (hit >= 0 && Lines is { } lines && hit < lines.Count)
         {
             var line = lines[hit];

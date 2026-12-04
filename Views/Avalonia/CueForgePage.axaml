@@ -658,8 +658,8 @@
                         <Button Classes="secondary" Content="{Binding WaveformRefreshActionLabel}" Command="{Binding RefreshWaveformCommand}" HorizontalAlignment="Center"/>
                     </StackPanel>
                     </Panel>
-                    <!-- Lyrics lane (#676): timed lines aligned with the waveform; click a line to jump there and drop a cue. -->
-                    <Border Grid.Row="1" Height="26" IsVisible="{Binding ShowLyrics}"
+                    <!-- Lyrics lane (#676): timed lines aligned with the waveform; click a line to move the playhead there. -->
+                    <Border Grid.Row="1" Height="24" IsVisible="{Binding ShowLyrics}"
                             Background="{StaticResource BrushBg1}"
                             BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0">
                         <ctrl:LyricLaneControl
