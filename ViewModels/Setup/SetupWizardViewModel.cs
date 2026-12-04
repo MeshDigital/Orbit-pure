@@ -236,11 +236,13 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
                 _logger.LogError(ex, "Setup: initialising step {Step} failed", step.ShortTitle);
             }
         }
-        Soulseek.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(SoulseekStepViewModel.ResultIsSuccess) or nameof(SoulseekStepViewModel.LastResult))
-                OnPropertyChanged(nameof(NextLabel));
-        };
+        Soulseek.PropertyChanged += OnSoulseekPropertyChanged;
+    }
+
+    private void OnSoulseekPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SoulseekStepViewModel.ResultIsSuccess) or nameof(SoulseekStepViewModel.LastResult))
+            OnPropertyChanged(nameof(NextLabel));
     }
 
     public async Task NextAsync()
@@ -356,6 +358,7 @@ public sealed class SetupWizardViewModel : SetupObservable, IDisposable
 
     public void Dispose()
     {
+        Soulseek.PropertyChanged -= OnSoulseekPropertyChanged;
         Soulseek.Dispose();
         Connections.Dispose();
         // Only the step's subscriptions: a running import or enrichment keeps going.

@@ -98,7 +98,6 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     public System.Windows.Input.ICommand AddSelectedToQueueCommand { get; }
     public System.Windows.Input.ICommand AnalyseTrackCommand { get; }
     public System.Windows.Input.ICommand OpenAuditLogCommand { get; }
-    /// <summary>Loads the track into the focused Workstation deck without starting playback.</summary>
     /// <summary>"Locate file…" for the clicked or lead-selected track (moved here from the retired Workstation).</summary>
     public System.Windows.Input.ICommand LocateFileCommand { get; }
     public System.Windows.Input.ICommand OpenInCueForgeCommand { get; }

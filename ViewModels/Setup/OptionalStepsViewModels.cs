@@ -305,7 +305,7 @@ public sealed class AudioStepViewModel : SetupStepViewModel
         ? "Switched off on this PC (see THIS PC above). BPM, key and cues still work."
         : Models.Missing.Count == 0
         ? "Genre, mood, embeddings and cue confidence are ready."
-        : "Missing: " + string.Join(", ", Models.Missing) + ". These ship with ORBIT; reinstall to restore them. BPM, key and cues still work without them.";
+        : "Missing: " + string.Join(", ", Models.Missing) + ". Download them again on the next step or in Settings → Components. BPM, key and cues still work without them.";
 
     public override async Task InitializeAsync()
     {

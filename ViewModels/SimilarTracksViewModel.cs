@@ -834,9 +834,7 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
 
                 StatusMessage = count == 0
                     ? "No bridge candidates found between these tracks."
-                    : bridgeCandidates != null
-                        ? $"Found {count} bridge candidate(s)"
-                        : $"Found {count} bridge candidate(s)";
+                    : $"Found {count} bridge candidate(s)";
             });
         }
         catch (Exception ex)

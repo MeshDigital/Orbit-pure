@@ -2,7 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:comp="clr-namespace:SLSKDONET.ViewModels.Components"
              x:Class="SLSKDONET.Views.Avalonia.Controls.ComponentsList"
-             x:DataType="comp:ComponentsViewModel">
+             x:DataType="comp:ComponentsViewModel"
+             x:CompileBindings="True">
     <!-- Every dependency ORBIT uses: downloads first (download / cancel / remove), then what ships with ORBIT.
          Shared by Settings → Components and the setup wizard's Downloads step. -->
     <UserControl.Resources>

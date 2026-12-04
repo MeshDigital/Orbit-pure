@@ -549,7 +549,7 @@
                                                 <Ellipse Classes="status-dot" Classes.success="{Binding HasFpcalc}" Classes.warning="{Binding FpcalcMissing}" VerticalAlignment="Center"/>
                                                 <TextBlock Classes="caption" VerticalAlignment="Center" Text="fpcalc (Chromaprint) found" IsVisible="{Binding HasFpcalc}"/>
                                                 <TextBlock Classes="caption" VerticalAlignment="Center" IsVisible="{Binding FpcalcMissing}"
-                                                           Text="fpcalc not found: put fpcalc.exe next to ORBIT.exe or on PATH."/>
+                                                           Text="fpcalc not found: download Chromaprint on the Downloads step or in Settings → Components."/>
                                                 <Button Classes="ghost small" Command="{Binding GetFpcalcCommand}" IsVisible="{Binding FpcalcMissing}" Content="Get Chromaprint"/>
                                             </StackPanel>
                                         </Border>
