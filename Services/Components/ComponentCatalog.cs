@@ -148,7 +148,7 @@ public static class ComponentCatalog
                 CustomInstall = ffmpeg != null && FfmpegInstallerService.CanAutoInstall
                     ? async (progress, ct) => { var r = await ffmpeg.InstallAsync(progress, ct).ConfigureAwait(false); return (r.Success, r.Message); }
                     : null,
-                CustomSizeBytes = 114_768_076,
+                CustomSizeBytes = FfmpegInstallerService.ExpectedSizeBytes,
                 IsPresent = () => tools.IsAvailable(ExternalTool.Ffmpeg),
                 ManualHint = FfmpegInstallerService.ManualInstallHint,
             },

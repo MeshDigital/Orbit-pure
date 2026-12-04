@@ -173,6 +173,141 @@ public sealed class ComponentManagerTests : IDisposable
         Assert.True(tools.IsAvailable(SLSKDONET.Services.Platform.ExternalTool.Fpcalc));
     }
 
+    [Fact]
+    public async Task ArchivedFile_IsReinstalledWhenExistingFileIsEmptyOrDamaged()
+    {
+        var goodBin = new byte[] { 77, 90, 9, 8, 7 };
+        var zip = MakeZip(("pkg/fpcalc.exe", goodBin));
+        var server = new FakeServer { Files = { ["https://example.test/fpcalc.zip?v=1"] = zip } };
+        var component = Component(new ComponentDownload("https://example.test/fpcalc.zip?v=1", Sha(zip), zip.Length, "fpcalc.exe", "pkg/fpcalc.exe"));
+
+        // Pre-seed a 0-byte broken file — IsVerified must NOT treat it as valid.
+        File.WriteAllBytes(Path.Combine(_dir, "fpcalc.exe"), Array.Empty<byte>());
+
+        using var manager = new ComponentManager(new[] { component }, handler: server);
+        var result = await manager.InstallAsync(component);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, server.Requests);
+        Assert.Equal(goodBin, File.ReadAllBytes(Path.Combine(_dir, "fpcalc.exe")));
+    }
+
+    [Fact]
+    public void EnsureFreeSpace_DoesNotThrowOnUncPath()
+    {
+        using var manager = new ComponentManager(Array.Empty<ComponentDefinition>());
+        var ex = Record.Exception(() => manager.EnsureFreeSpace(@"\\nonexistent-server\share\orbit-components", 1024));
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public async Task ExtractEntryAsync_HonoursCancellation()
+    {
+        var zipPath = Path.Combine(_dir, "sample.zip");
+        var destPath = Path.Combine(_dir, "out.bin");
+        File.WriteAllBytes(zipPath, MakeZip(("pkg/tool.bin", new byte[64 * 1024])));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ComponentManager.ExtractEntryAsync(zipPath, "https://example.test/sample.zip", "pkg/tool.bin", destPath, cts.Token));
+    }
+
+    [Fact]
+    public async Task ComponentRowViewModel_CancelRaceAndDispose_DoNotThrowObjectDisposed()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var component = new ComponentDefinition
+        {
+            Id = "slow", Name = "Slow", Purpose = "p", Unlocks = "u", Source = "s",
+            Kind = ComponentKind.Download,
+            CustomInstall = async (_, ct) =>
+            {
+                started.TrySetResult();
+                await release.Task.WaitAsync(ct);
+                return (true, "ok");
+            },
+            IsPresent = () => false,
+        };
+
+        using var manager = new ComponentManager(new[] { component });
+        using var vm = new SLSKDONET.ViewModels.Components.ComponentsViewModel(manager, postToUi: a => a());
+        var row = Assert.Single(vm.Rows);
+
+        var installTask = row.InstallAsync();
+        await started.Task;
+
+        // Release and cancel concurrently; neither path may throw ObjectDisposedException.
+        release.TrySetResult();
+        row.Cancel();
+        await installTask;
+        row.Cancel(); // post-completion cancel is also a safe no-op
+    }
+
+    [Fact]
+    public async Task ComponentRowViewModel_DisposeCancelsActiveInstall()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var component = new ComponentDefinition
+        {
+            Id = "slow", Name = "Slow", Purpose = "p", Unlocks = "u", Source = "s",
+            Kind = ComponentKind.Download,
+            CustomInstall = async (_, ct) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    return (true, "ok");
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled.TrySetResult();
+                    throw;
+                }
+            },
+            IsPresent = () => false,
+        };
+
+        using var manager = new ComponentManager(new[] { component });
+        var vm = new SLSKDONET.ViewModels.Components.ComponentsViewModel(manager, postToUi: a => a());
+        var row = Assert.Single(vm.Rows);
+
+        var installTask = row.InstallAsync();
+        await started.Task;
+        vm.Dispose();
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await installTask;
+    }
+
+    [Fact]
+    public async Task SettingsAudioSetupGateway_RoutesFfmpegThroughComponentManager()
+    {
+        var installed = false;
+        var ffmpegDef = new ComponentDefinition
+        {
+            Id = "ffmpeg", Name = "FFmpeg", Purpose = "p", Unlocks = "u", Source = "s",
+            Kind = ComponentKind.Download,
+            CustomInstall = (_, _) => { installed = true; return Task.FromResult((true, "FFmpeg installed.")); },
+            IsPresent = () => installed,
+        };
+        using var manager = new ComponentManager(new[] { ffmpegDef });
+        var gateway = new SLSKDONET.ViewModels.Setup.SettingsAudioSetupGateway(
+            settings: null!,
+            logger: Microsoft.Extensions.Logging.Abstractions.NullLogger<SLSKDONET.ViewModels.Setup.SettingsAudioSetupGateway>.Instance,
+            ffmpegInstaller: null,
+            components: manager);
+
+        Assert.True(gateway.CanInstallFfmpeg);
+        var result = await gateway.InstallFfmpegAsync(null);
+        Assert.True(result.Success, result.Message);
+        Assert.True(installed);
+    }
+
     private static byte[] MakeZip(params (string Name, byte[] Data)[] entries)
     {
         using var ms = new MemoryStream();

@@ -32,7 +32,7 @@ public sealed class ComponentRowViewModel : ReactiveObject
         _post = post;
         _installCommand = new AsyncRelayCommand(InstallAsync, () => CanStartInstall);
         _removeCommand = new RelayCommand(Remove, () => _state != ComponentState.Installing && Definition.CanRemove);
-        _cancelCommand = new RelayCommand(() => _cts?.Cancel(), () => _state == ComponentState.Installing);
+        _cancelCommand = new RelayCommand(Cancel, () => _state == ComponentState.Installing);
         Refresh();
     }
 
@@ -90,23 +90,43 @@ public sealed class ComponentRowViewModel : ReactiveObject
         _cancelCommand.RaiseCanExecuteChanged();
     }
 
+    internal void Cancel()
+    {
+        var cts = Volatile.Read(ref _cts);
+        if (cts is null) return;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { /* download finished right as Cancel was pressed */ }
+    }
+
     internal async Task InstallAsync()
     {
-        _cts = new CancellationTokenSource();
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _cts, cts)?.Dispose();
         Message = null;
         _progress = 0;
         var progress = new Progress<double>(p => _post(() =>
         {
+            if (Volatile.Read(ref _cts) != cts) return;
             _progress = p;
             this.RaisePropertyChanged(nameof(ProgressPercent));
             this.RaisePropertyChanged(nameof(StatusText));
         }));
-        var task = _manager.InstallAsync(Definition, progress, _cts.Token);
-        Refresh(); // Installing
-        var result = await task;
-        _cts.Dispose();
-        _cts = null;
-        Refresh();
+
+        ComponentResult? result = null;
+        try
+        {
+            var task = _manager.InstallAsync(Definition, progress, cts.Token);
+            Refresh(); // Installing
+            result = await task;
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _cts, null, cts);
+            cts.Dispose();
+            Refresh();
+        }
+
+        if (result is null) return;
         Message = result.Success ? null : result.Message;
         _notifications?.Show(result.Success ? "Component installed" : "Download failed", result.Message,
             result.Success ? NotificationType.Success : NotificationType.Error);
@@ -144,12 +164,14 @@ public sealed class ComponentsViewModel : ReactiveObject, IDisposable
             else Avalonia.Threading.Dispatcher.UIThread.Post(a);
         });
         Rows = new ObservableCollection<ComponentRowViewModel>(manager.Components.Select(c => new ComponentRowViewModel(c, manager, notifications, _post)));
+        Downloadable = Rows.Where(r => !r.IsBundled).ToList();
+        Included = Rows.Where(r => r.IsBundled).ToList();
         _manager.Changed += OnChanged;
     }
 
     public ObservableCollection<ComponentRowViewModel> Rows { get; }
-    public System.Collections.Generic.IEnumerable<ComponentRowViewModel> Downloadable => Rows.Where(r => !r.IsBundled);
-    public System.Collections.Generic.IEnumerable<ComponentRowViewModel> Included => Rows.Where(r => r.IsBundled);
+    public System.Collections.Generic.IReadOnlyList<ComponentRowViewModel> Downloadable { get; }
+    public System.Collections.Generic.IReadOnlyList<ComponentRowViewModel> Included { get; }
 
     /// <summary>"3 of 7 ready" for headers and the wizard summary.</summary>
     public string Summary => $"{Rows.Count(r => r.IsReady)} of {Rows.Count} ready";
@@ -167,5 +189,9 @@ public sealed class ComponentsViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(Summary));
     });
 
-    public void Dispose() => _manager.Changed -= OnChanged;
+    public void Dispose()
+    {
+        _manager.Changed -= OnChanged;
+        foreach (var row in Rows) row.Cancel();
+    }
 }
