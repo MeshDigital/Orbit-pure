@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using ReactiveUI;
@@ -19,13 +20,15 @@ public sealed record IntakeCompareFact(string Label, string Mine, string Incomin
 /// your copy carries (playlists, cues), and A/B listening that flips between the two files at the
 /// same musical moment (using the measured offset Replace would shift the cues by).
 /// </summary>
-public sealed class IntakeCompareViewModel : ReactiveObject
+public sealed class IntakeCompareViewModel : ReactiveObject, IDisposable
 {
     private readonly IntakeRowViewModel _row;
     private readonly ILibraryPreviewPlayer? _preview;
     private readonly Func<IntakeRowViewModel, IntakeAction, Task> _choose;
     private readonly Action _close;
     private readonly ILogger _logger;
+    private readonly CancellationTokenSource _loadCts = new();
+    private int _disposed;
     private IntakeComparison? _comparison;
     private bool _isLoading = true;
     private string? _errorText;
@@ -89,11 +92,18 @@ public sealed class IntakeCompareViewModel : ReactiveObject
 
     public async Task LoadAsync(IIntakeCompareService service)
     {
+        var ct = _loadCts.Token;
         try
         {
-            _comparison = await Task.Run(() => service.CompareAsync(_row.Id));
+            var result = await Task.Run(() => service.CompareAsync(_row.Id, ct), ct);
+            if (ct.IsCancellationRequested) return;
+            _comparison = result;
             if (_comparison == null) ErrorText = "This file has no match in your library to compare with.";
             else Facts = BuildFacts(_comparison);
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug("Intake: comparison cancelled for {Path}", _row.Item.SourcePath);
         }
         catch (Exception ex)
         {
@@ -102,7 +112,8 @@ public sealed class IntakeCompareViewModel : ReactiveObject
         }
         finally
         {
-            IsLoading = false;
+            if (!ct.IsCancellationRequested)
+                IsLoading = false;
         }
     }
 
@@ -176,14 +187,27 @@ public sealed class IntakeCompareViewModel : ReactiveObject
 
     private void Close()
     {
+        StopAndCancel();
+        _close();
+    }
+
+    private void StopAndCancel()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            try { _loadCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            _loadCts.Dispose();
+        }
         if (_playingIncoming != null)
         {
             try { _preview?.StopPreview(); }
             catch (Exception ex) { _logger.LogWarning(ex, "Intake: stopping A/B playback failed"); }
             _playingIncoming = null;
         }
-        _close();
     }
+
+    public void Dispose() => StopAndCancel();
 
     private void RaisePlaying()
     {

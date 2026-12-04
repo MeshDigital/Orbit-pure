@@ -576,6 +576,8 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
                 s.ClosedAt ??= DateTime.UtcNow;
                 await db.SaveChangesAsync();
             }
+            Comparison = null;
+            StopPreview();
             _session = null;
             _allRows = new List<IntakeRowViewModel>();
             Rows = Array.Empty<IntakeRowViewModel>();
@@ -592,10 +594,14 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
 
     private async Task SetActionAsync(IntakeRowViewModel row, IntakeAction action)
     {
+        var changed = false;
         try
         {
             if (await _apply.SetActionAsync(new[] { row.Id }, action) > 0)
+            {
                 row.Item.Action = action;
+                changed = true;
+            }
             else
                 row.ShowAction(row.Item.Action);
         }
@@ -605,6 +611,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
             ErrorText = "Couldn't save that choice: " + ex.Message;
             row.ShowAction(row.Item.Action);
         }
+        if (changed) await RefreshSpaceAsync();
         this.RaisePropertyChanged(nameof(DecisionsSummary));
     }
 
@@ -634,8 +641,51 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     private IntakeSort _sort = IntakeSort.Path;
     private bool _sortDescending;
 
-    /// <summary>Matches artist, title or path on the drive.</summary>
-    public string SearchText { get => _searchText; set { if (_searchText == value) return; this.RaiseAndSetIfChanged(ref _searchText, value ?? string.Empty); FiltersChanged(); } }
+    private CancellationTokenSource? _searchDebounceCts;
+    internal TimeSpan SearchDebounceDelay { get; set; } = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>Matches artist, title or path on the drive (debounced on UI input to avoid refiltering every keystroke).</summary>
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (_searchText == next) return;
+            this.RaiseAndSetIfChanged(ref _searchText, next);
+            ScheduleSearchFilter();
+        }
+    }
+
+    private void ScheduleSearchFilter()
+    {
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+        _searchDebounceCts = null;
+
+        // In headless unit tests (no Avalonia app) or when clearing, apply immediately so tests stay deterministic.
+        if (SearchDebounceDelay <= TimeSpan.Zero || _searchText.Length == 0 || Avalonia.Application.Current == null)
+        {
+            FiltersChanged();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _searchDebounceCts = cts;
+        var token = cts.Token;
+        _ = RunSearchDebounceAsync(token);
+    }
+
+    private async Task RunSearchDebounceAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(SearchDebounceDelay, ct);
+            if (!ct.IsCancellationRequested && !_disposed)
+                FiltersChanged();
+        }
+        catch (OperationCanceledException) { }
+    }
     public bool FilterUntagged { get => _filterUntagged; set { if (_filterUntagged == value) return; this.RaiseAndSetIfChanged(ref _filterUntagged, value); FiltersChanged(); } }
     public bool FilterLossless { get => _filterLossless; set { if (_filterLossless == value) return; this.RaiseAndSetIfChanged(ref _filterLossless, value); FiltersChanged(); } }
     public bool FilterInLibrary { get => _filterInLibrary; set { if (_filterInLibrary == value) return; this.RaiseAndSetIfChanged(ref _filterInLibrary, value); FiltersChanged(); } }
@@ -674,14 +724,12 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(SortTimeGlyph));
         this.RaisePropertyChanged(nameof(SortLaneGlyph));
         ApplyFilter();
-        RaiseAll();
     }
 
     private void FiltersChanged()
     {
         this.RaisePropertyChanged(nameof(HasActiveFilters));
         ApplyFilter();
-        RaiseAll();
     }
 
     internal static bool Matches(IntakeRowViewModel r, string search, bool untagged, bool lossless, bool inLibrary)
@@ -720,8 +768,11 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         get => _comparison;
         private set
         {
+            if (ReferenceEquals(_comparison, value)) return;
+            var previous = _comparison;
             this.RaiseAndSetIfChanged(ref _comparison, value);
             this.RaisePropertyChanged(nameof(IsComparing));
+            previous?.Dispose();
         }
     }
 
@@ -915,6 +966,11 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Comparison = null;
+        StopPreview();
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+        _searchDebounceCts = null;
         if (_preview != null) _preview.PreviewStopped -= OnPreviewStopped;
         _workCts?.Cancel();
         _workCts?.Dispose();

@@ -259,6 +259,7 @@ namespace SLSKDONET.ViewModels
                 CurrentQueueIndex = -1;
                 CurrentTrack = null;
                 _shuffleHistory.Clear();
+                _shuffleUpNext = null;
                 Stop();
             });
         }
@@ -314,8 +315,13 @@ namespace SLSKDONET.ViewModels
             {
                 // The shuffle pick drawn ahead of time (and already preloaded and mixed into), so
                 // "next" plays the track the transition was planned for. Nothing else playable:
-                // play the current track again, as shuffle always has.
-                nextIndex = PeekShuffleIndex() ?? CurrentQueueIndex;
+                // play the current track again if it is playable, otherwise stop.
+                if (PeekShuffleIndex() is int picked)
+                    nextIndex = picked;
+                else if (CurrentQueueIndex >= 0 && IsPlayableQueueItem(CurrentQueueIndex))
+                    nextIndex = CurrentQueueIndex;
+                else
+                    return;
             }
             else
             {
@@ -812,7 +818,7 @@ namespace SLSKDONET.ViewModels
                 return null;
             }
 
-            var notRecent = candidates.Where(i => !_shuffleHistory.Contains(i)).ToList();
+            var notRecent = candidates.Where(i => !_shuffleHistory.Contains(Queue[i])).ToList();
             var pool = notRecent.Count > 0 ? notRecent : candidates;
             int pick = pool[Random.Shared.Next(pool.Count)];
             _shuffleUpNext = Queue[pick];
@@ -824,7 +830,8 @@ namespace SLSKDONET.ViewModels
         {
             _shuffleUpNext = null;
             if (!IsShuffling) return;
-            _shuffleHistory.Add(startedIndex);
+            if (startedIndex < 0 || startedIndex >= Queue.Count) return;
+            _shuffleHistory.Add(Queue[startedIndex]);
             if (_shuffleHistory.Count > 10)
                 _shuffleHistory.RemoveAt(0);
         }
