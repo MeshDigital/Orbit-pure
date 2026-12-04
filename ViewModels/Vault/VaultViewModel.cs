@@ -41,6 +41,10 @@ public sealed class VaultRootRowViewModel : ReactiveObject
     public bool IsUsable => Plan.LocalPathUsable;
     public bool NeedsFolder => !Plan.LocalPathUsable;
 
+    /// <summary>Files to copy back, or a folder the library may not point at yet: one just chosen, or
+    /// music that came from another computer (a restored database still has that computer's paths).</summary>
+    public bool CanRestore => IsUsable && (Plan.MissingHere > 0 || ChosenHere || Plan.PathsOnOtherDevices.Count > 0);
+
     public string FilesText =>
         $"{CountFormat.N(Plan.FilesInVault)} in the Vault"
         + (Plan.LocalPathUsable ? $" · {CountFormat.N(Plan.MissingHere)} missing here" : string.Empty);
@@ -122,7 +126,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         _backupCommand = new AsyncRelayCommand(BackupAsync, () => !IsBusy && HasVault);
         _pauseCommand = new RelayCommand(() => _cts?.Cancel(), () => IsBusy);
         _planRestoreCommand = new AsyncRelayCommand(PlanRestoreAsync, () => !IsBusy && HasSnapshot);
-        _restoreFilesCommand = new AsyncRelayCommand(RestoreFilesAsync, () => !IsBusy && RootRows.Any(r => r.IsUsable && r.Plan.MissingHere > 0));
+        _restoreFilesCommand = new AsyncRelayCommand(RestoreFilesAsync, () => !IsBusy && RootRows.Any(r => r.CanRestore));
         _verifyCommand = new AsyncRelayCommand(VerifyAsync, () => !IsBusy && IsVaultConnected && _status is { FilesInVault: > 0 });
         _chooseRootFolderCommand = new AsyncRelayCommand<VaultRootRowViewModel>(ChooseRootFolderAsync, _ => !IsBusy);
         _moveRemovedCommand = new AsyncRelayCommand(() => HandleRemovedAsync(delete: false), () => !IsBusy && HasRemoved);
@@ -277,6 +281,11 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     /// <summary>The Vault's music folders and where each goes on this computer (filled by the restore check).</summary>
     public ObservableCollection<VaultRootRowViewModel> RootRows { get; } = new();
     public bool HasRootRows => RootRows.Count > 0;
+
+    /// <summary>With nothing missing, the same step only points the library at the folders above.</summary>
+    public string RestoreFilesText => RootRows.Any(r => r.CanRestore) && RootRows.All(r => !r.IsUsable || r.Plan.MissingHere == 0)
+        ? "Point library at this music"
+        : "Copy back missing music";
 
     public string LastVerifiedText => _status == null ? string.Empty
         : _status.LastVerifiedUtc is { } v ? $"Every copy last checked {Ago(v)}" : "Copies not fully checked yet";
@@ -506,6 +515,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
         foreach (var plan in plans)
             RootRows.Add(new VaultRootRowViewModel(plan, _remap.ContainsKey(plan.RootId), _chooseRootFolderCommand));
         this.RaisePropertyChanged(nameof(HasRootRows));
+        this.RaisePropertyChanged(nameof(RestoreFilesText));
         _restoreFilesCommand.RaiseCanExecuteChanged();
     }
 
@@ -667,7 +677,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
                      nameof(HasVault), nameof(HasNoVault), nameof(IsVaultConnected), nameof(IsVaultDisconnected), nameof(HasSnapshot),
                      nameof(VaultPathText), nameof(LastBackupText), nameof(VaultContentsText), nameof(HasPlan), nameof(PlanText),
                      nameof(IsRestoreScheduled), nameof(IsBackupOverdue), nameof(OverdueText), nameof(HasEstimate),
-                     nameof(LastVerifiedText), nameof(HasRootRows), nameof(HasSnapshotChoice),
+                     nameof(LastVerifiedText), nameof(HasRootRows), nameof(RestoreFilesText), nameof(HasSnapshotChoice),
                      nameof(HasRemoved), nameof(HasRemovedFolder), nameof(ShowRemovedSection), nameof(RemovedText), nameof(RemovedFolderText),
                  })
             this.RaisePropertyChanged(name);

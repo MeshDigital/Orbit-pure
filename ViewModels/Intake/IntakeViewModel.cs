@@ -540,7 +540,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
                 + (result.Kept > 0 ? " The added tracks are queued for analysis; follow it on the Analysis page." : string.Empty);
             ShowBackupLink = result.Kept + result.Replaced > 0;
             _notifications?.Show("Intake applied", result.Summary,
-                result.Failed > 0 ? NotificationType.Warning : NotificationType.Success);
+                result.HasProblems ? NotificationType.Warning : NotificationType.Success);
         }
         catch (OperationCanceledException)
         {

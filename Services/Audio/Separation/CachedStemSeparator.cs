@@ -49,12 +49,21 @@ public sealed class CachedStemSeparator : IStemSeparator
     /// <summary>
     /// Separates stems with optional progress reporting.
     /// <paramref name="progress"/> is called with values 0.0–1.0 as each stem completes.
+    /// Runs off the caller's thread throughout: Edit Lab calls this from the UI thread, and the cache key
+    /// alone hashes the model files (up to 1.27 GB) and may decode the track.
     /// </summary>
-    public async Task<Dictionary<StemType, string>> SeparateWithProgressAsync(
+    public Task<Dictionary<StemType, string>> SeparateWithProgressAsync(
         string inputFilePath,
         string outputDirectory,
         IProgress<float>? progress,
         CancellationToken cancellationToken = default)
+        => Task.Run(() => SeparateCoreAsync(inputFilePath, outputDirectory, progress, cancellationToken), cancellationToken);
+
+    private async Task<Dictionary<StemType, string>> SeparateCoreAsync(
+        string inputFilePath,
+        string outputDirectory,
+        IProgress<float>? progress,
+        CancellationToken cancellationToken)
     {
         string trackHash  = ComputeFileHash(inputFilePath);
         float  duration   = GetAudioDuration(inputFilePath);
@@ -98,8 +107,12 @@ public sealed class CachedStemSeparator : IStemSeparator
     /// <summary>
     /// The vocal stem: from the cache when this track was separated before, else the cheapest way the model has.
     /// A vocals-only run isn't cached (the cache holds complete sets); a full run is, so Edit Lab reuses it.
+    /// Runs off the caller's thread, like <see cref="SeparateWithProgressAsync"/>.
     /// </summary>
-    public async Task<Dictionary<StemType, string>> SeparateVocalsAsync(string inputFilePath, string outputDirectory, CancellationToken cancellationToken = default)
+    public Task<Dictionary<StemType, string>> SeparateVocalsAsync(string inputFilePath, string outputDirectory, CancellationToken cancellationToken = default)
+        => Task.Run(() => SeparateVocalsCoreAsync(inputFilePath, outputDirectory, cancellationToken), cancellationToken);
+
+    private async Task<Dictionary<StemType, string>> SeparateVocalsCoreAsync(string inputFilePath, string outputDirectory, CancellationToken cancellationToken)
     {
         if (!_inner.CanSeparateVocalsAlone)
             return await SeparateAsync(inputFilePath, outputDirectory, cancellationToken).ConfigureAwait(false);
