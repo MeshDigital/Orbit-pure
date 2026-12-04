@@ -51,8 +51,11 @@ public sealed class VocalActivityService : IVocalActivityService
     /// <summary>Upper bound on concurrent stem separations (#304); separation is GPU/CPU-heavy.</summary>
     private const int MaxConcurrentSeparations = 2;
 
-    /// <summary>Per-track separation timeout; a stuck separation must not block the whole set (#304).</summary>
-    private static readonly TimeSpan SeparationTimeout = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// How long one track may take; a stuck separation must not block the whole set (#304). Grows with the track:
+    /// a fixed 5 minutes cut off long tracks on a slower processor.
+    /// </summary>
+    internal Func<double, TimeSpan> TimeoutFor { get; set; } = trackSeconds => TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(Math.Max(0, trackSeconds) * 2);
 
     private readonly SemaphoreSlim _separationGate = new(MaxConcurrentSeparations, MaxConcurrentSeparations);
     private readonly IEventBus _eventBus;
@@ -122,6 +125,7 @@ public sealed class VocalActivityService : IVocalActivityService
     private async Task DetectAsync(string hash, CancellationToken ct)
     {
         string? path;
+        double trackSeconds;
         await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
         {
             var features = await db.AudioFeatures.AsNoTracking()
@@ -132,7 +136,8 @@ public sealed class VocalActivityService : IVocalActivityService
                 return;
             }
             if (VocalActivity.IsMeasured(features))
-                return; // already measured (even an instrumental has a curve)
+                return; // already measured (an instrumental has an empty section list)
+            trackSeconds = features.TrackDuration;
             path = await ResolvePathAsync(db, hash, ct).ConfigureAwait(false);
         }
 
@@ -150,8 +155,13 @@ public sealed class VocalActivityService : IVocalActivityService
             {
                 // #304: cap a single separation so a stuck model run can't block the whole set.
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeoutCts.CancelAfter(SeparationTimeout);
-                stems = await _separator.SeparateAsync(path, outputDir, timeoutCts.Token).ConfigureAwait(false);
+                timeoutCts.CancelAfter(TimeoutFor(trackSeconds));
+                stems = await _separator.SeparateVocalsAsync(path, outputDir, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // The time limit, not the user: this track failed. As a cancellation it ended the whole Prep for Mix run.
+                throw new TimeoutException($"Separating the vocals took longer than {TimeoutFor(trackSeconds).TotalMinutes:0} minutes.");
             }
             catch (OperationCanceledException)
             {
@@ -238,10 +248,6 @@ public sealed class VocalActivityService : IVocalActivityService
         return null;
     }
 
-    /// <summary>
-    /// Reads an isolated vocal stem into one RMS value per <paramref name="windowSeconds"/> window,
-    /// streaming window-at-a-time so a long stem is never loaded as one full allocation (#303).
-    /// </summary>
     /// <summary>Energy per <see cref="VocalActivity.FrameSeconds"/> frame of a whole file, in dB (stem WAV or the original track).</summary>
     internal static double[] ReadFrameDb(string path, CancellationToken ct)
     {
@@ -251,6 +257,10 @@ public sealed class VocalActivityService : IVocalActivityService
         return VocalActivity.FrameDb(buffer[..read], reader.WaveFormat.Channels, reader.WaveFormat.SampleRate, VocalActivity.FrameSeconds, ct);
     }
 
+    /// <summary>
+    /// Reads an isolated vocal stem into one RMS value per <paramref name="windowSeconds"/> window,
+    /// streaming window-at-a-time so a long stem is never loaded as one full allocation (#303).
+    /// </summary>
     internal static float[] ReadStemRms(string vocalPath, double windowSeconds, CancellationToken ct)
     {
         using var reader = new AudioFileReader(vocalPath);

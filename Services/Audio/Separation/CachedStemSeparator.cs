@@ -92,6 +92,21 @@ public sealed class CachedStemSeparator : IStemSeparator
         return stems;
     }
 
+    /// <summary>True when <see cref="SeparateVocalsAsync"/> is cheaper than separating every stem.</summary>
+    public bool CanSeparateVocalsAlone => _inner.CanSeparateVocalsAlone;
+
+    /// <summary>
+    /// The vocal stem: from the cache when this track was separated before, else the cheapest way the model has.
+    /// A vocals-only run isn't cached (the cache holds complete sets); a full run is, so Edit Lab reuses it.
+    /// </summary>
+    public async Task<Dictionary<StemType, string>> SeparateVocalsAsync(string inputFilePath, string outputDirectory, CancellationToken cancellationToken = default)
+    {
+        if (!_inner.CanSeparateVocalsAlone)
+            return await SeparateAsync(inputFilePath, outputDirectory, cancellationToken).ConfigureAwait(false);
+        return await TryGetCachedStemsAsync(inputFilePath, cancellationToken).ConfigureAwait(false)
+            ?? await _inner.SeparateVocalsAsync(inputFilePath, outputDirectory, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// The four cached stem files for <paramref name="inputFilePath"/> under the current model, or
     /// null when any is missing — answers "are this track's stems ready?" without separating.

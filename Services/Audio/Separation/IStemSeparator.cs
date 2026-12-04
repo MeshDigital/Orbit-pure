@@ -18,4 +18,11 @@ public interface IStemSeparator
     string ModelTag { get; }
 
     Task<Dictionary<StemType, string>> SeparateAsync(string inputFilePath, string outputDirectory, CancellationToken cancellationToken = default);
+
+    /// <summary>True when <see cref="SeparateVocalsAsync"/> is cheaper than separating every stem.</summary>
+    bool CanSeparateVocalsAlone => false;
+
+    /// <summary>The vocal stem (other stems may come along). Separates everything unless the model can do vocals alone.</summary>
+    Task<Dictionary<StemType, string>> SeparateVocalsAsync(string inputFilePath, string outputDirectory, CancellationToken cancellationToken = default) =>
+        SeparateAsync(inputFilePath, outputDirectory, cancellationToken);
 }

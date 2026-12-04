@@ -156,10 +156,34 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<Dictionary<StemType, string>> SeparateAsync(
+    public Task<Dictionary<StemType, string>> SeparateAsync(
         string inputFilePath,
         string outputDirectory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SeparateAsync(inputFilePath, outputDirectory, _modelManager.Files, cancellationToken);
+
+    /// <summary>The htdemucs_ft bag has a network of its own for the vocals: a quarter of the work of all four.</summary>
+    public bool CanSeparateVocalsAlone => VocalFiles(_modelManager.Files).Count < _modelManager.Files.Count;
+
+    /// <inheritdoc />
+    public Task<Dictionary<StemType, string>> SeparateVocalsAsync(
+        string inputFilePath,
+        string outputDirectory,
+        CancellationToken cancellationToken = default) =>
+        SeparateAsync(inputFilePath, outputDirectory, VocalFiles(_modelManager.Files), cancellationToken);
+
+    /// <summary>The model files needed for the vocal stem: the vocal specialist, or every file of a set without one.</summary>
+    internal static IReadOnlyList<DemucsModelFile> VocalFiles(IReadOnlyList<DemucsModelFile> files)
+    {
+        var vocals = files.Where(f => f.Specialist == StemType.Vocals).ToList();
+        return vocals.Count > 0 ? vocals : files;
+    }
+
+    private async Task<Dictionary<StemType, string>> SeparateAsync(
+        string inputFilePath,
+        string outputDirectory,
+        IReadOnlyList<DemucsModelFile> files,
+        CancellationToken cancellationToken)
     {
         var hardware = SLSKDONET.Services.Platform.HardwareCapabilities.Current.VerdictFor(SLSKDONET.Services.Platform.HardwareFeature.StemSeparation);
         if (!hardware.IsAllowed)
@@ -173,7 +197,7 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         }
 
         return await Task.Run(
-            () => SeparateInternal(inputFilePath, outputDirectory, cancellationToken),
+            () => SeparateInternal(inputFilePath, outputDirectory, files, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -182,6 +206,7 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
     private Dictionary<StemType, string> SeparateInternal(
         string inputPath,
         string outputDir,
+        IReadOnlyList<DemucsModelFile> files,
         CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(outputDir);
@@ -208,7 +233,7 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 
         // ── 2. Run every model file of the set ─────────────────────────────
         var stems = new Dictionary<StemType, float[]>();
-        foreach (var file in _modelManager.Files)
+        foreach (var file in files)
         {
             foreach (var (stem, buffer) in SeparateWithModel(file, stereo, cancellationToken))
                 stems[stem] = buffer;
