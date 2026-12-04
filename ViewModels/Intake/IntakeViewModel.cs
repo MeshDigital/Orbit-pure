@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using Avalonia.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -224,6 +225,8 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
 
         _chooseSourceCommand = new AsyncRelayCommand(ChooseSourceAsync, () => !IsBusy);
         _resumeScanCommand = new AsyncRelayCommand(() => RunScanAsync(_session!.Id), () => !IsBusy && HasUnfinishedScan);
+        StartChosenCommand = new AsyncRelayCommand(StartChosenAsync);
+        CancelChoiceCommand = new RelayCommand(() => FolderChoice = null);
         _cancelCommand = new RelayCommand(() => _workCts?.Cancel(), () => IsBusy);
         _applyCommand = new AsyncRelayCommand(ApplyAsync, () => !IsBusy && IsReviewing && DecisionsCount > 0);
         _closeSessionCommand = new AsyncRelayCommand(CloseSessionAsync, () => !IsBusy && HasSession);
@@ -397,7 +400,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     public bool HasSession => _session != null;
     public bool HasUnfinishedScan => _session is { Status: IntakeSessionStatus.Scanning } && !IsBusy;
     public bool IsReviewing => _session is { Status: IntakeSessionStatus.Ready or IntakeSessionStatus.Applying or IntakeSessionStatus.Done } && !IsScanning && !IsLoading;
-    public bool IsStart => _session == null && !IsBusy && !IsLoading;
+    public bool IsStart => _session == null && !IsBusy && !IsLoading && !IsChoosingFolders;
     public string SessionTitle => _session == null ? "Intake" : $"Intake · {_session.Label}";
     public string SessionSubtitle => _session == null
         ? "Check music from a drive or folder before any of it joins your library."
@@ -462,15 +465,70 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         IsScanning = true;
         ProgressText = "Listing files…";
         Progress = 0;
+        IntakeFolderChoice? choice = null;
+        _workCts = new CancellationTokenSource();
+        _cancelCommand.RaiseCanExecuteChanged();
         try
         {
-            var session = await Task.Run(() => _scan.CreateSessionAsync(folder, DeepDecodeCheck));
-            _session = session;
+            var ct = _workCts.Token;
+            choice = await Task.Run(async () =>
+            {
+                var listing = await _scan.ListAsync(folder, ct);
+                return new IntakeFolderChoice(listing, await _scan.LastExcludedFoldersAsync(listing.Root, ct));
+            }, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("Intake: listing {Folder} was stopped", folder);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Intake: listing {Folder} failed", folder);
+            ErrorText = ex.Message;
+        }
+        finally
+        {
+            _workCts.Dispose();
+            _workCts = null;
+            IsScanning = false;
+            IsBusy = false;
+        }
+        if (choice == null) return;
+        if (choice.HasChoice) FolderChoice = choice;
+        else await StartSessionAsync(choice.Listing, Array.Empty<string>());
+    }
+
+    /// <summary>The folders of the chosen drive, while the user picks which ones to check (#691).</summary>
+    public IntakeFolderChoice? FolderChoice
+    {
+        get => _folderChoice;
+        private set { this.RaiseAndSetIfChanged(ref _folderChoice, value); RaiseAll(); }
+    }
+
+    public bool IsChoosingFolders => _folderChoice != null;
+    public ICommand StartChosenCommand { get; }
+    public ICommand CancelChoiceCommand { get; }
+    private IntakeFolderChoice? _folderChoice;
+
+    private async Task StartChosenAsync()
+    {
+        if (FolderChoice is not { CanStart: true } choice) return;
+        FolderChoice = null;
+        await StartSessionAsync(choice.Listing, choice.Excluded());
+    }
+
+    private async Task StartSessionAsync(IntakeListing listing, IReadOnlyCollection<string> excluded)
+    {
+        IsBusy = true;
+        IsScanning = true;
+        try
+        {
+            _session = await Task.Run(() => _scan.CreateSessionAsync(listing, DeepDecodeCheck, excluded));
             await ReloadRowsAsync();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Intake: starting a session for {Folder} failed", folder);
+            _logger.LogError(ex, "Intake: starting a session for {Folder} failed", listing.Root);
             ErrorText = ex.Message;
             IsScanning = false;
             IsBusy = false;
@@ -936,6 +994,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(HasUnfinishedScan));
         this.RaisePropertyChanged(nameof(IsReviewing));
         this.RaisePropertyChanged(nameof(IsStart));
+        this.RaisePropertyChanged(nameof(IsChoosingFolders));
         this.RaisePropertyChanged(nameof(SessionTitle));
         this.RaisePropertyChanged(nameof(SessionSubtitle));
         this.RaisePropertyChanged(nameof(DecisionsCount));

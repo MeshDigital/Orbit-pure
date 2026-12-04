@@ -100,6 +100,9 @@ public class IntakeSessionEntity
 
     /// <summary>The Library Source kept files are filed under; null = the library's download folder (#654).</summary>
     public string? DestinationFolder { get; set; }
+
+    /// <summary>Folders the user left out (#691), as a JSON list; offered again the next time this source is taken in.</summary>
+    public string? ExcludedFoldersJson { get; set; }
 }
 
 /// <summary>One audio file in an Intake session, with what its checks found and what Apply will do.</summary>
