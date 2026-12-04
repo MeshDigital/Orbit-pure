@@ -751,6 +751,36 @@ public partial class LibraryViewModel
     /// — a linked-library "copy" has no single unambiguous meaning otherwise, so this deliberately
     /// doesn't create a second tracked library entry for the copy.
     /// </summary>
+    private async Task CopyTracksToFolderAsync(IReadOnlyList<PlaylistTrack> tracks, string folder)
+    {
+        var lastShown = DateTime.UtcNow;
+        var progress = new Progress<(int Done, int Total)>(p =>
+        {
+            if (DateTime.UtcNow - lastShown < TimeSpan.FromSeconds(5)) return;
+            lastShown = DateTime.UtcNow;
+            _notificationService.Show("Copying music", $"{p.Done} of {p.Total} tracks copied.", NotificationType.Information);
+        });
+        try
+        {
+            var result = await _exportOrchestrator.CopyTracksAsync(tracks, folder, progress);
+            if (result.Problem != null)
+            {
+                _notificationService.Show("Nothing copied", result.Problem, NotificationType.Warning);
+                return;
+            }
+            var message = $"{result.Copied} copied to {folder}.";
+            if (result.AlreadyThere > 0) message += $" {result.AlreadyThere} already there.";
+            if (result.Missing > 0) message += $" {result.Missing} skipped: no file on this PC.";
+            if (result.Failed.Count > 0) message += $" Couldn't copy {FormatFailedTrackList(result.Failed.ToList())}; see the log for why.";
+            _notificationService.Show("Copy finished", message, result.Failed.Count + result.Missing > 0 ? NotificationType.Warning : NotificationType.Success);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Copying {Count} tracks to {Folder} failed", tracks.Count, folder);
+            _notificationService.Show("Copy stopped", $"{ex.Message} Run it again to copy the rest.", NotificationType.Error);
+        }
+    }
+
     private async Task ExecuteBulkMoveOrCopyAsync()
     {
         var selected = Tracks.SelectedTracks.ToList();
@@ -771,33 +801,8 @@ public partial class LibraryViewModel
 
         if (modeResult.IsCopy)
         {
-            // Copy duplicates the file for external use and leaves the DB untouched (#344: a linked-
-            // library "copy" has no single unambiguous meaning, so no second entry is created).
-            int copied = 0;
-            foreach (var trackVm in selected)
-            {
-                var track = trackVm.Model;
-                if (string.IsNullOrEmpty(track.ResolvedFilePath) || !System.IO.File.Exists(track.ResolvedFilePath))
-                    continue;
-                var destPath = System.IO.Path.Combine(destinationFolder, System.IO.Path.GetFileName(track.ResolvedFilePath));
-                if (string.Equals(System.IO.Path.GetFullPath(destPath), System.IO.Path.GetFullPath(track.ResolvedFilePath), StringComparison.OrdinalIgnoreCase))
-                    continue; // already there
-                try
-                {
-                    System.IO.File.Copy(track.ResolvedFilePath, destPath);
-                    copied++;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Bulk copy failed for {Path}", track.ResolvedFilePath);
-                    skippedTracks.Add($"{track.Artist} - {track.Title}");
-                }
-            }
-
-            var copyMsg = $"Copied {copied} file(s) to {destinationFolder}.";
-            if (skippedTracks.Count > 0)
-                copyMsg += $" Skipped: {FormatFailedTrackList(skippedTracks)} — the operation failed. See logs for details.";
-            _notificationService.Show("Bulk Copy", copyMsg, skippedTracks.Count > 0 ? NotificationType.Warning : NotificationType.Success);
+            // The library keeps pointing at the originals (#344); a copy gets no entry of its own.
+            await CopyTracksToFolderAsync(selected.Select(t => t.Model).ToList(), destinationFolder);
             return;
         }
 

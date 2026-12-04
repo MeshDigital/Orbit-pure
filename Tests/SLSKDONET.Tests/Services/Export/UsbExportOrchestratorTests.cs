@@ -22,6 +22,61 @@ namespace SLSKDONET.Tests.Services.Export;
 /// </summary>
 public class UsbExportOrchestratorTests
 {
+    [Fact]
+    public async Task CopyTracks_SkipsWhatIsThere_UpdatesWhatChanged_AndNeverReplacesOtherFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"orbit-copy-{Guid.NewGuid():N}");
+        try
+        {
+            var stick = Directory.CreateDirectory(Path.Combine(root, "stick")).FullName;
+            PlaylistTrack Track(string folder, string hash, string content)
+            {
+                var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, folder)).FullName, "01.mp3");
+                File.WriteAllText(path, content);
+                return new PlaylistTrack { Artist = "Artist", Title = "Intro", TrackUniqueHash = hash, ResolvedFilePath = path };
+            }
+            // Two different tracks with the same name, the first one selected twice, and one without a file.
+            var a = Track("a", "hash-a", "one");
+            var b = Track("b", "hash-b", "two");
+            var gone = new PlaylistTrack { Artist = "Artist", Title = "Gone", TrackUniqueHash = "c", ResolvedFilePath = Path.Combine(root, "gone.mp3") };
+            var service = new UsbExportOrchestrator(null!, null!, NullLogger<UsbExportOrchestrator>.Instance);
+
+            var first = await service.CopyTracksAsync(new[] { a, b, a, gone }, stick);
+            Assert.Equal((2, 0, 1, 0), (first.Copied, first.AlreadyThere, first.Missing, first.Failed.Count));
+            Assert.Equal(new[] { "one", "two" }, Directory.GetFiles(stick).Select(File.ReadAllText).Order());
+
+            File.WriteAllText(a.ResolvedFilePath, "ONE"); // same size, e.g. a tag edit inside the padding
+            File.SetLastWriteTimeUtc(a.ResolvedFilePath, DateTime.UtcNow.AddMinutes(1));
+            var second = await service.CopyTracksAsync(new[] { a, b }, stick);
+            Assert.Equal((1, 1), (second.Copied, second.AlreadyThere));
+            Assert.Equal(2, Directory.GetFiles(stick).Length);
+
+            var third = await service.CopyTracksAsync(new[] { a, b }, stick);
+            Assert.Equal((0, 2), (third.Copied, third.AlreadyThere));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task CopyTracks_RefusesToWriteIntoABackup()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"orbit-copy-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var backup = Directory.CreateDirectory(Path.Combine(root, "ORBIT Vault", "Music")).FullName;
+            File.WriteAllText(Path.Combine(root, "ORBIT Vault", SLSKDONET.Services.Vault.VaultService.ManifestFile), "{}");
+            var song = Path.Combine(root, "song.mp3");
+            File.WriteAllText(song, "x");
+            var service = new UsbExportOrchestrator(null!, null!, NullLogger<UsbExportOrchestrator>.Instance);
+
+            var result = await service.CopyTracksAsync(new[] { new PlaylistTrack { Artist = "A", Title = "T", TrackUniqueHash = "h", ResolvedFilePath = song } }, backup);
+
+            Assert.Contains("Backup", result.Problem);
+            Assert.Empty(Directory.GetFiles(backup));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static PlaylistTrack MakeTrack(string artist, string title, string hash, string ext = ".flac") =>
         new()
         {
