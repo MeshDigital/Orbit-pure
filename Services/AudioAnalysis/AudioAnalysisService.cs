@@ -33,7 +33,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
     private readonly InProcessTempoKeyEngine _inProcessEngine;
     private readonly CuePointDetectionService _cues;
     private readonly EssentiaRunner _essentia;
-    private readonly EnergyScoringService _energyScoring;
     private readonly EnergyAnalysisService _energyAnalysis;
     private readonly SubBassDropoutEngine _subBassEngine = new();
     private readonly SpectralFluxNoveltyEngine _noveltyEngine = new();
@@ -60,7 +59,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         InProcessTempoKeyEngine inProcessEngine,
         CuePointDetectionService cuePointDetection,
         EssentiaRunner essentiaRunner,
-        EnergyScoringService energyScoring,
         EnergyAnalysisService energyAnalysis,
         DiscogsEffnetEmbeddingExtractor effnetEmbedding,
         EffnetClassifierHeadService effnetClassifier,
@@ -84,7 +82,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         _inProcessEngine = inProcessEngine;
         _cues          = cuePointDetection;
         _essentia      = essentiaRunner;
-        _energyScoring = energyScoring;
         _energyAnalysis = energyAnalysis;
         _effnetEmbedding = effnetEmbedding;
         _effnetClassifier = effnetClassifier;
@@ -500,8 +497,12 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                     // ── Mood: winner-takes-all across 6 classifiers ──────────
                     ApplyMoodClassification(essentiaOutput.HighLevel, features);
 
-                    // ── Energy score (incorporates Arousal set above) ────────
-                    _energyScoring.Score(essentiaOutput, features);
+                    // Essentia's dynamic complexity (the fixed-scale energy score below doesn't use it).
+                    if (essentiaOutput.LowLevel?.DynamicComplexity is > 0f and var dynamicComplexity)
+                    {
+                        features.DynamicComplexity = dynamicComplexity;
+                        features.IsDynamicCompressed = dynamicComplexity < 2.0f && features.LoudnessLUFS is < 0f and > -7f;
+                    }
                 }
 
                 _logger.LogDebug("[AudioAnalysis] BPM/key OK — BPM={Bpm} Key={Key} Mood={Mood} Arousal={Arousal:F1}",
@@ -510,6 +511,26 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             else
             {
                 _logger.LogDebug("[AudioAnalysis] BPM/key analysis produced no output for {File}; skipping BPM/key detection", filePath);
+            }
+
+            // ── Step 5a: Energy on the fixed 1–10 scale (#697) ──────────
+            // Measured from the PCM in absolute units, so it no longer needs Essentia and a score
+            // never depends on the track's own quietest moment or on other tracks.
+            if (engines.Has(AnalysisEngine.Mood) && pcmSamples.Length > 0 && mono.Length > 0)
+            {
+                try
+                {
+                    if (EnergyScorer.Score(pcmSamples, pcmChannels, mono, pcmSampleRate) is { } energy)
+                    {
+                        features.Energy = energy.Energy;
+                        features.EnergyScore = energy.Score;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "[AudioAnalysis] Energy scoring failed for {File}; energy keeps its previous value.",
+                        Path.GetFileName(filePath));
+                }
             }
 
             // ── Step 5b: Genre inference + canonical normalisation ──────
