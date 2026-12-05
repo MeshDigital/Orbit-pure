@@ -158,6 +158,122 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         return vocals.Count > 0 ? vocals : files;
     }
 
+    /// <summary>One sampled chunk from <see cref="SeparateVocalsStridedAsync"/> (44.1 kHz interleaved stereo).</summary>
+    public sealed record StridedVocalChunk(double StartSeconds, float[] VocalStereo, float[] MixStereo);
+
+    /// <summary>
+    /// V3 Quick Vocal Scan (#674): separates only every <paramref name="chunkStride"/>-th segment (default 3,
+    /// ~1/3–1/4 the compute of full separation, zero WAV disk I/O) and returns the vocal &amp; mix stereo chunks
+    /// in memory for <see cref="SLSKDONET.Engine.Analysis.VocalActivity.FromStridedChunks"/>.
+    /// </summary>
+    public async Task<(IReadOnlyList<StridedVocalChunk> Chunks, double TrackDurationSeconds, int TotalChunks)> SeparateVocalsStridedAsync(
+        string inputFilePath,
+        int chunkStride = 3,
+        CancellationToken cancellationToken = default)
+    {
+        chunkStride = Math.Max(1, chunkStride);
+        var hardware = SLSKDONET.Services.Platform.HardwareCapabilities.Current.VerdictFor(SLSKDONET.Services.Platform.HardwareFeature.StemSeparation);
+        if (!hardware.IsAllowed)
+            throw new InvalidOperationException($"Stem separation is switched off on this PC. {hardware.Reason}");
+        if (_modelManager.UnusableReason() is { } reason)
+            throw new FileNotFoundException(reason, _modelManager.ModelPath);
+
+        var vocalFile = VocalFiles(_modelManager.Files).First();
+
+        return await Task.Run(() =>
+        {
+            float[] audio;
+            int sampleRate, channels;
+            using (var reader = SLSKDONET.Services.Audio.PlayableAudio.Open(inputFilePath, out _))
+            {
+                sampleRate = reader.WaveFormat.SampleRate;
+                channels = reader.WaveFormat.Channels;
+                var buf = new float[reader.Length / sizeof(float)];
+                int read = reader.Read(buf, 0, buf.Length);
+                audio = buf[..read];
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            float[] stereo = ToStereoInterleaved(audio, audio.Length / Math.Max(1, channels), channels);
+            if (sampleRate != ModelSampleRate)
+                stereo = ResampleInterleavedStereo(stereo, sampleRate, ModelSampleRate);
+
+            int totalFrames = stereo.Length / 2;
+            double durationSec = totalFrames / (double)ModelSampleRate;
+            var (vocalSlot, segmentSamples, isExternalStft) = _sessions.Run(vocalFile.Path, session =>
+            {
+                bool extStft = session.InputMetadata.ContainsKey(SpecInputNodeName)
+                    && session.OutputMetadata.ContainsKey(TimeOutputNodeName)
+                    && session.OutputMetadata.ContainsKey(SpecOutputNodeName);
+                var mapped = extStft
+                    ? MapExternalStftOutputs(session.OutputMetadata[TimeOutputNodeName].Dimensions, StemType.Vocals)
+                    : MapOutputs(session.OutputMetadata.Select(o => (o.Key, o.Value.Dimensions)).ToList(), StemType.Vocals);
+                return (mapped.First(s => s.Stem == StemType.Vocals), ResolveSegmentSamples(session, ModelSampleRate, totalFrames), extStft);
+            }, cancellationToken);
+
+            int totalChunks = Math.Max(1, (int)Math.Ceiling(totalFrames / (double)segmentSamples));
+            var sampled = new List<StridedVocalChunk>();
+            float[]? reconL = isExternalStft ? new float[segmentSamples] : null;
+            float[]? reconR = isExternalStft ? new float[segmentSamples] : null;
+
+            for (int chunkIdx = 0; chunkIdx < totalChunks; chunkIdx += chunkStride)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int start = chunkIdx * segmentSamples;
+                int chunkLen = Math.Min(segmentSamples, totalFrames - start);
+                if (chunkLen < ModelSampleRate) break; // skip tiny <1 s trailing fragment
+
+                var chunkTensor = new DenseTensor<float>(new[] { 1, 2, segmentSamples });
+                var mixChunk = new float[chunkLen * 2];
+                for (int i = 0; i < chunkLen; i++)
+                {
+                    int srcIdx = (start + i) * 2;
+                    float l = stereo[srcIdx];
+                    float r = stereo[srcIdx + 1];
+                    chunkTensor[0, 0, i] = l;
+                    chunkTensor[0, 1, i] = r;
+                    mixChunk[i * 2] = l;
+                    mixChunk[i * 2 + 1] = r;
+                }
+
+                var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(InputNodeName, chunkTensor) };
+                if (isExternalStft)
+                    inputs.Add(NamedOnnxValue.CreateFromTensor(SpecInputNodeName, DemucsStft.ComputeSpectrogram(chunkTensor, segmentSamples)));
+
+                var vocalChunk = new float[chunkLen * 2];
+                _sessions.Run(vocalFile.Path, session =>
+                {
+                    using var results = session.Run(inputs);
+                    if (isExternalStft)
+                    {
+                        var xt = results.First(r => r.Name == TimeOutputNodeName).AsTensor<float>();
+                        var x = results.First(r => r.Name == SpecOutputNodeName).AsTensor<float>();
+                        DemucsStft.ReconstructStem(x, xt, vocalSlot.Row, segmentSamples, chunkLen, reconL!, reconR!);
+                        for (int i = 0; i < chunkLen; i++)
+                        {
+                            vocalChunk[i * 2] = reconL![i];
+                            vocalChunk[i * 2 + 1] = reconR![i];
+                        }
+                    }
+                    else
+                    {
+                        var outTensor = results.First(r => r.Name == vocalSlot.OutputName).AsTensor<float>();
+                        for (int i = 0; i < chunkLen; i++)
+                        {
+                            vocalChunk[i * 2] = vocalSlot.Row < 0 ? outTensor[0, 0, i] : outTensor[0, vocalSlot.Row, 0, i];
+                            vocalChunk[i * 2 + 1] = vocalSlot.Row < 0 ? outTensor[0, 1, i] : outTensor[0, vocalSlot.Row, 1, i];
+                        }
+                    }
+                    return true;
+                }, cancellationToken);
+
+                sampled.Add(new StridedVocalChunk(start / (double)ModelSampleRate, vocalChunk, mixChunk));
+            }
+
+            return ((IReadOnlyList<StridedVocalChunk>)sampled, durationSec, totalChunks);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<Dictionary<StemType, string>> SeparateAsync(
         string inputFilePath,
         string outputDirectory,

@@ -208,6 +208,10 @@ public partial class LibraryService
 
             GridConfidence = entity.AudioFeatures?.GridConfidence,
             GridVerified = entity.AudioFeatures?.GridVerified ?? false,
+            VocalDensity = entity.AudioFeatures?.VocalDensity,
+            DetectedVocalType = entity.AudioFeatures?.DetectedVocalType,
+            VocalQuickScanned = (entity.AudioFeatures?.VocalQuickScanned ?? false) || entity.AudioFeatures?.VocalSectionsJson != null,
+            VocalsOnlyInIntro = entity.AudioFeatures?.VocalsOnlyInIntro ?? false,
 
             SourcePlaylistId   = entity.SourcePlaylistId,
             SourcePlaylistName = entity.SourcePlaylistName,

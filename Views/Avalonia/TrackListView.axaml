@@ -182,6 +182,12 @@
                                 <MenuItem Header="Lossless (FLAC, WAV)" ToggleType="CheckBox" IsChecked="{Binding IsTierLosslessFilter, Mode=TwoWay}"/>
                                 <MenuItem Header="320 kbps and up" ToggleType="CheckBox" IsChecked="{Binding IsTierHighFilter, Mode=TwoWay}"/>
                                 <MenuItem Header="Low bitrate (under 320)" ToggleType="CheckBox" IsChecked="{Binding IsTierLowFilter, Mode=TwoWay}"/>
+                                <Separator/>
+                                <MenuItem Header="Vocals: All" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterAll, Mode=TwoWay}"/>
+                                <MenuItem Header="Vocals: Vocal" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterVocal, Mode=TwoWay}"/>
+                                <MenuItem Header="Vocals: Some vocals" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterSomeVocals, Mode=TwoWay}"/>
+                                <MenuItem Header="Vocals: Instrumental" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterInstrumental, Mode=TwoWay}"/>
+                                <MenuItem Header="Vocals: Intro only" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterIntroOnly, Mode=TwoWay}"/>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -202,7 +208,14 @@
                     <PathIcon Data="{StaticResource icon_close}" Width="10" Height="10"/>
                 </StackPanel>
             </Button>
-            <Button Classes="secondary small" Command="{Binding ClearDuplicateFilterCommand}"
+                    <Button Classes="secondary small" Command="{Binding ClearVocalFilterCommand}"
+                            IsVisible="{Binding HasVocalFilter}" ToolTip.Tip="Remove the vocals filter">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{Binding VocalFilterLabel}"/>
+                            <PathIcon Data="{StaticResource icon_close}" Width="10" Height="10"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="secondary small" Command="{Binding ClearDuplicateFilterCommand}"
                             IsVisible="{Binding HasDuplicateFilter}" ToolTip.Tip="Stop showing only duplicates">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="Duplicates"/>
@@ -230,6 +243,7 @@
                                 <MenuItem Header="Format and bitrate" ToggleType="CheckBox" IsChecked="{Binding IsFormatColumnVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Forensics" ToggleType="CheckBox" IsChecked="{Binding IsForensicsColumnVisible, Mode=TwoWay}"/>
                                 <MenuItem Header="Duration" ToggleType="CheckBox" IsChecked="{Binding IsDurationColumnVisible, Mode=TwoWay}"/>
+                                <MenuItem Header="Vocals" ToggleType="CheckBox" IsChecked="{Binding IsVocalsColumnVisible, Mode=TwoWay}"/>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -271,6 +285,7 @@
                         <ColumnDefinition Width="*" MinWidth="180"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="110"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
@@ -363,6 +378,10 @@
                         <Thumb Tag="Preparation" Width="6" HorizontalAlignment="Right" Background="Transparent"
                                       Cursor="SizeWestEast" DragDelta="OnTrackColumnResizeDelta" DragCompleted="OnTrackColumnResizeCompleted"
                                       ToolTip.Tip="Drag to resize Prep"/>
+                    </Panel>
+                    <Panel Grid.Column="12" Width="64" IsVisible="{Binding ShowVocalsColumn}">
+                        <TextBlock Classes="col" Text="VOCALS" Margin="8,0"
+                                   ToolTip.Tip="Estimated vocal share from quick vocal scan (#674)"/>
                     </Panel>
                 </Grid>
         </Border>
@@ -483,6 +502,7 @@
                                 <ColumnDefinition Width="*" MinWidth="180"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -626,6 +646,20 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                            IsVisible="{Binding !HasPreparationRepairAction}"
                                            ToolTip.Tip="{Binding PreparationTooltip}"/>
+                            </Panel>
+
+                            <!-- V3 Library quick vocal scan bar (bar, not a pill; #674) -->
+                            <Panel Grid.Column="12" Width="64" VerticalAlignment="Center"
+                                   IsVisible="{ReflectionBinding $parent[UserControl].DataContext.ShowVocalsColumn}"
+                                   ToolTip.Tip="{Binding VocalScanTip}">
+                                <Border Width="44" Height="6" CornerRadius="3"
+                                        Background="{StaticResource BrushBg3}"
+                                        HorizontalAlignment="Left" Margin="8,0"
+                                        IsVisible="{Binding HasVocalScan}">
+                                    <Border Width="{Binding VocalBarWidth}" Height="6" CornerRadius="3"
+                                            Background="{StaticResource BrushAccent}"
+                                            HorizontalAlignment="Left"/>
+                                </Border>
                             </Panel>
                         </Grid>
 

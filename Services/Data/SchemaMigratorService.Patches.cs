@@ -3109,6 +3109,20 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 47b. Library quick vocal scan (#674): marks quick-scanned rows and intro-only vocals.
+            if (TableExists("audio_features") && !ColumnExists("audio_features", "VocalQuickScanned"))
+            {
+                _logger.LogInformation("Patching Schema: Adding VocalQuickScanned to audio_features...");
+                command.CommandText = @"ALTER TABLE ""audio_features"" ADD COLUMN ""VocalQuickScanned"" INTEGER NOT NULL DEFAULT 0;";
+                await command.ExecuteNonQueryAsync();
+            }
+            if (TableExists("audio_features") && !ColumnExists("audio_features", "VocalsOnlyInIntro"))
+            {
+                _logger.LogInformation("Patching Schema: Adding VocalsOnlyInIntro to audio_features...");
+                command.CommandText = @"ALTER TABLE ""audio_features"" ADD COLUMN ""VocalsOnlyInIntro"" INTEGER NOT NULL DEFAULT 0;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             // 48. Lyrics looked up per track (#676); a row without text means "none found".
             if (!TableExists("TrackLyrics"))
             {

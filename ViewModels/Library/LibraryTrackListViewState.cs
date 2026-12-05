@@ -24,6 +24,7 @@ public sealed class LibraryTrackListViewState
 
     public string? CamelotKeyFilter { get; set; }
     public string? QualityTierFilter { get; set; }
+    public string? VocalFilter { get; set; }
     public bool IsBouncerActive { get; set; }
     public string? VibeFilter { get; set; }
     public bool IsFilterFlac { get; set; }
@@ -68,6 +69,7 @@ public sealed class LibraryTrackListViewState
     public bool IsFormatColumnVisible { get; set; } = true;
     public bool IsForensicsColumnVisible { get; set; } = true;
     public bool IsDurationColumnVisible { get; set; } = true;
+    public bool IsVocalsColumnVisible { get; set; } = true;
 
     public double ArtistColumnWidth { get; set; } = TrackListColumnLayout.ArtistWidth;
     public double EnergyColumnWidth { get; set; } = TrackListColumnLayout.EnergyWidth;

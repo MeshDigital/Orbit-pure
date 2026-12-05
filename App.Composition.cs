@@ -766,6 +766,7 @@ public partial class App
 
         // ── Vocal activity (#285): on-demand vocal span/density from the Demucs vocal stem ──
         services.AddSingleton<Services.AudioAnalysis.IVocalActivityService, Services.AudioAnalysis.VocalActivityService>();
+        services.AddSingleton<Services.AudioAnalysis.IQuickVocalScanService, Services.AudioAnalysis.QuickVocalScanService>();
 
         // ── Edit Lab: stems + track editing (replaces the old, unreachable Stems page) ──
         // None of these do I/O in their constructors, so they can't poison the container.

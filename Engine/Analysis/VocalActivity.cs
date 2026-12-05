@@ -115,7 +115,15 @@ public static class VocalActivity
         features.VocalIntensity = result.Intensity;
         features.VocalDensityCurveJson = result.CurveJson;
         if (result.Sections != null)
+        {
             features.VocalSectionsJson = SectionsJson(result.Sections);
+            features.VocalQuickScanned = true;
+            double dur = features.TrackDuration > 0 ? features.TrackDuration : (result.EndSeconds ?? 0);
+            features.VocalsOnlyInIntro = result.Type != VocalType.Instrumental
+                && result.Sections.Count > 0
+                && dur > 0
+                && result.Sections.All(s => s.End <= dur * IntroOnlyCutoffFraction);
+        }
     }
 
     /// <summary>
@@ -325,6 +333,101 @@ public static class VocalActivity
         for (var i = start; i < start + length; i++)
             if (!voiced[i]) return false;
         return true;
+    }
+
+    // ── #674 V3: Library quick vocal scan (strided chunks) ──────────────────────────────────
+
+    /// <summary>Default chunk stride for quick scan: separate every 3rd 7.8 s chunk (~1/3–1/4 cost).</summary>
+    public const int QuickScanChunkStride = 3;
+
+    /// <summary>
+    /// Initial uncalibrated quick-scan threshold: share &lt; this → Instrumental, ≥ this → VocalChops ("Some vocals").
+    /// Pending calibration against ~50 owner-labelled tracks (#674).
+    /// </summary>
+    public const float QuickScanSomeVocalsThreshold = 0.05f;
+
+    /// <summary>
+    /// Initial uncalibrated quick-scan threshold: share ≥ this → LeadVocal ("Vocal").
+    /// Pending calibration against ~50 owner-labelled tracks (#674).
+    /// </summary>
+    public const float QuickScanVocalThreshold = 0.30f;
+
+    /// <summary>Tracks whose voiced frames all lie within the first 35% of duration are flagged as intro-only vocals.</summary>
+    public const double IntroOnlyCutoffFraction = 0.35;
+
+    public sealed record QuickVocalScanResult(
+        float VocalShare,
+        VocalType Class,
+        bool VocalsOnlyInIntro,
+        int ChunksSampled,
+        int TotalChunks);
+
+    /// <summary>
+    /// Estimates vocal share, class (<see cref="VocalType.Instrumental"/> / <see cref="VocalType.VocalChops"/> /
+    /// <see cref="VocalType.LeadVocal"/>), and intro-only status from strided separated chunks (#674).
+    /// Uses the same stem-vs-mix frame rule (<see cref="ShareOfMixDb"/>, <see cref="VocalFloorDb"/>) as full measurement.
+    /// </summary>
+    public static QuickVocalScanResult FromStridedChunks(
+        IReadOnlyList<(double StartSeconds, IReadOnlyList<double> VocalDb, IReadOnlyList<double> MixDb)> chunks,
+        double trackDurationSeconds,
+        int totalChunks,
+        float someVocalsThreshold = QuickScanSomeVocalsThreshold,
+        float vocalThreshold = QuickScanVocalThreshold)
+    {
+        if (chunks is null || chunks.Count == 0)
+            return new QuickVocalScanResult(0f, VocalType.Instrumental, false, 0, totalChunks);
+
+        int totalFrames = 0;
+        int voicedFrames = 0;
+        double lastVoicedSecond = 0;
+
+        foreach (var (startSec, vocalDb, mixDb) in chunks)
+        {
+            int n = Math.Min(vocalDb.Count, mixDb.Count);
+            if (n == 0) continue;
+
+            var voiced = new bool[n];
+            for (int f = 0; f < n; f++)
+                voiced[f] = vocalDb[f] - mixDb[f] >= ShareOfMixDb && vocalDb[f] >= VocalFloorDb;
+
+            // Reuse the section filter inside each chunk so stray single-frame bleed doesn't count.
+            var sections = Sections(voiced, FrameSeconds);
+            foreach (var sec in sections)
+            {
+                int secFrames = Math.Max(1, (int)Math.Round(sec.Length / FrameSeconds));
+                voicedFrames += secFrames;
+                double endSec = startSec + sec.End;
+                if (endSec > lastVoicedSecond) lastVoicedSecond = endSec;
+            }
+            totalFrames += n;
+        }
+
+        float share = totalFrames > 0 ? Math.Clamp(voicedFrames / (float)totalFrames, 0f, 1f) : 0f;
+        var vocalClass = ClassifyQuickScan(share, someVocalsThreshold, vocalThreshold);
+        bool introOnly = vocalClass != VocalType.Instrumental
+            && trackDurationSeconds > 0
+            && lastVoicedSecond > 0
+            && lastVoicedSecond <= trackDurationSeconds * IntroOnlyCutoffFraction;
+
+        return new QuickVocalScanResult(share, vocalClass, introOnly, chunks.Count, totalChunks);
+    }
+
+    /// <summary>Classifies a quick-scan vocal share into Instrumental / Some vocals (VocalChops) / Vocal (LeadVocal).</summary>
+    public static VocalType ClassifyQuickScan(
+        float vocalShare,
+        float someVocalsThreshold = QuickScanSomeVocalsThreshold,
+        float vocalThreshold = QuickScanVocalThreshold) =>
+        vocalShare < someVocalsThreshold ? VocalType.Instrumental
+        : vocalShare < vocalThreshold ? VocalType.VocalChops
+        : VocalType.LeadVocal;
+
+    /// <summary>Applies quick-scan fields onto <paramref name="features"/> without overwriting full-pass sections.</summary>
+    public static void ApplyQuickScan(QuickVocalScanResult result, AudioFeaturesEntity features)
+    {
+        features.VocalDensity = result.VocalShare;
+        features.DetectedVocalType = result.Class;
+        features.VocalsOnlyInIntro = result.VocalsOnlyInIntro;
+        features.VocalQuickScanned = true;
     }
 
     private static float DbToLinear(float db) => (float)Math.Pow(10.0, db / 20.0);

@@ -744,16 +744,67 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     {
         nameof(SearchText), nameof(IsFilterAll), nameof(IsFilterDownloaded), nameof(IsFilterPending),
         nameof(IsFilterNeedsReview), nameof(IsFilterLiked), nameof(CamelotKeyFilter), nameof(QualityTierFilter),
-        nameof(IsBouncerActive), nameof(VibeFilter), nameof(IsFilterFlac), nameof(IsFilterMp3), nameof(IsFilterWav),
+        nameof(VocalFilter), nameof(IsBouncerActive), nameof(VibeFilter), nameof(IsFilterFlac), nameof(IsFilterMp3), nameof(IsFilterWav),
         nameof(IsFilterLossless), nameof(IsFilterQualityGold), nameof(IsFilterQualityVerified),
         nameof(IsFilterQualityReview), nameof(GenreFilter), nameof(DuplicateHashesFilter), nameof(FilterArtist), nameof(FilterTitle),
     };
+
+    private string? _vocalFilter;
+    /// <summary>V3 quick vocal scan filter (#674): null = All, "Vocal", "SomeVocals", "Instrumental", "IntroOnly".</summary>
+    public string? VocalFilter
+    {
+        get => _vocalFilter;
+        set
+        {
+            if (_vocalFilter == value) return;
+            this.RaiseAndSetIfChanged(ref _vocalFilter, value);
+            this.RaisePropertyChanged(nameof(HasVocalFilter));
+            this.RaisePropertyChanged(nameof(VocalFilterLabel));
+            this.RaisePropertyChanged(nameof(IsVocalFilterAll));
+            this.RaisePropertyChanged(nameof(IsVocalFilterVocal));
+            this.RaisePropertyChanged(nameof(IsVocalFilterSomeVocals));
+            this.RaisePropertyChanged(nameof(IsVocalFilterInstrumental));
+            this.RaisePropertyChanged(nameof(IsVocalFilterIntroOnly));
+        }
+    }
+
+    public bool HasVocalFilter => !string.IsNullOrEmpty(_vocalFilter);
+    public string VocalFilterLabel => _vocalFilter switch
+    {
+        "Vocal" => "Vocals: Vocal",
+        "SomeVocals" => "Vocals: Some vocals",
+        "Instrumental" => "Vocals: Instrumental",
+        "IntroOnly" => "Vocals: Intro only",
+        _ => string.Empty
+    };
+    public bool IsVocalFilterAll { get => string.IsNullOrEmpty(_vocalFilter); set { if (value) VocalFilter = null; } }
+    public bool IsVocalFilterVocal { get => _vocalFilter == "Vocal"; set { if (value) VocalFilter = "Vocal"; } }
+    public bool IsVocalFilterSomeVocals { get => _vocalFilter == "SomeVocals"; set { if (value) VocalFilter = "SomeVocals"; } }
+    public bool IsVocalFilterInstrumental { get => _vocalFilter == "Instrumental"; set { if (value) VocalFilter = "Instrumental"; } }
+    public bool IsVocalFilterIntroOnly { get => _vocalFilter == "IntroOnly"; set { if (value) VocalFilter = "IntroOnly"; } }
+
+    /// <summary>Matches a track against the V3 quick vocal scan filter (#674).</summary>
+    internal static bool MatchesVocalFilter(PlaylistTrackViewModel track, string filter)
+    {
+        if (!track.HasVocalScan) return false;
+        return filter switch
+        {
+            "Vocal" => track.QuickScanVocalClass is Models.VocalType.LeadVocal or Models.VocalType.FullLyrics or Models.VocalType.Acapella or Models.VocalType.SpokenWord,
+            "SomeVocals" => track.QuickScanVocalClass is Models.VocalType.VocalChops or Models.VocalType.SparseVocals or Models.VocalType.HookOnly,
+            "Instrumental" => track.QuickScanVocalClass == Models.VocalType.Instrumental,
+            "IntroOnly" => track.VocalsOnlyInIntro,
+            _ => true
+        };
+    }
+
+    public System.Windows.Input.ICommand ClearVocalFilterCommand { get; private set; } = null!;
 
     /// <summary>True when anything narrows the list. Drives the toolbar's "Clear" button and the
     /// "no matches" empty state (vs. the "this playlist is empty" one).</summary>
     public bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(_searchText) || !_isFilterAll || _isFilterLiked || _isFilterNeedsReview
         || !string.IsNullOrEmpty(_camelotKeyFilter) || !string.IsNullOrEmpty(_qualityTierFilter)
+        || !string.IsNullOrEmpty(_vocalFilter)
         || _isBouncerActive || !string.IsNullOrEmpty(_vibeFilter)
         || _isFilterFlac || _isFilterMp3 || _isFilterWav || _isFilterLossless
         || _isFilterQualityGold || _isFilterQualityVerified || _isFilterQualityReview
@@ -786,6 +837,15 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         _isBouncerActive = false; this.RaisePropertyChanged(nameof(IsBouncerActive));
         _vibeFilter = null; this.RaisePropertyChanged(nameof(VibeFilter));
         _camelotKeyFilter = null; this.RaisePropertyChanged(nameof(CamelotKeyFilter)); this.RaisePropertyChanged(nameof(HasCamelotKeyFilter));
+        _vocalFilter = null;
+        this.RaisePropertyChanged(nameof(VocalFilter));
+        this.RaisePropertyChanged(nameof(HasVocalFilter));
+        this.RaisePropertyChanged(nameof(VocalFilterLabel));
+        this.RaisePropertyChanged(nameof(IsVocalFilterAll));
+        this.RaisePropertyChanged(nameof(IsVocalFilterVocal));
+        this.RaisePropertyChanged(nameof(IsVocalFilterSomeVocals));
+        this.RaisePropertyChanged(nameof(IsVocalFilterInstrumental));
+        this.RaisePropertyChanged(nameof(IsVocalFilterIntroOnly));
         _qualityTierFilter = null; this.RaisePropertyChanged(nameof(QualityTierFilter));
         this.RaisePropertyChanged(nameof(IsTierLosslessFilter));
         this.RaisePropertyChanged(nameof(IsTierHighFilter));
@@ -895,6 +955,19 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         else if (IsScrolledDown && offsetY < 8) IsScrolledDown = false;
     }
 
+    private bool _isVocalsColumnVisible = true;
+    public bool IsVocalsColumnVisible
+    {
+        get => _isVocalsColumnVisible;
+        set
+        {
+            if (this.RaiseAndSetIfChanged(ref _isVocalsColumnVisible, value) == value)
+                this.RaisePropertyChanged(nameof(ShowVocalsColumn));
+        }
+    }
+
+    public bool ShowVocalsColumn => _isVocalsColumnVisible && _columns.Energy;
+
     public bool ShowEnergyColumn => _columns.Energy;
     public bool ShowFormatColumn => _columns.Format;
     public bool ShowForensicsColumn => _columns.Forensics;
@@ -924,6 +997,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         if (fitted == _columns) return;
         _columns = fitted;
         this.RaisePropertyChanged(nameof(ShowEnergyColumn));
+        this.RaisePropertyChanged(nameof(ShowVocalsColumn));
         this.RaisePropertyChanged(nameof(ShowFormatColumn));
         this.RaisePropertyChanged(nameof(ShowForensicsColumn));
         this.RaisePropertyChanged(nameof(ShowDurationColumn));
@@ -1118,6 +1192,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         ClearFiltersCommand = ReactiveCommand.Create(ClearFilters);
         RetryLoadTracksCommand = ReactiveCommand.Create(RefreshFilteredTracks);
         ClearCamelotKeyFilterCommand = ReactiveCommand.Create(() => { CamelotKeyFilter = null; });
+        ClearVocalFilterCommand = ReactiveCommand.Create(() => { VocalFilter = null; });
         ClearGenreFilterCommand = ReactiveCommand.Create(() => { GenreFilter = null; });
         ClearDuplicateFilterCommand = ReactiveCommand.Create(() => { DuplicateHashesFilter = null; RefreshFilteredTracks(); });
 
@@ -1690,6 +1765,12 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                 _ => true
             };
             if (!tierMatch) return false;
+        }
+
+        // V3 Quick vocal scan filter (#674)
+        if (!string.IsNullOrEmpty(VocalFilter))
+        {
+            if (!MatchesVocalFilter(track, VocalFilter)) return false;
         }
 
         // Format Filters

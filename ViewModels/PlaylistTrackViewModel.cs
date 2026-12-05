@@ -736,6 +736,28 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         <= 0.25 => "Instrumental",
         _ => "Mixed"
     };
+
+    // V3 Library quick vocal scan (#674): bar width (not a pill) + tooltip + filter helpers.
+    public bool HasVocalScan => Model.VocalQuickScanned;
+    public double VocalShare => Math.Clamp(Model.VocalDensity ?? 0.0, 0.0, 1.0);
+    public double VocalBarWidth => HasVocalScan ? Math.Max(2.0, VocalShare * 44.0) : 0.0;
+    public bool VocalsOnlyInIntro => Model.VocalsOnlyInIntro;
+    public VocalType QuickScanVocalClass => Model.DetectedVocalType ?? VocalType.Unknown;
+    public string VocalScanTip
+    {
+        get
+        {
+            if (!HasVocalScan) return "Vocals not scanned yet";
+            string cls = QuickScanVocalClass switch
+            {
+                VocalType.LeadVocal or VocalType.FullLyrics or VocalType.Acapella or VocalType.SpokenWord => "Vocal",
+                VocalType.VocalChops or VocalType.SparseVocals or VocalType.HookOnly => "Some vocals",
+                _ => "Instrumental"
+            };
+            string intro = VocalsOnlyInIntro ? " (intro only)" : "";
+            return $"{cls} · {Math.Round(VocalShare * 100):0}%{intro}";
+        }
+    }
     public IReadOnlyList<double> EnergyCurvePoints => BuildEnergyCurvePoints();
     public IReadOnlyList<PhraseSegment> PhraseSegments => BuildPhraseSegments();
     public bool HasPhraseSegments => (Model.CanonicalDuration ?? 0) > 0;
