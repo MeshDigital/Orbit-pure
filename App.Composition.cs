@@ -640,6 +640,9 @@ public partial class App
         // Vault (#632): back the library up to a drive the user owns.
         services.AddSingleton<Services.Vault.VaultLocalState>();
         services.AddSingleton<Services.Vault.VaultService>();
+        // Gig edits come home (#632 phase 2): a laptop sends its edits, the main computer reviews them.
+        services.AddSingleton<Services.Vault.IGigEditApplier, Services.Vault.GigEditApplier>();
+        services.AddSingleton<Services.Vault.VaultGigEditService>();
         // Exact-duplicate review (#238): merge via DuplicateTrackCleanupService, opt-in Recycle Bin.
         services.AddSingleton<Services.Library.Maintenance.IFileRecycler, Services.Library.Maintenance.ShellFileRecycler>();
         services.AddSingleton<Services.Library.Maintenance.ExactDuplicateResolver>();
