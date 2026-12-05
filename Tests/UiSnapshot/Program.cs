@@ -15,6 +15,7 @@ using SLSKDONET.Services.Intake;
 using SLSKDONET.Services.Vault;
 using SLSKDONET.ViewModels.Intake;
 using SLSKDONET.ViewModels.Vault;
+using SLSKDONET.Views;
 using SLSKDONET.Views.Avalonia;
 
 // Everything happens under a temp folder: never the user's library, config or Vault.
@@ -228,6 +229,41 @@ static void Vault(string output, string temp, int width, int height)
     page = new VaultPage(vm);
     Snap(page, vm.LoadAsync(), null, width, height, after: () => Wait(vm.PlanRestoreCommand.ExecuteAsync(null)),
         path2: Path.Combine(output, "vault-4-other-computer.png"));
+
+    // Selected playlists (#727): a USB stick chosen, two playlists ticked, one song not downloaded yet.
+    var usb = Directory.CreateDirectory(Path.Combine(temp, "USB")).FullName;
+    PlaylistTrack T(int i, bool downloaded = true) => new()
+    {
+        Id = Guid.NewGuid(), TrackUniqueHash = $"h{i}", Artist = "Artist", Title = $"Track {i}", SortOrder = i,
+        ResolvedFilePath = downloaded ? Path.Combine(music, "Artist", $"Track {i}.flac") : string.Empty,
+        Status = downloaded ? TrackStatus.Downloaded : TrackStatus.Missing,
+    };
+    var lists = new[]
+    {
+        (Job: new PlaylistJob { SourceTitle = "Friday warm-up", TotalTracks = 3 }, Tracks: new List<PlaylistTrack> { T(0), T(1), T(9, downloaded: false) }),
+        (Job: new PlaylistJob { SourceTitle = "Peak time", TotalTracks = 2 }, Tracks: new List<PlaylistTrack> { T(3), T(4) }),
+        (Job: new PlaylistJob { SourceTitle = "Sunday chill", TotalTracks = 1 }, Tracks: new List<PlaylistTrack> { T(5) }),
+    };
+    var library = FuncProxy.Create<ILibraryService>(new()
+    {
+        ["LoadAllPlaylistJobsAsync"] = _ => Task.FromResult(lists.Select(l => l.Job).ToList()),
+        ["LoadPlaylistTracksAsync"] = a => Task.FromResult(lists.First(l => l.Job.Id == (Guid)a![0]!).Tracks),
+    });
+    var dialogs = FuncProxy.Create<IDialogService>(new() { ["OpenFolderDialogAsync"] = _ => Task.FromResult<string?>(usb) });
+    var copy = new DriveCopyService(library, NullLogger<DriveCopyService>.Instance);
+    vm = new VaultViewModel(vault, local, dialogs, NullLogger<VaultViewModel>.Instance, null, copy);
+    page = new VaultPage(vm);
+    Snap(page, vm.LoadAsync(), null, width, height, after: () =>
+    {
+        vm.IsPlaylists = true;
+        Wait(vm.DriveCopy!.LoadAsync());
+        Wait(vm.DriveCopy.ChooseDriveCommand.ExecuteAsync(null));
+        vm.DriveCopy.Rows[0].IsChecked = true;
+        vm.DriveCopy.Rows[1].IsChecked = true;
+        Pump();
+        Thread.Sleep(300);
+        Pump();
+    }, path2: Path.Combine(output, "vault-5-selected-playlists.png"));
 }
 
 /// <summary>Settings → Components with this PC's real catalog (sandbox profile), then a download that fails.</summary>
@@ -324,6 +360,22 @@ public class NullProxy : DispatchProxy
         }
         return rt.IsValueType ? Activator.CreateInstance(rt) : null;
     }
+}
+
+/// <summary>An interface whose named methods run the given functions; everything else answers like <see cref="NullProxy"/>.</summary>
+public class FuncProxy : NullProxy
+{
+    private Dictionary<string, Func<object?[]?, object?>> _calls = new();
+
+    public static T Create<T>(Dictionary<string, Func<object?[]?, object?>> calls) where T : class
+    {
+        var proxy = DispatchProxy.Create<T, FuncProxy>();
+        ((FuncProxy)(object)proxy)._calls = calls;
+        return proxy;
+    }
+
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        method != null && _calls.TryGetValue(method.Name, out var call) ? call(args) : base.Invoke(method, args);
 }
 
 sealed class Factory : IDbContextFactory<AppDbContext>

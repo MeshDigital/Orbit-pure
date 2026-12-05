@@ -640,6 +640,7 @@ public partial class App
         // Vault (#632): back the library up to a drive the user owns.
         services.AddSingleton<Services.Vault.VaultLocalState>();
         services.AddSingleton<Services.Vault.VaultService>();
+        services.AddSingleton<Services.Vault.DriveCopyService>(); // #727: copy chosen playlists to a drive
         // Exact-duplicate review (#238): merge via DuplicateTrackCleanupService, opt-in Recycle Bin.
         services.AddSingleton<Services.Library.Maintenance.IFileRecycler, Services.Library.Maintenance.ShellFileRecycler>();
         services.AddSingleton<Services.Library.Maintenance.ExactDuplicateResolver>();

@@ -10,9 +10,10 @@
              Background="{StaticResource BrushBg1}"
              Foreground="{StaticResource BrushText0}">
 
-    <!-- Backup / Vault phase 1 (#632). Layout contract (DOCS/UI_DESIGN_SYSTEM.md):
-         header (title + last backup left; Back up now right) → status callouts
-         → Vault card (location, contents, change) → Restore card (preview first, then act). -->
+    <!-- Backup / Vault phase 1 (#632) + Copy to drive (#727). Layout contract (DOCS/UI_DESIGN_SYSTEM.md):
+         header (title + last backup left; one primary action right) → Everything / Selected playlists strip
+         → Everything: status callouts → Vault card → Restore card (preview first, then act)
+         → Selected playlists: drive card → playlists card. -->
 
     <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -23,18 +24,30 @@
                 <StackPanel Spacing="4">
                     <TextBlock Classes="h1" Text="Backup"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Classes="subtitle" Text="{Binding LastBackupText}" VerticalAlignment="Center" IsVisible="{Binding HasVault}"/>
+                        <TextBlock Classes="subtitle" Text="{Binding LastBackupText}" VerticalAlignment="Center" IsVisible="{Binding ShowVault}"/>
                         <Border Classes="fact warning" IsVisible="{Binding IsBackupOverdue}" VerticalAlignment="Center">
                             <TextBlock Text="{Binding OverdueText}"/>
                         </Border>
                     </StackPanel>
-                    <TextBlock Classes="subtitle" IsVisible="{Binding HasNoVault}"
-                               Text="Back up your music, cues, grids and playlists to a drive you own."/>
+                    <TextBlock Classes="subtitle" IsVisible="{Binding !ShowVault}" Text="{Binding SubtitleText}" TextWrapping="Wrap"/>
                 </StackPanel>
                 <Button Grid.Column="1" Classes="primary" Content="Back up now" Command="{Binding BackupCommand}"
-                        IsVisible="{Binding HasVault}" VerticalAlignment="Top"
+                        IsVisible="{Binding ShowVault}" VerticalAlignment="Top"
                         ToolTip.Tip="Copy new and changed music plus a snapshot of your library database to the Vault, then check the copies."/>
+                <Button Grid.Column="1" Classes="primary" Content="Copy to drive" Command="{Binding DriveCopy.CopyCommand, FallbackValue={x:Null}}"
+                        IsVisible="{Binding IsPlaylists}" VerticalAlignment="Top"
+                        ToolTip.Tip="Copy the ticked playlists' songs that aren't on the drive yet (or changed), with a playlist file for each."/>
             </Grid>
+
+            <!-- One tool, two choices (#727) -->
+            <Border Classes="segmented" HorizontalAlignment="Left" IsVisible="{Binding CanCopyPlaylists}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <RadioButton Classes="chip" GroupName="backup-mode" Content="Everything" IsChecked="{Binding IsEverything}"
+                                 ToolTip.Tip="The full backup: all music, playlists, cues, grids and ratings. Restores on any computer."/>
+                    <RadioButton Classes="chip" GroupName="backup-mode" Content="Selected playlists" IsChecked="{Binding IsPlaylists}"
+                                 ToolTip.Tip="Copy chosen playlists to a USB stick, SSD, phone or MP3 player."/>
+                </StackPanel>
+            </Border>
 
             <!-- Status -->
             <Border Classes="callout info" IsVisible="{Binding IsBusy}">
@@ -58,7 +71,7 @@
             </Border>
 
             <!-- Vault -->
-            <Border Classes="card" Padding="16" IsVisible="{Binding HasVault}">
+            <Border Classes="card" Padding="16" IsVisible="{Binding ShowVault}">
                 <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Classes="h3" Text="Vault"/>
@@ -110,7 +123,7 @@
             </Border>
 
             <!-- Restore -->
-            <Border Classes="card" Padding="16" IsVisible="{Binding HasSnapshot}">
+            <Border Classes="card" Padding="16" IsVisible="{Binding ShowRestore}">
                 <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Classes="h3" Text="Restore"/>
@@ -168,11 +181,92 @@
                     </Border>
                 </StackPanel>
             </Border>
+
+            <!-- Selected playlists (#727) -->
+            <Panel IsVisible="{Binding IsPlaylists}">
+            <StackPanel Spacing="16" DataContext="{Binding DriveCopy}" x:DataType="vmVault:DriveCopyViewModel">
+                <Border Classes="callout info" IsVisible="{Binding IsBusy}">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                        <TextBlock Classes="body-sm mono" Text="{Binding ProgressText}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="secondary small" Content="Pause" Command="{Binding PauseCommand}"
+                                ToolTip.Tip="Stop for now. Everything already copied stays on the drive."/>
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption mono" Text="{Binding CurrentFile}"
+                                   TextTrimming="PrefixCharacterEllipsis" Margin="0,4,0,0"/>
+                        <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0" Minimum="0" Maximum="1" Value="{Binding Progress}"/>
+                    </Grid>
+                </Border>
+                <Border Classes="callout error" IsVisible="{Binding HasError}">
+                    <TextBlock Classes="body-sm" Text="{Binding ErrorText}" TextWrapping="Wrap"/>
+                </Border>
+                <Border Classes="callout" IsVisible="{Binding HasHealthyResult}">
+                    <TextBlock Classes="body-sm" Text="{Binding ResultText}" TextWrapping="Wrap"/>
+                </Border>
+                <Border Classes="callout warning" IsVisible="{Binding HasWarningResult}">
+                    <TextBlock Classes="body-sm" Text="{Binding ResultText}" TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Drive -->
+                <Border Classes="card" Padding="16">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="h3" Text="Drive"/>
+                            <Button Grid.Column="1" Classes="secondary small" Content="Choose drive…" Command="{Binding ChooseDriveCommand}"
+                                    ToolTip.Tip="A USB stick, SSD, phone or MP3 player (or any folder). Not the backup drive's ORBIT Vault folder."/>
+                        </Grid>
+                        <TextBlock Classes="body-sm mono" Text="{Binding DriveText}" TextTrimming="PrefixCharacterEllipsis"
+                                   ToolTip.Tip="{Binding DriveText}"/>
+                        <TextBlock Classes="caption" TextWrapping="Wrap"
+                                   Text="Each playlist gets a folder with its songs and a playlist file that phones, MP3 players and other computers open. Copying again only adds what's new or changed; nothing on the drive is deleted. The drive remembers its playlists for next time."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Playlists -->
+                <Border Classes="card" Padding="16">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                            <TextBlock Classes="h3" Text="Playlists" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding CheckedText}" Margin="8,0,0,0"
+                                       VerticalAlignment="Center" IsVisible="{Binding HasChecked}"/>
+                            <Button Grid.Column="2" Classes="ghost small" Content="Clear" Command="{Binding ClearCommand}"
+                                    IsVisible="{Binding HasChecked}" Margin="0,0,8,0" ToolTip.Tip="Untick every playlist"/>
+                            <TextBox Grid.Column="3" Classes="search small" Watermark="Search playlists" Width="220"
+                                     Text="{Binding Search}" IsVisible="{Binding HasPlaylists}"/>
+                        </Grid>
+                        <TextBlock Classes="caption" Text="Loading playlists…" IsVisible="{Binding IsLoading}"/>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasNoPlaylists}"
+                                   Text="No playlists yet. Make one in the Library, then copy it here."/>
+                        <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasPlaylists}">
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vmVault:DriveCopyPlaylistRow">
+                                        <CheckBox IsChecked="{Binding IsChecked}" IsVisible="{Binding IsShown}" MinHeight="32">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Classes="body-sm" Text="{Binding Title}" VerticalAlignment="Center"/>
+                                                <TextBlock Classes="caption mono" Text="{Binding TracksText}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Classes="body-sm mono" Text="{Binding PlanText}" TextWrapping="Wrap" IsVisible="{Binding HasPlan}"/>
+                        <Border Classes="fact warning" HorizontalAlignment="Left" IsVisible="{Binding PlanTooBig}">
+                            <TextBlock Text="Not enough space on the drive"/>
+                        </Border>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasHint}" Text="{Binding HintText}"/>
+                        <CheckBox IsChecked="{Binding RekordboxFile}" IsVisible="{Binding HasPlaylists}"
+                                  ToolTip.Tip="CDJs don't read this file directly: import it into Rekordbox, then use Rekordbox's Export to device.">
+                            <TextBlock Classes="caption" Text="Also write a Rekordbox file (PIONEER/rekordbox.xml) for preparing a DJ USB"/>
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            </Panel>
         </StackPanel>
     </ScrollViewer>
 
     <!-- No Vault yet: centred on the page, like Intake's start -->
-    <StackPanel Classes="empty-state" IsVisible="{Binding HasNoVault}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
+    <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoVault}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
         <PathIcon Data="{StaticResource icon_history}"/>
         <TextBlock Classes="h3" Text="Choose a backup drive"/>
         <TextBlock Classes="caption" TextWrapping="Wrap" TextAlignment="Center"
