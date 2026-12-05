@@ -285,6 +285,7 @@ public class ConfigManager
                 LabsMigrationNoteShown = bool.TryParse(config["Advanced:LabsMigrationNoteShown"], out var lmns) && lmns,
                 EnableKnowledgeAgents = !bool.TryParse(config["Advanced:EnableKnowledgeAgents"], out var eka) || eka, // Default true (#205 P4.6)
                 EnableRekordboxDbWrite = bool.TryParse(config["Advanced:EnableRekordboxDbWrite"], out var erdw) && erdw, // Default false (opt-in)
+                RekordboxRepointOnUpgrade = bool.TryParse(config["Advanced:RekordboxRepointOnUpgrade"], out var rrou) && rrou, // Default false (opt-in, #678)
             };
 
             // Apply defaults if loaded values are empty (for backward compatibility with old configs)
@@ -560,6 +561,7 @@ public class ConfigManager
         iniContent.AppendLine($"LabsMigrationNoteShown = {config.LabsMigrationNoteShown}");
         iniContent.AppendLine($"EnableKnowledgeAgents = {config.EnableKnowledgeAgents}");
         iniContent.AppendLine($"EnableRekordboxDbWrite = {config.EnableRekordboxDbWrite}");
+        iniContent.AppendLine($"RekordboxRepointOnUpgrade = {config.RekordboxRepointOnUpgrade}");
 
         lock (_saveLock)
         {
