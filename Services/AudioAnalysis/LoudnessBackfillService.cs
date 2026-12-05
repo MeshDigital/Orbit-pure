@@ -491,7 +491,7 @@ public sealed class LoudnessBackfillService : IDisposable
     private static void ApplyToFeatures(AudioFeaturesEntity features, float lufs)
     {
         features.LoudnessLUFS = lufs;
-        // EnergyScoringService's rule, which a legacy 0–1 value made true for nearly every track
+        // The analysis run's rule, which a legacy 0–1 value made true for nearly every track
         // with low dynamic complexity. Only re-derived when Essentia ran (DynamicComplexity set).
         if (lufs < 0f && features.DynamicComplexity > 0f)
             features.IsDynamicCompressed = features.DynamicComplexity < 2.0f && lufs > -7f;

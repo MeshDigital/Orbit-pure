@@ -271,62 +271,71 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // EnergyScoringService tests (Issue 1.4 / #22)
+    // EnergyScorer: one fixed-scale energy score (#697)
     // ─────────────────────────────────────────────────────────────────────────
 
-    public class EnergyScoringServiceTests
+    public class EnergyScorerTests
     {
-        private readonly EnergyScoringService _sut = new();
+        private const int Rate = 44100;
 
         [Fact]
-        public void Score_HighEnergyTrack_Returns8To10()
+        public void QuietPad_ScoresLow_AndWellBelowALoudKickTrack()
         {
-            var output = MakeLowLevelOutput(danceability: 0.95f, dynamicComplexity: 7f, rms: 0.8f);
-            var target = new AudioFeaturesEntity();
-            _sut.Score(output, target);
-            Assert.InRange(target.EnergyScore, 7, 10);
+            var pad = Sine(220, seconds: 20, amplitude: 0.03f);
+            var club = KicksAndNoise(seconds: 20, amplitude: 0.9f);
+
+            var calm = EnergyScorer.Score(pad, 1, pad, Rate);
+            var intense = EnergyScorer.Score(club, 1, club, Rate);
+
+            Assert.NotNull(calm);
+            Assert.NotNull(intense);
+            Assert.InRange(calm!.Score, 1, 3);
+            Assert.True(intense!.Score >= calm.Score + 3, $"loud kick track {intense.Score} vs quiet pad {calm.Score}");
+            Assert.Equal(intense.Score, Math.Clamp((int)Math.Round(intense.Energy * 10, MidpointRounding.AwayFromZero), 1, 10));
         }
 
         [Fact]
-        public void Score_LowEnergyTrack_Returns1To3()
+        public void Score_IsFixedScale_AnchorsMapToOneAndTen()
         {
-            var output = MakeLowLevelOutput(danceability: 0.1f, dynamicComplexity: 0.5f, rms: 0.05f);
-            var target = new AudioFeaturesEntity();
-            _sut.Score(output, target);
-            Assert.InRange(target.EnergyScore, 1, 4);
+            var lowest = new EnergyFeatures(-40, 0.0, 0, 0, 100, 0.0);
+            var highest = new EnergyFeatures(0, 1.0, 10, 10, 9000, 1.0);
+
+            Assert.Equal(1, EnergyScorer.Score(lowest).Score);
+            Assert.Equal(10, EnergyScorer.Score(highest).Score);
+            // Same features, same score: nothing depends on other tracks or on call order.
+            Assert.Equal(EnergyScorer.Score(highest), EnergyScorer.Score(highest) with { });
         }
 
         [Fact]
-        public void Score_WritesEnergyAndEnergyScore()
+        public void SilenceOrTooShort_ReturnsNull()
         {
-            var output = MakeLowLevelOutput(danceability: 0.5f, dynamicComplexity: 3f, rms: 0.3f);
-            var target = new AudioFeaturesEntity();
-            _sut.Score(output, target);
-            Assert.InRange(target.Energy, 0f, 1f);
-            Assert.InRange(target.EnergyScore, 1, 10);
+            var silence = new float[Rate * 5];
+            Assert.Null(EnergyScorer.Score(silence, 1, silence, Rate));
+            var blip = Sine(440, seconds: 0.05, amplitude: 0.5f);
+            Assert.Null(EnergyScorer.Score(blip, 1, blip, Rate));
         }
 
-        [Fact]
-        public void Score_DynamicallyCompressed_FlagsEntity()
+        private static float[] Sine(double freq, double seconds, float amplitude)
         {
-            // DynamicComplexity < 2 and LoudnessLUFS > -7 → over-compressed flag
-            var output = MakeLowLevelOutput(danceability: 0.8f, dynamicComplexity: 1.5f, rms: 0.4f);
-            var target = new AudioFeaturesEntity { LoudnessLUFS = -6f };
-            _sut.Score(output, target);
-            Assert.True(target.IsDynamicCompressed);
+            var x = new float[(int)(Rate * seconds)];
+            for (int i = 0; i < x.Length; i++) x[i] = amplitude * (float)Math.Sin(2 * Math.PI * freq * i / Rate);
+            return x;
         }
 
-        private static EssentiaOutput MakeLowLevelOutput(
-            float danceability, float dynamicComplexity, float rms)
-            => new()
+        private static float[] KicksAndNoise(double seconds, float amplitude)
+        {
+            var rng = new Random(7);
+            var x = new float[(int)(Rate * seconds)];
+            int beat = (int)(Rate * 60.0 / 128.0);
+            for (int i = 0; i < x.Length; i++)
             {
-                Rhythm   = new RhythmData { Danceability = danceability },
-                LowLevel = new LowLevelData
-                {
-                    DynamicComplexity = dynamicComplexity,
-                    Rms = new StatsData { Mean = rms },
-                }
-            };
+                int p = i % beat;
+                double kick = Math.Sin(2 * Math.PI * 55 * i / Rate) * Math.Exp(-p / (Rate * 0.12));
+                double hiss = (rng.NextDouble() * 2 - 1) * 0.5;
+                x[i] = (float)Math.Clamp(amplitude * (0.8 * kick + hiss), -1, 1);
+            }
+            return x;
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
