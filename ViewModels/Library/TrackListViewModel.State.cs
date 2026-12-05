@@ -27,12 +27,12 @@ public partial class TrackListViewModel
         nameof(SearchText), nameof(FilterArtist), nameof(FilterTitle),
         nameof(IsFilterAll), nameof(IsFilterDownloaded), nameof(IsFilterPending),
         nameof(IsFilterNeedsReview), nameof(IsFilterLiked), nameof(CamelotKeyFilter),
-        nameof(QualityTierFilter), nameof(IsBouncerActive), nameof(VibeFilter),
+        nameof(QualityTierFilter), nameof(VocalFilter), nameof(IsBouncerActive), nameof(VibeFilter),
         nameof(IsFilterFlac), nameof(IsFilterMp3), nameof(IsFilterWav), nameof(IsFilterLossless),
         nameof(IsFilterQualityGold), nameof(IsFilterQualityVerified), nameof(IsFilterQualityReview),
         nameof(GenreFilter), nameof(DuplicateHashesFilter), nameof(SortColumn), nameof(SortDescending),
         nameof(IsColumnFilterStripVisible), nameof(IsFormatColumnVisible),
-        nameof(IsForensicsColumnVisible), nameof(IsDurationColumnVisible),
+        nameof(IsForensicsColumnVisible), nameof(IsDurationColumnVisible), nameof(IsVocalsColumnVisible),
         nameof(ArtistColumnWidth), nameof(EnergyColumnWidth), nameof(FormatColumnWidth),
         nameof(ForensicsColumnWidth), nameof(DurationColumnWidth), nameof(RatingColumnWidth),
         nameof(PreparationColumnWidth),
@@ -130,6 +130,7 @@ public partial class TrackListViewModel
             IsFilterLiked = _isFilterLiked,
             CamelotKeyFilter = _camelotKeyFilter,
             QualityTierFilter = _qualityTierFilter,
+            VocalFilter = _vocalFilter,
             IsBouncerActive = _isBouncerActive,
             VibeFilter = _vibeFilter,
             IsFilterFlac = _isFilterFlac,
@@ -146,6 +147,7 @@ public partial class TrackListViewModel
             IsFormatColumnVisible = _isFormatColumnVisible,
             IsForensicsColumnVisible = _isForensicsColumnVisible,
             IsDurationColumnVisible = _isDurationColumnVisible,
+            IsVocalsColumnVisible = _isVocalsColumnVisible,
             ArtistColumnWidth = _artistColumnWidth,
             EnergyColumnWidth = _energyColumnWidth,
             FormatColumnWidth = _formatColumnWidth,
@@ -176,6 +178,7 @@ public partial class TrackListViewModel
             _isFilterLiked = state.IsFilterLiked;
             _camelotKeyFilter = state.CamelotKeyFilter;
             _qualityTierFilter = state.QualityTierFilter;
+            _vocalFilter = state.VocalFilter;
             _isBouncerActive = state.IsBouncerActive;
             _vibeFilter = state.VibeFilter;
             _isFilterFlac = state.IsFilterFlac;
@@ -195,6 +198,7 @@ public partial class TrackListViewModel
             _isFormatColumnVisible = state.IsFormatColumnVisible;
             _isForensicsColumnVisible = state.IsForensicsColumnVisible;
             _isDurationColumnVisible = state.IsDurationColumnVisible;
+            _isVocalsColumnVisible = state.IsVocalsColumnVisible;
             _artistColumnWidth = state.ArtistColumnWidth;
             _energyColumnWidth = state.EnergyColumnWidth;
             _formatColumnWidth = state.FormatColumnWidth;
@@ -207,6 +211,14 @@ public partial class TrackListViewModel
             foreach (var name in ViewStatePropertyNames) this.RaisePropertyChanged(name);
             this.RaisePropertyChanged(nameof(HasActiveFilters));
             this.RaisePropertyChanged(nameof(HasCamelotKeyFilter));
+            this.RaisePropertyChanged(nameof(HasVocalFilter));
+            this.RaisePropertyChanged(nameof(VocalFilterLabel));
+            this.RaisePropertyChanged(nameof(IsVocalFilterAll));
+            this.RaisePropertyChanged(nameof(IsVocalFilterVocal));
+            this.RaisePropertyChanged(nameof(IsVocalFilterSomeVocals));
+            this.RaisePropertyChanged(nameof(IsVocalFilterInstrumental));
+            this.RaisePropertyChanged(nameof(IsVocalFilterIntroOnly));
+            this.RaisePropertyChanged(nameof(ShowVocalsColumn));
             this.RaisePropertyChanged(nameof(HasDuplicateFilter));
             this.RaisePropertyChanged(nameof(HasGenreFilter));
             this.RaisePropertyChanged(nameof(GenreFilterLabel));

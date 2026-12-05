@@ -323,6 +323,12 @@ public class PlaylistTrack
 
     public float[] VocalDensityCurve { get; set; } = Array.Empty<float>();
 
+    /// <summary>V3 quick vocal scan share (0..1) and class (#674).</summary>
+    public double? VocalDensity { get; set; }
+    public VocalType? DetectedVocalType { get; set; }
+    public bool VocalQuickScanned { get; set; }
+    public bool VocalsOnlyInIntro { get; set; }
+
     public double Duration => (CanonicalDuration ?? 0) / 1000.0;
 }
 

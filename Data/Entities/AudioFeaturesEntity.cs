@@ -641,6 +641,12 @@ public class AudioFeaturesEntity
     /// </summary>
     public string? VocalSectionsJson { get; set; }
 
+    /// <summary>True once V3 quick vocal scan (#674) or full vocal pass has populated <see cref="VocalDensity"/> and <see cref="DetectedVocalType"/>.</summary>
+    public bool VocalQuickScanned { get; set; }
+
+    /// <summary>True when singing was detected only in the intro (first 35% of the track, #674).</summary>
+    public bool VocalsOnlyInIntro { get; set; }
+
 
     /// <summary>
     /// Phase 17: Persisted DJ Cue Points (JSON blob).
