@@ -1682,6 +1682,35 @@ public class TrackRepository : ITrackRepository
         }
     }
 
+    public async Task UpdateManualEnergyAsync(string trackHash, int? energy)
+    {
+        if (energy is < 1 or > 10)
+            throw new ArgumentOutOfRangeException(nameof(energy), energy, "Energy set by hand is 1 to 10, or null to clear it.");
+
+        await _writeSemaphore.WaitAsync();
+        try
+        {
+            using var context = new AppDbContext();
+
+            var entry = await context.LibraryEntries.FindAsync(trackHash);
+            if (entry != null) entry.ManualEnergy = energy;
+
+            var tr = await context.Tracks.FindAsync(trackHash);
+            if (tr != null) tr.ManualEnergy = energy;
+
+            var tracks = await context.PlaylistTracks
+                .Where(t => t.TrackUniqueHash == trackHash)
+                .ToListAsync();
+            foreach (var t in tracks) t.ManualEnergy = energy;
+
+            await context.SaveChangesAsync();
+        }
+        finally
+        {
+            _writeSemaphore.Release();
+        }
+    }
+
     public async Task UpdateColorTagAsync(string trackHash, string? colorTag)
     {
         await _writeSemaphore.WaitAsync();

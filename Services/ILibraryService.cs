@@ -336,6 +336,9 @@ public interface ILibraryService
     Task UpdateRatingAsync(string trackHash, int rating);
     Task UpdateColorTagAsync(string trackHash, string? colorTag);
 
+    /// <summary>Energy set by hand (1-10, null clears it) for a track across Library, Tracks and PlaylistTracks.</summary>
+    Task UpdateManualEnergyAsync(string trackHash, int? energy);
+
     /// <summary>Writes a corrected BPM (and ManualBPM) for a track across Library, Tracks and PlaylistTracks.</summary>
     Task UpdateBpmAsync(string trackHash, double bpm);
 

@@ -440,6 +440,21 @@
                         <Separator/>
                         <MenuItem Header="Clear colour" Command="{Binding Operations.SetColorTagCommand}" CommandParameter=""/>
                     </MenuItem>
+                    <MenuItem Header="Set energy"
+                              ToolTip.Tip="Your own energy rating, 1 (calm) to 10 (peak time). It is shown instead of the measured energy.">
+                        <MenuItem Header="10" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="10"/>
+                        <MenuItem Header="9" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="9"/>
+                        <MenuItem Header="8" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="8"/>
+                        <MenuItem Header="7" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="7"/>
+                        <MenuItem Header="6" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="6"/>
+                        <MenuItem Header="5" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="5"/>
+                        <MenuItem Header="4" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="4"/>
+                        <MenuItem Header="3" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="3"/>
+                        <MenuItem Header="2" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="2"/>
+                        <MenuItem Header="1" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter="1"/>
+                        <Separator/>
+                        <MenuItem Header="Use measured energy" Command="{Binding Operations.SetManualEnergyCommand}" CommandParameter=""/>
+                    </MenuItem>
                     <MenuItem Header="Write cues to Serato tags">
                         <MenuItem Header="Add ORBIT cues (keep Serato's)" Command="{Binding Operations.WriteSeratoCuesCommand}" CommandParameter="keep"/>
                         <MenuItem Header="Replace all cues with ORBIT's…" Command="{Binding Operations.WriteSeratoCuesCommand}" CommandParameter="replace"/>
