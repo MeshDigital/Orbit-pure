@@ -140,6 +140,7 @@ public partial class LibraryService
             Label = entity.Label,
             Comments = entity.Comments,
             ColorTag = entity.ColorTag,
+            ManualEnergy = entity.ManualEnergy,
             MoodTag = !string.IsNullOrEmpty(entity.MoodTag) ? entity.MoodTag : entity.AudioFeatures?.MoodTag,
             MoodConfidence = entity.AudioFeatures?.MoodConfidence,
             PrimaryGenre = entity.PrimaryGenre,

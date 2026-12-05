@@ -104,6 +104,8 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>New Edit Lab project with the track as its base, then shows the Edit Lab.</summary>
     public System.Windows.Input.ICommand OpenInEditLabCommand { get; }
     public System.Windows.Input.ICommand SetColorTagCommand { get; }
+    /// <summary>Parameter "1"-"10" sets the energy by hand on the selected tracks; "" clears it.</summary>
+    public System.Windows.Input.ICommand SetManualEnergyCommand { get; }
     public System.Windows.Input.ICommand RegenerateCuesCommand { get; }
     public System.Windows.Input.ICommand RefreshBpmFromTagsCommand { get; }
     /// <summary>Parameter "keep" (default) or "replace" — see <see cref="Services.Integrations.Serato.SeratoWriteMode"/>.</summary>
@@ -196,6 +198,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         OpenInCueForgeCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteOpenInCueForge);
         OpenInEditLabCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteOpenInEditLab);
         SetColorTagCommand = new RelayCommand<string>(ExecuteSetColorTag);
+        SetManualEnergyCommand = new RelayCommand<string>(ExecuteSetManualEnergy);
         WriteSeratoCuesCommand = new AsyncRelayCommand<string>(ExecuteWriteSeratoCues);
         GenerateCuesWithAiCommand = new AsyncRelayCommand<string>(ExecuteGenerateCuesWithAi);
         DownloadNextCommand = new RelayCommand<PlaylistTrackViewModel>(ExecuteDownloadNext);
@@ -459,6 +462,42 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     private LibraryViewModel? LibraryViewModel => _mainViewModel?.LibraryViewModel;
 
     /// <summary>
+    /// Sets the energy by hand (1-10) on every selected track, or clears it with "" so the
+    /// measured value shows again. Same targets as <see cref="ExecuteSetColorTag"/>.
+    /// </summary>
+    private void ExecuteSetManualEnergy(string? level)
+    {
+        int? energy = null;
+        if (!string.IsNullOrEmpty(level))
+        {
+            if (!int.TryParse(level, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                || parsed is < 1 or > 10)
+            {
+                _logger.LogWarning("Set energy: ignored invalid level '{Level}'", level);
+                return;
+            }
+            energy = parsed;
+        }
+
+        var targets = SelectedOrLeadTracks();
+        if (targets.Count == 0) return;
+
+        foreach (var track in targets)
+            track.ManualEnergy = energy;
+
+        _logger.LogInformation("Set energy {Energy} by hand on {Count} track(s)", energy?.ToString() ?? "(cleared)", targets.Count);
+    }
+
+    private System.Collections.Generic.List<PlaylistTrackViewModel> SelectedOrLeadTracks()
+    {
+        var selected = LibraryViewModel?.Tracks.SelectedTracks?.ToList();
+        if (selected != null && selected.Count > 0) return selected;
+        return LibraryViewModel?.Tracks.LeadSelectedTrack is { } lead
+            ? new System.Collections.Generic.List<PlaylistTrackViewModel> { lead }
+            : new System.Collections.Generic.List<PlaylistTrackViewModel>();
+    }
+
+    /// <summary>
     /// Applies a colour tag (Rekordbox-style hex, or null to clear) to every currently
     /// selected track, falling back to the lead-selected track when nothing is multi-selected.
     /// </summary>
@@ -467,13 +506,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         // XAML CommandParameter can't carry a literal null, so "Clear" swatches pass "" instead.
         if (colorHex == string.Empty) colorHex = null;
 
-        var selected = LibraryViewModel?.Tracks.SelectedTracks?.ToList();
-        var targets = selected != null && selected.Count > 0
-            ? selected
-            : LibraryViewModel?.Tracks.LeadSelectedTrack is { } lead
-                ? new System.Collections.Generic.List<PlaylistTrackViewModel> { lead }
-                : new System.Collections.Generic.List<PlaylistTrackViewModel>();
-
+        var targets = SelectedOrLeadTracks();
         if (targets.Count == 0) return;
 
         foreach (var track in targets)
