@@ -42,6 +42,24 @@ public sealed class DjEcosystemExportsEpicTests
             Assert.Equal(info.Musical, KeyNotation.ToMusical(info.Camelot));
         }
 
+        // Open Key is its own wheel, not Camelot's numbers with d/m: C major is 1d, A minor 1m.
+        // The major keys used to carry the Camelot number (C = "8d"), so exports wrote the wrong
+        // key and an Open Key tag "1d" read back as F major.
+        Assert.Equal("1d", KeyNotation.ToOpenKey("C"));
+        Assert.Equal("1m", KeyNotation.ToOpenKey("Am"));
+        Assert.Equal("12d", KeyNotation.ToOpenKey("F"));
+        Assert.Equal("7d", KeyNotation.ToOpenKey("F#"));
+        Assert.Equal("6d", KeyNotation.ToOpenKey("B"));
+        Assert.Equal("8B", KeyNotation.ToCamelot("1d"));
+        Assert.Equal("7B", KeyNotation.ToCamelot("12d"));
+        // Both wheels step a fifth per number, Open Key 1 sitting on Camelot 8: n -> (n + 4) % 12 + 1.
+        foreach (var k in KeyNotation.AllKeys)
+        {
+            int camelot = int.Parse(k.Camelot[..^1], CultureInfo.InvariantCulture);
+            string expected = $"{(camelot + 4) % 12 + 1}{(k.Camelot[^1] == 'B' ? 'd' : 'm')}";
+            Assert.Equal(expected, k.OpenKey);
+        }
+
         // Enharmonic aliases
         Assert.Equal("2B", KeyNotation.ToCamelot("Gb"));
         Assert.Equal("6B", KeyNotation.ToCamelot("Bb"));

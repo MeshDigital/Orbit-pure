@@ -219,9 +219,9 @@ namespace SLSKDONET.Tests.Services
             try
             {
                 var results = MakeImporter().ImportLibrary(path);
-                // VALUE=0 → "1m" (Am), VALUE=23 → "1d" (F)
+                // VALUE=0 → "1m" (Am), VALUE=23 → "12d" (F major; Open Key's 1d is C major)
                 Assert.Equal("1m", results[0].Key);
-                Assert.Equal("1d", results[1].Key);
+                Assert.Equal("12d", results[1].Key);
             }
             finally { File.Delete(path); }
         }
