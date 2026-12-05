@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Data.Essentia;
 using SLSKDONET.Models;
@@ -11,7 +10,15 @@ namespace SLSKDONET.Services.AudioAnalysis;
 
 /// <summary>
 /// Pure harmonic analysis layer for A10.2.
-/// Uses current Essentia tonal data and chord-stack fallback until richer HPCP streams are exposed.
+/// The secondary keys are the primary key's Camelot neighbours (one step either way, and the
+/// relative major/minor), weighted by the key confidence: the keys a track mixes into.
+///
+/// They used to come from Essentia's tonal.chords_key when it was present. That is the root of
+/// the most common chord only, read without its scale (so always major), and the in-process
+/// engine has no such data, so every track it analysed already got the neighbours (#698).
+/// Measured keys per section were tried in its place: they flagged a second key on 17–69 % of
+/// 150 tracks depending on the threshold, and nothing showed which of those were real
+/// modulations. Every track now gets the same treatment, whichever engine analysed it.
 /// </summary>
 public class HarmonicAnalysisService
 {
@@ -26,7 +33,7 @@ public class HarmonicAnalysisService
         var primaryConfidence = Math.Clamp(chosenKey?.Strength ?? features.KeyConfidence, 0f, 1f);
         var primaryPosition = ResolvePrimaryKeyPosition(primaryKey);
 
-        var secondaries = ResolveSecondaryKeyCandidates(primaryKey, output?.Tonal?.ChordsKey, primaryConfidence);
+        var secondaries = ResolveSecondaryKeyCandidates(primaryKey, primaryConfidence);
         var modulationScore = ComputeModulationScore(primaryKey, secondaries.Select(s => s.Key).ToArray(), secondaries.Select(s => s.Confidence).ToArray());
         var stabilityScore = Math.Clamp((1f - modulationScore) * 0.7f + primaryConfidence * 0.3f, 0f, 1f);
 
@@ -108,100 +115,17 @@ public class HarmonicAnalysisService
         return 0f;
     }
 
-    private static List<(string Key, float Confidence)> ResolveSecondaryKeyCandidates(string? primaryKey, JsonElement? chordsKey, float primaryConfidence)
+    private static List<(string Key, float Confidence)> ResolveSecondaryKeyCandidates(string? primaryKey, float primaryConfidence)
     {
-        var candidates = new List<(string Key, float Confidence)>();
+        if (!TryParseCamelot(primaryKey, out var number, out var mode))
+            return new List<(string Key, float Confidence)>();
 
-        if (chordsKey is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined } element)
-        {
-            candidates.AddRange(ParseSecondaryCandidatesFromChordStack(element));
-        }
-
-        if (candidates.Count == 0 && TryParseCamelot(primaryKey, out var number, out var mode))
-        {
-            candidates.Add((FormatCamelot(RotateCamelot(number, -1), mode), Math.Clamp(primaryConfidence * 0.65f, 0f, 1f)));
-            candidates.Add((FormatCamelot(RotateCamelot(number, 1), mode), Math.Clamp(primaryConfidence * 0.6f, 0f, 1f)));
-            candidates.Add((FormatCamelot(number, mode == 'A' ? 'B' : 'A'), Math.Clamp(primaryConfidence * 0.55f, 0f, 1f)));
-        }
-
-        return candidates
-            .Where(c => !string.IsNullOrWhiteSpace(c.Key))
-            .GroupBy(c => c.Key)
-            .Select(g => g.OrderByDescending(x => x.Confidence).First())
-            .Where(c => !string.Equals(c.Key, primaryKey, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(c => c.Confidence)
-            .Take(3)
-            .ToList();
-    }
-
-    private static IEnumerable<(string Key, float Confidence)> ParseSecondaryCandidatesFromChordStack(JsonElement element)
-    {
-        var results = new List<(string Key, float Confidence)>();
-
-        if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                results.AddRange(ParseChordCandidate(item));
-            }
-        }
-        else
-        {
-            results.AddRange(ParseChordCandidate(element));
-        }
-
-        return results;
-    }
-
-    private static IEnumerable<(string Key, float Confidence)> ParseChordCandidate(JsonElement element)
-    {
-        if (element.ValueKind == JsonValueKind.String)
-        {
-            var camelot = ParseChordLabelToCamelot(element.GetString());
-            if (!string.IsNullOrWhiteSpace(camelot))
-                return [(camelot, 0.45f)];
-        }
-
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            if (element.TryGetProperty("key", out var keyElement) &&
-                element.TryGetProperty("scale", out var scaleElement))
-            {
-                var camelot = KeyDetectionService.ToCamelotKey(keyElement.GetString() ?? string.Empty, scaleElement.GetString() ?? string.Empty);
-                var confidence = element.TryGetProperty("strength", out var strengthElement) && strengthElement.TryGetSingle(out var strength)
-                    ? Math.Clamp(strength, 0f, 1f)
-                    : 0.45f;
-                if (!string.IsNullOrWhiteSpace(camelot))
-                    return [(camelot, confidence)];
-            }
-
-            if (element.TryGetProperty("value", out var valueElement) && valueElement.ValueKind == JsonValueKind.String)
-            {
-                var camelot = ParseChordLabelToCamelot(valueElement.GetString());
-                var confidence = element.TryGetProperty("probability", out var probabilityElement) && probabilityElement.TryGetSingle(out var probability)
-                    ? Math.Clamp(probability, 0f, 1f)
-                    : 0.45f;
-                if (!string.IsNullOrWhiteSpace(camelot))
-                    return [(camelot, confidence)];
-            }
-        }
-
-        return Array.Empty<(string Key, float Confidence)>();
-    }
-
-    private static string ParseChordLabelToCamelot(string? chordLabel)
-    {
-        if (string.IsNullOrWhiteSpace(chordLabel))
-            return string.Empty;
-
-        var trimmed = chordLabel.Trim();
-        var token = new string(trimmed.TakeWhile(ch => char.IsLetterOrDigit(ch) || ch == '#' || ch == 'b').ToArray());
-        if (string.IsNullOrWhiteSpace(token))
-            return string.Empty;
-
-        var scale = token.EndsWith("m", StringComparison.OrdinalIgnoreCase) ? "minor" : "major";
-        var key = scale == "minor" ? token[..^1] : token;
-        return KeyDetectionService.ToCamelotKey(key, scale);
+        return
+        [
+            (FormatCamelot(RotateCamelot(number, -1), mode), Math.Clamp(primaryConfidence * 0.65f, 0f, 1f)),
+            (FormatCamelot(RotateCamelot(number, 1), mode), Math.Clamp(primaryConfidence * 0.6f, 0f, 1f)),
+            (FormatCamelot(number, mode == 'A' ? 'B' : 'A'), Math.Clamp(primaryConfidence * 0.55f, 0f, 1f)),
+        ];
     }
 
     private static float ComputeModulationScore(string? primaryKey, IReadOnlyList<string> secondaryKeys, IReadOnlyList<float> secondaryConfidences)

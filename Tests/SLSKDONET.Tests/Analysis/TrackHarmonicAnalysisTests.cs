@@ -32,84 +32,52 @@ public class TrackHarmonicAnalysisTests
     }
 
     [Fact]
-    public void BuildHarmonicVector_ExtractsThreeSecondaryCandidates_FromChordStack()
+    public void BuildHarmonicVector_SecondaryKeys_AreTheCamelotNeighbours()
     {
-        var chordStack = JsonDocument.Parse("""
-        [
-          { "value": "Gm", "probability": 0.72 },
-          { "value": "Dm", "probability": 0.63 },
-          { "value": "Eb", "probability": 0.54 }
-        ]
-        """).RootElement.Clone();
-
         var output = new EssentiaOutput
         {
             Tonal = new TonalData
             {
                 KeyEdma = new KeyData { Key = "C", Scale = "minor", Strength = 0.81f },
-                ChordsKey = chordStack,
             },
         };
 
         var features = new AudioFeaturesEntity { Key = "C", Scale = "minor", CamelotKey = "5A", KeyConfidence = 0.81f };
         var harmonic = _sut.BuildHarmonicVector(output, features);
 
-        Assert.Equal(3, harmonic.SecondaryKeys.Length);
+        Assert.Equal(new[] { "4A", "6A", "5B" }, harmonic.SecondaryKeys);
         Assert.Equal(3, harmonic.SecondaryConfidences.Length);
+        Assert.All(harmonic.SecondaryConfidences, c => Assert.InRange(c, 0f, 0.81f));
     }
 
     [Fact]
-    public void BuildHarmonicVector_StableChordStack_YieldsLowModulation()
+    public void BuildHarmonicVector_IgnoresEssentiaChordKey_SoBothEnginesAgree()
     {
-        var chordStack = JsonDocument.Parse("""
-        [
-          { "value": "Cm", "probability": 0.82 },
-          { "value": "Cm", "probability": 0.79 },
-          { "value": "Cm", "probability": 0.75 }
-        ]
-        """).RootElement.Clone();
-
-        var output = new EssentiaOutput
-        {
-            Tonal = new TonalData
-            {
-                KeyEdma = new KeyData { Key = "C", Scale = "minor", Strength = 0.85f },
-                ChordsKey = chordStack,
-            },
-        };
-
-        var features = new AudioFeaturesEntity { CamelotKey = "5A", KeyConfidence = 0.85f };
-        var harmonic = _sut.BuildHarmonicVector(output, features);
-
-        Assert.InRange(harmonic.ModulationScore, 0f, 0.2f);
-    }
-
-    [Fact]
-    public void BuildHarmonicVector_ShiftingChordStack_YieldsHigherModulation()
-    {
-        var chordStack = JsonDocument.Parse("""
-        [
-          { "value": "Gm", "probability": 0.72 },
-          { "value": "Dm", "probability": 0.63 },
-          { "value": "Eb", "probability": 0.54 }
-        ]
-        """).RootElement.Clone();
-
-        var output = new EssentiaOutput
+        // #698: Essentia's chords_key (the most common chord's root, here "A#") used to replace
+        // the neighbours; the in-process engine has no such data. The same key must give the
+        // same vector whichever engine analysed the track.
+        var withChords = new EssentiaOutput
         {
             Tonal = new TonalData
             {
                 KeyEdma = new KeyData { Key = "C", Scale = "minor", Strength = 0.81f },
-                ChordsKey = chordStack,
+                ChordsKey = JsonDocument.Parse("\"A#\"").RootElement.Clone(),
             },
         };
-
+        var withoutChords = new EssentiaOutput
+        {
+            Tonal = new TonalData { KeyEdma = new KeyData { Key = "C", Scale = "minor", Strength = 0.81f } },
+        };
         var features = new AudioFeaturesEntity { CamelotKey = "5A", KeyConfidence = 0.81f };
-        var harmonic = _sut.BuildHarmonicVector(output, features);
 
-        Assert.True(harmonic.ModulationScore > 0.2f);
+        var a = _sut.BuildHarmonicVector(withChords, features);
+        var b = _sut.BuildHarmonicVector(withoutChords, features);
+
+        Assert.Equal(b.SecondaryKeys, a.SecondaryKeys);
+        Assert.Equal(b.ModulationScore, a.ModulationScore);
+        Assert.Equal(b.StabilityScore, a.StabilityScore);
+        Assert.InRange(a.ModulationScore, 0f, 0.2f);
     }
-
     [Fact]
     public void BuildHarmonicVector_Stability_IsInverseOfModulationBias()
     {
