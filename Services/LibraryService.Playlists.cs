@@ -759,6 +759,21 @@ public partial class LibraryService
         }
     }
 
+    public async Task UpdateManualEnergyAsync(string trackHash, int? energy)
+    {
+        try
+        {
+            await _databaseService.UpdateManualEnergyAsync(trackHash, energy).ConfigureAwait(false);
+            _logger.LogDebug("Updated hand-set energy globally for hash {Hash}: {Energy}", trackHash, energy?.ToString() ?? "(none)");
+            _cache.InvalidateGlobalLibrary();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to update hand-set energy for {Hash}", trackHash);
+            throw; // callers revert their optimistic UI and tell the user
+        }
+    }
+
     public async Task UpdateColorTagAsync(string trackHash, string? colorTag)
     {
         try

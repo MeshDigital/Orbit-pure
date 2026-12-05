@@ -193,7 +193,12 @@
                                 </StackPanel>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
                                     <TextBlock Classes="caption" Text="Energy"/>
-                                    <TextBlock Classes="mono" Text="{Binding EnergyRating}" Foreground="{StaticResource BrushText0}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Classes="mono" Text="{Binding EnergyRating}" Foreground="{StaticResource BrushText0}"/>
+                                        <TextBlock Classes="caption muted" Text="set by you" VerticalAlignment="Center"
+                                                   IsVisible="{Binding HasManualEnergy}"
+                                                   ToolTip.Tip="You set this energy by hand. Right-click the track → Set energy → Use measured energy to go back."/>
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2" Margin="0,12,0,0">
                                     <TextBlock Classes="caption" Text="Loudness"/>

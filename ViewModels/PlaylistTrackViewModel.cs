@@ -373,19 +373,43 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         }
     }
 
+    /// <summary>
+    /// Energy the DJ set by hand, 1-10 (null = use the measured value). Saved for every copy of the
+    /// track; a failed save reverts it and raises a toast, like the colour tag.
+    /// </summary>
     public int? ManualEnergy
     {
         get => Model.ManualEnergy;
         set
         {
+            if (value is < 1 or > 10) value = Math.Clamp(value.Value, 1, 10);
             if (Model.ManualEnergy != value)
             {
+                var previous = Model.ManualEnergy;
                 Model.ManualEnergy = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(EnergyRating));
+                RaiseManualEnergyChanged();
+
+                if (_libraryService != null)
+                {
+                    var service = _libraryService;
+                    _ = PersistEngagementAsync(() => service.UpdateManualEnergyAsync(GlobalId, value), "energy", () =>
+                    {
+                        if (Model.ManualEnergy == value) { Model.ManualEnergy = previous; RaiseManualEnergyChanged(); }
+                    });
+                }
             }
         }
     }
+
+    private void RaiseManualEnergyChanged()
+    {
+        OnPropertyChanged(nameof(ManualEnergy));
+        OnPropertyChanged(nameof(HasManualEnergy));
+        OnPropertyChanged(nameof(EnergyRating));
+    }
+
+    /// <summary>True when the energy shown was set by hand rather than measured.</summary>
+    public bool HasManualEnergy => Model.ManualEnergy.HasValue;
 
     public string EnergyRating => ManualEnergy?.ToString() ?? (Energy > 0 ? $"{(int)(Energy * 10):0}" : "—");
 

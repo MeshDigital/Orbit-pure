@@ -194,6 +194,9 @@ public partial class DatabaseService
         await _trackRepository.UpdateColorTagAsync(trackHash, colorTag);
     }
 
+    public Task UpdateManualEnergyAsync(string trackHash, int? energy) =>
+        _trackRepository.UpdateManualEnergyAsync(trackHash, energy);
+
     public async Task<List<PlaylistTrackEntity>> LoadPlaylistTracksAsync(Guid jobId)
     {
         return await _trackRepository.LoadPlaylistTracksAsync(jobId);
