@@ -20,21 +20,21 @@ Effort: **S** is under an hour, **M** is about half a day to a day, **L** is sev
 ## Q. Genre accuracy: DnB / Dubstep / Techno / House (epic #245, added 2026-11-12)
 
 The plan, the verified current state, the mapping tables and the tips are in `DOCS/GENRE_ACCURACY_PLAN.md`.
-Each item is a self-contained issue.
+Each item is a self-contained issue. **All 13 issues and epic #245 closed (verified 2026-12-05, #695).**
 
-- [ ] #246 GA1: `GenreTaxonomy`, the canonical bucket/subgenre mapping plus a junk list (Wave 0)
-- [ ] #247 GA2: extract `GenreFusionEngine` with no behaviour change, and delete the dead Essentia genre paths (Wave 0)
-- [ ] #248 GA4: `RhythmSignatureAnalyzer` (4x4 vs backbeat vs half-time) (Wave 0)
-- [ ] #249 GA3: ground-truth genre benchmark `Tests/GenreBenchmark`, with a baseline (Wave 1)
-- [ ] #250 GA5: wire the Discogs-400 style scores into fusion (built but never wired) (Wave 1)
-- [ ] #251 GA6: rhythm & tempo gate, replacing `ApplyBpmGuardrails` (Wave 2)
-- [ ] #252 GA7: energy-weighted per-patch pooling (Wave 2)
-- [ ] #253 GA8: metadata-first `TrackGenreResolver` plus `GenreEvidenceJson` (Wave 2)
-- [ ] #254 GA9: Inspector "Genre evidence" plus a Maintenance `GenreConflict` rule (Wave 3)
-- [ ] #255 GA10: stale-row detection plus re-fuse without audio (Wave 3)
-- [ ] #256 GA11: personal genre head from user corrections (Wave 3)
-- [ ] #257 GA12: spike, MAEST-30s-519 decision doc (Wave 4)
-- [ ] #258 GA13: release, `CurrentSetupVersion` bump plus What's New (Wave 4)
+- [x] #246 GA1: `GenreTaxonomy`, the canonical bucket/subgenre mapping plus a junk list (Wave 0) — *closed (epic #245)*
+- [x] #247 GA2: extract `GenreFusionEngine` with no behaviour change, and delete the dead Essentia genre paths (Wave 0) — *closed (epic #245)*
+- [x] #248 GA4: `RhythmSignatureAnalyzer` (4x4 vs backbeat vs half-time) (Wave 0) — *closed (epic #245)*
+- [x] #249 GA3: ground-truth genre benchmark `Tests/GenreBenchmark`, with a baseline (Wave 1) — *closed (epic #245)*
+- [x] #250 GA5: wire the Discogs-400 style scores into fusion (built but never wired) (Wave 1) — *closed (epic #245)*
+- [x] #251 GA6: rhythm & tempo gate, replacing `ApplyBpmGuardrails` (Wave 2) — *closed (epic #245)*
+- [x] #252 GA7: energy-weighted per-patch pooling (Wave 2) — *closed (epic #245)*
+- [x] #253 GA8: metadata-first `TrackGenreResolver` plus `GenreEvidenceJson` (Wave 2) — *closed (epic #245)*
+- [x] #254 GA9: Inspector "Genre evidence" plus a Maintenance `GenreConflict` rule (Wave 3) — *closed (epic #245)*
+- [x] #255 GA10: stale-row detection plus re-fuse without audio (Wave 3) — *closed (epic #245)*
+- [x] #256 GA11: personal genre head from user corrections (Wave 3) — *closed (epic #245)*
+- [x] #257 GA12: spike, MAEST-30s-519 decision doc (Wave 4) — *closed (epic #245)*
+- [x] #258 GA13: release, `CurrentSetupVersion` bump plus What's New (Wave 4) — *closed (epic #245)*
 ## S. Sets & Transitions rebuild (added 2026-11-02)
 
 Tracked in its own ratified plan, `DOCS/workstation/SETS_AND_TRANSITIONS_REBUILD_PLAN.md`
@@ -44,9 +44,9 @@ Tracked in its own ratified plan, `DOCS/workstation/SETS_AND_TRANSITIONS_REBUILD
 - [x] Phase 1: ratify decisions, update the foundation spec and vNext doc status
 - [x] Phase 2: Sets page (lane, pool, inspector, Plan B, Set Health, Add to Set submenu)
 - [x] Phase 3: one shared transition editor; `SetTrackTransitions` mirror table; ratings → knowledge (P3.5 user presets / intent tags deferred)
-- [ ] Phase 4: Copilot actions in Sets (benchmark Copilot vs Flow Builder A10 first)
-- [ ] Phase 5: export a set (Rekordbox XML / USB)
-- [ ] Phase 6: evidence from Rekordbox history
+- [x] Phase 4: Copilot actions in Sets (benchmark Copilot vs Flow Builder A10 first) — *closed (#205; PRs #284, #286, #287, #288)*
+- [x] Phase 5: export a set (Rekordbox XML / USB) — *closed (#206; PR #276)*
+- [x] Phase 6: evidence from Rekordbox history — *closed (#207; PRs #282, #283)*
 
 ---
 
@@ -123,8 +123,8 @@ phrase markers every 8 bars through the intro (bars 1/9/17/25/33), not countdown
     (kick vs snare energy by beat position over the whole track) could lift this for new analyses.
 
   *Original finding, kept for reference:*
-- [ ] ~~**H-BPM (NEW TOP PRIORITY). The stored BPM is quantised and often wrong, so every
-  grid-snapped cue drifts.**~~
+- [x] ~~**H-BPM (NEW TOP PRIORITY). The stored BPM is quantised and often wrong, so every
+  grid-snapped cue drifts.**~~ *(superseded by H-BPM above)*
   - The cue spacing implies Rekordbox's BPM (cues sit on its grid). ORBIT's stored BPM is within
     0.1 BPM of it on only **2 of 64** tracks, and within 1 BPM on 23 of 64.
   - Library-wide, 3,476 of 5,074 BPMs are whole numbers. The most common values are **173.0 (824),
@@ -181,7 +181,7 @@ phrase markers every 8 bars through the intro (bars 1/9/17/25/33), not countdown
     | tracks with every cue on a bar | 41/84 | 60/84 |
 
   - Tests: accept on match (including half-time ticks) and reject a 150 ms-shifted copy.
-- [ ] ~~**H0b. A real drop reference.**~~ *Original:* Your hand cues mark phrases, not drops, so they
+- [x] ~~**H0b. A real drop reference.**~~ *(superseded by H0b above)* *Original:* Your hand cues mark phrases, not drops, so they
   can't score drop detection. Options:
   - (a) Read Rekordbox's own PSSI phrase analysis ("Chorus" = drop) for the ~1,300 locally analysed
     tracks, placed on Rekordbox's PQTZ beat grid. Exclude the tracks where ORBIT already uses PSSI
@@ -234,12 +234,10 @@ phrase markers every 8 bars through the intro (bars 1/9/17/25/33), not countdown
   *Investigate:* detect grid drift (compare beat-tracker ticks against the constant grid near each
   cue). Where it drifts, snap to the nearest real tracked beat instead and lower the confidence.
   **M**
-- [ ] **H6. Related items elsewhere in this plan that feed the same engine:**
-  - **A5:** the aggressive-mood signal is always zero, so the intent classifier's boost is dead.
+- [x] **H6. Done/Closed (2026-09-27 / 2026-09-28, checked 2026-12-05, #695).** Both sub-items are complete:
+  - **A5:** done 2026-09-27 (`AnalysisPipelineResultBuilder` passes `f.MoodAggressive`).
   - ~~**C2:** EDMFormer confidence is hardcoded to 0.9, so the phrase path can't be weighed against
-    the DSP path.~~ (removed with EDMFormer)
-
-  Do both as part of this section. **S + M**
+    the DSP path.~~ (removed with EDMFormer, 2026-09-28)
 
 - [ ] **H7. Tune DnB drop detection against the DJ's own drops.**
   - `Tests/CueBenchmark --user-drops --min-cues 1` scores auto drops against every Drop cue placed
@@ -347,18 +345,22 @@ These come first. Most are small, and every one is a visible bug.
 
   *Finish:* a sidebar list with activate, remove and rename; show the doubles for the lead track in
   the side panel; mount or delete `PlayerFallbackPanel`. **M**
-- [ ] **B2. Video Export.** `ViewModels/VideoExportViewModel.cs` (255 lines) and
-  `Views/Avalonia/VideoExportView.axaml` drive `Services.Video.VideoRenderer`. The ViewModel isn't
-  registered in DI and nothing opens the view. *Investigate:* does it still render? If so, add a DI
-  registration and a Workstation Export entry. **M**
+- [x] **B2. Deleted/gone (verified 2026-12-05, #695).** `VideoExportViewModel`, `VideoExportView`,
+  and `Services.Video.VideoRenderer` have been removed from the codebase. *Original:* **Video Export.**
+  `ViewModels/VideoExportViewModel.cs` (255 lines) and `Views/Avalonia/VideoExportView.axaml` drive
+  `Services.Video.VideoRenderer`. The ViewModel isn't registered in DI and nothing opens the view.
+  *Investigate:* does it still render? If so, add a DI registration and a Workstation Export entry. **M**
 - [ ] **B3. YouTube chapter export.** `YouTubeChapterExportService` ("Task 8.4") is finished and tested
   but has no caller. *Wire up:* an export button in the Mix Editor. **S**
 - [ ] **B4. Traktor and Serato metadata importers.** `Services/Integrations/TraktorMetadataImporter.cs` and
   `SeratoMetadataImporter.cs` aren't in DI and have no callers (they were meant to close issue #40).
   *Investigate:* do they still match the current models? Then add them to Import. **M**
-- [ ] **B5. Album tree browser.** `HierarchicalLibraryViewModel` is created at
-  `TrackListViewModel.cs:753` but no view binds to it, and `PlaylistGridView.axaml` isn't referenced.
-  *Decide:* use them as an alternate Library view (Winamp Tier 1), or delete them. **M**
+- [x] **B5. Retired (PR #706 / #689, verified 2026-12-05, #695).** `HierarchicalLibraryViewModel` and
+  the unlicensed `Avalonia.Controls.TreeDataGrid` dependency were removed in PR #706. The remaining
+  unused `Views/Avalonia/PlaylistGridView.axaml` is tracked under D2. *Original:* **Album tree browser.**
+  `HierarchicalLibraryViewModel` is created at `TrackListViewModel.cs:753` but no view binds to it,
+  and `PlaylistGridView.axaml` isn't referenced. *Decide:* use them as an alternate Library view
+  (Winamp Tier 1), or delete them. **M**
 - [x] **B6. Done 2026-10-14.** The audit missed that `SchemaMigratorService.PerformBackupAsync`
   already snapshots the library on every launch (newest 5 kept). Added Settings > Database &
   Maintenance "Back Up Now" / "Open Folder" (manual backups use their own prefix, never rotated).
@@ -367,10 +369,11 @@ These come first. Most are small, and every one is a visible bug.
   longer restore/rotate the real backups), `BackupDatabaseAsync` throws instead of logging "success",
   and "Update Schema" now confirms and takes a safety backup first. *Original:* **Database backup.** `DatabaseService.BackupDatabaseAsync` (`Services/DatabaseService.cs:2308`)
   has zero callers. *Wire up:* scheduled or startup backups plus a Settings button. **M**
-- [ ] **B7. Deck Sync and Phase-Align.** In `ViewModels/DeckViewModel.cs`, `SyncA/BToMasterCommand`
-  (379/381), `PhaseAlignA/BToMasterCommand` (383/385), `SetPitchRangeCommand`, `DeleteHotCueCommand`
-  and `StopOutputCommand` have no bindings. *Investigate:* is the Mixer still part of the product?
-  If yes, add them to `MixerCenter.axaml`. **M**
+- [x] **B7. Obsolete (PR #664, verified 2026-12-05, #695).** The Workstation and its Mixer surface
+  were retired from the app in PR #664. *Original:* **Deck Sync and Phase-Align.** In
+  `ViewModels/DeckViewModel.cs`, `SyncA/BToMasterCommand` (379/381), `PhaseAlignA/BToMasterCommand`
+  (383/385), `SetPitchRangeCommand`, `DeleteHotCueCommand` and `StopOutputCommand` have no bindings.
+  *Investigate:* is the Mixer still part of the product? If yes, add them to `MixerCenter.axaml`. **M**
 - [x] **B8. Done 2026-10-14.** `DownloadAlbumRequestEvent` and its DownloadManager handler were deleted:
   every Download Album button already goes through LibraryViewModel / TrackOperationsViewModel /
   AlbumNode. `StyleDefinitionsUpdatedEvent`: won't do; StyleDefinitions are static reference data
@@ -400,7 +403,9 @@ These come first. Most are small, and every one is a visible bug.
 - [x] **B11. Done 2026-10-14:** deleted. The global exception handler already streams to
   `ErrorStreamWindow`. *Original:* **Crash report dialog.** `Views/Avalonia/ErrorReportDialog.axaml` is never opened.
   *Decide:* hook it into the unhandled-exception handler (for beta testers), or delete it. **S**
-- [ ] **B12. `BulkOperationProgressModal`** is unused. It could show progress for bulk rename and move. **S**
+- [x] **B12. Deleted/gone (verified 2026-12-05, #695).** `BulkOperationProgressModal` is no longer in
+  the codebase. *Original:* `BulkOperationProgressModal` is unused. It could show progress for bulk
+  rename and move. **S**
 - [x] **B13. Done 2026-10-14:** card removed. *Original:* **USB Drive Import** is a disabled "Coming Soon" card (`ImportPage.axaml:341-360`) with no
   backend. *Decide:* build it or remove the card. **S to remove, M to build**
 
@@ -412,16 +417,21 @@ These come first. Most are small, and every one is a visible bug.
 - [x] **C2. EDMFormer confidence is hardcoded.** *Closed 2026-09-28: EDMFormer removed entirely.* `EdmFormerService.cs:143` sets `0.9f`, and
   `Tools/edmformer_server.py:283` returns no probability. *Finish:* return the per-segment softmax
   maximum. **M**
-- [ ] **C3. Album-mode search.** `SoulseekAdapter.cs:1487` finds candidate album directories, logs them,
-  and does nothing else. **L**
+- [x] **C3. Done (PR #491 / #427, verified 2026-12-05, #695).** Album-mode grouping, alternate peer
+  expansion, and Queue album shipped in PR #491. *Original:* **Album-mode search.**
+  `SoulseekAdapter.cs:1487` finds candidate album directories, logs them, and does nothing else. **L**
 - [x] **C4. Closed 2026-09-27:** `BatchStemExportService` was never registered or called, so it was
   deleted along with A4. *Original:* **5-stem instrumental export.** `BatchStemExportService.cs:70` only works if an
   `accompaniment.wav` already exists. **S–M**
-- [ ] **C5. Discovery: "Recordings by Producer".** It's only a TODO (`DiscoveryBridgeService.cs:77`), and
-  the service may have no callers. The Spotify Hub "Phase 7" is placeholder comments
-  (`MainViewModel.cs:307,1094`). *Decide:* finish or delete. **M**
-- [ ] **C6. Room member presence.** It only updates if something else is already watching that user
-  (`RoomViewModel.cs:149-152`). **S–M**
+- [x] **C5. Retired/gone (verified 2026-12-05, #695).** Spotify Hub "Phase 7" placeholders are gone,
+  and `DiscoveryBridgeService` no longer carries the "Recordings by Producer" TODO (Spotify
+  `/recommendations` deprecated in Epic #508/#510; the remaining unused `DiscoveryBridgeService`
+  shell is tracked under D1). *Original:* **Discovery: "Recordings by Producer".** It's only a TODO
+  (`DiscoveryBridgeService.cs:77`), and the service may have no callers. The Spotify Hub "Phase 7" is
+  placeholder comments (`MainViewModel.cs:307,1094`). *Decide:* finish or delete. **M**
+- [ ] **C6. Room member presence.** Mid-session joiners now fetch real status via
+  `HandleMemberJoinedAsync`, while live per-member watches remain deliberately deferred
+  (`RoomViewModel.cs:161-165`: updates only if something else is already watching that user). **S–M**
 - [ ] **C7. Audio fingerprinting.** `AudioFingerprint` and `SpectralHash` are copied between objects but
   never computed. **M–L**
 - [x] **C8. Done 2026-10-14 (the real risk).** The write stays in the heartbeat loop, but a journal
@@ -432,8 +442,10 @@ These come first. Most are small, and every one is a visible bug.
   heartbeat. **S–M**
 - [ ] **C9. `OnMetadataUpdated`** raises about 50 PropertyChanged events without checking whether
   anything changed. **S**
-- [ ] **C10. Non-Windows token storage** returns null (`WindowsTokenStorage.cs:120`). This only matters
-  if cross-platform support is a goal. **M**
+- [x] **C10. Done (commit `8c1e6a40`, #313/#314/#315, verified 2026-12-05, #695).** Added
+  `MacOSTokenStorage`, `LinuxTokenStorage`, `OsKeyring`, and `SecretProtector` (AES-GCM with
+  keyring-held key) for all-OS credential storage. *Original:* **Non-Windows token storage** returns
+  null (`WindowsTokenStorage.cs:120`). This only matters if cross-platform support is a goal. **M**
 - [x] **C11. Done 2026-10-17** (earlier steps 2026-09-27/28: `aa5ab68`, `addfea7`, `8084d38`).
   - One engine: `ViewModels/CueEditing/CueEditorSession` (per instance, no player or view
     dependency) owns a track's cues, selection, rename, colour, role, pads A–H, loops, drops with
@@ -457,10 +469,9 @@ These come first. Most are small, and every one is a visible bug.
 The two audits disagree on some of these services. One says each one has no consumer. The other
 says every DI registration is referenced somewhere. Check each item with a grep before deleting.
 
-- [ ] **D1. Services that may be orphaned:** *Checked 2026-10-14 with a DI cross-reference: these are
-  registered but never resolved or injected anywhere —* `ProtectedDataService`, `SpotifyMetadataService`,
-  `SpotifyBulkFetcher`, `DiscoveryBridgeService`, `LibraryActionProvider`, `DownloadLogService`,
-  `IMetadataService`, `BulkOperationViewModel`, `DownloadOrchestrationService`, `PrefetchService`,
+- [ ] **D1. Services that may be orphaned:** *Checked 2026-10-14 with a DI cross-reference; re-checked 2026-12-05 (#695): `SpotifyBulkFetcher` and `IMetadataService` are gone; the rest remain registered/present:* `ProtectedDataService`, `SpotifyMetadataService`,
+  `DiscoveryBridgeService`, `LibraryActionProvider`, `DownloadLogService`,
+  `BulkOperationViewModel`, `DownloadOrchestrationService`, `PrefetchService`,
   `YouTubeChapterExportService`, `RekordboxExportExtensions`. (`IUserInputService` was also dead and
   broken; deleted.) Original list:
   - `Engine/Analysis/AnalysisPipeline.cs` (registered at `App.axaml.cs:824`; only its result type is
@@ -473,14 +484,14 @@ says every DI registration is referenced somewhere. Check each item with a grep 
   - `SimilarityServiceAdapter`
   - `WaveformCacheService`
   - `EnrichmentTaskRepository`
-- [ ] **D2. Unused controls:**
+- [ ] **D2. Unused controls:** *(re-checked 2026-12-05, #695: `AnalysisProgressModal`, `SpotifyImportControl`, and `DownloadGroupRow` are gone)*
   - `SpectrogramControl` (a stub)
   - `DualWaveformDeck`
-  - `AnalysisProgressModal`
+  - ~~`AnalysisProgressModal`~~ *(gone)*
   - `TrackCard`
   - `AlbumCard`
-  - `SpotifyImportControl`
-  - `DownloadGroupRow`
+  - ~~`SpotifyImportControl`~~ *(gone)*
+  - ~~`DownloadGroupRow`~~ *(gone)*
   - `PlaylistGridView` (see B5)
 - [ ] **D3. Commands that have been replaced or are dead.** Before deleting, check each one isn't
   meant as a keyboard shortcut.
@@ -511,7 +522,9 @@ says every DI registration is referenced somewhere. Check each item with a grep 
   - Published but never consumed: `TrackStalledEvent`, `TrackStructureAnalysisCompletedEvent`,
     `SearchHardCapTriggeredEvent`, `SharedFilesStatusEvent`, `TransferFinished/Failed/CancelledEvent`.
   - *Decide per event:* delete it, or keep it as telemetry.
-- [ ] **D5. The duplicate MP3-fallback setting** exists as two ViewModel properties for one config field. **S**
+- [x] **D5. Done/gone (verified 2026-12-05, #695).** Only `DownloadCenterViewModel.EnableMp3Fallback`
+  remains; no duplicate exists in `SettingsViewModel`. *Original:* **The duplicate MP3-fallback setting**
+  exists as two ViewModel properties for one config field. **S**
 - [x] **D6. `Tools/EDMFormer` repo hygiene.** *Closed 2026-09-28: gitlink, scripts and local clone removed.*
   - `git submodule status` fails because `.gitmodules` has no mapping for it.
   - Its `requirements.txt` is modified.
@@ -551,8 +564,8 @@ Big features. Plan these separately; this list only tracks them.
   - [ ] listening EQ
   - [ ] light theme (`App.axaml:6` hardcodes Dark)
   - [ ] OS media keys
-  - [ ] M3U and Rekordbox XML playlist import (see B4)
-  - [ ] genre and artist tree (see B5)
+  - [~] M3U and Rekordbox XML playlist import — *M3U/M3U8/TXT/JSON done (#425, `PlaylistFileImportProvider`); Rekordbox XML playlist import still open (see B4)*
+  - [ ] genre and artist tree (*B5 retired in PR #706*)
 - **Tier 2:**
   - [ ] skins
   - [ ] alternate library views
@@ -572,20 +585,20 @@ Big features. Plan these separately; this list only tracks them.
   - [ ] A crossfade preview at clip joins, and a "glue" fade when splitting.
   - [ ] A "Show in Library" jump after a render, and a playlist of all ORBIT Edits.
 - **Durability:**
-  - [ ] Split the oversized classes: `WorkstationViewModel` (3,758 lines), `AnalysisPageViewModel`
-    (2,523) and `DownloadManager` (4,762). This overlaps issue #163.
-  - [ ] Tests for `ChatAttachmentService` and `ShareIndexService`.
+  - [x] Split the oversized classes: `WorkstationViewModel` (3,758 → 1,027 lines; Workstation retired in PR #664),
+    `AnalysisPageViewModel` (2,523 → 654 lines) and `DownloadManager` (4,762 → 780 lines). *Done (#307; PRs #374, #403, #406, #407, #430, #484, #501, #502; verified 2026-12-05, #695).*
+  - [~] Tests for `ChatAttachmentService` and `ShareIndexService` — *`ShareIndexServiceTests` and `ShareIndexServiceFolderResolutionTests` added; `ChatAttachmentService` tests still open.*
   - [ ] Live tests with a real second peer: share serving, chat images and playlist Sync.
 
 ## G. GitHub issue triage
-All 12 open issues are Workstation cockpit items (#153–#164).
+All 12 Workstation cockpit issues (#153–#164) are now **CLOSED** on GitHub (and Workstation was retired in PR #664; verified 2026-12-05, #695).
 
-- [ ] Close as done: #155, #157, #160, #161.
-- [ ] Close as obsolete: #158 and #159. Those modes were removed in the 2026-07-22 switch to two
-  workspaces.
-- [ ] Check #153, #154 and #156 by hand; they're probably done.
-- [ ] Keep open: #162 (timeline virtualization), #163 (unified state; see F Durability), and #164 (the
-  contrast pass, which is partly done).
+- [x] Close as done: #155, #157, #160, #161. *(closed)*
+- [x] Close as obsolete: #158 and #159. Those modes were removed in the 2026-07-22 switch to two
+  workspaces. *(closed)*
+- [x] Check #153, #154 and #156 by hand; they're probably done. *(all closed)*
+- [x] Keep open: #162 (timeline virtualization), #163 (unified state; see F Durability), and #164 (the
+  contrast pass, which is partly done). *(all closed)*
 
 ---
 
