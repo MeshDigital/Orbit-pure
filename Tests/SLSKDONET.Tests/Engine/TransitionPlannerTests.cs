@@ -353,4 +353,31 @@ public class TransitionPlannerTests
         var plan = TransitionPlanner.Plan(outgoing, incoming, compatibility: 80);
         Assert.DoesNotContain("apart", plan.Reason); // not treated as a tempo mismatch
     }
+
+    [Fact]
+    public void SnapToBarGrid_UsesRealBeatTicksWhenGridDriftsFromConstantBpm()
+    {
+        // #601 MX2: stored BPM is 90.0 (bar = 2.667 s), but actual beat ticks drift ~1.07 s by tick 160.
+        // SnapToBarGrid must land on the exact real bar tick (index = downbeatIdx + 4*k) instead of
+        // FirstDownbeat + n * bar.
+        var ticks = new List<double>();
+        double t = 0.5;
+        for (int i = 0; i < 200; i++)
+        {
+            ticks.Add(t);
+            t += 0.660;
+        }
+        var track = new TrackStructure
+        {
+            DurationSeconds = t + 2,
+            Bpm = 90.0,
+            FirstDownbeat = ticks[4],
+            BeatGrid = ticks,
+        };
+
+        double bar = TransitionPlanner.BarSeconds(track.Bpm);
+        double snapped = TransitionPlanner.SnapToBarGrid(ticks[164] + 0.10, track, bar);
+
+        Assert.Equal(ticks[164], snapped, precision: 6);
+    }
 }

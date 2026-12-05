@@ -247,8 +247,8 @@ public static class TransitionPlanner
     {
         var plan = Relaxed(out_, in_, o, i, shortOnly);
         double bar = o.BarSeconds;
-        double source = SnapToGrid(Math.Max(plan.SourceTriggerSeconds, notBefore), out_.FirstDownbeat, bar);
-        if (source < notBefore) source += bar;
+        double source = SnapToBarGrid(Math.Max(plan.SourceTriggerSeconds, notBefore), out_, bar);
+        if (source < notBefore) source = SnapToBarGrid(source + bar, out_, bar);
         int bars = plan.DurationBars;
         while (bars > 4 && source + bars * bar > o.OutroEnd) bars /= 2;
         return plan with
@@ -330,12 +330,12 @@ public static class TransitionPlanner
     private static TransitionPlan Build(PlannedTransitionKind kind, TrackStructure out_, TrackStructure in_,
         double source, double target, int bars, double bar, string reason)
     {
-        source = SnapToGrid(source, out_.FirstDownbeat, bar);
+        source = SnapToBarGrid(source, out_, bar);
         // The first bar line at or after 0, never a clamp to 0: an Intro cue at 0:00 on a track whose
         // first downbeat is at 2.41 s snaps to the bar line at -0.35 s, and clamping that to 0 entered
         // the incoming track half a beat off its grid (MixBenchmark #599: 340–390 ms flams).
         double inBar = BarSeconds(in_.Bpm);
-        target = SnapToGrid(target, in_.FirstDownbeat, inBar);
+        target = SnapToBarGrid(target, in_, inBar);
         if (target < 0) target += Math.Ceiling(-target / inBar - 1e-9) * inBar;
         // A shared mix cue is an explicit DJ decision, not another structural hint. It wins over
         // the planner's estimate while the pair-specific saved transition can still override it.
@@ -374,6 +374,45 @@ public static class TransitionPlanner
         PhraseLengths.FirstOrDefault(p => p <= availableBars + 0.01, 8);
 
     public static double BarSeconds(double bpm) => BeatsPerBar * 60.0 / (bpm > 0 ? bpm : 174.0);
+
+    /// <summary>
+    /// Nearest bar line on the track's grid. When real <see cref="TrackStructure.BeatGrid"/> ticks
+    /// exist and cover <paramref name="seconds"/>, snaps to the nearest bar tick (every 4th tick
+    /// from the downbeat tick) so tracks whose ticks drift from a constant-BPM grid still land
+    /// on-beat (#601 MX2). Falls back to <see cref="SnapToGrid"/> outside the tick span or when
+    /// no beat grid is available.
+    /// </summary>
+    public static double SnapToBarGrid(double seconds, TrackStructure t, double bar)
+    {
+        var ticks = t.BeatGrid;
+        if (ticks is not { Count: >= 4 } || seconds < ticks[0] - bar * 0.5 || seconds > ticks[^1] + bar * 0.5)
+            return SnapToGrid(seconds, t.FirstDownbeat, bar);
+
+        int downbeatIdx = NearestTickIndex(ticks, t.FirstDownbeat);
+        int targetIdx = NearestTickIndex(ticks, seconds);
+        int offsetFromDownbeat = targetIdx - downbeatIdx;
+        int barIndex = (int)Math.Round(offsetFromDownbeat / (double)BeatsPerBar);
+        int snappedIdx = downbeatIdx + barIndex * BeatsPerBar;
+
+        // If the nearest bar tick falls outside the stored tick list, keep the constant-grid fallback.
+        if (snappedIdx < 0 || snappedIdx >= ticks.Count)
+            return SnapToGrid(seconds, t.FirstDownbeat, bar);
+
+        return ticks[snappedIdx];
+    }
+
+    private static int NearestTickIndex(IReadOnlyList<double> ticks, double seconds)
+    {
+        int lo = 0, hi = ticks.Count - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (ticks[mid] < seconds) lo = mid + 1; else hi = mid;
+        }
+        if (lo > 0 && Math.Abs(ticks[lo - 1] - seconds) <= Math.Abs(ticks[lo] - seconds))
+            return lo - 1;
+        return lo;
+    }
 
     /// <summary>Nearest bar line on the track's grid.</summary>
     public static double SnapToGrid(double seconds, double firstDownbeat, double bar)
