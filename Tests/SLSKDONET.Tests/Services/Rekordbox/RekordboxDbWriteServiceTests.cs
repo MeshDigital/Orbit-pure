@@ -455,6 +455,89 @@ public sealed class RekordboxDbWriteServiceTests : IDisposable
         Assert.Equal(new[] { "Missing 1", "Missing 2" }, missing.Select(t => t.Title));
     }
 
+    [Fact]
+    public async Task RepointTracks_UpdatesPathSizeBitRate_ShiftsCues_BacksUp_AndRestoreReturnsOriginal()
+    {
+        // Add real Rekordbox optional metadata columns to the fixture so we test FolderPath + FileNameL + FileSize + BitRate.
+        using (var c = Open())
+        {
+            using var alter = c.CreateCommand();
+            alter.CommandText = """
+                ALTER TABLE djmdContent ADD COLUMN FileNameL VARCHAR(255) DEFAULT NULL;
+                ALTER TABLE djmdContent ADD COLUMN FileSize INTEGER DEFAULT NULL;
+                ALTER TABLE djmdContent ADD COLUMN BitRate INTEGER DEFAULT NULL;
+                UPDATE djmdContent SET FileNameL = 'B.flac', FileSize = 10000000, BitRate = 320 WHERE ID = '200';
+                """;
+            alter.ExecuteNonQuery();
+        }
+
+        string originalHash = Hash(_db);
+        const string newTrackB = @"D:\Music\B.wav";
+        var items = new[]
+        {
+            new RekordboxRepointItem(TrackB, newTrackB, "Track B", FileSize: 42_000_000, BitrateKbps: 1411, CueOffsetMs: 25),
+            new RekordboxRepointItem(TrackC, @"D:\Music\C.wav", "Track C", FileSize: 30_000_000, BitrateKbps: 1411, CueOffsetMs: 0),
+        };
+
+        // 1. Preview opens read-only and never mutates master.db.
+        var preview = await _writer.PreviewRepointAsync(items);
+        Assert.True(preview.Success, preview.Message);
+        Assert.True(preview.DryRun);
+        Assert.Single(preview.Repointed);
+        Assert.Equal(new[] { TrackC }, preview.NotInRekordbox);
+        Assert.Equal(1, preview.CuesShifted);
+        Assert.Equal(originalHash, Hash(_db));
+
+        // 2. Real re-point creates a backup, updates FolderPath + metadata, and shifts the cue by +25 ms.
+        var report = await _writer.RepointTracksAsync(items);
+        Assert.True(report.Success, report.Message);
+        Assert.False(report.DryRun);
+        Assert.NotNull(report.BackupFolder);
+        Assert.True(File.Exists(Path.Combine(report.BackupFolder!, "master.db")));
+        Assert.Single(report.Repointed);
+        Assert.Equal(1, report.CuesShifted);
+        Assert.Equal(new[] { TrackC }, report.NotInRekordbox);
+
+        using (var c = Open())
+        {
+            Assert.Equal("D:/Music/B.wav", ScalarText(c, "SELECT FolderPath FROM djmdContent WHERE ID = '200'"));
+            Assert.Equal("B.wav", ScalarText(c, "SELECT FileNameL FROM djmdContent WHERE ID = '200'"));
+            Assert.Equal(42_000_000L, Scalar(c, "SELECT FileSize FROM djmdContent WHERE ID = '200'"));
+            Assert.Equal(1411L, Scalar(c, "SELECT BitRate FROM djmdContent WHERE ID = '200'"));
+            Assert.Equal("4", ScalarText(c, "SELECT CueUpdated FROM djmdContent WHERE ID = '200'"));
+            Assert.Equal(501L, Scalar(c, "SELECT rb_local_usn FROM djmdContent WHERE ID = '200'"));
+            Assert.Equal(501L, Scalar(c, "SELECT int_1 FROM agentRegistry WHERE registry_id = 'localUpdateCount'"));
+            Assert.Equal(5025L, Scalar(c, "SELECT InMsec FROM djmdCue WHERE ID = 'rb-own-cue'"));
+            Assert.Equal(753L, Scalar(c, "SELECT InFrame FROM djmdCue WHERE ID = 'rb-own-cue'"));
+        }
+
+        // 3. Restore returns the byte-identical original master.db.
+        var backup = _writer.ListBackups().First(b => b.Folder == report.BackupFolder);
+        var (ok, msg) = await _writer.RestoreAsync(backup);
+        Assert.True(ok, msg);
+        Assert.Equal(originalHash, Hash(_db));
+    }
+
+    [Fact]
+    public async Task RepointTracks_RefusesWhenRekordboxIsRunning_OrWriteDisabled()
+    {
+        string originalHash = Hash(_db);
+        var items = new[] { new RekordboxRepointItem(TrackA, @"D:\Music\A.wav", "Track A") };
+
+        _running = new[] { "rekordbox" };
+        var busy = await _writer.RepointTracksAsync(items);
+        Assert.False(busy.Success);
+        Assert.Contains("Quit Rekordbox", busy.Message);
+        Assert.Equal(originalHash, Hash(_db));
+
+        _running = Array.Empty<string>();
+        _config.EnableRekordboxDbWrite = false;
+        var disabled = await _writer.RepointTracksAsync(items);
+        Assert.False(disabled.Success);
+        Assert.Contains("turned off", disabled.Message);
+        Assert.Equal(originalHash, Hash(_db));
+    }
+
     // ─── fixture ────────────────────────────────────────────────────────────
 
     private SqliteConnection Open()

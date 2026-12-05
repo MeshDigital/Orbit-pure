@@ -33,6 +33,10 @@ public interface IIntakeLibraryWriter
     /// <summary>Swaps the library track's file for <paramref name="newFile"/> (moved in), keeping cues and grid. Returns the new path.</summary>
     Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct);
 
+    /// <summary>Like <see cref="ReplaceAsync"/>, also returning the measured decoder offset (seconds) for Rekordbox cue shifting (#678).</summary>
+    async Task<(string NewPath, double MeasuredOffsetSeconds)> ReplaceWithOffsetAsync(IntakeItemEntity item, string newFile, CancellationToken ct) =>
+        (await ReplaceAsync(item, newFile, ct).ConfigureAwait(false), 0.0);
+
     /// <summary>Queues a Soulseek search for each track. Returns how many were queued.</summary>
     Task<int> QueueUpgradesAsync(string title, IReadOnlyList<IntakeItemEntity> items, CancellationToken ct);
 
@@ -116,13 +120,17 @@ public sealed class IntakeLibraryWriter : IIntakeLibraryWriter
         return result.AddedTrackHashes.Count;
     }
 
-    public async Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct)
+    public async Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct) =>
+        (await ReplaceWithOffsetAsync(item, newFile, ct).ConfigureAwait(false)).NewPath;
+
+    public async Task<(string NewPath, double MeasuredOffsetSeconds)> ReplaceWithOffsetAsync(IntakeItemEntity item, string newFile, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(item.MatchedTrackHash) || string.IsNullOrEmpty(item.MatchedFilePath))
             throw new InvalidOperationException("This file isn't matched to a library track.");
 
+        // Intake batches Rekordbox re-points once after the Apply loop (updateRekordbox: false here).
         var result = await _upgrade.ReplaceWithOffsetEstimationAsync(
-            item.MatchedTrackHash, newFile, item.MatchedFilePath, LibraryRoot, allowProtectedOverride: false, ct).ConfigureAwait(false);
+            item.MatchedTrackHash, newFile, item.MatchedFilePath, LibraryRoot, allowProtectedOverride: false, ct, updateRekordbox: false).ConfigureAwait(false);
 
         // The swap moves the file and shifts cues; the row still describes the old file.
         var hash = await _hasher.ComputeAsync(result.NewPath, ct).ConfigureAwait(false);
@@ -138,7 +146,7 @@ public sealed class IntakeLibraryWriter : IIntakeLibraryWriter
         }
         _logger.LogInformation("Intake: replaced {Old} with {New} (offset {Offset:0.0} ms, old file in {Trash})",
             item.MatchedFilePath, result.NewPath, result.MeasuredOffsetSeconds * 1000, result.TrashedOldPath);
-        return result.NewPath;
+        return (result.NewPath, result.MeasuredOffsetSeconds);
     }
 
     public async Task<int> QueueUpgradesAsync(string title, IReadOnlyList<IntakeItemEntity> items, CancellationToken ct)
