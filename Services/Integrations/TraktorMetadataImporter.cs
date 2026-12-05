@@ -99,7 +99,7 @@ public sealed class TraktorMetadataImporter
             double.TryParse(bpmStr, NumberStyles.Float, CultureInfo.InvariantCulture, out bpm);
 
         // Musical key from <MUSICAL_KEY VALUE="0"/> (Traktor uses integer 0-23)
-        // Maps to Open Key notation: 0=1m(Am), 1=8d(C), 2=2m(Em)… 
+        // Maps to Open Key notation: 0=1m(Am), 1=1d(C), 2=2m(Em)… 
         string key = string.Empty;
         string? keyValStr = entry.Element("MUSICAL_KEY")?.Attribute("VALUE")?.Value;
         if (keyValStr is not null && int.TryParse(keyValStr, out int keyVal))
