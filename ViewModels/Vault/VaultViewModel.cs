@@ -103,6 +103,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     private bool _resultIsWarning;
     private string? _errorText;
     private bool _loaded;
+    private bool _isPlaylists;
     private string _estimateText = string.Empty;
     private bool _estimateTooBig;
 
@@ -110,12 +111,13 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     public const int OverdueDays = 7;
 
     public VaultViewModel(VaultService vault, VaultLocalState local, IDialogService dialogs, ILogger<VaultViewModel> logger,
-        INotificationService? notifications = null)
-        : this(vault, local, dialogs, logger, notifications, () => SLSKDONET.Data.OrbitPaths.LibraryDbPath) { }
+        INotificationService? notifications = null, DriveCopyService? driveCopy = null)
+        : this(vault, local, dialogs, logger, notifications, () => SLSKDONET.Data.OrbitPaths.LibraryDbPath, driveCopy) { }
 
     internal VaultViewModel(VaultService vault, VaultLocalState local, IDialogService dialogs, ILogger<VaultViewModel> logger,
-        INotificationService? notifications, Func<string> libraryDbPath)
+        INotificationService? notifications, Func<string> libraryDbPath, DriveCopyService? driveCopy = null)
     {
+        if (driveCopy != null) DriveCopy = new DriveCopyViewModel(driveCopy, dialogs, logger);
         _vault = vault;
         _local = local;
         _dialogs = dialogs;
@@ -289,6 +291,44 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
 
     public string LastVerifiedText => _status == null ? string.Empty
         : _status.LastVerifiedUtc is { } v ? $"Every copy last checked {Ago(v)}" : "Copies not fully checked yet";
+
+    // ── one tool, two choices (#727): Everything = the Vault backup; Selected playlists = copy them to a drive ──
+
+    /// <summary>"Selected playlists": copy chosen playlists to a USB stick, SSD, phone or MP3 player. Null when unavailable.</summary>
+    public DriveCopyViewModel? DriveCopy { get; }
+    public bool CanCopyPlaylists => DriveCopy != null;
+
+    public bool IsEverything
+    {
+        get => !_isPlaylists;
+        set { if (value) SetPlaylistsMode(false); }
+    }
+
+    public bool IsPlaylists
+    {
+        get => _isPlaylists;
+        set { if (value) SetPlaylistsMode(true); }
+    }
+
+    private void SetPlaylistsMode(bool playlists)
+    {
+        if (playlists && DriveCopy == null) return;
+        if (_isPlaylists == playlists) return;
+        _isPlaylists = playlists;
+        this.RaisePropertyChanged(nameof(IsEverything));
+        this.RaisePropertyChanged(nameof(IsPlaylists));
+        RaiseAll();
+        if (playlists && DriveCopy is { HasPlaylists: false } copy) _ = copy.LoadAsync();
+    }
+
+    public string SubtitleText => IsPlaylists
+        ? "Copy chosen playlists to a USB stick, SSD, phone or MP3 player: for DJing, for friends, for listening on the go."
+        : "Back up your music, cues, grids and playlists to a drive you own.";
+
+    /// <summary>The Vault parts of the page: the "Everything" choice.</summary>
+    public bool ShowVault => HasVault && !IsPlaylists;
+    public bool ShowRestore => HasSnapshot && !IsPlaylists;
+    public bool ShowNoVault => HasNoVault && !IsPlaylists;
 
     public bool HasVault => _vaultRoot != null;
     public bool HasNoVault => _vaultRoot == null && !IsBusy;
@@ -679,6 +719,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
                      nameof(IsRestoreScheduled), nameof(IsBackupOverdue), nameof(OverdueText), nameof(HasEstimate),
                      nameof(LastVerifiedText), nameof(HasRootRows), nameof(RestoreFilesText), nameof(HasSnapshotChoice),
                      nameof(HasRemoved), nameof(HasRemovedFolder), nameof(ShowRemovedSection), nameof(RemovedText), nameof(RemovedFolderText),
+                     nameof(SubtitleText), nameof(ShowVault), nameof(ShowRestore), nameof(ShowNoVault),
                  })
             this.RaisePropertyChanged(name);
         _chooseVaultCommand.RaiseCanExecuteChanged();
