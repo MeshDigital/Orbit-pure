@@ -31,6 +31,10 @@ internal static class AudioMixEvaluator
     public sealed record AudioPairScore(
         string PairLabel,
         double KickOffsetMs,
+        double KickCorrelation,
+        double PostEqKickOffsetMs,
+        double BroadbandOffsetMs,
+        double BroadbandCorrelation,
         double MaxDipDb,
         double MaxBumpDb,
         int ClippedSamples,
@@ -76,7 +80,7 @@ internal static class AudioMixEvaluator
 
             ExactSeek.Seek(readerA, outgoing.ResolvedFilePath, bodyStart);
             var bodyBus = new AutoMixBusSampleProvider(BusRate);
-            var (bodyDeck, _) = BuildLiveDeck(bodyBus, readerA, speed: 1.0, loudnessGain: outGain, captureRaw: false);
+            var (bodyDeck, _, _) = BuildLiveDeck(bodyBus, readerA, speed: 1.0, loudnessGain: outGain, captureRaw: false);
             bodyBus.SetActiveDeck(bodyDeck);
             float[] bodyStereo = RenderSamples(bodyBus, (int)(bodyDur * BusRate) * BusChannels);
             var bodyLufsWindows = ShortTermLufsSeries(bodyStereo, BusRate);
@@ -98,8 +102,8 @@ internal static class AudioMixEvaluator
             int totalFrames = (int)(actualOverlap * BusRate);
             int totalSamples = totalFrames * BusChannels;
 
-            var (deckA, tapA) = BuildLiveDeck(mixBus, readerA, speed: 1.0, loudnessGain: outGain, captureRaw: true, capacitySamples: totalSamples);
-            var (deckB, tapB) = BuildLiveDeck(mixBus, readerB, speed: tempoRatio, loudnessGain: inGain, captureRaw: true, capacitySamples: totalSamples);
+            var (deckA, rawTapA, postTapA) = BuildLiveDeck(mixBus, readerA, speed: 1.0, loudnessGain: outGain, captureRaw: true, capacitySamples: totalSamples);
+            var (deckB, rawTapB, postTapB) = BuildLiveDeck(mixBus, readerB, speed: tempoRatio, loudnessGain: inGain, captureRaw: true, capacitySamples: totalSamples);
 
             mixBus.SetActiveDeck(deckA, initialRenderedFrames: 0);
             mixBus.ScheduleTransition(new ScheduledMixTransition
@@ -131,15 +135,25 @@ internal static class AudioMixEvaluator
             double maxDip = mixLufs.Min() - bodyLufs;
             double maxBump = mixLufs.Max() - bodyLufs;
 
-            // 4. Kick-onset (<150 Hz) cross-correlation over the middle 60% of the overlap.
+            // 4. Beat/kick onset cross-correlation over the middle 60% of the overlap:
+            //    - Pre-EQ tap (true tempo-synced deck audio before bass-swap EQ cuts one deck's kick)
+            //    - Post-EQ tap (previous measurement, kept for comparison)
+            //    - Broadband percussive onset (works even when one deck is in a kick-less intro/outro)
             double beatSec = 60.0 / srcBpm;
-            int tapFrames = Math.Min(tapA!.WrittenSamples, tapB!.WrittenSamples) / BusChannels;
-            double kickOffsetMs = EstimateKickOffsetMs(tapA.Buffer, tapB.Buffer, tapFrames, BusRate, beatSec);
+            int rawFrames = Math.Min(rawTapA!.WrittenSamples, rawTapB!.WrittenSamples) / BusChannels;
+            int postFrames = Math.Min(postTapA!.WrittenSamples, postTapB!.WrittenSamples) / BusChannels;
+            var (kickOffsetMs, kickCorr) = EstimateOnsetOffsetMs(rawTapA.Buffer, rawTapB.Buffer, rawFrames, BusRate, beatSec, lowPassOnly: true);
+            var (postEqKickOffsetMs, _) = EstimateOnsetOffsetMs(postTapA.Buffer, postTapB.Buffer, postFrames, BusRate, beatSec, lowPassOnly: true);
+            var (broadbandOffsetMs, broadbandCorr) = EstimateOnsetOffsetMs(rawTapA.Buffer, rawTapB.Buffer, rawFrames, BusRate, beatSec, lowPassOnly: false);
             double peakDbfs = peak > 1e-9f ? 20.0 * Math.Log10(peak) : -96.0;
 
             return new AudioPairScore(
                 $"{outgoing.Artist} - {outgoing.Title} -> {incoming.Artist} - {incoming.Title}",
                 kickOffsetMs,
+                kickCorr,
+                postEqKickOffsetMs,
+                broadbandOffsetMs,
+                broadbandCorr,
                 maxDip,
                 maxBump,
                 clipped,
@@ -152,7 +166,7 @@ internal static class AudioMixEvaluator
         }
     }
 
-    private static (MixBusDeck Deck, TapSampleProvider? Tap) BuildLiveDeck(
+    private static (MixBusDeck Deck, TapSampleProvider? PreEqTap, TapSampleProvider? PostEqTap) BuildLiveDeck(
         AutoMixBusSampleProvider bus,
         AudioFileReader reader,
         double speed,
@@ -162,25 +176,34 @@ internal static class AudioMixEvaluator
     {
         var sampleChannel = new SampleChannel(reader, true);
         var variSpeed = new AudioPlayerService.VariSpeedSampleProvider(sampleChannel) { Speed = (float)speed };
-        var eq = new AudioPlayerService.ThreeBandGainProvider(variSpeed);
-        var gain = new VolumeSampleProvider(eq) { Volume = loudnessGain };
-        ISampleProvider adapted = bus.AdaptToBusFormat(gain);
+        ISampleProvider adaptedPreEq = bus.AdaptToBusFormat(variSpeed);
 
-        TapSampleProvider? tap = null;
+        TapSampleProvider? preEqTap = null;
         if (captureRaw)
         {
-            tap = new TapSampleProvider(adapted, capacitySamples);
-            adapted = tap;
+            preEqTap = new TapSampleProvider(adaptedPreEq, capacitySamples);
+            adaptedPreEq = preEqTap;
+        }
+
+        var eq = new AudioPlayerService.ThreeBandGainProvider(adaptedPreEq);
+        var gain = new VolumeSampleProvider(eq) { Volume = loudnessGain };
+        ISampleProvider output = gain;
+
+        TapSampleProvider? postEqTap = null;
+        if (captureRaw)
+        {
+            postEqTap = new TapSampleProvider(output, capacitySamples);
+            output = postEqTap;
         }
 
         var deck = new MixBusDeck
         {
-            Source = adapted,
+            Source = output,
             Gain = gain,
             Eq = eq,
             LoudnessGain = loudnessGain,
         };
-        return (deck, tap);
+        return (deck, preEqTap, postEqTap);
     }
 
     private sealed class TapSampleProvider : ISampleProvider
@@ -258,37 +281,57 @@ internal static class AudioMixEvaluator
         return series;
     }
 
-    /// <summary>Cross-correlates &lt;150 Hz kick-onset envelopes (10 ms hops) of Deck A vs Deck B over
-    /// the middle 60% of the overlap, searching lags within ±half-beat.</summary>
-    private static double EstimateKickOffsetMs(float[] stereoA, float[] stereoB, int frames, int sampleRate, double beatSec)
+    /// <summary>
+    /// Measures true audio beat alignment between Deck A and Deck B over the overlap by folding
+    /// each deck's pre-EQ onset envelope modulo one beat (<paramref name="beatSec"/>) into a
+    /// high-SNR single-beat profile (2 ms bins) and circularly cross-correlating the two profiles.
+    /// Folding averages ~30–60 beats together, eliminating false lags from breakdowns, syncopated
+    /// breakbeats, and uncentered-cosine noise. Returns (|lag| in ms within ±half-beat, Pearson r).
+    /// </summary>
+    private static (double OffsetMs, double Correlation) EstimateOnsetOffsetMs(
+        float[] stereoA, float[] stereoB, int frames, int sampleRate, double beatSec, bool lowPassOnly)
     {
-        int startFrame = (int)(frames * 0.20);
-        int endFrame = (int)(frames * 0.80);
-        int hop = Math.Max(1, sampleRate / 100); // 10 ms
+        int startFrame = (int)(frames * 0.15);
+        int endFrame = (int)(frames * 0.85);
+        const double hopMs = 2.0;
+        int hop = Math.Max(1, (int)Math.Round(sampleRate * (hopMs / 1000.0)));
         int bins = (endFrame - startFrame) / hop;
-        if (bins < 32) return 0;
+        if (bins < 128 || beatSec <= 0.1) return (0, 0);
 
-        double[] envA = KickOnsetEnvelope(stereoA, startFrame, bins, hop, sampleRate);
-        double[] envB = KickOnsetEnvelope(stereoB, startFrame, bins, hop, sampleRate);
+        double[] envA = OnsetEnvelope(stereoA, startFrame, bins, hop, sampleRate, lowPassOnly);
+        double[] envB = OnsetEnvelope(stereoB, startFrame, bins, hop, sampleRate, lowPassOnly);
 
-        int maxLag = Math.Clamp((int)Math.Round((beatSec * 0.5) / 0.010), 1, Math.Min(50, bins / 4));
+        // Smooth with a 3-bin (6 ms) triangular kernel so 2 ms jitter doesn't split a kick attack.
+        Smooth3(envA);
+        Smooth3(envB);
+
+        // Fold both onset envelopes modulo 1 beat into a circular beat profile.
+        int beatBins = Math.Clamp((int)Math.Round((beatSec * 1000.0) / hopMs), 32, 500);
+        double[] profA = FoldModuloBeat(envA, beatBins, hopMs, beatSec * 1000.0);
+        double[] profB = FoldModuloBeat(envB, beatBins, hopMs, beatSec * 1000.0);
+
+        // Zero-mean (Pearson) circular cross-correlation over all lags in [-beatBins/2, +beatBins/2].
+        double meanA = profA.Average();
+        double meanB = profB.Average();
+        for (int i = 0; i < beatBins; i++) { profA[i] -= meanA; profB[i] -= meanB; }
+
+        double normA = 0, normB = 0;
+        for (int i = 0; i < beatBins; i++) { normA += profA[i] * profA[i]; normB += profB[i] * profB[i]; }
+        double denom = Math.Sqrt(normA * normB);
+        if (denom <= 1e-12) return (0, 0);
+
+        int half = beatBins / 2;
         int bestLag = 0;
         double bestCorr = double.NegativeInfinity;
-
-        for (int lag = -maxLag; lag <= maxLag; lag++)
+        for (int lag = -half; lag <= half; lag++)
         {
-            double dot = 0, normA = 0, normB = 0;
-            for (int i = 0; i < bins; i++)
+            double dot = 0;
+            for (int i = 0; i < beatBins; i++)
             {
-                int j = i + lag;
-                if (j < 0 || j >= bins) continue;
-                double a = envA[i], b = envB[j];
-                dot += a * b;
-                normA += a * a;
-                normB += b * b;
+                int j = (i + lag + beatBins) % beatBins;
+                dot += profA[i] * profB[j];
             }
-            double denom = Math.Sqrt(normA * normB);
-            double corr = denom > 1e-12 ? dot / denom : 0;
+            double corr = dot / denom;
             if (corr > bestCorr)
             {
                 bestCorr = corr;
@@ -296,12 +339,41 @@ internal static class AudioMixEvaluator
             }
         }
 
-        return Math.Abs(bestLag) * 10.0;
+        double msPerBin = (beatSec * 1000.0) / beatBins;
+        return (Math.Abs(bestLag) * msPerBin, bestCorr > 0 ? bestCorr : 0);
     }
 
-    private static double[] KickOnsetEnvelope(float[] stereo, int startFrame, int bins, int hop, int sampleRate)
+    private static void Smooth3(double[] x)
     {
-        var lp = BiQuadFilter.LowPassFilter(sampleRate, 150f, 0.707f);
+        if (x.Length < 3) return;
+        double prev = x[0];
+        for (int i = 1; i < x.Length - 1; i++)
+        {
+            double cur = x[i];
+            x[i] = 0.25 * prev + 0.50 * cur + 0.25 * x[i + 1];
+            prev = cur;
+        }
+    }
+
+    private static double[] FoldModuloBeat(double[] env, int beatBins, double hopMs, double beatMs)
+    {
+        var acc = new double[beatBins];
+        var cnt = new int[beatBins];
+        for (int i = 0; i < env.Length; i++)
+        {
+            double phase = ((i * hopMs) % beatMs) / beatMs;
+            int bin = Math.Clamp((int)(phase * beatBins), 0, beatBins - 1);
+            acc[bin] += env[i];
+            cnt[bin]++;
+        }
+        for (int b = 0; b < beatBins; b++)
+            if (cnt[b] > 0) acc[b] /= cnt[b];
+        return acc;
+    }
+
+    private static double[] OnsetEnvelope(float[] stereo, int startFrame, int bins, int hop, int sampleRate, bool lowPassOnly)
+    {
+        var lp = lowPassOnly ? BiQuadFilter.LowPassFilter(sampleRate, 150f, 0.707f) : null;
         var rms = new double[bins];
         for (int b = 0; b < bins; b++)
         {
@@ -311,8 +383,8 @@ internal static class AudioMixEvaluator
             {
                 int idx = (f0 + k) * 2;
                 float mono = 0.5f * (stereo[idx] + stereo[idx + 1]);
-                float low = lp.Transform(mono);
-                sum += low * low;
+                float sample = lp != null ? lp.Transform(mono) : mono;
+                sum += sample * sample;
             }
             rms[b] = Math.Sqrt(sum / hop);
         }
@@ -327,5 +399,112 @@ internal static class AudioMixEvaluator
     {
         var sorted = values.OrderBy(x => x).ToList();
         return sorted[sorted.Count / 2];
+    }
+
+    /// <summary>
+    /// MX2 (#601) item 1: measures <see cref="AudioPlayerService.VariSpeedSampleProvider"/> at
+    /// <paramref name="speed"/> (default 1.04, +4% DJ pitch fader) on pure sine tones from 1 kHz to 16 kHz.
+    /// Reports exact high-frequency attenuation (dB) and worst in-band aliasing spur (dB below signal).
+    /// </summary>
+    public static void RunVariSpeedMeasurement(double speed = 1.04)
+    {
+        const int sr = 44100;
+        const int fftSize = 16384; // 2.69 Hz bin resolution
+        double[] testFreqs = [1000, 4000, 8000, 10000, 12000, 14000, 16000];
+
+        Console.WriteLine($"VariSpeedSampleProvider spectrum check @ speed={speed:0.00} (sr={sr} Hz, FFT={fftSize})");
+        Console.WriteLine($"  {"Input Hz",10} {"Target Hz",10} {"Gain (dB)",10} {"Worst Alias (dBc)",18} {"SNR (dB)",10}");
+
+        foreach (double fIn in testFreqs)
+        {
+            double fOut = fIn * speed;
+            if (fOut >= sr * 0.49) continue;
+
+            // Render enough samples for steady-state FFT (skip initial 1024 frames for filter warmup).
+            int skip = 1024;
+            int totalOut = skip + fftSize;
+            int totalIn = (int)Math.Ceiling(totalOut * speed) + 256;
+            var sine = new SineProvider(sr, fIn, totalIn);
+            var vs = new AudioPlayerService.VariSpeedSampleProvider(sine) { Speed = speed };
+            float[] rendered = RenderSamples(vs, totalOut);
+
+            // Hann-windowed FFT over rendered[skip .. skip+fftSize]
+            var fft = new Complex[fftSize];
+            double winSum = 0;
+            for (int i = 0; i < fftSize; i++)
+            {
+                double w = 0.5 * (1.0 - Math.Cos(2.0 * Math.PI * i / (fftSize - 1)));
+                winSum += w;
+                fft[i].X = (float)(rendered[skip + i] * w);
+                fft[i].Y = 0;
+            }
+            int m = (int)Math.Log2(fftSize);
+            FastFourierTransform.FFT(true, m, fft);
+
+            int half = fftSize / 2;
+            int targetBin = (int)Math.Round(fOut * fftSize / sr);
+            double sigPower = 0;
+            double noisePower = 0;
+            double maxSpurPower = 0;
+
+            for (int b = 1; b < half; b++)
+            {
+                double mag2 = (double)fft[b].X * fft[b].X + (double)fft[b].Y * fft[b].Y;
+                if (Math.Abs(b - targetBin) <= 4)
+                    sigPower += mag2;
+                else
+                {
+                    noisePower += mag2;
+                    if (mag2 > maxSpurPower) maxSpurPower = mag2;
+                }
+            }
+
+            // Expected amplitude for unit sine with Hann window: (0.5 * winSum / fftSize)
+            // NAudio FFT scales by 1/N in forward direction.
+            double idealPeak = 0.5 * (winSum / fftSize);
+            double idealPower = idealPeak * idealPeak * 1.5; // Hann main-lobe sum (~1.5x peak^2)
+            // Compute exact RMS of rendered signal vs ideal unit sine (RMS = 1/sqrt(2)) for exact gain dB:
+            double rmsSq = 0;
+            for (int i = 0; i < fftSize; i++) rmsSq += (double)rendered[skip + i] * rendered[skip + i];
+            double sigRms = Math.Sqrt(rmsSq / fftSize);
+            double gainDb = 20.0 * Math.Log10(Math.Max(1e-12, sigRms / (1.0 / Math.Sqrt(2.0))));
+
+            double worstAliasDbc = maxSpurPower > 1e-24 && sigPower > 1e-24
+                ? 10.0 * Math.Log10(maxSpurPower / sigPower)
+                : -140.0;
+            double snrDb = noisePower > 1e-24 && sigPower > 1e-24
+                ? 10.0 * Math.Log10(sigPower / noisePower)
+                : 140.0;
+
+            Console.WriteLine($"  {fIn,10:0} {fOut,10:0} {gainDb,10:+0.00;-0.00;0.00} {worstAliasDbc,18:0.0} {snrDb,10:0.0}");
+        }
+    }
+
+    private sealed class SineProvider : ISampleProvider
+    {
+        private readonly int _sr;
+        private readonly double _freq;
+        private readonly int _total;
+        private int _pos;
+
+        public WaveFormat WaveFormat { get; }
+
+        public SineProvider(int sampleRate, double freqHz, int totalFrames)
+        {
+            _sr = sampleRate;
+            _freq = freqHz;
+            _total = totalFrames;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1);
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int n = Math.Min(count, _total - _pos);
+            double w = 2.0 * Math.PI * _freq / _sr;
+            for (int i = 0; i < n; i++)
+                buffer[offset + i] = (float)Math.Sin(w * (_pos + i));
+            _pos += n;
+            return n;
+        }
     }
 }

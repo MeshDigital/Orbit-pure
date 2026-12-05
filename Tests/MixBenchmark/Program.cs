@@ -24,6 +24,13 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var opts = Options.Parse(args);
 if (opts is null) { Options.PrintUsage(); return 2; }
 
+if (opts.VariSpeedCheck)
+{
+    MixBenchmark.AudioMixEvaluator.RunVariSpeedMeasurement(1.04);
+    if (opts.DbPath is null) return 0;
+}
+if (opts.DbPath is null) { Options.PrintUsage(); return 2; }
+
 // ── Safety: never the live database ─────────────────────────────────────────
 string livePath = Path.GetFullPath(Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ORBIT", "library.db"));
@@ -104,7 +111,7 @@ if (results.Count == 0)
 }
 
 var summary = Report.Build(results, playlists.Count, audioScores);
-Report.Print(summary, results, audioScores);
+Report.Print(summary, results, audioScores, opts.AudioDetail);
 if (opts.Worst > 0)
 {
     Console.WriteLine();
@@ -347,11 +354,26 @@ static class Report
         if (audio is { Count: > 0 })
         {
             var offsets = audio.Select(x => x.KickOffsetMs).OrderBy(x => x).ToList();
+            var postOffsets = audio.Select(x => x.PostEqKickOffsetMs).OrderBy(x => x).ToList();
+            var confidentKick = audio.Where(x => x.KickCorrelation >= 0.40).Select(x => x.KickOffsetMs).OrderBy(x => x).ToList();
+            var bbOffsets = audio.Select(x => x.BroadbandOffsetMs).OrderBy(x => x).ToList();
+            var confidentBb = audio.Where(x => x.BroadbandCorrelation >= 0.40).Select(x => x.BroadbandOffsetMs).OrderBy(x => x).ToList();
             var dips = audio.Select(x => x.MaxDipDb).OrderBy(x => x).ToList();
             var bumps = audio.Select(x => x.MaxBumpDb).OrderBy(x => x).ToList();
             s["audio.pairs_rendered"] = audio.Count;
             s["audio.kick_offset.median_ms"] = Quantile(offsets, 0.5);
             s["audio.kick_offset.p95_ms"] = Quantile(offsets, 0.95);
+            s["audio.kick_offset_confident.pairs"] = confidentKick.Count;
+            if (confidentKick.Count > 0)
+            {
+                s["audio.kick_offset_confident.median_ms"] = Quantile(confidentKick, 0.5);
+                s["audio.kick_offset_confident.p95_ms"] = Quantile(confidentKick, 0.95);
+            }
+            s["audio.post_eq_kick_offset.median_ms"] = Quantile(postOffsets, 0.5);
+            s["audio.broadband_offset.median_ms"] = Quantile(bbOffsets, 0.5);
+            s["audio.broadband_confident.pairs"] = confidentBb.Count;
+            if (confidentBb.Count > 0)
+                s["audio.broadband_confident.median_ms"] = Quantile(confidentBb, 0.5);
             s["audio.lufs_dip.median_db"] = Quantile(dips, 0.5);
             s["audio.lufs_dip.worst_db"] = dips[0];
             s["audio.lufs_bump.median_db"] = Quantile(bumps, 0.5);
@@ -364,7 +386,7 @@ static class Report
     }
 
     public static void Print(Dictionary<string, double> s, List<PairResult> r,
-        List<MixBenchmark.AudioMixEvaluator.AudioPairScore>? audio = null)
+        List<MixBenchmark.AudioMixEvaluator.AudioPairScore>? audio = null, bool audioDetail = false)
     {
         Console.WriteLine($"MixBenchmark Part A — {s["pairs"]} pairs in {s["playlists"]} playlists ({s.GetValueOrDefault("graded.pairs")} beat-matched with both grids)\n");
         foreach (var (key, value) in s.Where(kv => kv.Key is not ("pairs" or "playlists" or "graded.pairs") && !kv.Key.StartsWith("audio.", StringComparison.Ordinal)))
@@ -376,6 +398,12 @@ static class Report
             foreach (var (key, value) in s.Where(kv => kv.Key.StartsWith("audio.", StringComparison.Ordinal)))
                 Console.WriteLine($"  {key,-44} {value,8:0.0}");
             Console.WriteLine("\n  Note: offline render cannot measure hardware buffer jitter or two-device latency (eliminated by MX1 single-bus scheduling).");
+            if (audioDetail)
+            {
+                Console.WriteLine("\nPer-pair Part B breakdown (pre-EQ kick | post-EQ kick | broadband):");
+                foreach (var a in audio)
+                    Console.WriteLine($"  preKick={a.KickOffsetMs,5:0.0}ms (r={a.KickCorrelation:0.00}) | postKick={a.PostEqKickOffsetMs,5:0.0}ms | bb={a.BroadbandOffsetMs,5:0.0}ms (r={a.BroadbandCorrelation:0.00}) | dip={a.MaxDipDb,5:0.1}dB | {a.PairLabel}");
+            }
         }
     }
 
@@ -396,13 +424,13 @@ static class Report
         sorted.Count == 0 ? 0 : sorted[Math.Clamp((int)Math.Ceiling(q * sorted.Count) - 1, 0, sorted.Count - 1)];
 }
 
-sealed record Options(string DbPath, string? SummaryPath, string? ComparePath, string? Trace, int MaxPlaylists, int Worst, bool Audio, int AudioPairs)
+sealed record Options(string? DbPath, string? SummaryPath, string? ComparePath, string? Trace, int MaxPlaylists, int Worst, bool Audio, int AudioPairs, bool AudioDetail, bool VariSpeedCheck)
 {
     public static Options? Parse(string[] args)
     {
         string? db = null, summary = null, compare = null, trace = null;
         int max = int.MaxValue, worst = 0, audioPairs = 25;
-        bool audio = false;
+        bool audio = false, audioDetail = false, variSpeedCheck = false;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -416,10 +444,12 @@ sealed record Options(string DbPath, string? SummaryPath, string? ComparePath, s
                 case "--worst": worst = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--audio": audio = true; break;
                 case "--audio-pairs": audio = true; audioPairs = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--audio-detail": audio = true; audioDetail = true; break;
+                case "--varispeed-check": variSpeedCheck = true; break;
                 default: Console.Error.WriteLine($"Unknown option {args[i]}"); return null;
             }
         }
-        return db is null ? null : new Options(db, summary, compare, trace, max, worst, audio, audioPairs);
+        return (db is null && !variSpeedCheck) ? null : new Options(db, summary, compare, trace, max, worst, audio, audioPairs, audioDetail, variSpeedCheck);
     }
 
     public static void PrintUsage() => Console.Error.WriteLine("""
@@ -431,5 +461,7 @@ sealed record Options(string DbPath, string? SummaryPath, string? ComparePath, s
           --worst <n>             list the n beat-matched pairs with the largest phase error
           --audio                 also run Part B offline audio-level scoring (kick offset, LUFS, clipping)
           --audio-pairs <n>       number of beat-matched pairs to render for Part B (default 25)
+          --audio-detail          print per-pair Part B kick/broadband onset offsets and correlations
+          --varispeed-check       measure VariSpeedSampleProvider HF roll-off and aliasing at x1.04
         """);
 }
