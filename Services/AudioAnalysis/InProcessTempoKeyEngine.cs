@@ -15,10 +15,15 @@ namespace SLSKDONET.Services.AudioAnalysis;
 /// <see cref="BpmDetectionService"/>, <see cref="KeyDetectionService"/> and
 /// <see cref="BeatgridDetectionService"/> run unchanged on its result.
 ///
-///   BPM   — onset-strength (spectral-flux novelty) autocorrelation, the standard MIR tempo method.
-///   Key   — 12-bin chroma correlated against Krumhansl and EDMA major/minor profiles.
-///   Beats — a constant grid from the detected BPM plus an onset-aligned phase;
-///           <see cref="BeatGridFitter"/> refines it downstream exactly as it does Essentia's ticks.
+///   BPM   — autocorrelation of a log-compressed spectral-flux onset envelope picks the tempo; the
+///           octave is the one with autocorrelation support nearest DJ software's 88–176 BPM range;
+///           a Fourier tempogram then refines it to 0.01 BPM and gives the beat phase.
+///   Key   — 12-bin chroma (65 Hz – 2.1 kHz, every frame an equal vote) correlated
+///           against Krumhansl and EDMA major/minor profiles.
+///   Beats — a constant grid at that BPM and phase; <see cref="BeatGridFitter"/> refines it
+///           downstream exactly as it does Essentia's ticks.
+///
+/// Measured against Rekordbox's beat grids with Tests/CueBenchmark --tempo-key (#698).
 /// </summary>
 public sealed class InProcessTempoKeyEngine
 {
@@ -55,14 +60,21 @@ public sealed class InProcessTempoKeyEngine
         if (Math.Sqrt(rmsSq / mono.Length) < 1e-6)
             return new EssentiaOutput();
 
+        // The structural novelty curve (100 ms Gaussian) still drives onset rate and danceability;
+        // tempo and phase use a sharper onset envelope, because that smoothing blurs beats at DnB
+        // speed (345 ms apart) enough to push the autocorrelation to half time.
         var novelty = _novelty.ComputeNoveltyFunction(mono, sampleRate, FftSize, HopSize);
         double hopSeconds = (double)HopSize / sampleRate;
+        var onsets = OnsetEnvelope(mono, sampleRate);
 
-        (float bpm, float confidence, float[] histogram) = EstimateTempo(novelty, hopSeconds);
+        (float bpm, float confidence, float[] histogram) = EstimateTempo(onsets, hopSeconds);
         double onsetRate = CountOnsets(novelty, hopSeconds, durationSeconds);
 
         var (edma, krumhansl) = EstimateKey(mono, sampleRate);
-        var ticks = SynthesiseBeats(novelty, hopSeconds, durationSeconds, bpm);
+        double phase = 0;
+        if (bpm > 0)
+            (bpm, phase) = RefineTempoAndPhase(onsets, hopSeconds, bpm);
+        var ticks = SynthesiseBeats(durationSeconds, bpm, phase);
         (float centroid, float complexity, float rms, float dynamicComplexity) = ComputeLowLevel(mono, sampleRate);
 
         return new EssentiaOutput
@@ -132,6 +144,7 @@ public sealed class InProcessTempoKeyEngine
         }
 
         double rawBpm = 60.0 / (refinedLag * hopSeconds);
+        rawBpm = ChooseOctave(rawBpm, ac, minLag, maxLag, hopSeconds);
 
         // Build a 1-BPM-bin histogram from the autocorrelation so BpmDetectionService's peakedness
         // and stability math (and its half-time correction) work on a real tempo distribution.
@@ -151,6 +164,142 @@ public sealed class InProcessTempoKeyEngine
 
         float confidence = totalMass > 0f ? maxMass / totalMass : 0f;
         return ((float)Math.Round(rawBpm, 3), confidence, hist);
+    }
+
+    /// <summary>DJ software's usual display range: a track is shown at the octave inside it.</summary>
+    internal const double PreferredMinBpm = 88.0;
+    internal const double PreferredMaxBpm = 176.0;
+    /// <summary>How much autocorrelation the other octave needs, relative to the peak, to be taken.</summary>
+    internal const double OctaveSupportRatio = 0.5;
+    private static readonly double[] OctaveFactors = [2.0, 3.0, 4.0, 0.5, 1.0 / 3.0, 0.25];
+
+    /// <summary>
+    /// The autocorrelation peak is often a multiple of the beat: the strongest periodicity of a
+    /// DnB track is its half-time groove, and a strictly regular kick has equal peaks at 2, 3 and 4
+    /// beats. Of the tempos ×1, ×2, ×3, ×4, ÷2, ÷3, ÷4 that the autocorrelation supports, take the
+    /// best-supported one inside the preferred range; keep the peak when none is.
+    /// </summary>
+    private static double ChooseOctave(double bpm, double[] ac, int minLag, int maxLag, double hopSeconds)
+    {
+        double Support(double b)
+        {
+            double lag = 60.0 / (b * hopSeconds);
+            int lo = (int)Math.Floor(lag), hi = lo + 1;
+            if (lo < minLag || hi > maxLag) return 0;
+            return Math.Max(0, Math.Max(ac[lo], ac[hi]));
+        }
+
+        double peak = Support(bpm);
+        if (peak <= 0) return bpm;
+        if (bpm is >= PreferredMinBpm and < PreferredMaxBpm) return bpm;
+
+        double best = bpm, bestSupport = -1;
+        foreach (double factor in OctaveFactors)
+        {
+            double candidate = bpm * factor;
+            if (candidate is < PreferredMinBpm or >= PreferredMaxBpm) continue;
+            double support = Support(candidate);
+            if (support >= OctaveSupportRatio * peak && support > bestSupport)
+            {
+                best = candidate;
+                bestSupport = support;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Log-compressed spectral flux up to 8 kHz, minus a 0.5 s moving average, half-wave rectified
+    /// and scaled to 0–1. One value per <see cref="HopSize"/>.
+    /// </summary>
+    private static float[] OnsetEnvelope(float[] mono, int sampleRate)
+    {
+        int frames = (mono.Length - FftSize) / HopSize + 1;
+        if (frames < 3) return Array.Empty<float>();
+
+        var fft = new RealFft(FftSize);
+        var window = Window.OfType(WindowType.Hann, FftSize);
+        var frame = new float[FftSize];
+        var re = new float[FftSize];
+        var im = new float[FftSize];
+        int maxBin = Math.Min(FftSize / 2, (int)(8000.0 * FftSize / sampleRate));
+        var prev = new float[maxBin + 1];
+        var cur = new float[maxBin + 1];
+        var flux = new float[frames];
+
+        for (int f = 0; f < frames; f++)
+        {
+            int offset = f * HopSize;
+            for (int i = 0; i < FftSize; i++) frame[i] = mono[offset + i] * window[i];
+            fft.Direct(frame, re, im);
+            float sum = 0;
+            for (int k = 1; k <= maxBin; k++)
+            {
+                cur[k] = MathF.Log(1f + MathF.Sqrt(re[k] * re[k] + im[k] * im[k]));
+                if (f > 0 && cur[k] > prev[k]) sum += cur[k] - prev[k];
+            }
+            flux[f] = sum;
+            (prev, cur) = (cur, prev);
+        }
+
+        // Frame f covers [f*hop, f*hop + FftSize): shift by half a window so index i means time i*hop.
+        int shift = FftSize / 2 / HopSize;
+        int half = Math.Max(1, (int)Math.Round(0.25 * sampleRate / HopSize));
+        var env = new float[frames];
+        double run = 0;
+        int count = 0;
+        // Moving average via a sliding window over [i - half, i + half].
+        for (int i = 0; i < Math.Min(frames, half); i++) { run += flux[i]; count++; }
+        for (int i = 0; i < frames; i++)
+        {
+            int add = i + half, drop = i - half - 1;
+            if (add < frames) { run += flux[add]; count++; }
+            if (drop >= 0) { run -= flux[drop]; count--; }
+            float v = flux[i] - (float)(run / count);
+            int t = i + shift;
+            if (t < frames) env[t] = Math.Max(0f, v);
+        }
+
+        float max = 0;
+        foreach (var v in env) if (v > max) max = v;
+        if (max > 1e-9f)
+            for (int i = 0; i < env.Length; i++) env[i] /= max;
+        return env;
+    }
+
+    /// <summary>
+    /// Fourier tempogram around <paramref name="bpm"/> (±1.5 %, 0.01 BPM steps): the tempo whose
+    /// sinusoid lines up best with the onsets over the whole track, and the phase of its first beat.
+    /// </summary>
+    private static (float Bpm, double PhaseSeconds) RefineTempoAndPhase(float[] onsets, double hopSeconds, float bpm)
+    {
+        if (onsets.Length < 64) return (bpm, 0);
+
+        double bestMag = -1, bestBpm = bpm, bestRe = 0, bestIm = 0;
+        for (double b = bpm * 0.985; b <= bpm * 1.015; b += 0.01)
+        {
+            double w = 2 * Math.PI * (b / 60.0) * hopSeconds; // radians per frame
+            double sr = 0, si = 0;
+            // Rotate a unit phasor instead of calling Sin/Cos per frame.
+            double cr = 1, ci = 0, dr = Math.Cos(w), di = -Math.Sin(w);
+            for (int i = 0; i < onsets.Length; i++)
+            {
+                float v = onsets[i];
+                if (v > 0) { sr += v * cr; si += v * ci; }
+                double nr = cr * dr - ci * di;
+                ci = cr * di + ci * dr;
+                cr = nr;
+                if ((i & 1023) == 1023) { double m = Math.Sqrt(cr * cr + ci * ci); cr /= m; ci /= m; }
+            }
+            double mag = sr * sr + si * si;
+            if (mag > bestMag) { bestMag = mag; bestBpm = b; bestRe = sr; bestIm = si; }
+        }
+
+        double period = 60.0 / bestBpm;
+        // Pulses at phase + k*period give a sum with angle -2*pi*phase/period.
+        double phase = -Math.Atan2(bestIm, bestRe) / (2 * Math.PI) * period;
+        phase = ((phase % period) + period) % period;
+        return ((float)Math.Round(bestBpm, 3), phase);
     }
 
     private static double CountOnsets(float[] novelty, double hopSeconds, double durationSeconds)
@@ -185,8 +334,13 @@ public sealed class InProcessTempoKeyEngine
 
     private static float[]? ComputeChroma(float[] mono, int sampleRate)
     {
-        const int fftSize = 4096;
-        const int hopSize = 2048;
+        // 16384 points (2.7 Hz bins) resolve semitones down to the bass register; below 65 Hz the
+        // kick and sub-bass carry no reliable pitch and, with 4096 points, outweighed everything:
+        // nearly every track came out F major (#698).
+        const int fftSize = 16384;
+        const int hopSize = 8192;
+        const double minFreq = 65.0;
+        const double maxFreq = 2100.0;
         if (mono.Length < fftSize)
             return null;
 
@@ -196,6 +350,8 @@ public sealed class InProcessTempoKeyEngine
         var re = new float[fftSize];
         var im = new float[fftSize];
         var chroma = new double[12];
+        var frameChroma = new double[12];
+        var mags = new double[fftSize / 2 + 2];
 
         int frames = 0;
         for (int offset = 0; offset + fftSize <= mono.Length; offset += hopSize)
@@ -205,17 +361,31 @@ public sealed class InProcessTempoKeyEngine
 
             fft.Direct(frame, re, im);
 
-            for (int k = 1; k <= fftSize / 2; k++)
+            Array.Clear(frameChroma);
+            int kMin = Math.Max(1, (int)Math.Ceiling(minFreq * fftSize / sampleRate));
+            int kMax = Math.Min(fftSize / 2, (int)(maxFreq * fftSize / sampleRate));
+            for (int k = Math.Max(kMin, 1); k <= Math.Min(kMax, fftSize / 2 - 1); k++)
+                mags[k] = Math.Sqrt((double)re[k] * re[k] + (double)im[k] * im[k]);
+            mags[kMin - 1] = mags[kMax + 1] = 0;
+            // Only spectral peaks count, as in Essentia's HPCP: summing every bin let the noise
+            // floor vote, and higher semitones span more bins, so it favoured the same few keys.
+            for (int k = kMin; k <= kMax; k++)
             {
+                if (mags[k] <= mags[k - 1] || mags[k] < mags[k + 1]) continue;
                 double freq = (double)k * sampleRate / fftSize;
-                if (freq < 27.5 || freq > 2000.0) continue;
-
-                double mag = Math.Sqrt((double)re[k] * re[k] + (double)im[k] * im[k]);
                 int midi = (int)Math.Round(12.0 * Math.Log2(freq / 440.0) + 69.0);
                 int semitone = ((midi % 12) + 12) % 12;
-                chroma[semitone] += mag;
+                frameChroma[semitone] += mags[k] * mags[k];
             }
-            frames++;
+
+            // Every frame gets one vote, so loud passages don't decide the key alone.
+            double frameSum = 0;
+            for (int i = 0; i < 12; i++) frameSum += frameChroma[i];
+            if (frameSum > 1e-6)
+            {
+                for (int i = 0; i < 12; i++) chroma[i] += frameChroma[i] / frameSum;
+                frames++;
+            }
         }
 
         if (frames == 0)
@@ -274,13 +444,12 @@ public sealed class InProcessTempoKeyEngine
 
     // ── beats ─────────────────────────────────────────────────────────────
 
-    private static float[] SynthesiseBeats(float[] novelty, double hopSeconds, double durationSeconds, float bpm)
+    private static float[] SynthesiseBeats(double durationSeconds, float bpm, double phase)
     {
         if (bpm <= 0 || durationSeconds <= 0)
             return Array.Empty<float>();
 
         double period = 60.0 / bpm;
-        double phase = EstimateBeatPhase(novelty, hopSeconds, period);
 
         int count = (int)Math.Floor((durationSeconds - phase) / period) + 1;
         if (count <= 0)
@@ -290,28 +459,6 @@ public sealed class InProcessTempoKeyEngine
         for (int k = 0; k < count; k++)
             beats[k] = (float)(phase + k * period);
         return beats;
-    }
-
-    private static double EstimateBeatPhase(float[] novelty, double hopSeconds, double period)
-    {
-        const int bins = 48;
-        var hist = new double[bins];
-        for (int i = 1; i < novelty.Length - 1; i++)
-        {
-            if (novelty[i] > novelty[i - 1] && novelty[i] >= novelty[i + 1] && novelty[i] >= 0.25f)
-            {
-                double t = i * hopSeconds;
-                double phase = t - Math.Floor(t / period) * period;
-                int bin = Math.Min(bins - 1, (int)(phase / period * bins));
-                hist[bin] += novelty[i];
-            }
-        }
-
-        int best = 0;
-        for (int b = 1; b < bins; b++)
-            if (hist[b] > hist[best]) best = b;
-
-        return (best + 0.5) / bins * period;
     }
 
     // ── low-level descriptors ─────────────────────────────────────────────

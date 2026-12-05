@@ -69,3 +69,32 @@ this reference and keep only changes that improve it.
     8 bars through the intro (bars 1/9/17/25/33), not countdowns. So this inference often "finds"
     drops that aren't there, and the drop numbers are **not trustworthy yet**.
   - A drop reference that doesn't depend on this inference is plan item H0b.
+
+## BPM, key and beats: Essentia vs the in-process engine (#698)
+
+`--tempo-key <cache.json>` runs both tempo/key back ends on the same audio and scores them against
+Rekordbox's beat grids from its local analysis cache. Both outputs go through the app's own steps
+(BpmDetectionService, KeyDetectionService, BeatgridDetectionService, the downbeat pick and
+BeatGridFitter); genre-based octave correction and adopting Rekordbox's grid are left out.
+
+```
+dotnet run --project Tests/CueBenchmark -c Release -- --db library_copy.db --tempo-key tk_cache.json --tempo-key-limit 150 --tempo-key-parallel 4 --csv tk.csv
+```
+
+- Essentia takes about 30 s a track, so results are cached in the json and the run can be resumed.
+- `--tempo-key-rerun-inprocess` re-runs only the in-process engine and reuses Essentia's cached
+  results; `--tempo-key-cached-only` also skips tracks Essentia hasn't scored yet. Use these while
+  changing `InProcessTempoKeyEngine`.
+- The sample is fixed: tracks are ordered by a hash of the filename, not alphabetically.
+
+What the numbers mean:
+- **BPM:** exact (within 0.05 BPM), close (0.5), Acc1 (4 %), Acc2 (Acc1 or a ×2, ×½, ×3, ×⅓ octave
+  error). Rekordbox's own octave isn't consistent (some DnB at 174, some at 87), so read Acc1 and
+  Acc2 together.
+- **Beats:** share of Rekordbox beats within ±70 ms of the engine's grid, over the whole track and
+  the first/last 60 s (drift). **Offset** is the median signed distance.
+- **Downbeats:** here the downbeat is the strongest of the first four beats. In the app,
+  BeatGridFitter also re-picks it from the sub-bass structure events, which this mode doesn't
+  compute, so this column understates the app.
+- **Key:** there is no reliable reference yet. The mode reports how often the engines agree with each
+  other and with the file's key tag; deciding which is right needs tracks with a key checked by ear.
