@@ -54,6 +54,61 @@ public sealed class IntakeViewModelTests
     }
 
     [Fact]
+    public async Task Folders_AreChosenBeforeTheCheck_AndRememberedForTheDrive()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"orbit-intake-folders-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            foreach (var file in new[] { "loose.mp3", "House/a.mp3", "House/Deep/b.mp3", "Samples/kick.wav", "Samples/Vocals/ah.wav" })
+            {
+                var path = Path.Combine(root, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "x");
+            }
+            var factory = new Factory(_options);
+            var inspector = new Mock<IIntakeFileInspector>();
+            inspector.Setup(i => i.InspectAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("test"));
+            var dialogs = new Mock<IDialogService>();
+            dialogs.Setup(d => d.OpenFolderDialogAsync(It.IsAny<string>())).ReturnsAsync(root);
+            IntakeViewModel Vm() => new(new IntakeScanService(factory, inspector.Object, NullLogger<IntakeScanService>.Instance),
+                new IntakeApplyService(factory, Mock.Of<IIntakeLibraryWriter>(), NullLogger<IntakeApplyService>.Instance),
+                factory, dialogs.Object, NullLogger<IntakeViewModel>.Instance);
+
+            var vm = Vm();
+            await ((SLSKDONET.Views.AsyncRelayCommand)vm.ChooseSourceCommand).ExecuteAsync(null);
+            Assert.True(vm.IsChoosingFolders);
+            Assert.False(vm.IsStart);
+            var choice = vm.FolderChoice!;
+            Assert.Equal(new[] { Path.GetFileName(root), "House", "Samples" }, choice.Rows.Select(r => r.Name));
+            Assert.Equal(5, choice.SelectedCount);
+
+            choice.Rows[1].ToggleCommand.Execute(null); // open House
+            choice.Rows[2].IsChecked = false;           // House/Deep
+            Assert.Null(choice.Rows[1].IsChecked);      // House is now partly ticked
+            choice.Rows.Single(r => r.Name == "Samples").IsChecked = false;
+            Assert.Equal(2, choice.SelectedCount);
+            await ((SLSKDONET.Views.AsyncRelayCommand)vm.StartChosenCommand).ExecuteAsync(null);
+            Assert.False(vm.IsChoosingFolders);
+            using (var db = new AppDbContext(_options))
+            {
+                Assert.Equal(new[] { "House/a.mp3", "loose.mp3" }, db.IntakeItems.Select(i => i.RelativePath).AsEnumerable().Order(StringComparer.Ordinal));
+                db.IntakeSessions.Single().Status = IntakeSessionStatus.Done;
+                db.SaveChanges();
+            }
+
+            // Next time: the same folders are unticked, including one added to an unticked folder since.
+            Directory.CreateDirectory(Path.Combine(root, "Samples", "New"));
+            File.WriteAllText(Path.Combine(root, "Samples", "New", "c.wav"), "x");
+            vm = Vm();
+            await ((SLSKDONET.Views.AsyncRelayCommand)vm.ChooseSourceCommand).ExecuteAsync(null);
+            Assert.Equal(2, vm.FolderChoice!.SelectedCount);
+            vm.CancelChoiceCommand.Execute(null);
+            Assert.True(vm.IsStart);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task OpenSession_IsReopened_WithLaneCountsAndAFilter()
     {
         Seed(IntakeSessionStatus.Ready,
