@@ -52,7 +52,7 @@ public class ManualEnergyTests
     [Fact]
     public void Clearing_GoesBackToTheMeasuredEnergy_AndSavesNull()
     {
-        var (vm, library) = BuildVm(initial: 9, measured: 0.55);
+        var (vm, library) = BuildVm(initial: 9, measured: 0.52);
 
         vm.ManualEnergy = null;
 

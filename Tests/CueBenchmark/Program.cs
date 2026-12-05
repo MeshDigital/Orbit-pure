@@ -41,6 +41,18 @@ if (string.Equals(dbPath, livePath, StringComparison.OrdinalIgnoreCase))
 }
 if (!File.Exists(dbPath)) { Console.Error.WriteLine($"Database copy not found: {dbPath}"); return 2; }
 
+// ── --energy: the fixed-scale energy score against genres and hand ratings (#697) ─
+if (args.Contains("--energy"))
+{
+    string EnergyArg(string name, string fallback) =>
+        Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+    return await EnergyBench.RunAsync(
+        dbPath,
+        cachePath: EnergyArg("--energy", "energy_cache.json"),
+        perGroup: int.Parse(EnergyArg("--energy-per-group", "150")),
+        parallel: int.Parse(EnergyArg("--energy-parallel", "4")));
+}
+
 // ── --fit-stats: dry run of BeatGridFitter over the whole library copy ─────────
 if (args.Contains("--fit-stats"))
 {
@@ -264,6 +276,7 @@ sealed record Options(
                 case "--trace": trace = Next(); break;
                 case "--refit": refit = true; break;
                 case "--fit-stats": break; // handled before reference loading
+                case "--energy": case "--energy-per-group": case "--energy-parallel": Next(); break; // handled before reference loading
                 case "--rekordbox-analysis": rbAnalysis = true; break;
                 case "--rekordbox-grid": rbGrid = true; break;
                 case "--user-drops": userDrops = true; break;
@@ -289,6 +302,7 @@ sealed record Options(
           --refit                  Re-fit BPM/grid from stored beat ticks (BeatGridFitter) in memory first
           --refit-downbeat         --refit, and also re-pick the downbeat from stored structural events
           --fit-stats              Dry-run the fitter over every analysed track in the copy (no reference needed)
+          --energy <cache.json>    Energy score (#697): spread, calm vs intense genres, hand-set energy; --energy-per-group <n>
           --rekordbox-analysis     Reference = Rekordbox's own beat grid + phrase analysis from its local ANLZ cache
           --rekordbox-grid         Adopt Rekordbox's grid where it matches the audio (as the app does); use with hand cues
           --user-drops             Reference = Drop cues you placed/edited in ORBIT (use with --min-cues 1)

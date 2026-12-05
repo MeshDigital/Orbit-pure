@@ -69,3 +69,22 @@ this reference and keep only changes that improve it.
     8 bars through the intro (bars 1/9/17/25/33), not countdowns. So this inference often "finds"
     drops that aren't there, and the drop numbers are **not trustworthy yet**.
   - A drop reference that doesn't depend on this inference is plan item H0b.
+
+## Energy score (#697)
+
+`--energy <cache.json>` measures `EnergyScorer`'s features on library tracks (every track with a
+hand-set energy, then a fixed sample of calm, intense and other genres) and reports:
+
+- each feature's spread (5th, 50th and 95th percentile; the scorer's anchors come from these) and how
+  well it separates calm genres (ambient, jazz, soul, …) from intense ones (DnB, techno, dubstep, …);
+- the old and new score histograms, and calm-below-intense AUC for both;
+- the mean new score per genre;
+- once at least 5 tracks have a hand-set energy (Library → Set energy), the mean error and rank
+  correlation against those. That's the check the score is ultimately tuned against.
+
+```
+dotnet run --project Tests/CueBenchmark -c Release -- --db library_copy.db --energy energy_cache.json --energy-per-group 150
+```
+
+Features are cached; after changing anchors or weights in `EnergyScorer`, run again without deleting
+the cache. Delete it after changing how a feature is measured.

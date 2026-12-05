@@ -700,7 +700,6 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.BpmDetectionService>();
         services.AddSingleton<Services.AudioAnalysis.KeyDetectionService>();
         services.AddSingleton<Services.AudioAnalysis.InProcessTempoKeyEngine>();
-        services.AddSingleton<Services.AudioAnalysis.EnergyScoringService>();
         services.AddSingleton<Services.AudioAnalysis.HarmonicAnalysisService>();
         services.AddSingleton<Services.AudioAnalysis.HarmonicCompatibilityService>();
         services.AddSingleton<Services.AudioAnalysis.TrackFingerprintBuilderService>();
