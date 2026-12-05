@@ -28,7 +28,8 @@ public static class OnnxExecutionProviderHelper
         SessionOptions options,
         int dmlDeviceId,
         out string providerName,
-        out Exception? error)
+        out Exception? error,
+        bool disableDmlGraphFusion = false)
     {
         error = null;
 #if ORBIT_ONNX_DIRECTML
@@ -36,6 +37,12 @@ public static class OnnxExecutionProviderHelper
         {
             try
             {
+                // Microsoft DirectML EP guidelines: disable memory pattern and run sequentially
+                // (prevents DirectML graph-arena OOMs and cuts session load time from ~3s to ~1.3s, #677).
+                options.EnableMemoryPattern = false;
+                options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+                if (disableDmlGraphFusion)
+                    options.AddSessionConfigEntry("ep.dml.disable_graph_fusion", "1");
                 options.AppendExecutionProvider_DML(dmlDeviceId);
                 providerName = "DirectML";
                 return true;

@@ -24,6 +24,9 @@ namespace SLSKDONET.Services.Audio.Separation;
 public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 {
     private const string InputNodeName = "mix";
+    private const string SpecInputNodeName = "mag";
+    private const string TimeOutputNodeName = "xt";
+    private const string SpecOutputNodeName = "x";
 
     /// <summary>The rate every Demucs v4 network is trained and evaluated at.</summary>
     public const int ModelSampleRate = 44_100;
@@ -104,7 +107,8 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         {
             ExecutionProvider = "CPU";
         }
-        else if (SLSKDONET.Services.Platform.OnnxExecutionProviderHelper.TryEnableHardwareProvider(sessionOptions, dmlDeviceId: 0, out var provider, out var dmlError))
+        else if (SLSKDONET.Services.Platform.OnnxExecutionProviderHelper.TryEnableHardwareProvider(
+            sessionOptions, dmlDeviceId: 0, out var provider, out var dmlError, disableDmlGraphFusion: true))
         {
             ExecutionProvider = provider.ToString();
             onGpu = true;
@@ -243,19 +247,28 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         // Chunk into overlapping segments, run each through the model, and stitch the results
         // back together with a tapered window so chunk boundaries don't produce audible seams.
         int totalFrames = stereo.Length / 2;
-        var (slots, segmentSamples) = _sessions.Run(file.Path, session => (
-            MapOutputs(session.OutputMetadata.Select(o => (o.Key, o.Value.Dimensions)).ToList(), file.Specialist),
-            ResolveSegmentSamples(session, ModelSampleRate, totalFrames)), cancellationToken);
+        var (slots, segmentSamples, isExternalStft) = _sessions.Run(file.Path, session =>
+        {
+            bool extStft = session.InputMetadata.ContainsKey(SpecInputNodeName)
+                && session.OutputMetadata.ContainsKey(TimeOutputNodeName)
+                && session.OutputMetadata.ContainsKey(SpecOutputNodeName);
+            var mappedSlots = extStft
+                ? MapExternalStftOutputs(session.OutputMetadata[TimeOutputNodeName].Dimensions, file.Specialist)
+                : MapOutputs(session.OutputMetadata.Select(o => (o.Key, o.Value.Dimensions)).ToList(), file.Specialist);
+            return (mappedSlots, ResolveSegmentSamples(session, ModelSampleRate, totalFrames), extStft);
+        }, cancellationToken);
         int overlapSamples = segmentSamples >= totalFrames ? 0 : Math.Max(1, (int)(segmentSamples * OverlapRatio));
         int strideSamples  = Math.Max(1, segmentSamples - overlapSamples);
         float[] window     = BuildOverlapWindow(segmentSamples);
 
         var outputs = slots.Select(s => s.Stem).Distinct().ToDictionary(s => s, _ => new float[totalFrames * 2]);
         var weightAccum = new float[totalFrames];
+        float[]? reconLeft = isExternalStft ? new float[segmentSamples] : null;
+        float[]? reconRight = isExternalStft ? new float[segmentSamples] : null;
 
         _logger?.LogDebug(
-            "Demucs ONNX: {Model}: separating {Frames} samples in {SegmentSamples}-sample chunks (stride {Stride}, overlap {Overlap}).",
-            Path.GetFileName(file.Path), totalFrames, segmentSamples, strideSamples, overlapSamples);
+            "Demucs ONNX: {Model}: separating {Frames} samples in {SegmentSamples}-sample chunks (stride {Stride}, overlap {Overlap}, externalStft={ExtStft}).",
+            Path.GetFileName(file.Path), totalFrames, segmentSamples, strideSamples, overlapSamples, isExternalStft);
 
         for (int start = 0; start < totalFrames; start += strideSamples)
         {
@@ -273,6 +286,11 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
             // zero-padded (DenseTensor default), trimmed back out when writing results below.
 
             var inputs = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor(InputNodeName, chunkTensor) };
+            if (isExternalStft)
+            {
+                var magTensor = DemucsStft.ComputeSpectrogram(chunkTensor, segmentSamples);
+                inputs.Add(NamedOnnxValue.CreateFromTensor(SpecInputNodeName, magTensor));
+            }
 
             int chunkStart = start;
             try
@@ -315,6 +333,25 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 
         void AddChunk(IReadOnlyCollection<DisposableNamedOnnxValue> results, int start, int chunkLen)
         {
+            if (isExternalStft)
+            {
+                var xtTensor = results.First(r => r.Name == TimeOutputNodeName).AsTensor<float>();
+                var xTensor = results.First(r => r.Name == SpecOutputNodeName).AsTensor<float>();
+                foreach (var slot in slots)
+                {
+                    DemucsStft.ReconstructStem(xTensor, xtTensor, slot.Row, segmentSamples, chunkLen, reconLeft!, reconRight!);
+                    var destBuf = outputs[slot.Stem];
+                    for (int i = 0; i < chunkLen; i++)
+                    {
+                        float w = window[i];
+                        int destIdx = (start + i) * 2;
+                        destBuf[destIdx]     += reconLeft![i] * w;
+                        destBuf[destIdx + 1] += reconRight![i] * w;
+                    }
+                }
+                return;
+            }
+
             foreach (var slot in slots)
             {
                 var outTensor = results.First(r => r.Name == slot.OutputName).AsTensor<float>();
@@ -370,6 +407,21 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
                 "The stem separation model's outputs aren't recognised ("
                 + string.Join(", ", outputs.Select(o => $"{o.Name}[{string.Join("x", o.Dims)}]")) + ")"
                 + (specialist is { } wanted ? $" for its {wanted} stem" : "") + ".");
+        return slots;
+    }
+
+    /// <summary>Maps the combined <c>xt</c> output <c>(1, sources, 2, samples)</c> of an external-STFT HTDemucs export.</summary>
+    internal static List<StemSlot> MapExternalStftOutputs(int[] xtDims, StemType? specialist)
+    {
+        var slots = new List<StemSlot>();
+        int sources = xtDims.Length >= 2 && xtDims[1] > 0 ? xtDims[1] : 4;
+        for (int row = 0; row < Math.Min(sources, CombinedSourceOrder.Length); row++)
+        {
+            if (CombinedSourceOrder[row] is { } stem)
+                slots.Add(new StemSlot(TimeOutputNodeName, row, stem));
+        }
+        if (specialist is { } own)
+            slots = slots.Where(s => s.Stem == own).ToList();
         return slots;
     }
 

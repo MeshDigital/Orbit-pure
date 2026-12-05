@@ -128,6 +128,7 @@ internal static class Bench
         var files = set switch
         {
             "htdemucs" => new List<DemucsModelFile> { new(Path.Combine(models, DemucsModelManager.HtDemucsFileName)) },
+            "htdemucs_ext" => new List<DemucsModelFile> { new(Path.Combine(models, "htdemucs_ext_stft.onnx")) },
             "htdemucs_ft" => DemucsModelManager.HtDemucsFtFiles.Select(f => new DemucsModelFile(Path.Combine(models, f.FileName), f.Stem)).ToList(),
             "ft_vocals" => new List<DemucsModelFile> { new(Path.Combine(models, "htdemucs_ft_vocals.onnx"), StemType.Vocals) },
             "ft_vocals_fp16" => new List<DemucsModelFile> { new(Path.Combine(models, "htdemucs_ft_vocals_fp16weights.onnx"), StemType.Vocals) },
@@ -166,9 +167,57 @@ internal static class Bench
         Console.WriteLine($"chosen: device {StemBenchmark.DxgiAdapters.ChooseDirectMlDevice(adapters)}");
 
         var path = Path.Combine(models, Environment.GetEnvironmentVariable("PROBE_MODEL") ?? DemucsModelManager.HtDemucsFileName);
-        var input = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[] { 1, 2, 343980 });
+        Console.WriteLine($"probing: {path} ({new FileInfo(path).Length / 1024.0 / 1024.0:0.1} MB)");
         var rnd = new Random(1);
-        for (int i = 0; i < 343980; i++) { input[0, 0, i] = (float)(rnd.NextDouble() - 0.5) * 0.2f; input[0, 1, i] = input[0, 0, i]; }
+        var tensorCache = new Dictionary<string, Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>>();
+
+        Microsoft.ML.OnnxRuntime.NamedOnnxValue[] BuildInputs(Microsoft.ML.OnnxRuntime.InferenceSession session)
+        {
+            var list = new List<Microsoft.ML.OnnxRuntime.NamedOnnxValue>();
+            foreach (var (name, meta) in session.InputMetadata)
+            {
+                if (!tensorCache.TryGetValue(name, out var t))
+                {
+                    var dims = meta.Dimensions.Select(d => d > 0 ? d : 1).ToArray();
+                    t = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(dims);
+                    var span = t.Buffer.Span;
+                    for (int i = 0; i < span.Length; i++) span[i] = (float)(rnd.NextDouble() - 0.5) * 0.2f;
+                    tensorCache[name] = t;
+                    Console.WriteLine($"  input '{name}': [{string.Join(", ", dims)}]");
+                }
+                list.Add(Microsoft.ML.OnnxRuntime.NamedOnnxValue.CreateFromTensor(name, t));
+            }
+            return list.ToArray();
+        }
+
+        // CPU reference first (keep outputs to verify GPU numerical parity / SDR)
+        float[]? cpuXt = null, cpuX = null;
+        try
+        {
+            using var cpuOpts = new Microsoft.ML.OnnxRuntime.SessionOptions();
+            var sw = Stopwatch.StartNew();
+            using var s = new Microsoft.ML.OnnxRuntime.InferenceSession(path, cpuOpts);
+            var load = sw.Elapsed.TotalSeconds;
+            var inputs = BuildInputs(s);
+            var runs = new List<double>();
+            for (int k = 0; k < 2; k++)
+            {
+                sw.Restart();
+                using var r = s.Run(inputs);
+                runs.Add(sw.Elapsed.TotalSeconds);
+                if (k == 0)
+                {
+                    cpuXt = r.First().AsEnumerable<float>().ToArray();
+                    if (r.Count > 1) cpuX = r.Skip(1).First().AsEnumerable<float>().ToArray();
+                }
+            }
+            Console.WriteLine($"CPU: OK, load {load:0.0}s, chunk {string.Join(" / ", runs.Select(x => x.ToString("0.00")))}s");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"CPU: FAILED {ex.Message.Split('\n')[0]}");
+        }
+
         var variants = new (string Name, Action<Microsoft.ML.OnnxRuntime.SessionOptions> Apply)[]
         {
             ("default", _ => { }),
@@ -189,14 +238,21 @@ internal static class Bench
                 var sw = Stopwatch.StartNew();
                 using var s = new Microsoft.ML.OnnxRuntime.InferenceSession(path, o);
                 var load = sw.Elapsed.TotalSeconds;
+                var inputs = BuildInputs(s);
                 var runs = new List<double>();
-                for (int k = 0; k < 3; k++)
+                double sdr0 = double.NaN, sdr1 = double.NaN;
+                for (int k = 0; k < 2; k++)
                 {
                     sw.Restart();
-                    using var r = s.Run(new[] { Microsoft.ML.OnnxRuntime.NamedOnnxValue.CreateFromTensor("mix", input) });
+                    using var r = s.Run(inputs);
                     runs.Add(sw.Elapsed.TotalSeconds);
+                    if (k == 0 && cpuXt is not null)
+                    {
+                        sdr0 = Sdr(cpuXt, r.First().AsEnumerable<float>().ToArray());
+                        if (cpuX is not null && r.Count > 1) sdr1 = Sdr(cpuX, r.Skip(1).First().AsEnumerable<float>().ToArray());
+                    }
                 }
-                Console.WriteLine($"device {device}, {dmlSettings}: OK, load {load:0.0}s, chunk {string.Join(" / ", runs.Select(x => x.ToString("0.00")))}s");
+                Console.WriteLine($"device {device}, {dmlSettings}: OK, load {load:0.0}s, chunk {string.Join(" / ", runs.Select(x => x.ToString("0.00")))}s, SDR out0={sdr0:0.1} dB out1={sdr1:0.1} dB");
             }
             catch (Exception ex)
             {
@@ -262,7 +318,7 @@ internal static class Bench
 
         // 2. Parity with the PyTorch reference
         md.AppendLine("## Same result as the PyTorch original? (SDR of ORBIT's ONNX output against PyTorch's, dB; higher = closer)").AppendLine();
-        var pairs = new[] { ("htdemucs", "torch_htdemucs"), ("htdemucs-cpu", "torch_htdemucs"), ("htdemucs_ft", "torch_htdemucs_ft"), ("ft_vocals", "torch_htdemucs_ft"), ("ft_vocals-cpu", "torch_htdemucs_ft"), ("ft_vocals_fp16", "torch_htdemucs_ft") };
+        var pairs = new[] { ("htdemucs_ext", "htdemucs-cpu"), ("htdemucs", "torch_htdemucs"), ("htdemucs-cpu", "torch_htdemucs"), ("htdemucs_ft", "torch_htdemucs_ft"), ("ft_vocals", "torch_htdemucs_ft"), ("ft_vocals-cpu", "torch_htdemucs_ft"), ("ft_vocals_fp16", "torch_htdemucs_ft") };
         md.AppendLine("| ONNX set | vs | Vocals | Drums | Bass | Other | Tracks |").AppendLine("|---|---|---:|---:|---:|---:|---:|");
         foreach (var (onnx, torch) in pairs)
         {
