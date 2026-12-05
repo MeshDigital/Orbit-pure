@@ -16,9 +16,10 @@ public sealed record IntakeApplyProgress(int Done, int Total, string? CurrentFil
 
 /// <summary>What one Apply did.</summary>
 public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int UpgradesQueued, int Failed,
-    int PlaylistsCreated = 0, string? PlaylistError = null)
+    int PlaylistsCreated = 0, string? PlaylistError = null,
+    Services.Rekordbox.RekordboxRepointReport? RekordboxReport = null)
 {
-    public bool HasProblems => Failed > 0 || PlaylistError != null;
+    public bool HasProblems => Failed > 0 || PlaylistError != null || RekordboxReport is { Success: false };
 
     public string Summary =>
         (string.Join(", ", new[]
@@ -30,7 +31,8 @@ public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int 
             Failed > 0 ? $"{Failed} failed" : null,
             PlaylistsCreated > 0 ? $"{PlaylistsCreated} folder playlist" + (PlaylistsCreated == 1 ? "" : "s") + " made" : null,
         }.Where(s => s != null)) is { Length: > 0 } s ? s : "Nothing to do")
-        + (PlaylistError != null ? $". The folder playlists couldn't be made: {PlaylistError}" : string.Empty);
+        + (PlaylistError != null ? $". The folder playlists couldn't be made: {PlaylistError}" : string.Empty)
+        + (RekordboxReport != null ? $". Rekordbox: {RekordboxReport.Message}" : string.Empty);
 }
 
 /// <summary>
@@ -49,12 +51,51 @@ public sealed class IntakeApplyService
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IIntakeLibraryWriter _writer;
     private readonly ILogger<IntakeApplyService> _logger;
+    private readonly Services.Rekordbox.RekordboxDbWriteService? _rekordboxWrite;
 
-    public IntakeApplyService(IDbContextFactory<AppDbContext> dbFactory, IIntakeLibraryWriter writer, ILogger<IntakeApplyService> logger)
+    public IntakeApplyService(
+        IDbContextFactory<AppDbContext> dbFactory,
+        IIntakeLibraryWriter writer,
+        ILogger<IntakeApplyService> logger,
+        Services.Rekordbox.RekordboxDbWriteService? rekordboxWrite = null)
     {
         _dbFactory = dbFactory;
         _writer = writer;
         _logger = logger;
+        _rekordboxWrite = rekordboxWrite;
+    }
+
+    public bool CanUpdateRekordbox => _rekordboxWrite is { IsEnabled: true, IsAvailable: true };
+
+    /// <summary>Previews which tracks marked Replace exist in Rekordbox's master.db (#678).</summary>
+    public async Task<Services.Rekordbox.RekordboxRepointReport> PreviewRekordboxRepointAsync(string sessionId, CancellationToken ct = default)
+    {
+        if (_rekordboxWrite == null)
+            return Services.Rekordbox.RekordboxRepointReport.Fail("Rekordbox integration isn't available.", dryRun: true);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        var replaceItems = await db.IntakeItems.AsNoTracking()
+            .Where(i => i.SessionId == sessionId && i.Status == IntakeItemStatus.Scanned && i.Action == IntakeAction.Replace)
+            .OrderBy(i => i.RelativePath)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        var plan = replaceItems
+            .Where(i => !string.IsNullOrWhiteSpace(i.MatchedFilePath))
+            .Select(i =>
+            {
+                var oldPath = i.MatchedFilePath!;
+                var projectedNew = Path.Combine(
+                    Path.GetDirectoryName(oldPath) ?? string.Empty,
+                    Path.GetFileNameWithoutExtension(oldPath) + Path.GetExtension(i.SourcePath));
+                return new Services.Rekordbox.RekordboxRepointItem(
+                    oldPath, projectedNew, $"{i.Artist} - {i.Title}", i.SizeBytes, i.BitrateKbps > 0 ? i.BitrateKbps : null, CueOffsetMs: 0);
+            })
+            .ToList();
+
+        if (plan.Count == 0)
+            return Services.Rekordbox.RekordboxRepointReport.Fail("No tracks are marked Replace.", dryRun: true);
+
+        return await _rekordboxWrite.PreviewRepointAsync(plan, ct).ConfigureAwait(false);
     }
 
     /// <summary>Sets the action for files (the user overriding the pre-ticked one). Returns how many changed.</summary>
@@ -174,7 +215,12 @@ public sealed class IntakeApplyService
         return list;
     }
 
-    public async Task<IntakeApplyResult> ApplyAsync(string sessionId, IProgress<IntakeApplyProgress>? progress = null, CancellationToken ct = default)
+    public async Task<IntakeApplyResult> ApplyAsync(
+        string sessionId,
+        IProgress<IntakeApplyProgress>? progress = null,
+        CancellationToken ct = default,
+        bool alsoUpdateRekordbox = false,
+        bool shiftRekordboxCues = true)
     {
         IntakeSessionEntity session;
         List<IntakeItemEntity> items;
@@ -195,6 +241,7 @@ public sealed class IntakeApplyService
         int kept = 0, replaced = 0, skipped = 0, failed = 0, done = 0, upgrades = 0;
         var toImport = new List<IntakeItemEntity>();
         var upgradeItems = new List<IntakeItemEntity>();
+        var rekordboxRepoints = new List<Services.Rekordbox.RekordboxRepointItem>();
         bool needsSource = items.Any(i => i.Action is IntakeAction.Keep or IntakeAction.Replace);
         if (needsSource && !Directory.Exists(session.SourceRoot))
             throw new DirectoryNotFoundException($"{session.Label} isn't connected. Plug it in to apply.");
@@ -226,13 +273,22 @@ public sealed class IntakeApplyService
                         break;
                     case IntakeAction.Replace:
                         var staged = await StageForReplaceAsync(item, ct).ConfigureAwait(false);
+                        double measuredOffsetSeconds;
                         try
                         {
-                            item.AppliedPath = await _writer.ReplaceAsync(item, staged, ct).ConfigureAwait(false);
+                            (item.AppliedPath, measuredOffsetSeconds) = await _writer.ReplaceWithOffsetAsync(item, staged, ct).ConfigureAwait(false);
                         }
                         finally
                         {
                             TryDelete(staged); // left behind only when the swap refused it
+                        }
+                        if (!string.IsNullOrWhiteSpace(item.MatchedFilePath) && !string.IsNullOrWhiteSpace(item.AppliedPath))
+                        {
+                            long? fileSize = File.Exists(item.AppliedPath) ? new FileInfo(item.AppliedPath).Length : item.SizeBytes > 0 ? item.SizeBytes : null;
+                            long offsetMs = shiftRekordboxCues ? (long)Math.Round(measuredOffsetSeconds * 1000.0, MidpointRounding.AwayFromZero) : 0;
+                            rekordboxRepoints.Add(new Services.Rekordbox.RekordboxRepointItem(
+                                item.MatchedFilePath, item.AppliedPath, $"{item.Artist} - {item.Title}",
+                                fileSize, item.BitrateKbps > 0 ? item.BitrateKbps : null, offsetMs));
                         }
                         await MarkAsync(item, IntakeItemStatus.Applied, null, ct).ConfigureAwait(false);
                         replaced++;
@@ -305,8 +361,16 @@ public sealed class IntakeApplyService
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
+        Services.Rekordbox.RekordboxRepointReport? rekordboxReport = null;
+        if (alsoUpdateRekordbox && rekordboxRepoints.Count > 0 && _rekordboxWrite != null)
+        {
+            rekordboxReport = await _rekordboxWrite.RepointTracksAsync(rekordboxRepoints, ct).ConfigureAwait(false);
+            if (!rekordboxReport.Success)
+                _logger.LogWarning("Intake apply {Id}: Rekordbox re-point failed: {Message}", sessionId, rekordboxReport.Message);
+        }
+
         progress?.Report(new IntakeApplyProgress(items.Count, items.Count, null));
-        var result = new IntakeApplyResult(kept, replaced, skipped, upgrades, failed, playlistsCreated, playlistError);
+        var result = new IntakeApplyResult(kept, replaced, skipped, upgrades, failed, playlistsCreated, playlistError, rekordboxReport);
         _logger.LogInformation("Intake apply {Id}: {Summary}", sessionId, result.Summary);
         return result;
     }

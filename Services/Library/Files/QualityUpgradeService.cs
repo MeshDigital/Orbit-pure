@@ -13,7 +13,11 @@ using SLSKDONET.Services.Audio;
 namespace SLSKDONET.Services.Library.Files;
 
 /// <summary>Result of an LF6 quality upgrade with offset estimation and trash path for restore.</summary>
-public sealed record QualityUpgradeResult(string NewPath, string TrashedOldPath, double MeasuredOffsetSeconds);
+public sealed record QualityUpgradeResult(
+    string NewPath,
+    string TrashedOldPath,
+    double MeasuredOffsetSeconds,
+    Services.Rekordbox.RekordboxRepointReport? RekordboxReport = null);
 
 /// <summary>
 /// LF6 (#348): replaces a lower-quality library file with a better one in place. The new file moves
@@ -25,21 +29,29 @@ public sealed class QualityUpgradeService
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ILogger<QualityUpgradeService> _logger;
     private readonly IAudioDecoder? _audioDecoder;
+    private readonly Services.Rekordbox.RekordboxDbWriteService? _rekordboxWrite;
+    private readonly Configuration.AppConfig? _config;
 
     public QualityUpgradeService(
         IDbContextFactory<AppDbContext> dbFactory,
         ILogger<QualityUpgradeService> logger,
-        IAudioDecoder? audioDecoder = null)
+        IAudioDecoder? audioDecoder = null,
+        Services.Rekordbox.RekordboxDbWriteService? rekordboxWrite = null,
+        Configuration.AppConfig? config = null)
     {
         _dbFactory = dbFactory;
         _logger = logger;
         _audioDecoder = audioDecoder;
+        _rekordboxWrite = rekordboxWrite;
+        _config = config;
     }
 
     /// <summary>
     /// Measures the decoder offset between <paramref name="oldFile"/> and <paramref name="newFile"/>
     /// via <see cref="IAudioDecoder"/> + <see cref="DecoderOffsetEstimator"/>, then replaces in place,
     /// trashes the old file to <see cref="OrbitTrash"/>, and shifts cues/beatgrid by the measured offset.
+    /// When <paramref name="updateRekordbox"/> is true (or opt-in <c>RekordboxRepointOnUpgrade</c> is enabled),
+    /// also re-points the track in Rekordbox's <c>master.db</c> with backup (#678).
     /// </summary>
     public async Task<QualityUpgradeResult> ReplaceWithOffsetEstimationAsync(
         string hash,
@@ -47,7 +59,10 @@ public sealed class QualityUpgradeService
         string oldFile,
         string downloadDir,
         bool allowProtectedOverride = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool? updateRekordbox = null,
+        bool shiftRekordboxCues = true,
+        int? bitrateKbps = null)
     {
         double offsetSeconds = 0.0;
         if (_audioDecoder is not null && File.Exists(oldFile) && File.Exists(newFile))
@@ -76,7 +91,21 @@ public sealed class QualityUpgradeService
 
         var (newPath, trashedOld) = await ReplaceCoreAsync(
             hash, newFile, oldFile, downloadDir, allowProtectedOverride, offsetSeconds, ct).ConfigureAwait(false);
-        return new QualityUpgradeResult(newPath, trashedOld, offsetSeconds);
+
+        Services.Rekordbox.RekordboxRepointReport? rbReport = null;
+        bool shouldUpdateRb = updateRekordbox ?? (_config?.EnableRekordboxDbWrite == true && _config.RekordboxRepointOnUpgrade);
+        if (shouldUpdateRb && _rekordboxWrite != null)
+        {
+            long? fileSize = File.Exists(newPath) ? new FileInfo(newPath).Length : null;
+            long offsetMs = shiftRekordboxCues ? (long)Math.Round(offsetSeconds * 1000.0, MidpointRounding.AwayFromZero) : 0;
+            var item = new Services.Rekordbox.RekordboxRepointItem(
+                oldFile, newPath, Path.GetFileName(newPath), fileSize, bitrateKbps, offsetMs);
+            rbReport = await _rekordboxWrite.RepointTracksAsync(new[] { item }, ct).ConfigureAwait(false);
+            if (!rbReport.Success)
+                _logger.LogWarning("Quality upgrade succeeded in ORBIT for {Hash}, but Rekordbox re-point failed: {Msg}", hash, rbReport.Message);
+        }
+
+        return new QualityUpgradeResult(newPath, trashedOld, offsetSeconds, rbReport);
     }
 
     public async Task<string> ReplaceAsync(

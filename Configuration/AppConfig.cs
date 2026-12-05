@@ -68,6 +68,10 @@ public class AppConfig
     /// default; Pioneer doesn't support third-party writes. See RekordboxDbWriteService.</summary>
     public bool EnableRekordboxDbWrite { get; set; } = false;
 
+    /// <summary>Opt-in (#678): when a quality upgrade replaces a file, also re-point it (and shift
+    /// cues by the measured decoder offset) in Rekordbox's master.db. Off by default.</summary>
+    public bool RekordboxRepointOnUpgrade { get; set; } = false;
+
     /// <summary>CF1 (#603): Run CUE-DETR AI cue verification during Prep for Mix for tracks without
     /// cached CueDetrJson (~10 s/track on CPU). Switchable in Settings → Library → Analysis.</summary>
     public bool PrepForMixRunCueDetr { get; set; } = false;

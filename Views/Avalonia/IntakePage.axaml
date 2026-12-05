@@ -142,6 +142,17 @@
                           ToolTip.Tip="Apply makes a playlist for each folder on the drive (in an &quot;Intake&quot; playlist folder), with the tracks in file order. Duplicates you already own are included as your existing track.">
                     <TextBlock Classes="caption" Text="Folders become playlists"/>
                 </CheckBox>
+                <CheckBox IsChecked="{Binding AlsoUpdateRekordbox}" IsVisible="{Binding ShowRekordboxOption}" VerticalAlignment="Center"
+                          ToolTip.Tip="Re-point replaced tracks in Rekordbox's master.db (backs up master.db first; Rekordbox must be closed).">
+                    <TextBlock Classes="caption" Text="Also update Rekordbox"/>
+                </CheckBox>
+                <CheckBox IsChecked="{Binding ShiftRekordboxCues}" IsVisible="{Binding AlsoUpdateRekordbox}" VerticalAlignment="Center"
+                          ToolTip.Tip="Shift Rekordbox cues by the measured decoder offset when the replacement audio is shifted.">
+                    <TextBlock Classes="caption" Text="Shift Rekordbox cues"/>
+                </CheckBox>
+                <TextBlock Classes="caption muted" Text="{Binding RekordboxPreviewText}" IsVisible="{Binding HasRekordboxPreview}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="280"
+                           ToolTip.Tip="{Binding RekordboxPreviewText}"/>
                 <TextBlock Classes="caption mono" Text="{Binding SpaceText}" VerticalAlignment="Center"
                            IsVisible="{Binding !HasSpaceProblem}"/>
                 <Border Classes="fact warning" IsVisible="{Binding HasSpaceProblem}" VerticalAlignment="Center">

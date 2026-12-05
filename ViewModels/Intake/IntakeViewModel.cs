@@ -308,7 +308,61 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         }
     }
     private bool _foldersAsPlaylists;
+    private bool _alsoUpdateRekordbox;
+    private bool _shiftRekordboxCues = true;
+    private string? _rekordboxPreviewText;
     private bool _suppressOptions;
+
+    /// <summary>True when Rekordbox library write is enabled and at least one file is marked Replace (#678).</summary>
+    public bool ShowRekordboxOption => _apply.CanUpdateRekordbox && _allRows.Any(r => r.Item.Status == IntakeItemStatus.Scanned && r.Item.Action == IntakeAction.Replace);
+
+    /// <summary>Opt-in (off by default): after Replace swaps files, also re-point them in Rekordbox's master.db (#678).</summary>
+    public bool AlsoUpdateRekordbox
+    {
+        get => _alsoUpdateRekordbox;
+        set
+        {
+            if (value == _alsoUpdateRekordbox) return;
+            this.RaiseAndSetIfChanged(ref _alsoUpdateRekordbox, value);
+            if (!value) RekordboxPreviewText = null;
+            else _ = PreviewRekordboxAsync();
+        }
+    }
+
+    /// <summary>When <see cref="AlsoUpdateRekordbox"/> is on, also shift Rekordbox cues by the measured audio offset.</summary>
+    public bool ShiftRekordboxCues
+    {
+        get => _shiftRekordboxCues;
+        set => this.RaiseAndSetIfChanged(ref _shiftRekordboxCues, value);
+    }
+
+    public string? RekordboxPreviewText
+    {
+        get => _rekordboxPreviewText;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _rekordboxPreviewText, value);
+            this.RaisePropertyChanged(nameof(HasRekordboxPreview));
+        }
+    }
+
+    public bool HasRekordboxPreview => !string.IsNullOrEmpty(_rekordboxPreviewText);
+
+    internal async Task PreviewRekordboxAsync()
+    {
+        if (_session == null || !_alsoUpdateRekordbox) return;
+        RekordboxPreviewText = "Checking Rekordbox…";
+        try
+        {
+            var report = await Task.Run(() => _apply.PreviewRekordboxRepointAsync(_session.Id));
+            RekordboxPreviewText = report.Message;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Intake: Rekordbox preview failed");
+            RekordboxPreviewText = "Couldn't preview Rekordbox: " + ex.Message;
+        }
+    }
 
     private async Task SaveOptionsAsync()
     {
@@ -593,7 +647,9 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         var sessionId = _session.Id;
         try
         {
-            var result = await Task.Run(() => _apply.ApplyAsync(sessionId, progress, _workCts.Token));
+            var updateRb = _alsoUpdateRekordbox && ShowRekordboxOption;
+            var shiftRbCues = _shiftRekordboxCues;
+            var result = await Task.Run(() => _apply.ApplyAsync(sessionId, progress, _workCts.Token, updateRb, shiftRbCues));
             ResultText = result.Summary + "."
                 + (result.Kept > 0 ? " The added tracks are queued for analysis; follow it on the Analysis page." : string.Empty);
             ShowBackupLink = result.Kept + result.Replaced > 0;
@@ -1008,6 +1064,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(RetryFailedText));
         this.RaisePropertyChanged(nameof(PausedText));
         this.RaisePropertyChanged(nameof(DestinationText));
+        this.RaisePropertyChanged(nameof(ShowRekordboxOption));
         _retryFailedCommand.RaiseCanExecuteChanged();
         _openBackupCommand.RaiseCanExecuteChanged();
         SetShownKeepCommand.RaiseCanExecuteChanged();

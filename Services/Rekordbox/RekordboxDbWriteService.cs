@@ -66,6 +66,39 @@ public sealed record RekordboxWriteReport(
             Array.Empty<string>(), backupFolder, 0, Array.Empty<string>());
 }
 
+/// <summary>One replaced or upgraded track to re-point in Rekordbox's master.db (#678).</summary>
+public sealed record RekordboxRepointItem(
+    string OldPath,
+    string NewPath,
+    string Label,
+    long? FileSize = null,
+    int? BitrateKbps = null,
+    long CueOffsetMs = 0);
+
+public sealed record RekordboxRepointedTrack(
+    string OldPath,
+    string NewPath,
+    string ContentId,
+    int CuesShifted,
+    long CueOffsetMs);
+
+public sealed record RekordboxRepointReport(
+    bool Success,
+    string Message,
+    bool DryRun,
+    IReadOnlyList<RekordboxRepointedTrack> Repointed,
+    IReadOnlyList<string> NotInRekordbox,
+    IReadOnlyList<string> SkippedAmbiguous,
+    IReadOnlyList<string> Invalid,
+    string? BackupFolder)
+{
+    public int CuesShifted => Repointed.Sum(r => r.CuesShifted);
+
+    public static RekordboxRepointReport Fail(string message, bool dryRun, string? backupFolder = null) =>
+        new(false, message, dryRun, Array.Empty<RekordboxRepointedTrack>(), Array.Empty<string>(),
+            Array.Empty<string>(), Array.Empty<string>(), backupFolder);
+}
+
 /// <summary>
 /// Opt-in (Settings → Advanced → Rekordbox library write, off by default): writes ORBIT's cues
 /// straight into Rekordbox's own library database (master.db), so they show up in Rekordbox without
@@ -302,6 +335,134 @@ public sealed class RekordboxDbWriteService
             VerifyMismatches = mismatches,
             MasterPlaylistsXmlUpdated = xmlUpdated,
         };
+    }
+
+    // ─── Re-point tracks (#678) ──────────────────────────────────────────────
+
+    /// <summary>What re-pointing these replaced tracks in Rekordbox would change, without opening master.db writable.</summary>
+    public Task<RekordboxRepointReport> PreviewRepointAsync(IReadOnlyList<RekordboxRepointItem> items, CancellationToken ct = default) =>
+        RunRepointAsync(items, dryRun: true, backupFolder: null, ct);
+
+    /// <summary>
+    /// Backs up Rekordbox's master.db, updates <c>djmdContent.FolderPath</c> (plus FileSize/BitRate when stored),
+    /// and shifts each track's cues by <see cref="RekordboxRepointItem.CueOffsetMs"/> when non-zero.
+    /// Same safety guards as <see cref="WriteAsync"/>: opt-in enabled, Rekordbox closed, backup first, restore available.
+    /// </summary>
+    public async Task<RekordboxRepointReport> RepointTracksAsync(IReadOnlyList<RekordboxRepointItem> items, CancellationToken ct = default)
+    {
+        if (!IsEnabled)
+            return RekordboxRepointReport.Fail("Writing to Rekordbox's library is turned off. Turn it on in Settings → Advanced first.", dryRun: false);
+        if (items.Count == 0)
+            return RekordboxRepointReport.Fail("No replaced tracks to re-point in Rekordbox.", dryRun: false);
+
+        var blockers = RunningBlockers();
+        if (blockers.Count > 0)
+            return RekordboxRepointReport.Fail($"Quit Rekordbox first ({string.Join(", ", blockers)} is running; also close the agent in the system tray). Nothing was written.", dryRun: false);
+
+        var db = DatabasePath;
+        if (db == null) return RekordboxRepointReport.Fail("No Rekordbox 6/7 library found on this computer.", dryRun: false);
+
+        string backup;
+        try
+        {
+            backup = CreateBackup(db);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Rekordbox backup failed before re-pointing; nothing was written");
+            return RekordboxRepointReport.Fail($"Couldn't back up Rekordbox's library, so nothing was written: {ex.Message}", dryRun: false);
+        }
+
+        var report = await RunRepointAsync(items, dryRun: false, backup, ct).ConfigureAwait(false);
+        if (report.Success)
+            _logger.LogInformation("Rekordbox re-point complete: {Count} track(s), {Cues} cue(s) shifted. Backup: {Backup}",
+                report.Repointed.Count, report.CuesShifted, backup);
+        return report;
+    }
+
+    private async Task<RekordboxRepointReport> RunRepointAsync(IReadOnlyList<RekordboxRepointItem> items, bool dryRun, string? backupFolder, CancellationToken ct)
+    {
+        var db = DatabasePath;
+        if (db == null) return RekordboxRepointReport.Fail("No Rekordbox 6/7 library found on this computer.", dryRun, backupFolder);
+        if (!File.Exists(_library.BridgePath)) return RekordboxRepointReport.Fail("The Rekordbox bridge isn't installed with this build of ORBIT.", dryRun, backupFolder);
+
+        string planFile = Path.Combine(Path.GetTempPath(), $"orbit-rekordbox-repoint-{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(planFile, SerializeRepointPlan(items), ct).ConfigureAwait(false);
+            var args = new List<string> { "repoint-tracks", "--db", db, "--plan", planFile };
+            if (dryRun) args.Add("--dry-run");
+
+            var (exit, stdout, stderr) = await _library.RunBridgeExclusiveAsync(args, ct).ConfigureAwait(false);
+            string reason = string.IsNullOrWhiteSpace(stderr) ? "no details" : stderr.Trim().Split('\n')[0].Trim();
+            if (exit != 0)
+            {
+                _logger.LogWarning("Rekordbox re-point {Action} failed (exit {Exit}): {Reason}", dryRun ? "preview" : "write", exit, reason);
+                string message = exit switch
+                {
+                    3 => "Couldn't unlock Rekordbox's library. This Rekordbox version may use a different key.",
+                    5 or 6 => $"{reason} Nothing was written.",
+                    _ => $"Rekordbox's library wasn't changed: {reason}",
+                };
+                return RekordboxRepointReport.Fail(message, dryRun, backupFolder);
+            }
+            return ParseRepointReport(stdout, dryRun, backupFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException
+                                   or System.ComponentModel.Win32Exception)
+        {
+            _logger.LogError(ex, "Rekordbox re-point {Action} failed", dryRun ? "preview" : "write");
+            return RekordboxRepointReport.Fail($"Rekordbox re-point {(dryRun ? "preview" : "write")} failed: {ex.Message}", dryRun, backupFolder);
+        }
+        finally
+        {
+            try { File.Delete(planFile); }
+            catch (IOException ex) { _logger.LogDebug(ex, "Couldn't delete the temporary repoint plan {File}", planFile); }
+        }
+    }
+
+    internal static string SerializeRepointPlan(IReadOnlyList<RekordboxRepointItem> items) =>
+        JsonSerializer.Serialize(new
+        {
+            tracks = items.Select(t => new
+            {
+                oldPath = t.OldPath,
+                newPath = t.NewPath,
+                fileSize = t.FileSize,
+                bitrateKbps = t.BitrateKbps,
+                cueOffsetMs = t.CueOffsetMs,
+            }),
+        });
+
+    internal static RekordboxRepointReport ParseRepointReport(string json, bool dryRun, string? backupFolder)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var r = doc.RootElement;
+        static List<string> Strings(JsonElement e, string name) =>
+            e.GetProperty(name).EnumerateArray().Select(x => x.GetString() ?? "").ToList();
+
+        var repointed = r.GetProperty("repointed").EnumerateArray().Select(x => new RekordboxRepointedTrack(
+            x.GetProperty("oldPath").GetString() ?? "",
+            x.GetProperty("newPath").GetString() ?? "",
+            x.GetProperty("contentId").GetString() ?? "",
+            x.GetProperty("cuesShifted").GetInt32(),
+            x.GetProperty("cueOffsetMs").GetInt64())).ToList();
+        var missing = Strings(r, "notInRekordbox");
+        var ambiguous = Strings(r, "skippedAmbiguous");
+        var invalid = Strings(r, "invalid");
+        string? quick = r.TryGetProperty("quickCheck", out var q) ? q.GetString() : null;
+        if (!dryRun && quick != null && quick != "ok")
+            return RekordboxRepointReport.Fail($"Rekordbox's library failed SQLite's integrity check after re-pointing ({quick}). Restore the backup from Settings → Advanced.", dryRun, backupFolder);
+
+        int cuesShifted = repointed.Sum(x => x.CuesShifted);
+        string verb = dryRun ? "Would re-point" : "Re-pointed";
+        string cueNote = cuesShifted > 0 ? $" and shifted {cuesShifted} cue(s)" : "";
+        string missingNote = missing.Count > 0 ? $" ({missing.Count} not in Rekordbox)" : "";
+        string msg = repointed.Count > 0
+            ? $"{verb} {repointed.Count} track(s) in Rekordbox{cueNote}{missingNote}."
+            : $"None of the replaced tracks were found in Rekordbox{missingNote}.";
+
+        return new RekordboxRepointReport(true, msg, dryRun, repointed, missing, ambiguous, invalid, backupFolder);
     }
 
     private async Task<RekordboxWriteReport> RunAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, bool dryRun, string? backupFolder, CancellationToken ct, RekordboxPlannedPlaylist? playlist = null)

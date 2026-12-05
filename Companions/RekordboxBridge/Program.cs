@@ -36,8 +36,9 @@ internal static class Program
             return 2;
         }
 
-        bool write = command == "write-cues" && !args.Contains("--dry-run");
+        bool write = (command is "write-cues" or "repoint-tracks") && !args.Contains("--dry-run");
         CueWriter.Plan? plan = null;
+        TrackRepointer.RepointPlan? repointPlan = null;
         if (command == "write-cues")
         {
             string? planPath = Arg(args, "--plan");
@@ -46,6 +47,17 @@ internal static class Program
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
             {
                 Console.Error.WriteLine($"Unreadable cue plan: {ex.Message}");
+                return 1;
+            }
+        }
+        else if (command == "repoint-tracks")
+        {
+            string? planPath = Arg(args, "--plan");
+            if (planPath == null || !File.Exists(planPath)) return Usage();
+            try { repointPlan = TrackRepointer.ReadPlan(planPath); }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                Console.Error.WriteLine($"Unreadable repoint plan: {ex.Message}");
                 return 1;
             }
         }
@@ -76,6 +88,7 @@ internal static class Program
                     case "history": History(connection, json); break;
                     case "schema": Schema(connection, json); break;
                     case "write-cues": return CueWriter.Run(connection, plan!, dryRun: !write, json, Console.Error);
+                    case "repoint-tracks": return TrackRepointer.Run(connection, repointPlan!, dryRun: !write, json, Console.Error);
                     default: return Usage();
                 }
             }
@@ -97,6 +110,7 @@ internal static class Program
     {
         Console.Error.WriteLine("usage: RekordboxBridge probe|cues|encoding-stats|history|schema --db <path to master.db>");
         Console.Error.WriteLine("       RekordboxBridge write-cues --db <path to master.db> --plan <plan.json> [--dry-run]");
+        Console.Error.WriteLine("       RekordboxBridge repoint-tracks --db <path to master.db> --plan <plan.json> [--dry-run]");
         return 1;
     }
 
