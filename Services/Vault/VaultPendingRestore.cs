@@ -96,9 +96,6 @@ public static class VaultPendingRestore
                 if (File.Exists(dbPath + side)) File.Delete(dbPath + side);
             File.Move(temp, dbPath, overwrite: true);
             DeleteIncoming(temp);
-            // Nothing has opened the restored library yet: it is exactly the snapshot, the base that
-            // edits made on this computer are later measured against (gig edits, #632).
-            VaultGigEditService.KeepBase(dbPath, dbPath, snapshot);
             return new VaultRestoreOutcome(true, "Your library was restored from the Vault. The previous library was saved first.", safety);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

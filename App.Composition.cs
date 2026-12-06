@@ -641,9 +641,6 @@ public partial class App
         services.AddSingleton<Services.Vault.VaultLocalState>();
         services.AddSingleton<Services.Vault.VaultService>();
         services.AddSingleton<Services.Vault.DriveCopyService>(); // #727: copy chosen playlists to a drive
-        // Gig edits come home (#632 phase 2): a laptop sends its edits, the main computer reviews them.
-        services.AddSingleton<Services.Vault.IGigEditApplier, Services.Vault.GigEditApplier>();
-        services.AddSingleton<Services.Vault.VaultGigEditService>();
         // Exact-duplicate review (#238): merge via DuplicateTrackCleanupService, opt-in Recycle Bin.
         services.AddSingleton<Services.Library.Maintenance.IFileRecycler, Services.Library.Maintenance.ShellFileRecycler>();
         services.AddSingleton<Services.Library.Maintenance.ExactDuplicateResolver>();

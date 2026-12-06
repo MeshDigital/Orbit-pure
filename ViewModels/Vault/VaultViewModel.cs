@@ -111,14 +111,13 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     public const int OverdueDays = 7;
 
     public VaultViewModel(VaultService vault, VaultLocalState local, IDialogService dialogs, ILogger<VaultViewModel> logger,
-        INotificationService? notifications = null, DriveCopyService? driveCopy = null, VaultGigEditService? gigEdits = null)
-        : this(vault, local, dialogs, logger, notifications, () => SLSKDONET.Data.OrbitPaths.LibraryDbPath, driveCopy, gigEdits) { }
+        INotificationService? notifications = null, DriveCopyService? driveCopy = null)
+        : this(vault, local, dialogs, logger, notifications, () => SLSKDONET.Data.OrbitPaths.LibraryDbPath, driveCopy) { }
 
     internal VaultViewModel(VaultService vault, VaultLocalState local, IDialogService dialogs, ILogger<VaultViewModel> logger,
-        INotificationService? notifications, Func<string> libraryDbPath, DriveCopyService? driveCopy = null, VaultGigEditService? gigEdits = null)
+        INotificationService? notifications, Func<string> libraryDbPath, DriveCopyService? driveCopy = null)
     {
         if (driveCopy != null) DriveCopy = new DriveCopyViewModel(driveCopy, dialogs, logger);
-        GigEdits = gigEdits is null ? null : new VaultGigEditsViewModel(gigEdits, logger, () => _vaultRoot);
         _vault = vault;
         _local = local;
         _dialogs = dialogs;
@@ -144,10 +143,6 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
             _resultIsWarning = !outcome.Applied;
         }
     }
-
-    /// <summary>Edits between computers (#632 phase 2); null when the service isn't available.</summary>
-    public VaultGigEditsViewModel? GigEdits { get; }
-    public bool HasGigEdits => GigEdits != null && IsVaultConnected;
 
     public AsyncRelayCommand ChooseVaultCommand => _chooseVaultCommand;
     public AsyncRelayCommand BackupCommand => _backupCommand;
@@ -418,7 +413,6 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
             _status = Directory.Exists(root) ? await _vault.GetStatusAsync(root) : null;
             await RefreshEstimateAsync(root);
             await RefreshRemovedAsync(root);
-            if (GigEdits != null) await GigEdits.RefreshAsync();
         }
         catch (Exception ex)
         {
@@ -667,14 +661,9 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     private async Task RestoreDatabaseAsync()
     {
         if (_vaultRoot == null || _plan == null) return;
-        // A laptop restoring again would lose what it edited since its last send (#632 phase 2).
-        int unsent = GigEdits is null ? 0 : await GigEdits.UnsentEditsAsync();
         var ok = await _dialogs.ConfirmAsync(
             "Restore your library from the Vault?",
-            (unsent > 0
-                ? $"{CountFormat.N(unsent)} edit{(unsent == 1 ? "" : "s")} made on this computer haven't been sent to the Vault, and restoring discards them. Cancel and use Send edits to Vault first to keep them. "
-                : string.Empty)
-            + $"Snapshot: {_selectedSnapshot?.Label ?? "latest"}. "
+            $"Snapshot: {_selectedSnapshot?.Label ?? "latest"}. "
             + $"At the next start, ORBIT replaces your library ({CountFormat.N(_plan.CurrentTracks)} tracks, {CountFormat.N(_plan.CurrentCues)} cues) "
             + $"with the Vault's snapshot ({CountFormat.N(_plan.SnapshotTracks)} tracks, {CountFormat.N(_plan.SnapshotCues)} cues). "
             + $"Your current library is saved to {_plan.CurrentBackupFolder} first. Keep the backup drive connected.",
@@ -730,7 +719,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
                      nameof(IsRestoreScheduled), nameof(IsBackupOverdue), nameof(OverdueText), nameof(HasEstimate),
                      nameof(LastVerifiedText), nameof(HasRootRows), nameof(RestoreFilesText), nameof(HasSnapshotChoice),
                      nameof(HasRemoved), nameof(HasRemovedFolder), nameof(ShowRemovedSection), nameof(RemovedText), nameof(RemovedFolderText),
-                     nameof(SubtitleText), nameof(ShowVault), nameof(ShowRestore), nameof(ShowNoVault), nameof(HasGigEdits),
+                     nameof(SubtitleText), nameof(ShowVault), nameof(ShowRestore), nameof(ShowNoVault),
                  })
             this.RaisePropertyChanged(name);
         _chooseVaultCommand.RaiseCanExecuteChanged();
