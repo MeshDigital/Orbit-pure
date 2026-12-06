@@ -451,6 +451,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     }
 
     private readonly SLSKDONET.Services.Library.LibraryGenreIndex? _genreIndex;
+    private readonly SLSKDONET.Services.AudioAnalysis.IQuickVocalScanService? _quickVocalScan;
     private SLSKDONET.Services.Library.GenreKey? _genreFilter;
 
     /// <summary>
@@ -798,6 +799,57 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     }
 
     public System.Windows.Input.ICommand ClearVocalFilterCommand { get; private set; } = null!;
+    public System.Windows.Input.ICommand ToggleQuickVocalScanCommand { get; private set; } = null!;
+    public System.Windows.Input.ICommand StopQuickVocalScanCommand { get; private set; } = null!;
+
+    public bool CanQuickVocalScan => _quickVocalScan?.IsAvailable == true;
+    public bool IsQuickVocalScanRunning => _quickVocalScan?.IsRunning == true;
+    public bool IsQuickVocalScanPaused => _quickVocalScan?.IsRunning == true && _quickVocalScan.IsPaused;
+    public string QuickVocalScanButtonText
+    {
+        get
+        {
+            if (_quickVocalScan is null || !_quickVocalScan.IsRunning) return "Scan vocals";
+            string counts = _quickVocalScan.TotalPendingCount > 0
+                ? $" ({_quickVocalScan.ScannedCount}/{_quickVocalScan.TotalPendingCount})"
+                : string.Empty;
+            return _quickVocalScan.IsPaused ? $"Resume vocal scan{counts}" : $"Pause vocal scan{counts}";
+        }
+    }
+
+    private void ToggleQuickVocalScan()
+    {
+        if (_quickVocalScan is null || !_quickVocalScan.IsAvailable) return;
+        if (!_quickVocalScan.IsRunning)
+            _quickVocalScan.Start();
+        else if (_quickVocalScan.IsPaused)
+            _quickVocalScan.Resume();
+        else
+            _quickVocalScan.Pause();
+    }
+
+    private async Task StopQuickVocalScanAsync()
+    {
+        if (_quickVocalScan is null) return;
+        await _quickVocalScan.StopAsync();
+    }
+
+    private void OnQuickVocalScanProgress(SLSKDONET.Services.AudioAnalysis.QuickVocalScanProgress _)
+    {
+        void Raise()
+        {
+            if (_isDisposed) return;
+            this.RaisePropertyChanged(nameof(CanQuickVocalScan));
+            this.RaisePropertyChanged(nameof(IsQuickVocalScanRunning));
+            this.RaisePropertyChanged(nameof(IsQuickVocalScanPaused));
+            this.RaisePropertyChanged(nameof(QuickVocalScanButtonText));
+        }
+
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+            Raise();
+        else
+            Avalonia.Threading.Dispatcher.UIThread.Post(Raise);
+    }
 
     /// <summary>True when anything narrows the list. Drives the toolbar's "Clear" button and the
     /// "no matches" empty state (vs. the "this playlist is empty" one).</summary>
@@ -1145,7 +1197,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         SLSKDONET.Services.Playlist.PlaylistOptimizer playlistOptimizer,
         INotificationService? notificationService = null,
         SLSKDONET.Services.Library.ILibraryTrackListViewStateStore? viewStateStore = null,
-        SLSKDONET.Services.Library.LibraryGenreIndex? genreIndex = null)
+        SLSKDONET.Services.Library.LibraryGenreIndex? genreIndex = null,
+        SLSKDONET.Services.AudioAnalysis.IQuickVocalScanService? quickVocalScan = null)
     {
         _logger = logger;
         _libraryService = libraryService;
@@ -1161,8 +1214,11 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         _notificationService = notificationService;
         _viewStateStore = viewStateStore;
         _genreIndex = genreIndex;
+        _quickVocalScan = quickVocalScan;
         if (_genreIndex != null)
             _genreIndex.Changed += OnGenreIndexChanged;
+        if (_quickVocalScan != null)
+            _quickVocalScan.ProgressChanged += OnQuickVocalScanProgress;
 
         ToggleMixModeCommand = ReactiveCommand.Create(() => IsMixModeEnabled = !IsMixModeEnabled);
         OpenMixTransitionCommand = ReactiveCommand.Create<PlaylistTrackViewModel?>(OpenMixTransition);
@@ -1193,6 +1249,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         RetryLoadTracksCommand = ReactiveCommand.Create(RefreshFilteredTracks);
         ClearCamelotKeyFilterCommand = ReactiveCommand.Create(() => { CamelotKeyFilter = null; });
         ClearVocalFilterCommand = ReactiveCommand.Create(() => { VocalFilter = null; });
+        ToggleQuickVocalScanCommand = ReactiveCommand.Create(ToggleQuickVocalScan);
+        StopQuickVocalScanCommand = ReactiveCommand.CreateFromTask(StopQuickVocalScanAsync);
         ClearGenreFilterCommand = ReactiveCommand.Create(() => { GenreFilter = null; });
         ClearDuplicateFilterCommand = ReactiveCommand.Create(() => { DuplicateHashesFilter = null; RefreshFilteredTracks(); });
 
@@ -1365,6 +1423,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             CurrentProjectTracks.Clear();
             if (_genreIndex != null)
                 _genreIndex.Changed -= OnGenreIndexChanged;
+            if (_quickVocalScan != null)
+                _quickVocalScan.ProgressChanged -= OnQuickVocalScanProgress;
         }
 
         _isDisposed = true;
