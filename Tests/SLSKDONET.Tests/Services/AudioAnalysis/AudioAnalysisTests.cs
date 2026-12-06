@@ -284,8 +284,8 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
             var pad = Sine(220, seconds: 20, amplitude: 0.03f);
             var club = KicksAndNoise(seconds: 20, amplitude: 0.9f);
 
-            var calm = EnergyScorer.Score(pad, 1, pad, Rate);
-            var intense = EnergyScorer.Score(club, 1, club, Rate);
+            var calm = EnergyScorer.Score(pad, 1, Rate);
+            var intense = EnergyScorer.Score(club, 1, Rate);
 
             Assert.NotNull(calm);
             Assert.NotNull(intense);
@@ -310,9 +310,82 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
         public void SilenceOrTooShort_ReturnsNull()
         {
             var silence = new float[Rate * 5];
-            Assert.Null(EnergyScorer.Score(silence, 1, silence, Rate));
+            Assert.Null(EnergyScorer.Score(silence, 1, Rate));
             var blip = Sine(440, seconds: 0.05, amplitude: 0.5f);
-            Assert.Null(EnergyScorer.Score(blip, 1, blip, Rate));
+            Assert.Null(EnergyScorer.Score(blip, 1, Rate));
+        }
+
+        [Fact]
+        public void Streaming_InAnyChunkSize_GivesTheSameScoreAsOneShot()
+        {
+            // Stereo, so the mono mix-down and a chunk ending mid-frame are both exercised.
+            var mono = KicksAndNoise(seconds: 15, amplitude: 0.7f);
+            var stereo = new float[mono.Length * 2];
+            for (int i = 0; i < mono.Length; i++) { stereo[2 * i] = mono[i]; stereo[2 * i + 1] = mono[i] * 0.8f; }
+
+            var oneShot = EnergyScorer.Score(stereo, 2, Rate)!;
+            var acc = new EnergyScorer.Accumulator(Rate, 2);
+            var rng = new Random(3);
+            for (int pos = 0; pos < stereo.Length;)
+            {
+                int n = Math.Min(rng.Next(1, 5000), stereo.Length - pos);
+                acc.Add(stereo.AsSpan(pos, n));
+                pos += n;
+            }
+            var chunked = acc.Finish()!;
+
+            Assert.Equal(oneShot.Features, chunked.Features);
+            Assert.Equal(oneShot.LevelCurve, chunked.LevelCurve);
+            Assert.Equal(15, chunked.LevelCurve.Count);
+        }
+
+        [Fact]
+        public void LevelCurve_PutsAQuietBreakOnTheSameScale_BelowTheLoudPart()
+        {
+            // 10 s club, 10 s near-silent pad, 10 s club.
+            var club = KicksAndNoise(seconds: 10, amplitude: 0.9f);
+            var pad = Sine(220, seconds: 10, amplitude: 0.01f);
+            var track = club.Concat(pad).Concat(club).ToArray();
+
+            var score = EnergyScorer.Score(track, 1, Rate)!;
+            int loud = EnergyScorer.SectionScore(score.LevelCurve, 0, 10)!.Value;
+            int quiet = EnergyScorer.SectionScore(score.LevelCurve, 10, 20)!.Value;
+
+            Assert.Equal(30, score.LevelCurve.Count);
+            Assert.True(quiet < loud, $"break {quiet} vs drop {loud}");
+            // The loud part scores like the track does: the track's score is its loud body.
+            Assert.InRange(loud, score.Score - 1, score.Score + 1);
+        }
+
+        [Fact]
+        public void SectionScores_ReadTheCurve_AndRefuseSectionsPastIt()
+        {
+            var curve = new[] { 0.2f, 0.2f, 0.3f, 0.3f, 0.6f, 0.7f, 0.7f, 0.6f };
+
+            Assert.Equal(new[] { 3, 7 }, EnergyScorer.SectionScores(curve, new[] { (0.0, 4.0), (4.0, 8.0) }));
+            Assert.Equal(1, EnergyScorer.SectionScore(new[] { 0f, 0f }, 0, 2));            // silence is 1, never 0
+            Assert.Null(EnergyScorer.SectionScores(curve, new[] { (0.0, 4.0), (9.0, 12.0) })); // past the end
+            Assert.Null(EnergyScorer.SectionScores(Array.Empty<float>(), new[] { (0.0, 4.0) })); // old-scale row
+        }
+
+        [Fact]
+        public void LevelCurve_RoundTripsThroughItsStoredForm()
+        {
+            var curve = new[] { 0.25f, 0.5f, 1f, 0f };
+            var json = EnergyScorer.SerializeLevelCurve(curve);
+
+            Assert.Equal("[0.25,0.5,1,0]", json);
+            Assert.Equal(curve, EnergyScorer.ParseLevelCurve(json));
+            Assert.Equal("[]", EnergyScorer.SerializeLevelCurve(null));
+            Assert.Empty(EnergyScorer.ParseLevelCurve(null));
+            Assert.Throws<System.Text.Json.JsonException>(() => EnergyScorer.ParseLevelCurve("not json"));
+        }
+
+        [Fact]
+        public void AnalysisPage_SectionScoredOne_IsDrawnLow()
+        {
+            var points = SLSKDONET.ViewModels.AnalysisPageViewModel.ParseSegmentedEnergyPoints("[1,5,10]", Array.Empty<double>());
+            Assert.Equal(new[] { 0.1, 0.5, 1.0 }, points);
         }
 
         private static float[] Sine(double freq, double seconds, float amplitude)

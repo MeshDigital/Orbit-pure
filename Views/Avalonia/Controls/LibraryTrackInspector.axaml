@@ -207,7 +207,7 @@
                                         <Button Classes="ghost small" Content="Measure" Padding="4,0"
                                                 Command="{Binding MeasureLoudnessCommand}"
                                                 IsVisible="{Binding CanMeasureLoudness}"
-                                                ToolTip.Tip="Analysed before real loudness metering. Read the file once and store its integrated loudness (EBU R128), without a full re-analysis."/>
+                                                ToolTip.Tip="Analysed before real loudness metering. Read the file once and store its integrated loudness (EBU R128) and energy, without a full re-analysis."/>
                                         <TextBlock Classes="caption muted" Text="Measuring…" VerticalAlignment="Center"
                                                    IsVisible="{Binding IsMeasuringLoudness}"/>
                                     </StackPanel>
