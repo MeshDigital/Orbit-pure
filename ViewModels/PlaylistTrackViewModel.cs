@@ -411,7 +411,8 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     /// <summary>True when the energy shown was set by hand rather than measured.</summary>
     public bool HasManualEnergy => Model.ManualEnergy.HasValue;
 
-    public string EnergyRating => ManualEnergy?.ToString() ?? (Energy > 0 ? $"{(int)(Energy * 10):0}" : "—");
+    // Rounded like the analysis score and the exports (truncating showed 0.79 as 7 next to a score of 8).
+    public string EnergyRating => ManualEnergy?.ToString() ?? (Energy > 0 ? Math.Clamp((int)Math.Round(Energy * 10, MidpointRounding.AwayFromZero), 1, 10).ToString(System.Globalization.CultureInfo.InvariantCulture) : "—");
 
     public double? DropTimestamp
     {

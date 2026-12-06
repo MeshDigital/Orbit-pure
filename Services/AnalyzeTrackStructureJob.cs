@@ -511,8 +511,10 @@ public sealed class AnalyzeTrackStructureJob
         IReadOnlyList<TrackPhraseEntity> sections,
         EnergyProfile energyProfile)
     {
-        features.Energy = energyProfile.OverallEnergy;
-        features.EnergyScore = energyProfile.OverallEnergyScore;
+        // The track's Energy / EnergyScore come from EnergyScorer in the analysis run (fixed scale,
+        // #697). This profile is scaled to the track's own quietest and loudest second, so it only
+        // says which sections are higher than others within this track: it used to overwrite the
+        // track score too, which is why 94 % of tracks scored 7–9.
         features.SegmentedEnergyJson = JsonSerializer.Serialize(
             energyProfile.Segments.OrderBy(s => s.OrderIndex).Select(s => s.EnergyScore).ToList());
 
