@@ -40,6 +40,8 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
     private readonly DiscogsEffnetEmbeddingExtractor _effnetEmbedding;
     private readonly EffnetClassifierHeadService _effnetClassifier;
     private readonly DiscogsStyleLabels? _styleLabels;
+    private readonly ClapAudioEmbeddingExtractor? _clapEmbedding;
+    private readonly ClapMoodGenreScorer? _clapScorer;
     private readonly Genre.PersonalGenreHeadService? _personalGenre;
     private readonly TrackFingerprintBuilderService _trackFingerprintBuilder;
     private readonly TrackFingerprintStore _trackFingerprintStore;
@@ -71,7 +73,9 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         ILogger<AudioAnalysisService> logger,
         Rekordbox.IRekordboxPssiService? rekordbox = null,
         DiscogsStyleLabels? styleLabels = null,
-        Genre.PersonalGenreHeadService? personalGenre = null)
+        Genre.PersonalGenreHeadService? personalGenre = null,
+        ClapAudioEmbeddingExtractor? clapEmbedding = null,
+        ClapMoodGenreScorer? clapScorer = null)
     {
         _rekordbox = rekordbox;
         _ingestion     = ingestion;
@@ -87,6 +91,8 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         _effnetClassifier = effnetClassifier;
         _styleLabels = styleLabels;
         _personalGenre = personalGenre;
+        _clapEmbedding = clapEmbedding;
+        _clapScorer = clapScorer;
         _trackFingerprintBuilder = trackFingerprintBuilder;
         _trackFingerprintStore = trackFingerprintStore;
         _breakbeatStrategy = breakbeatStrategy;
@@ -332,6 +338,60 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                 try
                 {
                     progress?.Report((40, "Running AI genre/mood..."));
+                    bool usedClap = false;
+                    if (_clapEmbedding is { IsAvailable: true })
+                    {
+                        var mono48k = ClapMelSpectrogramExtractor.ResampleTo48k(mono, pcmSampleRate);
+                        var clapEmb = await _clapEmbedding.ExtractAsync(mono48k, cancellationToken).ConfigureAwait(false);
+                        if (clapEmb is not null)
+                        {
+                            usedClap = true;
+                            features.Embedding = clapEmb;
+                            features.EmbeddingModelTag = _clapEmbedding.ModelTag;
+
+                            if (_clapScorer is { HasMoodPrototypes: true })
+                            {
+                                var moods = _clapScorer.ScoreMoods(clapEmb);
+                                float happy = moods.GetValueOrDefault("uplifting");
+                                float aggressive = moods.GetValueOrDefault("aggressive");
+                                float sad = moods.GetValueOrDefault("sad");
+                                float relaxed = moods.GetValueOrDefault("chill");
+                                float party = moods.GetValueOrDefault("energetic");
+
+                                (string Tag, float Score)[] moodCandidates =
+                                [
+                                    ("Happy", happy), ("Aggressive", aggressive),
+                                    ("Sad", sad), ("Relaxed", relaxed), ("Party", party),
+                                ];
+                                var moodWinner = moodCandidates.MaxBy(c => c.Score);
+                                if (moodWinner.Score > 0.25f)
+                                {
+                                    features.MoodTag = moodWinner.Tag;
+                                    features.MoodConfidence = Math.Clamp(moodWinner.Score, 0f, 1f);
+                                }
+                                if (sad > 0.1f) features.Sadness = sad;
+                                features.MoodHappy = Math.Clamp(happy, 0f, 1f);
+                                features.MoodRelaxed = Math.Clamp(relaxed, 0f, 1f);
+                                features.MoodParty = Math.Clamp(party, 0f, 1f);
+                                features.MoodAggressive = Math.Clamp(aggressive, 0f, 1f);
+                            }
+
+                            if (_clapScorer is { HasLinearGenreHead: true } or { HasGenrePrototypes: true })
+                            {
+                                var genres = _clapScorer.ScoreGenres(clapEmb, features.Bpm);
+                                if (genres.Count > 0)
+                                {
+                                    var top = genres.MaxBy(kv => kv.Value);
+                                    features.DetectedSubGenre = top.Key;
+                                    features.SubGenreConfidence = Math.Clamp(top.Value, 0f, 1f);
+                                    features.GenreDistributionJson = System.Text.Json.JsonSerializer.Serialize(genres);
+                                }
+                            }
+                        }
+                    }
+
+                    if (!usedClap)
+                    {
                     var mono16k = EffnetMelSpectrogramExtractor.ResampleTo16k(mono, pcmSampleRate);
                     var embeddingResult = await _effnetEmbedding.ExtractAsync(mono16k, cancellationToken).ConfigureAwait(false);
                     if (embeddingResult is not null)
@@ -380,6 +440,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                         features.MoodRelaxed = Math.Clamp(prediction.MoodRelaxed, 0f, 1f);
                         features.MoodParty = Math.Clamp(prediction.MoodParty, 0f, 1f);
                         features.MoodAggressive = Math.Clamp(prediction.MoodAggressive, 0f, 1f);
+                    }
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
