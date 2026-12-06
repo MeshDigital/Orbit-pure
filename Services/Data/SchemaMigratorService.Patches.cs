@@ -3146,6 +3146,15 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 50. Energy of every second on the fixed 1–10 scale (#697). NULL marks a row whose energy
+            // is still on the old scale, which the loudness & energy backfill picks up.
+            if (TableExists("audio_features") && !ColumnExists("audio_features", "EnergyLevelCurveJson"))
+            {
+                _logger.LogInformation("Patching Schema: Adding EnergyLevelCurveJson to audio_features...");
+                command.CommandText = @"ALTER TABLE ""audio_features"" ADD COLUMN ""EnergyLevelCurveJson"" TEXT NULL;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

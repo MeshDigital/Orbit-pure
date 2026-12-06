@@ -581,11 +581,14 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             {
                 try
                 {
-                    if (EnergyScorer.Score(pcmSamples, pcmChannels, mono, pcmSampleRate) is { } energy)
+                    var energy = EnergyScorer.Score(pcmSamples, pcmChannels, pcmSampleRate);
+                    if (energy is not null)
                     {
                         features.Energy = energy.Energy;
                         features.EnergyScore = energy.Score;
                     }
+                    // Marks the row as scored on the fixed scale, so the backfill leaves it alone.
+                    features.EnergyLevelCurveJson = EnergyScorer.SerializeLevelCurve(energy?.LevelCurve);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

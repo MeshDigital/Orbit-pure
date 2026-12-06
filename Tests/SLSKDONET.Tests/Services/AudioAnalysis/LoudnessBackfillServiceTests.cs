@@ -80,8 +80,9 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
     // ── Seeding ──────────────────────────────────────────────────────────────
 
     /// <summary>A library entry + audio features + playlist row + master track row, every stored
-    /// loudness copy holding <paramref name="stored"/>, as a pre-fix analysis left them.</summary>
-    private string Seed(string hash, float stored, bool fileExists = true, float dynamicComplexity = 1.5f)
+    /// loudness copy holding <paramref name="stored"/>, as a pre-fix analysis left them. The energy
+    /// is on the fixed scale ("[]") unless <paramref name="energyCurve"/> says otherwise (NULL = old).</summary>
+    private string Seed(string hash, float stored, bool fileExists = true, float dynamicComplexity = 1.5f, string? energyCurve = "[]")
     {
         var path = Path.Combine(_dir, hash + ".flac");
         if (fileExists) File.WriteAllText(path, "audio");
@@ -94,6 +95,7 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
             LoudnessLUFS = stored,
             DynamicComplexity = dynamicComplexity,
             IsDynamicCompressed = dynamicComplexity < 2f && stored > -7f,
+            EnergyLevelCurveJson = energyCurve,
         });
         db.PlaylistTracks.Add(new PlaylistTrackEntity { Id = Guid.NewGuid(), PlaylistId = _playlistId, TrackUniqueHash = hash, ResolvedFilePath = path, Loudness = rowValue });
         db.Tracks.Add(new TrackEntity { GlobalId = hash, LocalFilePath = path, Loudness = rowValue });
@@ -101,11 +103,14 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
         return path;
     }
 
-    private LoudnessBackfillService CreateService(LoudnessFileMeasurer measure, Func<bool>? isAnalysisBusy = null, int parallelism = 2) =>
+    private LoudnessBackfillService CreateService(TrackFileMeasurer measure, Func<bool>? isAnalysisBusy = null, int parallelism = 2) =>
         new(_factory, _bus, NullLogger<LoudnessBackfillService>.Instance, measure,
             isAnalysisBusy ?? (() => false), parallelism, TimeSpan.FromMilliseconds(10));
 
-    private static LoudnessFileMeasurer Constant(double? lufs) => (_, _) => Task.FromResult(lufs);
+    private static TrackFileMeasurer Constant(double? lufs, EnergyScore? energy = null) =>
+        (_, _) => Task.FromResult(new TrackMeasurement(lufs, energy));
+
+    private static Task<TrackMeasurement> Lufs(double lufs) => Task.FromResult(new TrackMeasurement(lufs, null));
 
     private (float Features, bool Compressed, double? Playlist, double? Library, double? Track) Stored(string hash)
     {
@@ -136,6 +141,77 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
         Assert.Equal(new[] { "belowgate", "default", "legacy" }, candidates.Select(c => c.TrackUniqueHash).ToArray());
         Assert.All(candidates, c => Assert.True(File.Exists(c.FilePath)));
         Assert.Equal(3, await service.CountCandidatesAsync());
+    }
+
+    [Fact]
+    public async Task FindCandidates_PicksOldScaleEnergy_EvenWithValidLoudness()
+    {
+        Seed("oldenergy", -9.5f, energyCurve: null);   // analysed before #697
+        Seed("newenergy", -9.5f, energyCurve: "[0.5,0.6]");
+        Seed("tooshort", -9.5f, energyCurve: "[]");    // measured, nothing to score: done
+
+        var candidates = await CreateService(Constant(-10)).FindCandidatesAsync();
+
+        Assert.Equal(new[] { "oldenergy" }, candidates.Select(c => c.TrackUniqueHash).ToArray());
+    }
+
+    // ── Energy (#697) ────────────────────────────────────────────────────────
+
+    private static EnergyScore Energy(int score, float energy, params float[] curve) =>
+        new(score, energy, new EnergyFeatures(-8, 0.4, 3, 1, 3500, 0.29)) { LevelCurve = curve };
+
+    [Fact]
+    public async Task Run_WritesFixedScaleEnergy_SectionEnergies_AndKeepsAHandSetEnergy()
+    {
+        Seed("t1", -9f, energyCurve: null);
+        using (var db = _factory.CreateDbContext())
+        {
+            var f = db.AudioFeatures.Single(x => x.TrackUniqueHash == "t1");
+            f.Energy = 0.82f;                          // old per-track scale
+            f.EnergyScore = 8;
+            f.SegmentedEnergyJson = "[1,10]";
+            // Two phrases: 0–4 s (a quiet intro) and 4–8 s (the drop).
+            db.TrackPhrases.Add(new TrackPhraseEntity { TrackUniqueHash = "t1", OrderIndex = 1, StartTimeSeconds = 4, EndTimeSeconds = 8 });
+            db.TrackPhrases.Add(new TrackPhraseEntity { TrackUniqueHash = "t1", OrderIndex = 0, StartTimeSeconds = 0, EndTimeSeconds = 4 });
+            db.PlaylistTracks.Single(t => t.TrackUniqueHash == "t1").ManualEnergy = 9;
+            db.SaveChanges();
+        }
+
+        var energy = Energy(5, 0.46f, 0.2f, 0.2f, 0.3f, 0.3f, 0.6f, 0.7f, 0.7f, 0.6f);
+        var result = await CreateService(Constant(-8.5, energy)).RunAsync();
+
+        Assert.Equal(1, result.Measured);
+        using var check = _factory.CreateDbContext();
+        var stored = check.AudioFeatures.AsNoTracking().Single(x => x.TrackUniqueHash == "t1");
+        Assert.Equal((0.46f, 5), (stored.Energy, stored.EnergyScore));
+        Assert.Equal("[0.2,0.2,0.3,0.3,0.6,0.7,0.7,0.6]", stored.EnergyLevelCurveJson);
+        Assert.Equal("[3,7]", stored.SegmentedEnergyJson);   // intro mean 0.25 → 3, drop 0.65 → 7
+        Assert.Equal((double)0.46f, check.LibraryEntries.AsNoTracking().Single(x => x.UniqueHash == "t1").Energy);
+        Assert.Equal((double)0.46f, check.Tracks.AsNoTracking().Single(x => x.GlobalId == "t1").Energy);
+        var row = check.PlaylistTracks.AsNoTracking().Single(x => x.TrackUniqueHash == "t1");
+        Assert.Equal((double)0.46f, row.Energy);
+        Assert.Equal(9, row.ManualEnergy);                   // the hand-set value stays
+        Assert.Empty(await CreateService(Constant(-8.5, energy)).FindCandidatesAsync());
+    }
+
+    [Fact]
+    public async Task Run_TooShortToScore_MarksTheRowDone_AndKeepsItsEnergy()
+    {
+        Seed("blip", -9f, energyCurve: null);
+        using (var db = _factory.CreateDbContext())
+        {
+            db.AudioFeatures.Single(x => x.TrackUniqueHash == "blip").Energy = 0.7f;
+            db.SaveChanges();
+        }
+
+        var service = CreateService(Constant(-9, energy: null));
+        await service.RunAsync();
+
+        using var check = _factory.CreateDbContext();
+        var stored = check.AudioFeatures.AsNoTracking().Single(x => x.TrackUniqueHash == "blip");
+        Assert.Equal("[]", stored.EnergyLevelCurveJson);
+        Assert.Equal(0.7f, stored.Energy);
+        Assert.Empty(await service.FindCandidatesAsync());
     }
 
     // ── Write-back ───────────────────────────────────────────────────────────
@@ -205,7 +281,7 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
         }
 
         int decodes = 0;
-        var result = await CreateService((_, _) => { Interlocked.Increment(ref decodes); return Task.FromResult<double?>(-1); }).RunAsync();
+        var result = await CreateService((_, _) => { Interlocked.Increment(ref decodes); return Lufs(-1); }).RunAsync();
 
         Assert.Equal(0, decodes);
         Assert.Equal(2, result.SyncedCopies);
@@ -222,9 +298,9 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
         Seed("a", 0.8f);
         Seed("b", 0.8f);
         Seed("c", 0.8f);
-        LoudnessFileMeasurer measure = (path, _) => Path.GetFileNameWithoutExtension(path) == "b"
+        TrackFileMeasurer measure = (path, _) => Path.GetFileNameWithoutExtension(path) == "b"
             ? throw new InvalidOperationException("FFmpeg exit 1: Invalid data found when processing input")
-            : Task.FromResult<double?>(-12);
+            : Lufs(-12);
 
         var service = CreateService(measure);
         var result = await service.RunAsync();
@@ -248,11 +324,11 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
 
         using var cts = new CancellationTokenSource();
         int firstRunCalls = 0;
-        LoudnessFileMeasurer cancelling = (_, token) =>
+        TrackFileMeasurer cancelling = (_, token) =>
         {
             if (Interlocked.Increment(ref firstRunCalls) == 20) cts.Cancel(); // mid second batch
             token.ThrowIfCancellationRequested();
-            return Task.FromResult<double?>(-10);
+            return Lufs(-10);
         };
 
         var service = CreateService(cancelling, parallelism: 1);
@@ -268,7 +344,7 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
         Assert.Equal(count - 19, remaining.Count);
 
         var secondPaths = new ConcurrentBag<string>();
-        var service2 = CreateService((path, _) => { secondPaths.Add(path); return Task.FromResult<double?>(-10); });
+        var service2 = CreateService((path, _) => { secondPaths.Add(path); return Lufs(-10); });
         var second = await service2.RunAsync();
 
         Assert.Equal((count - 19, count - 19, false), (second.Total, second.Measured, second.Cancelled));
@@ -294,7 +370,7 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
     public async Task RunAsync_RefusesASecondConcurrentRun()
     {
         Seed("t1", 0.8f);
-        var gate = new TaskCompletionSource<double?>();
+        var gate = new TaskCompletionSource<TrackMeasurement>();
         var service = CreateService((_, _) => gate.Task);
 
         var running = service.RunAsync();
@@ -302,7 +378,7 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
         Assert.False(service.TryStart());
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync());
 
-        gate.SetResult(-10);
+        gate.SetResult(new TrackMeasurement(-10, null));
         Assert.Equal(1, (await running).Measured);
     }
 
@@ -362,6 +438,13 @@ public sealed class LoudnessBackfillServiceTests : IDisposable
 
         Assert.Equal((2, 2, 0), (result.Total, result.Measured, result.Failed));
         Assert.InRange(Stored("wavtrack").Features, -20.2f, -19.8f);
+        using (var check = _factory.CreateDbContext())
+        {
+            // Energy comes out of the same read: a 20 s curve, and a score on the fixed scale.
+            var f = check.AudioFeatures.AsNoTracking().Single(x => x.TrackUniqueHash == "flactrack");
+            Assert.Equal(20, EnergyScorer.ParseLevelCurve(f.EnergyLevelCurveJson).Length);
+            Assert.InRange(f.EnergyScore, 1, 10);
+        }
         Assert.InRange(Stored("flactrack").Features, -20.2f, -19.8f);
         Assert.InRange(Stored("flactrack").Playlist!.Value, -20.2, -19.8);
     }

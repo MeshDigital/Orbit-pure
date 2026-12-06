@@ -989,7 +989,7 @@ public partial class LibraryViewModel
     {
         if (_serviceProvider?.GetService(typeof(LoudnessBackfillViewModel)) is not LoudnessBackfillViewModel backfill)
         {
-            _notificationService.Show("Measure loudness", "The loudness backfill is unavailable.", NotificationType.Error);
+            _notificationService.Show("Measure loudness and energy", "The loudness and energy measurement is unavailable.", NotificationType.Error);
             return;
         }
 

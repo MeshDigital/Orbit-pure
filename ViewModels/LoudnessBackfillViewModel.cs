@@ -13,8 +13,8 @@ using SLSKDONET.Services.AudioAnalysis;
 namespace SLSKDONET.ViewModels;
 
 /// <summary>
-/// The Analysis page's "N tracks need a loudness measurement" card: count, start, live progress,
-/// cancel. The run itself lives in <see cref="LoudnessBackfillService"/> (a singleton), so a run
+/// The Analysis page's "N tracks need loudness and energy measured" card: count, start, live
+/// progress, cancel. The run itself lives in <see cref="LoudnessBackfillService"/> (a singleton), so a run
 /// started from the Library tools menu shows up here too, and the service posts the final toast.
 /// </summary>
 public sealed class LoudnessBackfillViewModel : ReactiveObject, IDisposable
@@ -62,7 +62,7 @@ public sealed class LoudnessBackfillViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> StartCommand { get; }
     public ReactiveCommand<Unit, Unit> CancelCommand { get; }
 
-    /// <summary>Tracks with no usable loudness whose file is on disk.</summary>
+    /// <summary>Tracks with no usable loudness or with energy on the old scale, whose file is on disk.</summary>
     public int CandidateCount
     {
         get => _candidateCount;
@@ -111,17 +111,18 @@ public sealed class LoudnessBackfillViewModel : ReactiveObject, IDisposable
         {
             if (IsRunning)
                 return IsWaitingForAnalysis
-                    ? "Measuring loudness · paused while the analysis queue runs"
-                    : "Measuring loudness";
+                    ? "Measuring loudness and energy · paused while the analysis queue runs"
+                    : "Measuring loudness and energy";
             return CandidateCount == 1
-                ? "1 track needs a loudness measurement"
-                : $"{N(CandidateCount)} tracks need a loudness measurement";
+                ? "1 track needs its loudness and energy measured"
+                : $"{N(CandidateCount)} tracks need their loudness and energy measured";
         }
     }
 
     public string DetailText =>
-        "Analysed before real loudness metering existed, so it shows \"—\" and plays without loudness "
-        + "normalisation. Measuring reads each file once (about a second per track) instead of a full re-analysis.";
+        "Analysed before energy had one fixed 1–10 scale, or before real loudness metering, so energy "
+        + "can't be compared between tracks and loudness may show \"—\". Measuring reads each file once "
+        + "(about a second per track) instead of a full re-analysis. Energy you set by hand stays.";
 
     /// <summary>"123 / 2,400 · 3 failed" (mono in the view).</summary>
     public string ProgressText => Failed > 0
@@ -159,7 +160,7 @@ public sealed class LoudnessBackfillViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "[LoudnessBackfill] Counting tracks without loudness failed; the card stays hidden.");
+            _logger.LogWarning(ex, "[LoudnessBackfill] Counting tracks to measure failed; the card stays hidden.");
             CandidateCount = 0;
         }
         finally

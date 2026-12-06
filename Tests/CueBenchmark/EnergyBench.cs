@@ -30,6 +30,15 @@ static class EnergyBench
         public EnergyFeatures? Features { get; set; }
     }
 
+    /// <summary>calm / intense / other, from the genre's words.</summary>
+    public static string GroupOf(string genre)
+    {
+        var g = genre.ToLowerInvariant();
+        if (CalmWords.Any(g.Contains)) return "calm";
+        if (IntenseWords.Any(g.Contains)) return "intense";
+        return "other";
+    }
+
     public static async Task<int> RunAsync(string dbPath, string cachePath, int perGroup, int parallel)
     {
         var cache = File.Exists(cachePath)
@@ -49,14 +58,6 @@ static class EnergyBench
                 .Select(e => (e.UniqueHash, e.FilePath!, (e.PrimaryGenre ?? e.Genres ?? "").Split(',')[0].Trim(),
                     oldScores.GetValueOrDefault(e.UniqueHash), e.ManualEnergy))
                 .ToList();
-        }
-
-        string GroupOf(string genre)
-        {
-            var g = genre.ToLowerInvariant();
-            if (CalmWords.Any(g.Contains)) return "calm";
-            if (IntenseWords.Any(g.Contains)) return "intense";
-            return "other";
         }
 
         // Every hand-rated track, then a fixed sample (ordered by hash) of each group.
@@ -84,7 +85,7 @@ static class EnergyBench
             {
                 wav = await ingestion.DecodeToTempWavAsync(new TrackAudioSource(t.Path), ct);
                 var (pcm, sr, ch) = AudioIngestionPipeline.ReadPcmFloat(wav);
-                row.Features = EnergyScorer.Measure(pcm, ch, ToMono(pcm, ch), sr);
+                row.Features = EnergyScorer.Measure(pcm, ch, sr);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -178,18 +179,4 @@ static class EnergyBench
 
     static double P(List<double> xs, double p) { if (xs.Count == 0) return double.NaN; var s = xs.OrderBy(x => x).ToList(); return s[Math.Clamp((int)Math.Round((s.Count - 1) * p), 0, s.Count - 1)]; }
     static double Mean(IEnumerable<double> xs) { var l = xs.ToList(); return l.Count == 0 ? double.NaN : l.Average(); }
-
-    static float[] ToMono(float[] interleaved, int channels)
-    {
-        if (channels <= 1) return interleaved;
-        int frames = interleaved.Length / channels;
-        var mono = new float[frames];
-        for (int i = 0; i < frames; i++)
-        {
-            float sum = 0;
-            for (int c = 0; c < channels; c++) sum += interleaved[i * channels + c];
-            mono[i] = sum / channels;
-        }
-        return mono;
-    }
 }

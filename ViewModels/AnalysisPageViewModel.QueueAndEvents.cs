@@ -809,7 +809,7 @@ public partial class AnalysisPageViewModel
                 measuredValence: entry.Valence);
     }
 
-    private static List<double> ParseSegmentedEnergyPoints(string? segmentedEnergyJson, IReadOnlyList<double> fallbackCurve)
+    internal static List<double> ParseSegmentedEnergyPoints(string? segmentedEnergyJson, IReadOnlyList<double> fallbackCurve)
     {
         if (!string.IsNullOrWhiteSpace(segmentedEnergyJson) && segmentedEnergyJson != "[]")
         {
@@ -823,8 +823,9 @@ public partial class AnalysisPageViewModel
                     {
                         if (element.TryGetDouble(out var value))
                         {
-                            // Segmented energy is commonly 1-10; normalize to 0-1 for sparkline consistency.
-                            points.Add(value > 1.0 ? Math.Clamp(value / 10.0, 0.0, 1.0) : Math.Clamp(value, 0.0, 1.0));
+                            // Section energies are 1–10 scores (AnalyzeTrackStructureJob, the backfill).
+                            // A section scored 1 must stay low: reading values ≤ 1 as 0–1 drew it full height.
+                            points.Add(Math.Clamp(value / 10.0, 0.0, 1.0));
                         }
                     }
 

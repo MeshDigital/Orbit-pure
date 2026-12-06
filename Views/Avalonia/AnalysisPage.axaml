@@ -316,7 +316,8 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Loudness backfill: tracks analysed before real LUFS metering. Hidden when none. -->
+                <!-- Loudness & energy backfill: tracks analysed before real LUFS metering or the fixed
+                     energy scale (#697). Hidden when none. -->
                 <Border Classes="callout info"
                         IsVisible="{Binding LoudnessBackfill.IsVisible, FallbackValue=False}">
                     <Grid DataContext="{Binding LoudnessBackfill}" x:DataType="vm:LoudnessBackfillViewModel"
@@ -332,9 +333,9 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
                                     VerticalAlignment="Center">
-                            <Button Classes="secondary small" Content="Measure loudness"
+                            <Button Classes="secondary small" Content="Measure"
                                     Command="{Binding StartCommand}" IsVisible="{Binding IsIdle}"
-                                    ToolTip.Tip="Read each listed file once and store its integrated loudness (EBU R128). Runs in the background, two files at a time, and waits while the analysis queue is busy."/>
+                                    ToolTip.Tip="Read each listed file once and store its integrated loudness (EBU R128) and its energy on the fixed 1–10 scale. Runs in the background, two files at a time, and waits while the analysis queue is busy."/>
                             <Button Classes="ghost small" Content="Cancel"
                                     Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}"
                                     ToolTip.Tip="Stop after the files in progress. What was measured is kept; run it again to continue."/>

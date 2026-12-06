@@ -15,7 +15,8 @@ using SLSKDONET.Views;
 
 namespace SLSKDONET.Services.AudioAnalysis;
 
-/// <summary>A track whose stored loudness is unusable and whose file is on disk.</summary>
+/// <summary>A track whose stored loudness is unusable or whose energy is still on the old scale,
+/// and whose file is on disk.</summary>
 public sealed record LoudnessBackfillCandidate(string TrackUniqueHash, string FilePath);
 
 /// <summary>Outcome of one bulk backfill run.</summary>
@@ -31,28 +32,36 @@ public sealed record LoudnessBackfillResult(
     public int Done => Measured + NoLoudness + Failed;
 }
 
-/// <summary>Measures one file's integrated loudness; null when it decodes but nothing is above the
-/// −70 LUFS gate. Throws when the file can't be read.</summary>
-public delegate Task<double?> LoudnessFileMeasurer(string filePath, CancellationToken cancellationToken);
+/// <summary>What one read of a file gives: integrated loudness (null when nothing is above the
+/// −70 LUFS gate) and the fixed-scale energy (null when too short or quiet to score).</summary>
+public sealed record TrackMeasurement(double? Lufs, EnergyScore? Energy);
+
+/// <summary>Measures one file's loudness and energy. Throws when the file can't be read.</summary>
+public delegate Task<TrackMeasurement> TrackFileMeasurer(string filePath, CancellationToken cancellationToken);
 
 /// <summary>
-/// User-triggered, lightweight loudness backfill. Tracks analysed before
+/// User-triggered, lightweight loudness and energy backfill. Tracks analysed before
 /// <see cref="IntegratedLoudnessMeter"/> existed carry Essentia's 0–1 <c>average_loudness</c> (or the
 /// column's 0 default) in <c>LoudnessLUFS</c>, which <see cref="IntegratedLoudnessMeter.AsLufs"/>
-/// rejects, so they show "—" and play at unity gain. A full re-analysis would fix that but costs
-/// minutes per track; this measures just the loudness:
+/// rejects, so they show "—" and play at unity gain. Tracks analysed before #697 carry an energy
+/// score on the old per-track scale (94 % scored 7–9). A full re-analysis would fix both but costs
+/// minutes per track; this reads each file once and measures just the loudness and the fixed-scale
+/// energy (<see cref="EnergyScorer"/>, the same code analysis runs):
 ///
 /// <list type="bullet">
 /// <item>Selection: <c>audio_features</c> rows whose LoudnessLUFS fails <c>AsLufs</c> (≥ 0, below
-///   −70, non-finite) and whose file (PlaylistTracks → LibraryEntries → Tracks path, the analysis
-///   queue's order) exists. Re-running only finds what is still unmeasured, so the job resumes.</item>
+///   −70, non-finite) or whose <c>EnergyLevelCurveJson</c> is NULL (old-scale energy), and whose file
+///   (PlaylistTracks → LibraryEntries → Tracks path, the analysis queue's order) exists. Re-running
+///   only finds what is still unmeasured, so the job resumes.</item>
 /// <item>Decode: FFmpeg, the same 44.1 kHz stereo float conversion analysis uses, streamed into the
 ///   meter (<see cref="AudioIngestionPipeline.DecodePcmStreamAsync"/>), so no temp WAV and no
 ///   whole-track buffer. True peak is left alone: nothing in the app measures it yet.</item>
 /// <item>Write-back: every stored copy, exactly as analysis leaves them: audio_features.LoudnessLUFS
 ///   (0 = no gated loudness), IsDynamicCompressed re-derived from it, and Loudness on PlaylistTracks,
-///   LibraryEntries and Tracks. Results are committed every <see cref="WriteBatchSize"/> tracks so a
-///   cancel or crash loses at most one batch.</item>
+///   LibraryEntries and Tracks; Energy, EnergyScore, the per-second curve and the section energies
+///   (from the stored phrases) on audio_features, and Energy on the track rows. A hand-set energy
+///   (ManualEnergy) is a separate field and stays. Results are committed every
+///   <see cref="WriteBatchSize"/> tracks so a cancel or crash loses at most one batch.</item>
 /// <item>Throttling: <see cref="DefaultParallelism"/> files at a time on below-normal-priority
 ///   threads, and the run waits whenever the analysis queue has work.</item>
 /// </list>
@@ -68,7 +77,7 @@ public sealed class LoudnessBackfillService : IDisposable
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IEventBus _eventBus;
     private readonly ILogger<LoudnessBackfillService> _logger;
-    private readonly LoudnessFileMeasurer _measure;
+    private readonly TrackFileMeasurer _measure;
     private readonly Func<bool> _isAnalysisBusy;
     private readonly TimeSpan _busyPollInterval;
     private readonly int _parallelism;
@@ -103,7 +112,7 @@ public sealed class LoudnessBackfillService : IDisposable
         IDbContextFactory<AppDbContext> dbFactory,
         IEventBus eventBus,
         ILogger<LoudnessBackfillService> logger,
-        LoudnessFileMeasurer measure,
+        TrackFileMeasurer measure,
         Func<bool> isAnalysisBusy,
         int parallelism,
         TimeSpan busyPollInterval)
@@ -136,21 +145,23 @@ public sealed class LoudnessBackfillService : IDisposable
 
     // ── Selection ────────────────────────────────────────────────────────────
 
-    /// <summary>Tracks with unusable stored loudness whose file exists, in a stable order.</summary>
+    /// <summary>Tracks with unusable stored loudness or old-scale energy whose file exists, in a stable order.</summary>
     public async Task<IReadOnlyList<LoudnessBackfillCandidate>> FindCandidatesAsync(CancellationToken cancellationToken = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        // SQL narrows to "not in [-70, 0)"; AsLufs then applies the exact rule (non-finite included).
+        // SQL narrows to "energy on the old scale, or loudness not in [-70, 0)"; AsLufs then applies
+        // the exact loudness rule (non-finite included).
         var rows = await db.AudioFeatures.AsNoTracking()
-            .Where(f => !(f.LoudnessLUFS < 0f && f.LoudnessLUFS >= AbsoluteGateLufs)
-                        && !(f.LoudnessLUFS <= IntegratedLoudnessMeter.SilentMarker + 0.5f && f.LoudnessLUFS >= IntegratedLoudnessMeter.SilentMarker - 0.5f))
-            .Select(f => new { f.TrackUniqueHash, f.LoudnessLUFS })
+            .Where(f => f.EnergyLevelCurveJson == null
+                        || (!(f.LoudnessLUFS < 0f && f.LoudnessLUFS >= AbsoluteGateLufs)
+                            && !(f.LoudnessLUFS <= IntegratedLoudnessMeter.SilentMarker + 0.5f && f.LoudnessLUFS >= IntegratedLoudnessMeter.SilentMarker - 0.5f)))
+            .Select(f => new { f.TrackUniqueHash, f.LoudnessLUFS, OldEnergy = f.EnergyLevelCurveJson == null })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
         var hashes = rows
             .Where(r => !string.IsNullOrEmpty(r.TrackUniqueHash)
-                        && !IntegratedLoudnessMeter.IsMeasured(r.LoudnessLUFS)
+                        && (r.OldEnergy || !IntegratedLoudnessMeter.IsMeasured(r.LoudnessLUFS))
                         && !_noLoudness.ContainsKey(r.TrackUniqueHash))
             .Select(r => r.TrackUniqueHash)
             .Distinct(StringComparer.Ordinal)
@@ -255,7 +266,7 @@ public sealed class LoudnessBackfillService : IDisposable
             {
                 if (cancellationToken.IsCancellationRequested) { cancelled = true; break; }
 
-                var results = new ConcurrentBag<(string Hash, double? Lufs)>();
+                var results = new ConcurrentBag<(string Hash, TrackMeasurement Measured)>();
                 try
                 {
                     await Parallel.ForEachAsync(batch,
@@ -265,8 +276,8 @@ public sealed class LoudnessBackfillService : IDisposable
                             await WaitWhileAnalysisBusyAsync(total, () => (Volatile.Read(ref done), Volatile.Read(ref failed), Volatile.Read(ref measured)), token).ConfigureAwait(false);
                             try
                             {
-                                var lufs = await _measure(candidate.FilePath, token).ConfigureAwait(false);
-                                results.Add((candidate.TrackUniqueHash, lufs));
+                                var measuredTrack = await _measure(candidate.FilePath, token).ConfigureAwait(false);
+                                results.Add((candidate.TrackUniqueHash, measuredTrack));
                             }
                             catch (OperationCanceledException) when (token.IsCancellationRequested)
                             {
@@ -279,7 +290,7 @@ public sealed class LoudnessBackfillService : IDisposable
                                 _eventBus.Publish(new TrackLoudnessMeasuredEvent(candidate.TrackUniqueHash, null, false, ex.Message));
                             }
                             Interlocked.Increment(ref done);
-                            PublishProgress(Volatile.Read(ref done), total, Volatile.Read(ref failed), Volatile.Read(ref measured) + results.Count(r => r.Lufs is not null), isRunning: true, waiting: false);
+                            PublishProgress(Volatile.Read(ref done), total, Volatile.Read(ref failed), Volatile.Read(ref measured) + results.Count(r => r.Measured.Lufs is not null), isRunning: true, waiting: false);
                         }).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -317,7 +328,7 @@ public sealed class LoudnessBackfillService : IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "[LoudnessBackfill] Run aborted");
-            _eventBus.Publish(new ToastRequestedEvent("Loudness measurement failed",
+            _eventBus.Publish(new ToastRequestedEvent("Loudness and energy measurement failed",
                 $"Stopped after {done.ToString("N0", CultureInfo.InvariantCulture)} tracks: {ex.Message}", NotificationType.Error, null));
             var aborted = new LoudnessBackfillResult(total, measured, noLoudness, failed, synced, cancelled, DateTime.UtcNow - started);
             Finish(aborted);
@@ -333,7 +344,7 @@ public sealed class LoudnessBackfillService : IDisposable
             _eventBus.Publish(new SLSKDONET.Events.LibraryUpdatedEvent("Loudness backfill"));
         // Always report, so a start from the Library menu with nothing to do isn't a silent no-op.
         _eventBus.Publish(new ToastRequestedEvent(
-            cancelled ? "Loudness measurement stopped" : "Loudness measured",
+            cancelled ? "Loudness and energy measurement stopped" : "Loudness and energy measured",
             BuildSummary(result),
             failed > 0 ? NotificationType.Warning
                 : total == 0 && synced == 0 ? NotificationType.Information
@@ -400,8 +411,8 @@ public sealed class LoudnessBackfillService : IDisposable
     // ── Single track ─────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Measures one track now (the inspector's "Measure" link), regardless of the analysis queue,
-    /// and writes it to every stored copy. Never throws; the outcome is returned and published as
+    /// Measures one track's loudness and energy now (the inspector's "Measure" link), regardless of
+    /// the analysis queue, and writes them to every stored copy. Never throws; the outcome is returned and published as
     /// <see cref="TrackLoudnessMeasuredEvent"/>.
     /// </summary>
     public async Task<TrackLoudnessMeasuredEvent> MeasureTrackAsync(string trackHash, CancellationToken cancellationToken = default)
@@ -422,12 +433,12 @@ public sealed class LoudnessBackfillService : IDisposable
             }
             else
             {
-                var lufs = await _measure(path, cancellationToken).ConfigureAwait(false);
-                var written = await WriteResultsAsync(new List<(string, double?)> { (trackHash, lufs) }).ConfigureAwait(false);
+                var measuredTrack = await _measure(path, cancellationToken).ConfigureAwait(false);
+                var written = await WriteResultsAsync(new List<(string, TrackMeasurement)> { (trackHash, measuredTrack) }).ConfigureAwait(false);
                 outcome = written is null
                     ? new TrackLoudnessMeasuredEvent(trackHash, null, false, "Couldn't save the result to the library.")
                     : new TrackLoudnessMeasuredEvent(trackHash, written[0].Stored, true);
-                if (written is not null && lufs is null) _noLoudness.TryAdd(trackHash, 0);
+                if (written is not null && measuredTrack.Lufs is null) _noLoudness.TryAdd(trackHash, 0);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -453,14 +464,20 @@ public sealed class LoudnessBackfillService : IDisposable
     /// <summary>
     /// Writes measurements to every stored copy in one SaveChanges, mirroring what analysis does:
     /// audio_features.LoudnessLUFS as float (0 = not measurable), IsDynamicCompressed re-derived from
-    /// it, and <c>AsLufs</c> of that float on PlaylistTracks / LibraryEntries / Tracks. Returns the
-    /// value stored on the track rows per hash, or null when the write failed (logged).
+    /// it, and <c>AsLufs</c> of that float on PlaylistTracks / LibraryEntries / Tracks; the energy
+    /// score, its per-second curve and the section energies on audio_features, and Energy on the
+    /// track rows. Returns the loudness stored on the track rows per hash, or null when the write
+    /// failed (logged).
     /// </summary>
-    internal async Task<List<(string Hash, double? Stored)>?> WriteResultsAsync(IReadOnlyList<(string Hash, double? Lufs)> results)
+    internal async Task<List<(string Hash, double? Stored)>?> WriteResultsAsync(IReadOnlyList<(string Hash, TrackMeasurement Measured)> results)
     {
         var featureValue = new Dictionary<string, float>(StringComparer.Ordinal);
-        foreach (var (hash, lufs) in results)
-            featureValue[hash] = lufs is double v && double.IsFinite(v) ? (float)v : IntegratedLoudnessMeter.SilentMarker;
+        var energy = new Dictionary<string, EnergyScore?>(StringComparer.Ordinal);
+        foreach (var (hash, measured) in results)
+        {
+            featureValue[hash] = measured.Lufs is double v && double.IsFinite(v) ? (float)v : IntegratedLoudnessMeter.SilentMarker;
+            energy[hash] = measured.Energy;
+        }
         var stored = featureValue.ToDictionary(kv => kv.Key, kv => IntegratedLoudnessMeter.AsLufs(kv.Value), StringComparer.Ordinal);
         var hashes = featureValue.Keys.ToList();
 
@@ -468,14 +485,35 @@ public sealed class LoudnessBackfillService : IDisposable
         {
             await using var db = await _dbFactory.CreateDbContextAsync().ConfigureAwait(false);
 
+            var phrases = (await db.TrackPhrases.AsNoTracking()
+                    .Where(p => hashes.Contains(p.TrackUniqueHash))
+                    .Select(p => new { p.TrackUniqueHash, p.OrderIndex, p.StartTimeSeconds, p.EndTimeSeconds })
+                    .ToListAsync().ConfigureAwait(false))
+                .GroupBy(p => p.TrackUniqueHash, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key,
+                    g => g.OrderBy(p => p.OrderIndex).Select(p => ((double)p.StartTimeSeconds, (double)p.EndTimeSeconds)).ToList(),
+                    StringComparer.Ordinal);
+
             foreach (var f in await db.AudioFeatures.Where(f => hashes.Contains(f.TrackUniqueHash)).ToListAsync().ConfigureAwait(false))
+            {
                 ApplyToFeatures(f, featureValue[f.TrackUniqueHash]);
+                ApplyEnergy(f, energy[f.TrackUniqueHash], phrases.GetValueOrDefault(f.TrackUniqueHash));
+            }
             foreach (var row in await db.PlaylistTracks.Where(t => hashes.Contains(t.TrackUniqueHash)).ToListAsync().ConfigureAwait(false))
+            {
                 row.Loudness = stored[row.TrackUniqueHash];
+                if (energy[row.TrackUniqueHash] is { } e) row.Energy = e.Energy;
+            }
             foreach (var row in await db.LibraryEntries.Where(e => hashes.Contains(e.UniqueHash)).ToListAsync().ConfigureAwait(false))
+            {
                 row.Loudness = stored[row.UniqueHash];
+                if (energy[row.UniqueHash] is { } e) row.Energy = e.Energy;
+            }
             foreach (var row in await db.Tracks.Where(t => hashes.Contains(t.GlobalId)).ToListAsync().ConfigureAwait(false))
+            {
                 row.Loudness = stored[row.GlobalId];
+                if (energy[row.GlobalId] is { } e) row.Energy = e.Energy;
+            }
 
             await db.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -495,6 +533,22 @@ public sealed class LoudnessBackfillService : IDisposable
         // with low dynamic complexity. Only re-derived when Essentia ran (DynamicComplexity set).
         if (lufs < 0f && features.DynamicComplexity > 0f)
             features.IsDynamicCompressed = features.DynamicComplexity < 2.0f && lufs > -7f;
+    }
+
+    /// <summary>
+    /// The fixed-scale energy, as analysis writes it (#697). The curve marks the row as done even
+    /// when the track was too short or quiet to score ("[]"); the old energy value then stays.
+    /// Section energies are re-read from the curve when the track has stored phrases, in the same
+    /// order the structure analysis writes them.
+    /// </summary>
+    private static void ApplyEnergy(AudioFeaturesEntity features, EnergyScore? energy, List<(double Start, double End)>? phrases)
+    {
+        features.EnergyLevelCurveJson = EnergyScorer.SerializeLevelCurve(energy?.LevelCurve);
+        if (energy is null) return;
+        features.Energy = energy.Energy;
+        features.EnergyScore = energy.Score;
+        if (phrases is { Count: > 0 } && EnergyScorer.SectionScores(energy.LevelCurve, phrases) is { } sections)
+            features.SegmentedEnergyJson = System.Text.Json.JsonSerializer.Serialize(sections);
     }
 
     /// <summary>
@@ -534,13 +588,14 @@ public sealed class LoudnessBackfillService : IDisposable
 
     // ── Decode ───────────────────────────────────────────────────────────────
 
-    private static async Task<double?> MeasureWithFfmpegAsync(AudioIngestionPipeline ingestion, string path, CancellationToken ct)
+    private static async Task<TrackMeasurement> MeasureWithFfmpegAsync(AudioIngestionPipeline ingestion, string path, CancellationToken ct)
     {
-        var meter = new IntegratedLoudnessMeter.Accumulator(AudioIngestionPipeline.TargetSampleRate, AudioIngestionPipeline.TargetChannels);
+        // One meter for both: EnergyScorer's accumulator runs the loudness meter analysis uses.
+        var meter = new EnergyScorer.Accumulator(AudioIngestionPipeline.TargetSampleRate, AudioIngestionPipeline.TargetChannels);
         await ingestion.DecodePcmStreamAsync(path, chunk => meter.Add(chunk), ct).ConfigureAwait(false);
-        if (meter.SegmentCount == 0)
+        if (meter.Frames < AudioIngestionPipeline.TargetSampleRate / 10)
             throw new InvalidOperationException("FFmpeg decoded no audio from this file.");
-        return meter.GetIntegratedLufs();
+        return new TrackMeasurement(meter.IntegratedLufs, meter.Finish());
     }
 
     public void Dispose()
