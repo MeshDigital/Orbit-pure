@@ -95,6 +95,17 @@ public class ClapAudioEmbeddingExtractorTests
         Assert.Null(result);
     }
 
+    [Fact]
+    public void ResampleTo48k_ReturnsIdentityAt48kAndScalesLengthFrom44100()
+    {
+        var input48k = new float[1000];
+        Assert.Same(input48k, ClapMelSpectrogramExtractor.ResampleTo48k(input48k, 48_000));
+
+        var input44k = new float[44_100];
+        var resampled = ClapMelSpectrogramExtractor.ResampleTo48k(input44k, 44_100);
+        Assert.Equal(48_000, resampled.Length);
+    }
+
     private static float[] MakeBasis(int idx)
     {
         var v = new float[ClapMoodGenreScorer.EmbeddingDimension];

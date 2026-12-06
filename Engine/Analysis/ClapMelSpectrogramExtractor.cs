@@ -34,6 +34,32 @@ public static class ClapMelSpectrogramExtractor
     private static readonly double[][] MelFilterBank = BuildSlaneyMelFilterBank(SampleRate, Nfft, MelBins, FMin, FMax);
 
     /// <summary>
+    /// Resamples mono audio from <paramref name="sourceSampleRate"/> to 48,000 Hz for CLAP (#699).
+    /// Returns the input array unchanged when already at 48,000 Hz.
+    /// </summary>
+    public static float[] ResampleTo48k(float[] mono, int sourceSampleRate)
+    {
+        ArgumentNullException.ThrowIfNull(mono);
+        if (mono.Length == 0 || sourceSampleRate <= 0 || sourceSampleRate == SampleRate)
+            return mono;
+
+        double ratio = (double)SampleRate / sourceSampleRate;
+        int outLen = Math.Max(1, (int)Math.Round(mono.Length * ratio));
+        var dst = new float[outLen];
+        double invRatio = (double)sourceSampleRate / SampleRate;
+        int last = mono.Length - 1;
+        for (int i = 0; i < outLen; i++)
+        {
+            double pos = i * invRatio;
+            int idx = (int)pos;
+            if (idx >= last) { dst[i] = mono[last]; continue; }
+            double frac = pos - idx;
+            dst[i] = (float)(mono[idx] + (mono[idx + 1] - mono[idx]) * frac);
+        }
+        return dst;
+    }
+
+    /// <summary>
     /// Extracts up to 3 deterministic 10-second log-mel crops (at 25%, 50%, 75% of track duration)
     /// from mono 48 kHz audio. Tracks shorter than 10 s yield a single <c>repeatpad</c> crop.
     /// Each crop is a flat <c>float[FrameCount * MelBins]</c> in row-major <c>[1001, 64]</c> layout.

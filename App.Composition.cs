@@ -718,6 +718,10 @@ public partial class App
         // replaces the Essentia CLI's TensorFlow-model layer, which was found to silently produce
         // no output at all with the binary ORBIT bundles.
         services.AddSingleton<Services.Similarity.DiscogsEffnetEmbeddingExtractor>();
+        services.AddSingleton<Services.Similarity.ClapAudioEmbeddingExtractor>();
+        services.AddSingleton(_ => Engine.Analysis.ClapMoodGenreScorer.LoadFromFiles(
+            SLSKDONET.Services.Components.ModelFiles.Find("clap_text_prototypes.json"),
+            SLSKDONET.Services.Components.ModelFiles.Find("clap_genre_head.json")));
         services.AddSingleton<Services.Similarity.EffnetClassifierHeadService>();
         services.AddSingleton<Services.Similarity.IJamendoGenreHead>(sp => sp.GetRequiredService<Services.Similarity.EffnetClassifierHeadService>());
         services.AddSingleton<Services.Similarity.DiscogsStyleLabels>();
