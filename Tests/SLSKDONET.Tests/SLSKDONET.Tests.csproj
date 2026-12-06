@@ -30,6 +30,8 @@
   <ItemGroup>
     <!-- CUE-DETR parity fixtures, produced by Tools/cue-detr/reference.py fixtures -->
     <None Include="TestData\CueDetr\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- MusicalKeyCNN parity fixture, produced by Tools/export_musicalkeycnn_onnx.py -fixture -->
+    <None Include="TestData\MusicalKeyCnn\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

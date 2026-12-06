@@ -105,7 +105,8 @@ if (args.Contains("--tempo-key"))
         csvPath: Array.IndexOf(args, "--csv") >= 0 ? ArgAfter("--csv", "tempo_key.csv") : null,
         parallel: int.Parse(ArgAfter("--tempo-key-parallel", "2")),
         rerunInProcess: args.Contains("--tempo-key-rerun-inprocess") || args.Contains("--tempo-key-cached-only"),
-        cachedEssentiaOnly: args.Contains("--tempo-key-cached-only"));
+        cachedEssentiaOnly: args.Contains("--tempo-key-cached-only"),
+        rekordboxKeysPath: Array.IndexOf(args, "--tempo-key-rekordbox-keys") >= 0 ? ArgAfter("--tempo-key-rekordbox-keys", "") : null);
 }
 
 // ── Reference cues ─────────────────────────────────────────────────────────
@@ -302,7 +303,7 @@ sealed record Options(
                 case "--trace": trace = Next(); break;
                 case "--refit": refit = true; break;
                 case "--fit-stats": break; // handled before reference loading
-                case "--tempo-key": case "--tempo-key-limit": case "--tempo-key-parallel": Next(); break; // handled before reference loading
+                case "--tempo-key": case "--tempo-key-limit": case "--tempo-key-parallel": case "--tempo-key-rekordbox-keys": Next(); break; // handled before reference loading
                 case "--tempo-key-rerun-inprocess": case "--tempo-key-cached-only": break;
                 case "--energy": case "--energy-per-group": case "--energy-parallel": case "--energy-sections": Next(); break; // handled before reference loading
                 case "--rekordbox-analysis": rbAnalysis = true; break;
@@ -341,6 +342,7 @@ sealed record Options(
           --tempo-key-limit <n>    How many tracks (default 150); --tempo-key-parallel <n> at once (default 2)
           --tempo-key-rerun-inprocess  Re-run only the in-process engine; reuse cached Essentia results
           --tempo-key-cached-only      As above, and skip tracks Essentia hasn't scored yet (quick iteration)
+          --tempo-key-rekordbox-keys <keys.json>  Also score keys against Rekordbox's (RekordboxBridge keys --db <copy of master.db>)
         """);
 }
 

@@ -31,6 +31,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
     private readonly KeyDetectionService _key;
     private readonly BeatgridDetectionService _beatgrid;
     private readonly InProcessTempoKeyEngine _inProcessEngine;
+    private readonly MusicalKeyCnn? _keyCnn;
     private readonly CuePointDetectionService _cues;
     private readonly EssentiaRunner _essentia;
     private readonly EnergyAnalysisService _energyAnalysis;
@@ -75,9 +76,11 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         DiscogsStyleLabels? styleLabels = null,
         Genre.PersonalGenreHeadService? personalGenre = null,
         ClapAudioEmbeddingExtractor? clapEmbedding = null,
-        ClapMoodGenreScorer? clapScorer = null)
+        ClapMoodGenreScorer? clapScorer = null,
+        MusicalKeyCnn? keyCnn = null)
     {
         _rekordbox = rekordbox;
+        _keyCnn = keyCnn;
         _ingestion     = ingestion;
         _waveform      = waveformExtraction;
         _bpm           = bpmDetection;
@@ -102,6 +105,33 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         _logger        = logger;
 
         ValidateGenreModelFiles();
+    }
+
+    /// <summary>Overwrites the key from step 5 with MusicalKeyCNN's; keeps it when the CNN gives nothing.</summary>
+    private void ApplyKeyCnn(float[] mono, int sampleRate, AudioFeaturesEntity features, string filePath)
+    {
+        if (sampleRate != MusicalKeyCqt.SampleRate)
+        {
+            _logger.LogWarning("[AudioAnalysis] MusicalKeyCNN needs {Expected} Hz audio, got {Rate} Hz for {File}; keeping the other key detector's result.",
+                MusicalKeyCqt.SampleRate, sampleRate, Path.GetFileName(filePath));
+            return;
+        }
+        try
+        {
+            if (_keyCnn!.Detect(mono) is not { } estimate)
+            {
+                _logger.LogDebug("[AudioAnalysis] MusicalKeyCNN gave no key for {File} (too short?); keeping the other key detector's result.", Path.GetFileName(filePath));
+                return;
+            }
+            features.Key = estimate.Tonic;
+            features.Scale = estimate.Scale;
+            features.CamelotKey = estimate.Key.Camelot;
+            features.KeyConfidence = Math.Clamp(estimate.Probability, 0f, 1f);
+        }
+        catch (Exception ex) when (ex is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or OutOfMemoryException)
+        {
+            _logger.LogWarning(ex, "[AudioAnalysis] MusicalKeyCNN failed for {File}; keeping the other key detector's result.", Path.GetFileName(filePath));
+        }
     }
 
     /// <inheritdoc/>
@@ -201,8 +231,10 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             int pcmSampleRate = 44100;
             int pcmChannels = 2;
             GenreMoodPrediction? onnxGenrePrediction = null;
+            // Key needs the PCM too: MusicalKeyCNN and the in-process engine both read it.
             var needsPcm = (engines & (AnalysisEngine.Loudness | AnalysisEngine.Structure |
-                                       AnalysisEngine.Cues | AnalysisEngine.Tempo | AnalysisEngine.Mood)) != 0;
+                                       AnalysisEngine.Cues | AnalysisEngine.Tempo | AnalysisEngine.Mood |
+                                       AnalysisEngine.Key)) != 0;
             if (needsPcm)
             {
                 progress?.Report((32, "Measuring loudness & energy..."));
@@ -265,8 +297,8 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                 // DSP drop-scoring path with actual candidate timestamps (every sub-bass
                 // dropout/return, every build-confirmed novelty peak) instead of the single
                 // collapsed DropTimeSeconds/DropConfidence float pair it previously had to work with.
-                // Mono is also used by tempo downbeat validation and Mood's ONNX classifier.
-                if (needsDropSignals || engines.HasAny(AnalysisEngine.Tempo | AnalysisEngine.Mood))
+                // Mono is also used by tempo downbeat validation, Mood's ONNX classifier and key detection.
+                if (needsDropSignals || engines.HasAny(AnalysisEngine.Tempo | AnalysisEngine.Mood | AnalysisEngine.Key))
                     mono = ToMono(pcmSamples, pcmChannels);
 
                 // Music start (issue #224): first audible sound after silence/run-in. A user-placed
@@ -573,6 +605,13 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             {
                 _logger.LogDebug("[AudioAnalysis] BPM/key analysis produced no output for {File}; skipping BPM/key detection", filePath);
             }
+
+            // ── Step 5b: Key with MusicalKeyCNN (#698) ───────────────────
+            // The default key detector when its model is present: on 137 tracks it matched
+            // Rekordbox's key 80 % of the time, Essentia 40 % (Tests/CueBenchmark --tempo-key).
+            // The key from step 5 stays when the model is missing or the track is too short.
+            if (engines.Has(AnalysisEngine.Key) && _keyCnn is { IsAvailable: true } && mono.Length > 0)
+                ApplyKeyCnn(mono, pcmSampleRate, features, filePath);
 
             // ── Step 5a: Energy on the fixed 1–10 scale (#697) ──────────
             // Measured from the PCM in absolute units, so it no longer needs Essentia and a score

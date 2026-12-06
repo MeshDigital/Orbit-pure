@@ -12,6 +12,7 @@ namespace RekordboxBridge;
 ///   RekordboxBridge cues           --db &lt;master.db&gt;   every track with cues, as JSON
 ///   RekordboxBridge encoding-stats --db &lt;master.db&gt;   how Kind / colour / positions are encoded
 ///   RekordboxBridge history        --db &lt;master.db&gt;   play-history playlists with their tracks, as JSON
+///   RekordboxBridge keys           --db &lt;master.db&gt;   every track's key as Rekordbox shows it, as JSON
 ///   RekordboxBridge schema         --db &lt;master.db&gt;   table layout + samples the write path relies on
 ///   RekordboxBridge write-cues     --db &lt;master.db&gt; --plan &lt;plan.json&gt; [--dry-run]
 ///                                  write ORBIT's cues (see <see cref="CueWriter"/>); a dry run only reports
@@ -86,6 +87,7 @@ internal static class Program
                     case "cues": Cues(connection, json); break;
                     case "encoding-stats": EncodingStats(connection, json); break;
                     case "history": History(connection, json); break;
+                    case "keys": Keys(connection, json); break;
                     case "schema": Schema(connection, json); break;
                     case "write-cues": return CueWriter.Run(connection, plan!, dryRun: !write, json, Console.Error);
                     case "repoint-tracks": return TrackRepointer.Run(connection, repointPlan!, dryRun: !write, json, Console.Error);
@@ -108,7 +110,7 @@ internal static class Program
 
     private static int Usage()
     {
-        Console.Error.WriteLine("usage: RekordboxBridge probe|cues|encoding-stats|history|schema --db <path to master.db>");
+        Console.Error.WriteLine("usage: RekordboxBridge probe|cues|encoding-stats|history|keys|schema --db <path to master.db>");
         Console.Error.WriteLine("       RekordboxBridge write-cues --db <path to master.db> --plan <plan.json> [--dry-run]");
         Console.Error.WriteLine("       RekordboxBridge repoint-tracks --db <path to master.db> --plan <plan.json> [--dry-run]");
         return 1;
@@ -153,6 +155,30 @@ internal static class Program
     /// tracks in played order: [{ id, name, created, tracks: [{ trackNo, path, title, artist }] }].
     /// Folders (Attribute 1) and deleted rows are skipped.
     /// </summary>
+    /// <summary>
+    /// Each track's key as Rekordbox stores it (its own analysis, or the file's tag when Rekordbox
+    /// took that over), in whichever notation it was saved with ("Fm", "4A"). Used as a reference
+    /// by CueBenchmark --tempo-key (#698).
+    /// </summary>
+    private static void Keys(SqliteConnection c, Utf8JsonWriter json)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = @"SELECT t.FolderPath, k.ScaleName
+                            FROM djmdContent t
+                            JOIN djmdKey k ON k.ID = t.KeyID
+                            WHERE t.rb_local_deleted = 0 AND coalesce(k.ScaleName, '') <> ''";
+        using var r = cmd.ExecuteReader();
+        json.WriteStartArray();
+        while (r.Read())
+        {
+            json.WriteStartObject();
+            json.WriteString("path", r.IsDBNull(0) ? null : r.GetString(0));
+            json.WriteString("key", r.GetString(1));
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+    }
+
     private static void History(SqliteConnection c, Utf8JsonWriter json)
     {
         var histories = new List<(string Id, string? Name, string? Created)>();
