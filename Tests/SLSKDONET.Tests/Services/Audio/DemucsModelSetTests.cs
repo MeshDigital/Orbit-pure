@@ -107,6 +107,18 @@ public sealed class DemucsModelSetTests : IDisposable
         Assert.Equal(4, bag.Count);
         Assert.Equal(new StemType?[] { StemType.Drums, StemType.Bass, StemType.Other, StemType.Vocals }, bag.Select(f => f.Specialist));
         Assert.Equal("htdemucs_ft", new DemucsModelManager(bag).SetName);
+
+        // #677: external-STFT GPU-accelerated models take priority over legacy 316 MB exports when present.
+        File.WriteAllBytes(Path.Combine(user, DemucsModelManager.HtDemucsExtStftFileName), new byte[] { 4 });
+        var extSingle = DemucsModelManager.ResolveSet(folders);
+        Assert.Equal(DemucsModelManager.HtDemucsExtStftFileName, Path.GetFileName(Assert.Single(extSingle).Path));
+        Assert.Equal("htdemucs_ext_stft", new DemucsModelManager(extSingle).SetName);
+
+        foreach (var (_, name) in DemucsModelManager.HtDemucsFtExtStftFiles)
+            File.WriteAllBytes(Path.Combine(user, name), new byte[] { 5 });
+        var extBag = DemucsModelManager.ResolveSet(folders);
+        Assert.Equal(4, extBag.Count);
+        Assert.Equal("htdemucs_ft_ext_stft", new DemucsModelManager(extBag).SetName);
     }
 
     [Fact]

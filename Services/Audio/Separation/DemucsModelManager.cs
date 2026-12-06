@@ -51,6 +51,18 @@ public sealed class DemucsModelManager
     /// <summary>File name for the single-network htdemucs export.</summary>
     public const string HtDemucsFileName = "htdemucs.onnx";
 
+    /// <summary>File name for the external-STFT GPU-accelerated single-network htdemucs export (~166 MB, #677).</summary>
+    public const string HtDemucsExtStftFileName = "htdemucs_ext_stft.onnx";
+
+    /// <summary>The external-STFT GPU-accelerated htdemucs_ft bag (#677).</summary>
+    public static readonly IReadOnlyList<(StemType Stem, string FileName)> HtDemucsFtExtStftFiles = new[]
+    {
+        (StemType.Drums, "htdemucs_ft_drums_ext_stft.onnx"),
+        (StemType.Bass, "htdemucs_ft_bass_ext_stft.onnx"),
+        (StemType.Other, "htdemucs_ft_other_ext_stft.onnx"),
+        (StemType.Vocals, "htdemucs_ft_vocals_ext_stft.onnx"),
+    };
+
     /// <summary>The htdemucs_ft bag, one specialist file per stem.</summary>
     public static readonly IReadOnlyList<(StemType Stem, string FileName)> HtDemucsFtFiles = new[]
     {
@@ -111,7 +123,8 @@ public sealed class DemucsModelManager
     public string SetName => NameOf(Files);
 
     private static string NameOf(IReadOnlyList<DemucsModelFile> files) =>
-        files.Count == HtDemucsFtFiles.Count && files.All(f => f.Specialist is not null) ? "htdemucs_ft"
+        files.Count == HtDemucsFtExtStftFiles.Count && files.All(f => f.Specialist is not null && Path.GetFileName(f.Path).Contains("_ext_stft", StringComparison.OrdinalIgnoreCase)) ? "htdemucs_ft_ext_stft"
+        : files.Count == HtDemucsFtFiles.Count && files.All(f => f.Specialist is not null) ? "htdemucs_ft"
         : files.Count == 1 ? Path.GetFileNameWithoutExtension(files[0].Path)
         : "demucs";
 
@@ -200,6 +213,17 @@ public sealed class DemucsModelManager
     /// <summary>The best complete set found in <paramref name="folders"/> (in order), else the legacy file's preferred path.</summary>
     internal static IReadOnlyList<DemucsModelFile> ResolveSet(IReadOnlyList<string> folders)
     {
+        // Prefer external-STFT GPU-accelerated exports (#677: ~166 MB, 5.6x faster on DirectML) when present.
+        foreach (var dir in folders)
+        {
+            var extBag = HtDemucsFtExtStftFiles.Select(f => new DemucsModelFile(Path.Combine(dir, f.FileName), f.Stem)).ToList();
+            if (extBag.All(f => File.Exists(f.Path))) return extBag;
+        }
+        foreach (var dir in folders)
+        {
+            var extSingle = Path.Combine(dir, HtDemucsExtStftFileName);
+            if (File.Exists(extSingle)) return new[] { new DemucsModelFile(extSingle) };
+        }
         foreach (var dir in folders)
         {
             var bag = HtDemucsFtFiles.Select(f => new DemucsModelFile(Path.Combine(dir, f.FileName), f.Stem)).ToList();
