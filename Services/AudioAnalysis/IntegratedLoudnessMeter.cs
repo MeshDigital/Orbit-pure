@@ -83,6 +83,22 @@ public static class IntegratedLoudnessMeter
             }
         }
 
+        /// <summary>
+        /// Ungated loudness of <paramref name="count"/> 100 ms segments from <paramref name="first"/>
+        /// (clipped to what was measured): a short-term reading for one stretch of the track, such as
+        /// one second. Null when nothing is in range or the stretch is under the −70 LUFS absolute gate.
+        /// </summary>
+        public double? GetSegmentLufs(int first, int count)
+        {
+            int from = Math.Max(0, first);
+            int to = Math.Min(_segmentEnergy.Count, first + count);
+            if (to <= from || _step == 0) return null;
+            double sum = 0;
+            for (int i = from; i < to; i++) sum += _segmentEnergy[i];
+            double power = sum / ((to - from) * (double)_step);
+            return power > LufsToPower(AbsoluteGateLufs) ? PowerToLufs(power) : null;
+        }
+
         /// <summary>Gated integrated loudness of everything added so far, or null for silence or
         /// less than one 400 ms block.</summary>
         public double? GetIntegratedLufs()

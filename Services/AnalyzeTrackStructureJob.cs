@@ -514,9 +514,13 @@ public sealed class AnalyzeTrackStructureJob
         // The track's Energy / EnergyScore come from EnergyScorer in the analysis run (fixed scale,
         // #697). This profile is scaled to the track's own quietest and loudest second, so it only
         // says which sections are higher than others within this track: it used to overwrite the
-        // track score too, which is why 94 % of tracks scored 7–9.
+        // track score too, which is why 94 % of tracks scored 7–9. The section energies shown on
+        // the waveform and in Flow Builder come from the fixed-scale curve when the row has one,
+        // so a section of one track compares with a section of another; the relative profile
+        // stays the fallback for rows still on the old scale, and keeps phrase.EnergyLevel below.
+        var ordered = energyProfile.Segments.OrderBy(s => s.OrderIndex).ToList();
         features.SegmentedEnergyJson = JsonSerializer.Serialize(
-            energyProfile.Segments.OrderBy(s => s.OrderIndex).Select(s => s.EnergyScore).ToList());
+            FixedScaleSectionScores(features, ordered) ?? ordered.Select(s => s.EnergyScore).ToList());
 
         if (string.IsNullOrWhiteSpace(features.EnergyCurveJson) || features.EnergyCurveJson == "[]")
         {
@@ -532,6 +536,21 @@ public sealed class AnalyzeTrackStructureJob
 
             phrase.EnergyLevel = segment.AverageEnergy;
             phrase.Label = string.IsNullOrWhiteSpace(phrase.Label) ? segment.Label : phrase.Label;
+        }
+    }
+
+    private List<int>? FixedScaleSectionScores(AudioFeaturesEntity features, IReadOnlyList<EnergySegment> segments)
+    {
+        try
+        {
+            var curve = EnergyScorer.ParseLevelCurve(features.EnergyLevelCurveJson);
+            return EnergyScorer.SectionScores(curve, segments.Select(s => ((double)s.StartSeconds, (double)s.EndSeconds)));
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "[AnalyzeTrackStructureJob] Unreadable energy curve for {Hash}; section energies use the track's own scale.",
+                features.TrackUniqueHash);
+            return null;
         }
     }
 

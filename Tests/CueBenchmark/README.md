@@ -117,3 +117,29 @@ dotnet run --project Tests/CueBenchmark -c Release -- --db library_copy.db --ene
 
 Features are cached; after changing anchors or weights in `EnergyScorer`, run again without deleting
 the cache. Delete it after changing how a feature is measured.
+
+### Section energies
+
+`--energy-sections <n>` checks the section energies (the per-second fixed-scale curve, read per
+section) against Rekordbox's own phrase analysis, which ORBIT's energy never fed: n tracks that have
+Rekordbox phrases with both a Drop and a Breakdown. The old method (the track's RMS scaled to its own
+quietest and loudest second) and the new one score the very same Rekordbox sections. It reports the
+mean score per label, how often the drop scores above the breakdown within a track, whether an
+intense track's drop scores above a calm track's drop (AUC), and how far the track score sits from
+its drops.
+
+```
+dotnet run --project Tests/CueBenchmark -c Release -- --db library_copy.db --energy-sections 300 --energy-parallel 6
+```
+
+Result on 300 tracks (4,673 sections, 2026-12-06):
+
+| | Old (per-track scale) | New (fixed scale) |
+|---|---|---|
+| Mean score: Intro / Build / Drop / Breakdown / Outro | 4.2 / 6.2 / 8.4 / 6.4 / 5.7 | 2.9 / 4.6 / 6.6 / 4.5 / 4.4 |
+| Drop above breakdown, same track | 81 % | 77 % |
+| Intense genre's drop above a calm one's (AUC) | 0.53 | 0.89 (only 5 calm tracks) |
+| Track score vs its drops | | mean gap 0.94, 63 % within 1 point |
+
+Sections are now comparable between tracks, at a small cost inside a track: the old scale stretched
+every track over the whole range.

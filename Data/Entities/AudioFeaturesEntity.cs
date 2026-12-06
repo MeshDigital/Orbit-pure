@@ -90,6 +90,14 @@ public class AudioFeaturesEntity
     /// Stored as a JSON array of integers.
     /// </summary>
     public string SegmentedEnergyJson { get; set; } = "[]";
+
+    /// <summary>
+    /// Energy of every second on the fixed scale (#697): a JSON array of 0–1 values, 0 = silence,
+    /// from <see cref="SLSKDONET.Services.AudioAnalysis.EnergyScorer"/>. Section energies are read
+    /// from it. NULL = this row's energy is still on the old scale (analysed before #697);
+    /// "[]" = measured, but too short or quiet to score.
+    /// </summary>
+    public string? EnergyLevelCurveJson { get; set; }
     
     /// <summary>
     /// Danceability score (0.0 - 1.0). Higher = more suitable for dancing.
