@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Views; // For RelayCommand
 using Avalonia.Media;
 using Avalonia.Media.Imaging;

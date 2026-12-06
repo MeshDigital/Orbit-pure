@@ -21,21 +21,16 @@ public class NativeDependencyHealthServiceTests
     private sealed class TestableHealthService : NativeDependencyHealthService
     {
         private readonly DependencyStatus _ffmpegStatus;
-        private readonly DependencyStatus _essentiaStatus;
 
-        public TestableHealthService(DependencyStatus ffmpegStatus, DependencyStatus essentiaStatus)
+        public TestableHealthService(DependencyStatus ffmpegStatus)
             : base(NullLogger<NativeDependencyHealthService>.Instance,
                    new PathProviderService(new SLSKDONET.Configuration.AppConfig(), new FileNameFormatter(), NullLogger<PathProviderService>.Instance))
         {
             _ffmpegStatus = ffmpegStatus;
-            _essentiaStatus = essentiaStatus;
         }
 
         protected override Task<DependencyStatus> CheckFfmpegAsync()
             => Task.FromResult(_ffmpegStatus);
-
-        protected override Task<DependencyStatus> CheckEssentiaAsync()
-            => Task.FromResult(_essentiaStatus);
     }
 
     private static DependencyStatus AvailableFfmpeg()
@@ -43,12 +38,6 @@ public class NativeDependencyHealthServiceTests
 
     private static DependencyStatus UnavailableFfmpeg(string error = "not found")
         => new DependencyStatus("FFmpeg", false, "N/A", "System PATH", error);
-
-    private static DependencyStatus AvailableEssentia()
-        => new DependencyStatus("Essentia", true, "2.1-beta5", "/tools/essentia");
-
-    private static DependencyStatus UnavailableEssentia(string error = "not found")
-        => new DependencyStatus("Essentia", false, "N/A", "/tools/essentia", error);
 
     // ─────────────────────────────────────────────────────────────────
     // DependencyStatus record — basic structure
@@ -78,7 +67,7 @@ public class NativeDependencyHealthServiceTests
     [Fact]
     public void DependencyStatus_ErrorMessageIsOptional_DefaultsToNull()
     {
-        var status = new DependencyStatus("Essentia", true, "2.1", "/path/essentia");
+        var status = new DependencyStatus("FFmpeg", true, "6.0", "/path/ffmpeg");
 
         Assert.Null(status.ErrorMessage);
     }
@@ -97,9 +86,9 @@ public class NativeDependencyHealthServiceTests
     // ─────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task CheckHealthAsync_BothAvailable_IsHealthyTrue()
+    public async Task CheckHealthAsync_FfmpegAvailable_IsHealthyTrue()
     {
-        var sut = new TestableHealthService(AvailableFfmpeg(), AvailableEssentia());
+        var sut = new TestableHealthService(AvailableFfmpeg());
 
         await sut.CheckHealthAsync();
 
@@ -109,27 +98,7 @@ public class NativeDependencyHealthServiceTests
     [Fact]
     public async Task CheckHealthAsync_FfmpegMissing_IsHealthyFalse()
     {
-        var sut = new TestableHealthService(UnavailableFfmpeg(), AvailableEssentia());
-
-        await sut.CheckHealthAsync();
-
-        Assert.False(sut.IsHealthy);
-    }
-
-    [Fact]
-    public async Task CheckHealthAsync_EssentiaMissing_IsHealthyFalse()
-    {
-        var sut = new TestableHealthService(AvailableFfmpeg(), UnavailableEssentia());
-
-        await sut.CheckHealthAsync();
-
-        Assert.False(sut.IsHealthy);
-    }
-
-    [Fact]
-    public async Task CheckHealthAsync_BothMissing_IsHealthyFalse()
-    {
-        var sut = new TestableHealthService(UnavailableFfmpeg(), UnavailableEssentia());
+        var sut = new TestableHealthService(UnavailableFfmpeg());
 
         await sut.CheckHealthAsync();
 
@@ -144,7 +113,7 @@ public class NativeDependencyHealthServiceTests
     public async Task CheckHealthAsync_PopulatesFfmpegStatus()
     {
         var expected = AvailableFfmpeg();
-        var sut = new TestableHealthService(expected, AvailableEssentia());
+        var sut = new TestableHealthService(expected);
 
         await sut.CheckHealthAsync();
 
@@ -152,24 +121,12 @@ public class NativeDependencyHealthServiceTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_PopulatesEssentiaStatus()
+    public void CheckHealthAsync_InitialState_StatusPropertiesAreNull()
     {
-        var expected = AvailableEssentia();
-        var sut = new TestableHealthService(AvailableFfmpeg(), expected);
-
-        await sut.CheckHealthAsync();
-
-        Assert.Equal(expected, sut.EssentiaStatus);
-    }
-
-    [Fact]
-    public async Task CheckHealthAsync_InitialState_StatusPropertiesAreNull()
-    {
-        var sut = new TestableHealthService(AvailableFfmpeg(), AvailableEssentia());
+        var sut = new TestableHealthService(AvailableFfmpeg());
 
         // Before calling CheckHealthAsync
         Assert.Null(sut.FfmpegStatus);
-        Assert.Null(sut.EssentiaStatus);
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -179,7 +136,7 @@ public class NativeDependencyHealthServiceTests
     [Fact]
     public async Task HealthChanged_FiresWhenHealthTransitionsFromUnhealthyToHealthy()
     {
-        var sut = new TestableHealthService(AvailableFfmpeg(), AvailableEssentia());
+        var sut = new TestableHealthService(AvailableFfmpeg());
         bool? eventValue = null;
         sut.HealthChanged += (_, healthy) => eventValue = healthy;
 
@@ -192,7 +149,7 @@ public class NativeDependencyHealthServiceTests
     [Fact]
     public async Task HealthChanged_DoesNotFireWhenHealthRemainsUnchanged()
     {
-        var sut = new TestableHealthService(AvailableFfmpeg(), AvailableEssentia());
+        var sut = new TestableHealthService(AvailableFfmpeg());
 
         // First call — transitions false → true
         await sut.CheckHealthAsync();
@@ -209,15 +166,9 @@ public class NativeDependencyHealthServiceTests
     [Fact]
     public async Task HealthChanged_FiresWithFalseWhenHealthTransitionsToUnhealthy()
     {
-        // Start healthy
-        var sut = new TestableHealthService(AvailableFfmpeg(), AvailableEssentia());
-        await sut.CheckHealthAsync();
-        Assert.True(sut.IsHealthy);
-
-        // Now simulate unhealthy on second run — we need a new instance for that
         var sut2 = new TwoPhaseHealthService(
-            phase1Ffmpeg: AvailableFfmpeg(), phase1Essentia: AvailableEssentia(),
-            phase2Ffmpeg: UnavailableFfmpeg(), phase2Essentia: AvailableEssentia());
+            phase1Ffmpeg: AvailableFfmpeg(),
+            phase2Ffmpeg: UnavailableFfmpeg());
 
         await sut2.CheckHealthAsync(); // transitions false → true
         bool? lastEvent = null;
@@ -235,7 +186,7 @@ public class NativeDependencyHealthServiceTests
     [Fact]
     public void InitialState_IsHealthyFalse()
     {
-        var sut = new TestableHealthService(AvailableFfmpeg(), AvailableEssentia());
+        var sut = new TestableHealthService(AvailableFfmpeg());
 
         Assert.False(sut.IsHealthy);
     }
@@ -247,30 +198,21 @@ public class NativeDependencyHealthServiceTests
     private sealed class TwoPhaseHealthService : NativeDependencyHealthService
     {
         private readonly DependencyStatus _p1Ffmpeg;
-        private readonly DependencyStatus _p1Essentia;
         private readonly DependencyStatus _p2Ffmpeg;
-        private readonly DependencyStatus _p2Essentia;
         private int _callCount;
 
-        public TwoPhaseHealthService(
-            DependencyStatus phase1Ffmpeg, DependencyStatus phase1Essentia,
-            DependencyStatus phase2Ffmpeg, DependencyStatus phase2Essentia)
+        public TwoPhaseHealthService(DependencyStatus phase1Ffmpeg, DependencyStatus phase2Ffmpeg)
             : base(NullLogger<NativeDependencyHealthService>.Instance,
                    new PathProviderService(new SLSKDONET.Configuration.AppConfig(), new FileNameFormatter(), NullLogger<PathProviderService>.Instance))
         {
             _p1Ffmpeg = phase1Ffmpeg;
-            _p1Essentia = phase1Essentia;
             _p2Ffmpeg = phase2Ffmpeg;
-            _p2Essentia = phase2Essentia;
         }
 
         protected override Task<DependencyStatus> CheckFfmpegAsync()
-            => Task.FromResult(_callCount < 1 ? _p1Ffmpeg : _p2Ffmpeg);
-
-        protected override Task<DependencyStatus> CheckEssentiaAsync()
         {
             _callCount++;
-            return Task.FromResult(_callCount <= 1 ? _p1Essentia : _p2Essentia);
+            return Task.FromResult(_callCount <= 1 ? _p1Ffmpeg : _p2Ffmpeg);
         }
     }
 }

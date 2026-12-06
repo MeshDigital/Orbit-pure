@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Services.Jobs;
 using SLSKDONET.Services.Similarity;
 
@@ -92,7 +92,7 @@ public sealed class EmbeddingExtractionService : IEmbeddingExtractionService
     }
 
     /// <inheritdoc/>
-    public float[]? ExtractFromEssentiaOutput(EssentiaOutput output)
+    public float[]? ExtractFromEssentiaOutput(TrackAnalysisOutput output)
     {
         // 1. Try to pull float array from HighLevel.ExtensionData
         //    Essentia's music_extractor may expose model embeddings under keys such as
@@ -351,7 +351,7 @@ public sealed class EmbeddingExtractionService : IEmbeddingExtractionService
     /// <summary>
     /// Builds an 8-D vector from Essentia low-level scalars when no dedicated embedding is present.
     /// </summary>
-    private static float[]? SynthesiseFromLowLevel(EssentiaOutput output)
+    private static float[]? SynthesiseFromLowLevel(TrackAnalysisOutput output)
     {
         var r = output.Rhythm;
         var l = output.LowLevel;

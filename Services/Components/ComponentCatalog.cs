@@ -67,34 +67,17 @@ public static class ComponentCatalog
     public static string ManagedRoot => Path.Combine(OrbitPaths.LocalRoot, "ORBIT");
     public static string ModelsDirectory => Path.Combine(ManagedRoot, "models");
     public static string ChromaprintDirectory => Path.Combine(ManagedRoot, "tools", "chromaprint");
-    public static string EssentiaDirectory => Path.Combine(ManagedRoot, "tools", "essentia");
 
     /// <summary>
-    /// The models and tool that ship with ORBIT, also published on ORBIT's own GitHub release so a missing
-    /// file can be downloaded again (hashes taken from the shipped files, 2026-11-30).
+    /// Optional ORBIT-hosted model downloads (hashes taken from published assets).
     /// </summary>
     internal const string OrbitAssetsBase = "https://github.com/MeshDigital/Orbit-pure/releases/download/models-2026-11-30/";
 
     private static ComponentDownload OrbitAsset(string file, long size, string sha, bool executable = false) =>
         new(OrbitAssetsBase + file, sha, size, file, Executable: executable);
 
-    internal static readonly ComponentDownload[] GenreModelFiles =
-    {
-        OrbitAsset("discogs-effnet-bsdynamic-1.onnx", 18_027_718, "a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c"),
-        OrbitAsset("mtg_jamendo_genre-discogs-effnet-1.onnx", 2_802_925, "637acf45315191a2c9a87d5977d48f02da6fc823192fe794a1537c55e7c7ce6a"),
-        OrbitAsset("genre_discogs400-discogs-effnet-1.json", 15_413, "3159fea8e6fb7fc5af23716b850d75fa077639a5ec6fe28e50bf6d9325ac123e"),
-        OrbitAsset("mood_aggressive-discogs-effnet-1.onnx", 514_107, "de36550b5d1660791ad732ed6de6ebfdc3e65dcf50b928b2578ddf103dbfb400"),
-        OrbitAsset("mood_happy-discogs-effnet-1.onnx", 514_097, "0ca322819ef137b4b87e9866bffe7370a630e6f1165184ec106326cef6f81e06"),
-        OrbitAsset("mood_party-discogs-effnet-1.onnx", 514_097, "c50ac2106ec2f209dd04ad48756582df0e3f3512235310d1a4a3fcc453745f04"),
-        OrbitAsset("mood_relaxed-discogs-effnet-1.onnx", 514_101, "8ba6515a1e5943a72b3b475e3a25fc7a2ff04142c3eaa6aa0716fca371efdfff"),
-        OrbitAsset("mood_sad-discogs-effnet-1.onnx", 514_093, "1a50d11c23181bdfdeabc7d6032a2dad829dfc19c3776d2ee57ef1724cb08805"),
-    };
-
     internal static readonly ComponentDownload CueDetrFile =
         OrbitAsset("cue-detr.onnx", 166_730_503, "0dccc9cccea14a7e1b77aabd672d5659d62b9b2f76ac13e3177e83b6784f3dca");
-
-    internal static readonly ComponentDownload EssentiaWindowsFile =
-        OrbitAsset("essentia_streaming_extractor_music.exe", 24_106_749, "c7847bd4c6e1c3a737b8cd5f94e7889792b086e368a6d71e2890229733b8bda1");
 
     /// <summary>FFmpeg 9.1 for macOS and Linux (martin-riedl.de builds, downloaded and hashed 2026-11-30); Windows uses FfmpegInstallerService.</summary>
     internal static readonly IReadOnlyDictionary<string, ComponentDownload> FfmpegUnix = new Dictionary<string, ComponentDownload>
@@ -126,10 +109,11 @@ public static class ComponentCatalog
     public static IReadOnlyList<ComponentDefinition> Build(IToolLocator tools, FfmpegInstallerService? ffmpeg, string? baseDirectory = null)
     {
         var baseDir = baseDirectory ?? AppContext.BaseDirectory;
-        var bundledModels = Path.Combine(baseDir, "Tools", "Essentia", "models");
+        var bundledModels = ModelFiles.BundledDirectory(baseDir);
+        var legacyModels = ModelFiles.LegacyEssentiaModelsDirectory(baseDir);
         bool ModelFile(string dir, string name) => File.Exists(Path.Combine(dir, name));
         bool DemucsSet(Func<string, bool> has) =>
-            new[] { bundledModels, ModelsDirectory, DemucsModelManager.GetUserModelDirectory() }.Any(dir => has(dir));
+            new[] { bundledModels, legacyModels, ModelsDirectory, DemucsModelManager.GetUserModelDirectory() }.Any(dir => has(dir));
 
         var list = new List<ComponentDefinition>
         {
@@ -190,35 +174,6 @@ public static class ComponentCatalog
                 Downloads = Fpcalc.TryGetValue(tools.CurrentRid, out var fp) ? new[] { fp } : Array.Empty<ComponentDownload>(),
                 IsPresent = () => tools.IsAvailable(ExternalTool.Fpcalc),
                 ManualHint = "No build for this platform: install Chromaprint (fpcalc) with your package manager.",
-            },
-            new()
-            {
-                Id = "essentia",
-                Name = "Essentia analysis tool",
-                Purpose = "Measures tempo, key, loudness and structure.",
-                Unlocks = "Track analysis",
-                Source = "Essentia streaming extractor (Universitat Pompeu Fabra); included with ORBIT for Windows",
-                Kind = ComponentKind.Bundled,
-                InstallDirectory = EssentiaDirectory,
-                Downloads = tools.CurrentRid == "win-x64" ? new[] { EssentiaWindowsFile } : Array.Empty<ComponentDownload>(),
-                IsPresent = () => tools.IsAvailable(ExternalTool.Essentia),
-                ManualHint = OperatingSystem.IsWindows()
-                    ? "Missing from ORBIT's folder: reinstall ORBIT to restore it."
-                    : "Not included for this platform yet; ORBIT's built-in analysis is used instead.",
-            },
-            new()
-            {
-                Id = "genre-models",
-                Name = "Genre and mood models",
-                Purpose = "Listen to a track and estimate its genre and mood.",
-                Unlocks = "Genre and mood bars, similar tracks, the Genre view",
-                Source = "Essentia Discogs-EffNet and MTG-Jamendo models (Universitat Pompeu Fabra); included with ORBIT",
-                Kind = ComponentKind.Bundled,
-                InstallDirectory = ModelsDirectory,
-                Downloads = GenreModelFiles,
-                RestartToUse = true,
-                IsPresent = () => GenreModelFiles.All(f => ModelFiles.Exists(f.TargetFileName, baseDir)),
-                ManualHint = "Missing from ORBIT's folder: download them again here.",
             },
             new()
             {

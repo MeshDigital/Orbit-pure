@@ -22,7 +22,7 @@ public interface IAudioAnalysisService
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A populated AudioAnalysisEntity or null if analysis fails.</returns>
-    Task<AudioAnalysisEntity?> AnalyzeFileAsync(string filePath, string trackUniqueHash, IProgress<(int Percent, string Step)>? progress = null, string? correlationId = null, AnalysisEngine engines = AnalysisEngine.Pipeline, AnalysisAudioEngine audioEngine = AnalysisAudioEngine.Essentia, System.Threading.CancellationToken cancellationToken = default);
+    Task<AudioAnalysisEntity?> AnalyzeFileAsync(string filePath, string trackUniqueHash, IProgress<(int Percent, string Step)>? progress = null, string? correlationId = null, AnalysisEngine engines = AnalysisEngine.Pipeline, AnalysisAudioEngine audioEngine = AnalysisAudioEngine.InProcess, System.Threading.CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Retrieves stored analysis data for a track.

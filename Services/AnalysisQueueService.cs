@@ -39,7 +39,6 @@ public class AnalysisQueueService : IDisposable
     private readonly IAudioAnalysisService? _audioAnalysisService;
     private readonly AnalyzeTrackStructureJob? _analyzeTrackStructureJob;
     private readonly AudioCorruptionScannerService? _corruptionScanner;
-    private readonly EssentiaRunner? _essentia;
     private readonly AppConfig? _config;
     private readonly IDisposable _requestSubscription;
     private readonly SemaphoreSlim _parallelismGate;
@@ -63,9 +62,6 @@ public class AnalysisQueueService : IDisposable
 
     private int _hardwareBlockReported;
 
-    /// <summary>One explanatory Essentia toast per session (like the hardware-block toast).</summary>
-    private int _essentiaAlertReported;
-
     /// <summary>Highest percent published per track, so a step that reports late can never move it backwards.</summary>
     private readonly ConcurrentDictionary<string, int> _lastPercent = new(StringComparer.Ordinal);
 
@@ -80,8 +76,7 @@ public class AnalysisQueueService : IDisposable
         IAudioAnalysisService? audioAnalysisService = null,
         AnalyzeTrackStructureJob? analyzeTrackStructureJob = null,
         AudioCorruptionScannerService? corruptionScanner = null,
-        AppConfig? config = null,
-        EssentiaRunner? essentia = null)
+        AppConfig? config = null)
     {
         _eventBus = eventBus;
         _logger = logger;
@@ -89,7 +84,6 @@ public class AnalysisQueueService : IDisposable
         _audioAnalysisService = audioAnalysisService;
         _analyzeTrackStructureJob = analyzeTrackStructureJob;
         _corruptionScanner = corruptionScanner;
-        _essentia = essentia;
         _config = config;
 
         int requested = config?.MaxConcurrentAnalyses ?? 0;
@@ -348,28 +342,11 @@ public class AnalysisQueueService : IDisposable
                 }
             }
 
-            // Essentia is the only source of BPM, key and the beat grid. When it is not installed,
-            // say so plainly instead of letting the run fail later at the missing-output check with
-            // a dependency-shaped error the user cannot act on.
-            var needsEssentia = (evt.Engines & (AnalysisEngine.Tempo | AnalysisEngine.Key | AnalysisEngine.Mood)) != 0;
-            var essentiaMissing = needsEssentia && _essentia is { IsAvailable: false };
-            if (essentiaMissing && Interlocked.Exchange(ref _essentiaAlertReported, 1) == 0)
-            {
-                _logger.LogWarning("[AnalysisQueue] Essentia extractor not installed; BPM/key/mood analysis will be skipped.");
-                _eventBus.Publish(new ToastRequestedEvent(
-                    "Essentia analysis is not installed",
-                    "BPM, key and the AI mood models need the Essentia streaming extractor. Waveform, loudness, structure and cues still run. Install it under Tools/Essentia to enable BPM/key.",
-                    Views.NotificationType.Warning,
-                    TimeSpan.FromSeconds(10)));
-            }
-
             _activeTrackHashes.TryAdd(evt.TrackGlobalId, 0);
             _currentTrackHash = evt.TrackGlobalId;
             await UpdateTrackAnalysisStatusAsync(evt.TrackGlobalId, AnalysisStatus.Processing, null).ConfigureAwait(false);
             _eventBus.Publish(new TrackAnalysisStartedEvent(evt.TrackGlobalId, Path.GetFileName(filePath)));
-            PublishProgress(evt.TrackGlobalId,
-                essentiaMissing ? "Analyzing audio (Essentia missing — BPM/key skipped)" : "Analyzing audio",
-                20);
+            PublishProgress(evt.TrackGlobalId, "Analyzing audio", 20);
 
             var analysis = await _audioAnalysisService
                 .AnalyzeFileAsync(

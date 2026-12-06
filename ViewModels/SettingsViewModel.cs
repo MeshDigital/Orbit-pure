@@ -141,8 +141,8 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>Option labels for the BPM/key backend ComboBox. Member names of
-    /// <see cref="SLSKDONET.Models.AnalysisAudioEngine"/>.</summary>
-    public static string[] AvailableAnalysisAudioEngines { get; } = { "Essentia", "InProcess" };
+    /// <summary>Audio analysis backend (in-process since #700).</summary>
+    public static string[] AvailableAnalysisAudioEngines { get; } = { "InProcess" };
 
     /// <summary>Settings → Analysis: which backend produces BPM, key and the beat grid.
     /// "Essentia" (external CLI) or "InProcess" (NWaves/NAudio, no external binary).</summary>

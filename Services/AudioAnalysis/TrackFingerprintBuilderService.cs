@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Models;
 
 namespace SLSKDONET.Services.AudioAnalysis;
@@ -23,7 +23,7 @@ public sealed class TrackFingerprintBuilderService
     public TrackFingerprint Build(
         string trackUniqueHash,
         AudioFeaturesEntity features,
-        EssentiaOutput? essentiaOutput,
+        TrackAnalysisOutput? TrackAnalysisOutput,
         IReadOnlyList<TrackPhraseEntity>? phrases,
         DateTime? generatedAtUtc = null)
     {
@@ -52,14 +52,14 @@ public sealed class TrackFingerprintBuilderService
         HarmonicVector? harmonic = null;
         try
         {
-            harmonic = _harmonicAnalysisService.BuildHarmonicVector(essentiaOutput, features);
+            harmonic = _harmonicAnalysisService.BuildHarmonicVector(TrackAnalysisOutput, features);
         }
         catch
         {
             harmonic = null;
         }
 
-        var histogramSignature = ResolveBeatHistogramSignature(essentiaOutput?.Rhythm?.BpmHistogram, features.BpmConfidence);
+        var histogramSignature = ResolveBeatHistogramSignature(TrackAnalysisOutput?.Rhythm?.BpmHistogram, features.BpmConfidence);
         var tempoNormalized = Clamp01((features.Bpm - 70f) / 130f);
         var percussiveDensity = Clamp01(features.OnsetRate / 12f);
         var swingGroove = Clamp01(features.DynamicComplexity / 10f);

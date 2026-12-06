@@ -44,7 +44,7 @@ public sealed class TrackFingerprintBackfillService
         }
 
         var phrases = await _databaseService.GetPhrasesByHashAsync(trackHash).ConfigureAwait(false);
-        var fingerprint = _builder.Build(trackHash, features, essentiaOutput: null, phrases);
+        var fingerprint = _builder.Build(trackHash, features, null, phrases);
         await _store.SaveAsync(fingerprint, ct).ConfigureAwait(false);
         return fingerprint;
     }

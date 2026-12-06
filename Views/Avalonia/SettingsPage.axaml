@@ -901,16 +901,6 @@
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding PrepForMixRunCueDetr, Mode=TwoWay}"
                                                       AutomationProperties.Name="Run CUE-DETR cue check during Prep for Mix"/>
                                     </Grid>
-                                    <Border Classes="divider"/>
-                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
-                                        <StackPanel Classes="label">
-                                            <TextBlock Classes="body" Text="BPM / key engine"/>
-                                            <TextBlock Classes="caption" Text="Essentia uses the bundled external extractor. InProcess analyses the decoded audio with NWaves/NAudio — no external binary, and no temp-WAV round trip."/>
-                                        </StackPanel>
-                                        <ComboBox Grid.Column="1" Classes="field" Width="200"
-                                                  ItemsSource="{x:Static vm:SettingsViewModel.AvailableAnalysisAudioEngines}"
-                                                  SelectedItem="{Binding AnalysisAudioEngine, Mode=TwoWay}"/>
-                                    </Grid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -1405,7 +1395,7 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Components dependencies download install FFmpeg stem separation model Demucs vocals Chromaprint fpcalc AcoustID Essentia genre mood CUE-DETR'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Components dependencies download install FFmpeg stem separation model Demucs vocals Chromaprint fpcalc AcoustID genre mood CUE-DETR'}">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="section" Text="COMPONENTS"/>
                                 <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding Components.Summary}" IsVisible="{Binding HasComponents}"/>

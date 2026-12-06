@@ -708,7 +708,6 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.TrackFingerprintStore>();
         services.AddSingleton<Services.AudioAnalysis.TrackFingerprintBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.AudioIngestionPipeline>();
-        services.AddSingleton<Services.AudioAnalysis.EssentiaRunner>();
         services.AddSingleton<Services.FrequentSourceService>();
         services.AddSingleton<Services.PrefetchService>();
 

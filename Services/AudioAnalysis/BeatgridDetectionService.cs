@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Services.Timeline;
 
 namespace SLSKDONET.Services.AudioAnalysis;
@@ -17,14 +17,14 @@ public sealed class BeatgridDetectionService
     /// <summary>
     /// Populates <see cref="AudioFeaturesEntity.BeatGridJson"/> and
     /// <see cref="AudioFeaturesEntity.DownbeatOffsetSeconds"/> from
-    /// <paramref name="essentiaOutput"/>.
+    /// <paramref name="TrackAnalysisOutput"/>.
     /// </summary>
-    public void Detect(EssentiaOutput essentiaOutput, AudioFeaturesEntity target)
+    public void Detect(TrackAnalysisOutput TrackAnalysisOutput, AudioFeaturesEntity target)
     {
-        ArgumentNullException.ThrowIfNull(essentiaOutput);
+        ArgumentNullException.ThrowIfNull(TrackAnalysisOutput);
         ArgumentNullException.ThrowIfNull(target);
 
-        var rhythm = essentiaOutput.Rhythm;
+        var rhythm = TrackAnalysisOutput.Rhythm;
 
         // Prefer the Essentia tick array if available; fall back to synthesising
         // from BPM + duration so we always have a grid.
@@ -44,7 +44,7 @@ public sealed class BeatgridDetectionService
 
             var duration = target.TrackDuration > 0
                 ? target.TrackDuration
-                : (essentiaOutput.Metadata?.Duration ?? 0);
+                : (TrackAnalysisOutput.Metadata?.Duration ?? 0);
 
             downbeatOffset = 0.0;
             beats = BeatGridService.ComputeBeatGrid((double)bpm, duration, downbeatOffset);

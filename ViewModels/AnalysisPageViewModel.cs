@@ -106,20 +106,18 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public ObservableCollection<AnalysisTrackItem> PlaylistTracks { get; } = new();
     public AutomixConstraints AutomixConstraints { get; } = new();
 
-    /// <summary>Option labels for the per-run BPM/key backend ComboBox. Member names of the
-    /// <see cref="SLSKDONET.Models.AnalysisAudioEngine"/> enum.</summary>
-    public static string[] AvailableAnalysisAudioEngines { get; } = { "Essentia", "InProcess" };
+    /// <summary>Audio analysis backend (in-process since #700).</summary>
+    public static string[] AvailableAnalysisAudioEngines { get; } = { "InProcess" };
 
-    /// <summary>Which backend produces BPM, key and the beat grid for the next analysis run.
-    /// Mirrors the Settings value; editing it here persists it too.</summary>
+    /// <summary>Audio analysis backend (always InProcess since #700).</summary>
     public string AnalysisAudioEngine
     {
-        get => _config?.AnalysisAudioEngine ?? "Essentia";
+        get => "InProcess";
         set
         {
-            if (_config is not null && !string.Equals(_config.AnalysisAudioEngine, value, StringComparison.Ordinal))
+            if (_config is not null && !string.Equals(_config.AnalysisAudioEngine, "InProcess", StringComparison.Ordinal))
             {
-                _config.AnalysisAudioEngine = value;
+                _config.AnalysisAudioEngine = "InProcess";
                 this.RaisePropertyChanged();
                 _configManager?.Save(_config);
             }

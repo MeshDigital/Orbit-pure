@@ -37,7 +37,7 @@ public sealed class CuePointDetectionServiceTests
         };
         var service = new CuePointDetectionService(NullLogger<CuePointDetectionService>.Instance);
 
-        await service.DetectAndPersistAsync("first-drop", features, essentiaOutput: null);
+        await service.DetectAndPersistAsync("first-drop", features, null);
 
         Assert.Equal(320, features.DropTimeSeconds!.Value, precision: 3);
         Assert.Equal(32, features.TimeTillDropSeconds!.Value, precision: 3);
@@ -56,7 +56,7 @@ public sealed class CuePointDetectionServiceTests
         };
         var service = new CuePointDetectionService(NullLogger<CuePointDetectionService>.Instance);
 
-        await service.DetectAndPersistAsync("no-drop", features, essentiaOutput: null);
+        await service.DetectAndPersistAsync("no-drop", features, null);
 
         Assert.Null(features.TimeTillDropSeconds);
     }

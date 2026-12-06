@@ -2,7 +2,7 @@ using System;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Models;
 using SLSKDONET.Services.AudioAnalysis;
 using Xunit;
@@ -16,7 +16,7 @@ public class TrackHarmonicAnalysisTests
     [Fact]
     public void BuildHarmonicVector_ExtractsPrimaryCamelotKey()
     {
-        var output = new EssentiaOutput
+        var output = new TrackAnalysisOutput
         {
             Tonal = new TonalData
             {
@@ -34,7 +34,7 @@ public class TrackHarmonicAnalysisTests
     [Fact]
     public void BuildHarmonicVector_SecondaryKeys_AreTheCamelotNeighbours()
     {
-        var output = new EssentiaOutput
+        var output = new TrackAnalysisOutput
         {
             Tonal = new TonalData
             {
@@ -56,7 +56,7 @@ public class TrackHarmonicAnalysisTests
         // #698: Essentia's chords_key (the most common chord's root, here "A#") used to replace
         // the neighbours; the in-process engine has no such data. The same key must give the
         // same vector whichever engine analysed the track.
-        var withChords = new EssentiaOutput
+        var withChords = new TrackAnalysisOutput
         {
             Tonal = new TonalData
             {
@@ -64,7 +64,7 @@ public class TrackHarmonicAnalysisTests
                 ChordsKey = JsonDocument.Parse("\"A#\"").RootElement.Clone(),
             },
         };
-        var withoutChords = new EssentiaOutput
+        var withoutChords = new TrackAnalysisOutput
         {
             Tonal = new TonalData { KeyEdma = new KeyData { Key = "C", Scale = "minor", Strength = 0.81f } },
         };
@@ -81,7 +81,7 @@ public class TrackHarmonicAnalysisTests
     [Fact]
     public void BuildHarmonicVector_Stability_IsInverseOfModulationBias()
     {
-        var output = new EssentiaOutput
+        var output = new TrackAnalysisOutput
         {
             Tonal = new TonalData
             {
@@ -136,7 +136,7 @@ public class TrackHarmonicAnalysisTests
         var fingerprint = builder.Build(
             "fail_open_hash",
             new AudioFeaturesEntity { TrackUniqueHash = "fail_open_hash", TrackDuration = 120, Bpm = 128, BpmConfidence = 0.8f },
-            new EssentiaOutput(),
+            new TrackAnalysisOutput(),
             Array.Empty<TrackPhraseEntity>(),
             DateTime.UnixEpoch);
 
@@ -146,7 +146,7 @@ public class TrackHarmonicAnalysisTests
 
     private sealed class ThrowingHarmonicAnalysisService : HarmonicAnalysisService
     {
-        public override HarmonicVector BuildHarmonicVector(EssentiaOutput? output, AudioFeaturesEntity features)
+        public override HarmonicVector BuildHarmonicVector(TrackAnalysisOutput? output, AudioFeaturesEntity features)
             => throw new InvalidOperationException("boom");
     }
 }

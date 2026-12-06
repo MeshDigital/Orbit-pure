@@ -5,7 +5,7 @@ using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using Xunit;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Models.Stem;
 using SLSKDONET.Services.Audio;
 using SLSKDONET.Services.Audio.Separation;
@@ -77,7 +77,7 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
         [Fact]
         public void Detect_NullRhythm_DoesNotWriteFields()
         {
-            var output = new EssentiaOutput { Rhythm = null };
+            var output = new TrackAnalysisOutput { Rhythm = null };
             var target = new AudioFeaturesEntity { Bpm = 99f };
             _sut.Detect(output, target);
             Assert.Equal(99f, target.Bpm); // unchanged
@@ -163,7 +163,7 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
             Assert.True(target.BpmConfidence > 0.5f, "Confidence should reflect the histogram's real concentration, not stay 0");
         }
 
-        private static EssentiaOutput MakeRhythmOutput(float bpm, float confidence,
+        private static TrackAnalysisOutput MakeRhythmOutput(float bpm, float confidence,
             float[]? histogram = null, float onsetRate = 0f, float histogramFirstPeakWeight = 0f)
             => new()
             {
@@ -212,7 +212,7 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
         [Fact]
         public void Detect_PrefersEdmaOverKrumhanslWhenStronger()
         {
-            var output = new EssentiaOutput
+            var output = new TrackAnalysisOutput
             {
                 Tonal = new TonalData
                 {
@@ -228,7 +228,7 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
         [Fact]
         public void Detect_FallsBackToKrumhanslWhenEdmaMissing()
         {
-            var output = new EssentiaOutput
+            var output = new TrackAnalysisOutput
             {
                 Tonal = new TonalData
                 {
@@ -244,7 +244,7 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
         [Fact]
         public void Detect_NullTonal_DoesNotWriteFields()
         {
-            var output = new EssentiaOutput { Tonal = null };
+            var output = new TrackAnalysisOutput { Tonal = null };
             var target = new AudioFeaturesEntity { Key = "original" };
             _sut.Detect(output, target);
             Assert.Equal("original", target.Key);
@@ -257,7 +257,7 @@ namespace SLSKDONET.Tests.Services.AudioAnalysis
             Assert.Equal("1m", KeyDetectionService.ToOpenKey("A", "minor"));
         }
 
-        private static EssentiaOutput MakeKeyOutput(string edmaKey, string edmaScale,
+        private static TrackAnalysisOutput MakeKeyOutput(string edmaKey, string edmaScale,
             float edmaStrength)
             => new()
             {

@@ -1,5 +1,5 @@
 using System;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 
 namespace SLSKDONET.Models;
 

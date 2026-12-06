@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Engine.Analysis;
 using SLSKDONET.Engine.Analysis.GenreFusion;
 using SLSKDONET.Models;
@@ -33,7 +33,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
     private readonly InProcessTempoKeyEngine _inProcessEngine;
     private readonly MusicalKeyCnn? _keyCnn;
     private readonly CuePointDetectionService _cues;
-    private readonly EssentiaRunner _essentia;
     private readonly EnergyAnalysisService _energyAnalysis;
     private readonly SubBassDropoutEngine _subBassEngine = new();
     private readonly SpectralFluxNoveltyEngine _noveltyEngine = new();
@@ -61,7 +60,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         BeatgridDetectionService beatgridDetection,
         InProcessTempoKeyEngine inProcessEngine,
         CuePointDetectionService cuePointDetection,
-        EssentiaRunner essentiaRunner,
         EnergyAnalysisService energyAnalysis,
         DiscogsEffnetEmbeddingExtractor effnetEmbedding,
         EffnetClassifierHeadService effnetClassifier,
@@ -88,7 +86,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         _beatgrid      = beatgridDetection;
         _inProcessEngine = inProcessEngine;
         _cues          = cuePointDetection;
-        _essentia      = essentiaRunner;
         _energyAnalysis = energyAnalysis;
         _effnetEmbedding = effnetEmbedding;
         _effnetClassifier = effnetClassifier;
@@ -141,7 +138,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         IProgress<(int Percent, string Step)>? progress = null,
         string? correlationId = null,
         AnalysisEngine engines = AnalysisEngine.Pipeline,
-        AnalysisAudioEngine audioEngine = AnalysisAudioEngine.Essentia,
+        AnalysisAudioEngine audioEngine = AnalysisAudioEngine.InProcess,
         CancellationToken cancellationToken = default)
     {
         // Nothing requested means nothing to do: the caller decides which engines a run is for.
@@ -167,7 +164,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             trackUniqueHash, Path.GetFileName(filePath));
 
         string? tempWav = null;
-        Task<EssentiaOutput?>? essentiaTask = null;
         try
         {
             // ── Step 1: Decode to 44.1 kHz stereo WAV ────────────────────
@@ -187,20 +183,11 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                 return null;
             }
 
-            // ── Start Essentia extraction now (BPM/key/beat-grid) ─────────
-            // Essentia only needs the decoded WAV produced above, so start it before the waveform
-            // and in-process DSP/ONNX passes and let it run concurrently with them; its result is
-            // awaited at the BPM/key step. RunAsync is fail-open (null on any error) and honours
-            // the cancellation token, so a failure in the interim steps is handled at the await.
-            // The in-process NWaves/NAudio profile skips this entirely — it analyses the PCM buffer
-            // the in-process passes below already have in memory.
-            // Mood runs the in-process ONNX path only — it must not start the external Essentia
-            // process (a Mood-only backfill is meant to be cheap).
-            var needsEssentia = (engines & (AnalysisEngine.Tempo | AnalysisEngine.Key)) != 0;
-            if (audioEngine != AnalysisAudioEngine.InProcess && _essentia.IsAvailable && needsEssentia)
-            {
-                essentiaTask = _essentia.RunAsync(tempWav, cancellationToken);
-            }
+            // Tempo or key-fallback needs the in-process tempo/key engine (#700).
+            // If only Key is requested and MusicalKeyCNN is available, skip InProcessTempoKeyEngine
+            // entirely so key-only re-analysis runs in ~0.4 s.
+            var needsTempoOrFallbackKey = engines.Has(AnalysisEngine.Tempo)
+                || (engines.Has(AnalysisEngine.Key) && _keyCnn is not { IsAvailable: true });
 
             // ── Step 2: Create or load the features entity ────────────────
             var features = await _db.GetAudioFeaturesByHashAsync(trackUniqueHash).ConfigureAwait(false)
@@ -483,17 +470,12 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                 }
             }
 
-            // ── Step 5: BPM / Key / Beatgrid (backend per the selected analysis profile) ──
-            EssentiaOutput? essentiaOutput = null;
-            if (essentiaTask is not null)
-            {
-                progress?.Report((45, "Running BPM/key analysis..."));
-                essentiaOutput = await essentiaTask.ConfigureAwait(false);
-            }
-            else if (audioEngine == AnalysisAudioEngine.InProcess && needsEssentia && mono.Length > 0)
+            // ── Step 5: BPM / Key / Beatgrid (in-process engine, #700) ──
+            TrackAnalysisOutput? analysisOutput = null;
+            if (needsTempoOrFallbackKey && mono.Length > 0)
             {
                 progress?.Report((45, "Analysing BPM/key in-process..."));
-                essentiaOutput = _inProcessEngine.Analyze(mono, pcmSampleRate, durationSeconds);
+                analysisOutput = _inProcessEngine.Analyze(mono, pcmSampleRate, durationSeconds);
             }
 
             // A grid the DJ owns must survive re-analysis byte-identical. Snapshot it so the raw
@@ -504,14 +486,14 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             string userBeatGridJson = features.BeatGridJson;
             double userDownbeat = features.DownbeatOffsetSeconds;
 
-            if (essentiaOutput is not null)
+            if (analysisOutput is not null)
             {
-                // One BPM/key pass (external Essentia or in-process NWaves/NAudio) yields tempo, key
+                // One BPM/key pass (in-process NWaves/NAudio) yields tempo, key
                 // and the high-level descriptors together, so asking for one runs the pass; only the
                 // requested outputs are kept.
-                if (engines.Has(AnalysisEngine.Tempo)) _bpm.Detect(essentiaOutput, features);
-                if (engines.Has(AnalysisEngine.Key)) _key.Detect(essentiaOutput, features);
-                if (engines.Has(AnalysisEngine.Tempo)) _beatgrid.Detect(essentiaOutput, features);
+                if (engines.Has(AnalysisEngine.Tempo)) _bpm.Detect(analysisOutput, features);
+                if (engines.Has(AnalysisEngine.Key)) _key.Detect(analysisOutput, features);
+                if (engines.Has(AnalysisEngine.Tempo)) _beatgrid.Detect(analysisOutput, features);
 
                 // Downbeat-phase validation: BeatgridDetectionService anchors on the *first*
                 // detected beat tick, which carries no bar-phase information from a generic
@@ -540,22 +522,19 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
 
                 if (engines.Has(AnalysisEngine.Mood))
                 {
-                    // LoudnessLUFS is measured from the PCM above (IntegratedLoudnessMeter). Essentia's
-                    // lowlevel.average_loudness is a 0–1 dynamic-range descriptor, not LUFS; storing it
-                    // here showed "0.8 LUFS" and made loudness normalisation cut every track ~15 dB.
-                    if (essentiaOutput.Rhythm?.Danceability is > 0 and var dance)
+                    if (analysisOutput.Rhythm?.Danceability is > 0 and var dance)
                         features.Danceability = dance;
 
                     // ── Spectral & rhythm quick-reads ───────────────────────
-                    if (essentiaOutput.LowLevel?.SpectralCentroid?.Mean is > 0 and var sc)
+                    if (analysisOutput.LowLevel?.SpectralCentroid?.Mean is > 0 and var sc)
                         features.SpectralCentroid = sc;
-                    if (essentiaOutput.LowLevel?.SpectralComplexity?.Mean is > 0 and var scx)
+                    if (analysisOutput.LowLevel?.SpectralComplexity?.Mean is > 0 and var scx)
                         features.SpectralComplexity = scx;
-                    if (essentiaOutput.Rhythm?.OnsetRate is > 0 and var onsetRate)
+                    if (analysisOutput.Rhythm?.OnsetRate is > 0 and var onsetRate)
                         features.OnsetRate = onsetRate;
 
                     // ── Voice / Instrumental ────────────────────────────────
-                    var voicePred = essentiaOutput.HighLevel?.VoiceInstrumental;
+                    var voicePred = analysisOutput.HighLevel?.VoiceInstrumental;
                     if (voicePred?.All?.Instrumental is > 0 and var instrProb)
                         features.InstrumentalProbability = Math.Clamp(instrProb, 0f, 1f);
                     else if ("instrumental".Equals(voicePred?.Value, StringComparison.OrdinalIgnoreCase))
@@ -564,7 +543,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                     // ── Emotion: emomusic regression → Arousal + Valence ────
                     // emomusic outputs values on the Russell circumplex (1–9);
                     // normalise to 0–1 so all consumers use a consistent scale.
-                    var emoClasses = essentiaOutput.HighLevel?.EmoMusic?.All;
+                    var emoClasses = analysisOutput.HighLevel?.EmoMusic?.All;
                     if (emoClasses is not null)
                     {
                         if (emoClasses.Arousal > 0f)
@@ -574,7 +553,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                     }
 
                     // ── Tonality / DJ-tool detection ─────────────────────────
-                    var tonalPred = essentiaOutput.HighLevel?.TonalAtonal;
+                    var tonalPred = analysisOutput.HighLevel?.TonalAtonal;
                     if (tonalPred?.All is { } tonalClasses)
                     {
                         features.TonalProbability = Math.Clamp(tonalClasses.Tonal, 0f, 1f);
@@ -588,10 +567,10 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                     }
 
                     // ── Mood: winner-takes-all across 6 classifiers ──────────
-                    ApplyMoodClassification(essentiaOutput.HighLevel, features);
+                    ApplyMoodClassification(analysisOutput.HighLevel, features);
 
-                    // Essentia's dynamic complexity (the fixed-scale energy score below doesn't use it).
-                    if (essentiaOutput.LowLevel?.DynamicComplexity is > 0f and var dynamicComplexity)
+                    // Dynamic complexity (the fixed-scale energy score below doesn't use it).
+                    if (analysisOutput.LowLevel?.DynamicComplexity is > 0f and var dynamicComplexity)
                     {
                         features.DynamicComplexity = dynamicComplexity;
                         features.IsDynamicCompressed = dynamicComplexity < 2.0f && features.LoudnessLUFS is < 0f and > -7f;
@@ -679,7 +658,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             {
                 progress?.Report((72, "Detecting cue points..."));
                 var cues = await _cues
-                    .DetectAndPersistAsync(trackUniqueHash, features, essentiaOutput, cancellationToken)
+                    .DetectAndPersistAsync(trackUniqueHash, features, analysisOutput, cancellationToken)
                     .ConfigureAwait(false);
                 _logger.LogDebug("[AudioAnalysis] {Count} cue points detected", cues.Count);
             }
@@ -700,7 +679,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             try
             {
                 var phrases = await _db.GetPhrasesByHashAsync(trackUniqueHash).ConfigureAwait(false);
-                var fingerprint = _trackFingerprintBuilder.Build(trackUniqueHash, features, essentiaOutput, phrases);
+                var fingerprint = _trackFingerprintBuilder.Build(trackUniqueHash, features, analysisOutput, phrases);
                 await _trackFingerprintStore.SaveAsync(fingerprint, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -719,11 +698,8 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             var missingOutputs = verifiableOutputs & ~presentOutputs;
             if (missingOutputs != AnalysisEngine.None)
             {
-                var hint = !_essentia.IsAvailable && (missingOutputs & (AnalysisEngine.Tempo | AnalysisEngine.Key)) != 0
-                    ? " The Essentia extractor is not installed, so BPM and key cannot be produced."
-                    : string.Empty;
                 throw new InvalidOperationException(
-                    $"Analysis did not produce requested outputs: {AnalysisEngines.Describe(missingOutputs)}.{hint} " +
+                    $"Analysis did not produce requested outputs: {AnalysisEngines.Describe(missingOutputs)}. " +
                     "Check dependency health and the analysis logs; partial results were preserved.");
             }
 
@@ -748,16 +724,6 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         }
         finally
         {
-            // A pre-started Essentia extraction may still be running if an earlier step failed
-            // (it is only awaited at the BPM/key step). Observe its outcome so a late cancellation
-            // is never left unobserved; the temp-WAV delete below is best-effort and simply fails
-            // (and logs) if the extraction still holds the file open.
-            if (essentiaTask is { } essentia)
-            {
-                _ = essentia.ContinueWith(_ => { }, CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            }
-
             if (tempWav is not null)
             {
                 try { File.Delete(tempWav); }

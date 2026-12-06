@@ -14,20 +14,19 @@ public record DependencyStatus(string Name, bool IsAvailable, string Version, st
 
 /// <summary>
 /// Phase 10.5: Proactive Reliability.
-/// Checks for the presence and functionality of external binary tools (FFmpeg, Essentia)
+/// Checks for the presence and functionality of external binary tools (FFmpeg)
 /// BEFORE the user attempts to run analysis, preventing silent failures.
+/// (#700: Essentia binary check removed — BPM/key/beats run in-process.)
 /// </summary>
 public class NativeDependencyHealthService
 {
     private readonly ILogger<NativeDependencyHealthService> _logger;
-    private readonly PathProviderService _pathProvider; // Assuming we might move generic path logic here eventually, but for now mostly static checks or self-contained.
+    private readonly PathProviderService _pathProvider;
 
-    private const string ESSENTIA_EXECUTABLE = "essentia_streaming_extractor_music.exe";
     private const string FFMPEG_EXECUTABLE = "ffmpeg"; // Usually in PATH
 
     public bool IsHealthy { get; private set; } = false;
     public DependencyStatus? FfmpegStatus { get; private set; }
-    public DependencyStatus? EssentiaStatus { get; private set; }
 
     public event EventHandler<bool>? HealthChanged;
 
@@ -48,23 +47,19 @@ public class NativeDependencyHealthService
         // 1. Check FFmpeg
         FfmpegStatus = await CheckFfmpegAsync();
 
-        // 2. Check Essentia
-        EssentiaStatus = await CheckEssentiaAsync();
-
-        // 3. Aggregate Health
+        // 2. Aggregate Health
         bool wasHealthy = IsHealthy;
-        IsHealthy = FfmpegStatus.IsAvailable && EssentiaStatus.IsAvailable;
+        IsHealthy = FfmpegStatus.IsAvailable;
 
         if (IsHealthy)
         {
-            _logger.LogInformation("Dependency Health: ✅ All Systems Operational. FFmpeg: {FVer}, Essentia: {EVer}", 
-                FfmpegStatus.Version, EssentiaStatus.Version);
+            _logger.LogInformation("Dependency Health: ✅ All Systems Operational. FFmpeg: {FVer}",
+                FfmpegStatus.Version);
         }
         else
         {
-            _logger.LogWarning("Dependency Health: ⚠️ Critical failures detected. FFmpeg: {FStatus}, Essentia: {EStatus}",
-                FfmpegStatus.IsAvailable ? "OK" : "MISSING",
-                EssentiaStatus.IsAvailable ? "OK" : "MISSING");
+            _logger.LogWarning("Dependency Health: ⚠️ Critical failures detected. FFmpeg: {FStatus}",
+                FfmpegStatus.IsAvailable ? "OK" : "MISSING");
         }
 
         if (IsHealthy != wasHealthy)
@@ -113,58 +108,6 @@ public class NativeDependencyHealthService
         catch (Exception ex)
         {
             return new DependencyStatus("FFmpeg", false, "N/A", resolvedPath, ex.Message);
-        }
-    }
-
-    protected virtual async Task<DependencyStatus> CheckEssentiaAsync()
-    {
-        // Logic from EssentiaAnalyzerService regarding path precedence
-        // Mirror EssentiaRunner search order: Tools/ flat first, then Tools/Essentia/
-        var toolsFlat    = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Tools", ESSENTIA_EXECUTABLE);
-        var toolsNested  = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Tools", "Essentia", ESSENTIA_EXECUTABLE);
-        var toolsPath    = File.Exists(toolsFlat) ? toolsFlat : toolsNested;
-        // The analysis runs whatever the tool locator finds (EssentiaRunner), including a copy downloaded
-        // again from Settings → Components; check that same file.
-        if (!File.Exists(toolsPath) && Platform.ToolLocator.Current.Locate(Platform.ExternalTool.Essentia) is { } located)
-            toolsPath = located;
-        string finalPath = toolsPath;
-
-        if (!File.Exists(toolsPath))
-        {
-            return new DependencyStatus("Essentia", false, "N/A", toolsPath, "Binary not found in Tools/ or Tools/Essentia/ (download it in Settings → Components)");
-        }
-
-        try
-        {
-            // Essentia extractor usually requires args to run, running with no args might exit with error code or help text.
-            // Running with --help usually works.
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = finalPath,
-                Arguments = "--help", // Lightweight check
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using var process = new Process { StartInfo = startInfo };
-            process.EnableRaisingEvents = true;
-            process.Start();
-            
-            // We just need to ensure it runs
-            string output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-
-            // Essentia help exit code is 0?
-            // Even if exit code is 1 (sometimes tools error on help), if we got output starting with usage, it exists.
-            
-            // We'll treat ANY launch that doesn't crash as 'Available'.
-            return new DependencyStatus("Essentia", true, "2.1-beta5 (Verified)", finalPath);
-        }
-        catch (Exception ex)
-        {
-            return new DependencyStatus("Essentia", false, "N/A", finalPath, ex.Message);
         }
     }
 }

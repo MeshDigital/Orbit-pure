@@ -25,7 +25,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Engine.Analysis;
 using SLSKDONET.Services.AudioAnalysis;
 using SLSKDONET.Services.Rekordbox;
@@ -68,10 +68,7 @@ static class TempoKeyBench
             : new();
         var done = new ConcurrentDictionary<string, TrackRow>(cache.ToDictionary(r => r.FileName, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 
-        var essentia = new EssentiaRunner(NullLogger<EssentiaRunner>.Instance);
-        Console.WriteLine(essentia.IsAvailable
-            ? "Essentia: found"
-            : "Essentia: NOT found (only the in-process engine will be scored)");
+        // EssentiaRunner was removed in #700; cached Essentia rows from earlier benchmark runs are still read for historical comparison.
 
         // Filename → library file that still exists on disk.
         var cs = new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly }.ToString();
@@ -103,9 +100,8 @@ static class TempoKeyBench
             done.TryGetValue(g.Key, out var cached);
             if (cached is not null && cached.TagKey.Length == 0) cached.TagKey = ReadTagKey(pathByName[g.Key]);
             if (cached is not null) cached.RekordboxKey = rekordboxKeys.GetValueOrDefault(g.Key, "");
-            bool haveEssentia = cached?.Essentia is not null || !essentia.IsAvailable;
             bool haveKeyCnn = cached?.KeyCnn is not null || !keyCnn.IsAvailable;
-            if (cached is not null && haveEssentia && cached.InProcess is not null && haveKeyCnn && !rerunInProcess)
+            if (cached is not null && cached.InProcess is not null && haveKeyCnn && !rerunInProcess)
                 return;
             if (cachedEssentiaOnly && cached?.Essentia is null)
                 return; // quick in-process iteration: only tracks Essentia has already scored
@@ -145,15 +141,7 @@ static class TempoKeyBench
                 }
 
                 if (cached?.Essentia is not null)
-                    row.Essentia = cached.Essentia; // slow (~30 s/track): reuse it when only the in-process engine is re-run
-                else if (essentia.IsAvailable && !cachedEssentiaOnly)
-                {
-                    sw.Restart();
-                    var ess = await essentia.RunAsync(wav, ct);
-                    row.Essentia = ess is null
-                        ? new EngineResult { Failed = true, Seconds = sw.Elapsed.TotalSeconds }
-                        : Finish(ess, mono, sr, row.DurationSeconds, sw);
-                }
+                    row.Essentia = cached.Essentia; // preserve historical Essentia baseline from cache
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -182,7 +170,7 @@ static class TempoKeyBench
     }
 
     /// <summary>The same post-processing AudioAnalysisService applies to either back end's output.</summary>
-    static EngineResult Finish(EssentiaOutput output, float[] mono, int sr, double duration, Stopwatch sw)
+    static EngineResult Finish(TrackAnalysisOutput output, float[] mono, int sr, double duration, Stopwatch sw)
     {
         var f = new AudioFeaturesEntity { TrackUniqueHash = "bench", TrackDuration = duration };
         new BpmDetectionService().Detect(output, f);

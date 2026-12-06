@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 
 namespace SLSKDONET.Services.AudioAnalysis;
 
@@ -17,12 +17,12 @@ public sealed class KeyDetectionService
     /// Fallback:          Krumhansl–Schmuckler profile.
     /// The service picks whichever has higher strength.
     /// </summary>
-    public void Detect(EssentiaOutput essentiaOutput, AudioFeaturesEntity target)
+    public void Detect(TrackAnalysisOutput TrackAnalysisOutput, AudioFeaturesEntity target)
     {
-        ArgumentNullException.ThrowIfNull(essentiaOutput);
+        ArgumentNullException.ThrowIfNull(TrackAnalysisOutput);
         ArgumentNullException.ThrowIfNull(target);
 
-        var tonal = essentiaOutput.Tonal;
+        var tonal = TrackAnalysisOutput.Tonal;
         if (tonal == null) return;
 
         // Pick the profile with higher strength (more confident)
