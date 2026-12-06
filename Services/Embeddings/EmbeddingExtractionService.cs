@@ -277,14 +277,12 @@ public sealed class EmbeddingExtractionService : IEmbeddingExtractionService
     /// </summary>
     private static float[]? PickBestEmbedding(AudioFeaturesEntity f)
     {
-        // 1280-D DiscogsEffnet embedding via ONNX Runtime (Services.Similarity.
-        // DiscogsEffnetEmbeddingExtractor) — the real, working source. Highest priority.
-        var effnet = f.Embedding;
-        if (effnet is { Length: > 0 }) return effnet;
+        // Primary embedding via ONNX Runtime: 512-D LAION CLAP (ClapAudioEmbeddingExtractor, #699)
+        // or legacy 1280-D Discogs-EffNet on older rows. Highest priority.
+        var primary = f.Embedding;
+        if (primary is { Length: > 0 }) return primary;
 
-        // 512-D discogs-effnet via Essentia's highlevel output — currently always empty in
-        // practice (ORBIT's bundled Essentia binary doesn't produce TensorFlow-model output),
-        // kept as a fallback in case that's ever fixed.
+        // Legacy 512-D deep texture embedding fallback.
         var deep = f.DeepTextureEmbedding;
         if (deep is { Length: > 0 }) return deep;
 

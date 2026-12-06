@@ -24,10 +24,26 @@ internal sealed record IndexEntry(string TrackHash, float[] Vector);
 public sealed record SimilarTrack(string TrackHash, double Score);
 
 /// <summary>
+/// A dimension-uniform partition inside <see cref="SimilarityIndex"/> so 512-D CLAP embeddings
+/// and legacy 1280-D Discogs-EffNet embeddings can coexist cleanly during library migration
+/// without silently dropping newly analysed tracks or computing cross-dimension cosine scores.
+/// </summary>
+internal sealed class DimensionBucket
+{
+    public required int Dimension { get; init; }
+    public required List<IndexEntry> Entries { get; init; }
+    public HnswIndex? Hnsw { get; init; }
+    public Dictionary<Guid, string>? GuidToHash { get; init; }
+}
+
+/// <summary>
 /// In-memory embedding index over track embeddings stored in <see cref="AudioAnalysisEntity"/>.
 ///
 /// Architecture:
-///   - For libraries up to <see cref="HnswThreshold"/> tracks the index falls back to brute-force
+///   - Partitioned by embedding dimensionality (e.g. 512-D LAION CLAP vs legacy 1280-D
+///     Discogs-EffNet vs 8-D synthesised fallback) so queries always search within the
+///     query track's own embedding space without dropping tracks from other dimensions.
+///   - For buckets up to <see cref="HnswThreshold"/> tracks the index falls back to brute-force
 ///     cosine similarity (simpler, zero-overhead, and cache-friendly for small collections).
 ///   - Above the threshold an HNSW (Hierarchical Navigable Small Worlds) approximate nearest-
 ///     neighbour graph is built using <c>HnswLite</c> + <c>HnswLite.RamStorage</c>.
@@ -37,7 +53,7 @@ public sealed record SimilarTrack(string TrackHash, double Score);
 public sealed class SimilarityIndex : IDisposable
 {
     /// <summary>
-    /// Library size above which the HNSW graph is used instead of brute-force search.
+    /// Bucket size above which the HNSW graph is used instead of brute-force search.
     /// Chosen so that brute-force stays well under 50 ms for typical embedding dimensions.
     /// </summary>
     public const int HnswThreshold = 5_000;
@@ -45,11 +61,9 @@ public sealed class SimilarityIndex : IDisposable
     private readonly ILogger<SimilarityIndex> _logger;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
-    private List<IndexEntry>? _index;                         // flat list for brute-force + fallback
-    private HnswIndex? _hnswIndex;                            // populated when _index.Count > HnswThreshold
-    private Dictionary<Guid, string>? _guidToHash;            // maps HNSW insertion GUID → track hash
-    private Dictionary<string, Guid>? _hashToGuid;            // reverse: hash → GUID for query lookup
-    private Dictionary<string, float[]>? _embeddingLookup;    // built once alongside _index, not per call
+    private Dictionary<int, DimensionBucket>? _buckets;       // dimension → uniform-dim partition
+    private Dictionary<string, float[]>? _embeddingLookup;    // built once alongside _buckets, not per call
+    private int _totalCount;
     private DateTime _indexBuiltAt = DateTime.MinValue;
 
     /// <summary>How long the in-memory index is considered fresh before a lazy reload.</summary>
@@ -63,7 +77,8 @@ public sealed class SimilarityIndex : IDisposable
     // ── Public API ─────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Returns the top-N most similar tracks to <paramref name="queryHash"/>.
+    /// Returns the top-N most similar tracks to <paramref name="queryHash"/> within the same
+    /// embedding dimension (e.g. 512-D CLAP searches 512-D CLAP tracks).
     /// The query track itself is excluded from results.
     /// Optionally supply <paramref name="excludeHashes"/> to filter out tracks
     /// already present in the target playlist (duplicate exclusion).
@@ -77,19 +92,19 @@ public sealed class SimilarityIndex : IDisposable
         var exclude = excludeHashes is null
             ? ImmutableHashSet<string>.Empty
             : ImmutableHashSet.CreateRange(excludeHashes);
-        var index = await GetOrBuildIndexAsync(cancellationToken);
+        var buckets = await GetOrBuildBucketsAsync(cancellationToken);
 
-        var queryEntry = index.FirstOrDefault(e => e.TrackHash == queryHash);
-        if (queryEntry is null)
+        if (_embeddingLookup is null || !_embeddingLookup.TryGetValue(queryHash, out var queryVector) ||
+            !buckets.TryGetValue(queryVector.Length, out var bucket))
         {
             _logger.LogWarning("[SimilarityIndex] No embedding found for {Hash}", queryHash);
             return Array.Empty<SimilarTrack>();
         }
 
-        if (_hnswIndex is not null && _guidToHash is not null && _hashToGuid is not null)
+        if (bucket.Hnsw is not null && bucket.GuidToHash is not null)
         {
             // HNSW path — approximate nearest neighbours, O(log n)
-            return await QueryHnswAsync(queryHash, queryEntry.Vector, topN, cancellationToken, exclude);
+            return await QueryHnswAsync(bucket, queryHash, queryVector, topN, cancellationToken, exclude);
         }
 
         // Brute-force path — exact cosine similarity, O(n)
@@ -97,9 +112,9 @@ public sealed class SimilarityIndex : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            return index
+            return bucket.Entries
                 .Where(e => e.TrackHash != queryHash && !exclude.Contains(e.TrackHash))
-                .Select(e => new SimilarTrack(e.TrackHash, CosineSimilarity(queryEntry.Vector, e.Vector)))
+                .Select(e => new SimilarTrack(e.TrackHash, CosineSimilarity(queryVector, e.Vector)))
                 .OrderByDescending(r => r.Score)
                 .Take(topN)
                 .ToList();
@@ -115,34 +130,52 @@ public sealed class SimilarityIndex : IDisposable
     public void InvalidateIndex()
     {
         _indexBuiltAt = DateTime.MinValue;
-        _hnswIndex = null;
-        _guidToHash = null;
-        _hashToGuid = null;
+        _buckets = null;
         _embeddingLookup = null;
+        _totalCount = 0;
     }
 
-    /// <summary>Returns current index size (number of tracks with embeddings).</summary>
-    public int IndexSize => _index?.Count ?? 0;
+    /// <summary>Returns current index size (number of tracks with embeddings across all dimensions).</summary>
+    public int IndexSize => _totalCount;
+
+    /// <summary>
+    /// Seeds the in-memory index directly from pre-loaded entries (used by unit tests and
+    /// offline similarity benchmarks without touching the live SQLite database).
+    /// </summary>
+    internal async Task SeedIndexAsync(IEnumerable<(string TrackHash, float[] Vector)> entries, CancellationToken ct = default)
+    {
+        var list = entries
+            .Where(e => !string.IsNullOrEmpty(e.TrackHash) && e.Vector is { Length: > 0 })
+            .Select(e => new IndexEntry(e.TrackHash, e.Vector))
+            .ToList();
+
+        await _loadLock.WaitAsync(ct);
+        try
+        {
+            await PopulateBucketsAsync(list, ct);
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
+    }
 
     /// <summary>
     /// Returns a hash→embedding lookup for callers that need to compute their own pairwise
     /// comparisons in bulk (e.g. <see cref="Playlist.PlaylistOptimizer"/> and
     /// <see cref="ViewModels.Library.TrackListViewModel"/> scoring many adjacent-pair transitions
-    /// at once) rather than one query at a time via <see cref="GetSimilarTracksAsync"/>. The
-    /// dictionary itself is built once alongside the index and reused across calls (TrackListView
-    /// calls this on every Mix-badge recompute — selection changes, virtualized pages loading in,
-    /// etc. — so re-materializing a several-thousand-entry Dictionary each time was real,
-    /// avoidable per-call allocation).
+    /// at once) rather than one query at a time via <see cref="GetSimilarTracksAsync"/>.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, float[]>> GetEmbeddingLookupAsync(CancellationToken ct = default)
     {
-        await GetOrBuildIndexAsync(ct);
+        await GetOrBuildBucketsAsync(ct);
         return _embeddingLookup ?? (IReadOnlyDictionary<string, float[]>)ImmutableDictionary<string, float[]>.Empty;
     }
 
     // ── HNSW query ─────────────────────────────────────────────────────────
 
-    private async Task<IReadOnlyList<SimilarTrack>> QueryHnswAsync(
+    private static async Task<IReadOnlyList<SimilarTrack>> QueryHnswAsync(
+        DimensionBucket bucket,
         string queryHash,
         float[] queryVector,
         int topN,
@@ -151,15 +184,15 @@ public sealed class SimilarityIndex : IDisposable
     {
         // Fetch topN+1 so we can drop the self-match
         var queryList = new List<float>(queryVector);
-        var hits = await _hnswIndex!.GetTopKAsync(queryList, topN + 1, null, ct);
+        var hits = await bucket.Hnsw!.GetTopKAsync(queryList, topN + 1, null, ct);
 
         return hits
-            .Where(r => _guidToHash!.TryGetValue(r.GUID, out var h) && h != queryHash
+            .Where(r => bucket.GuidToHash!.TryGetValue(r.GUID, out var h) && h != queryHash
                         && (exclude is null || !exclude.Contains(h!)))
             .Take(topN)
             .Select(r =>
             {
-                _guidToHash!.TryGetValue(r.GUID, out var hash);
+                bucket.GuidToHash!.TryGetValue(r.GUID, out var hash);
                 // CosineDistance = 1 - cosineSimilarity → convert back
                 return new SimilarTrack(hash!, 1.0 - r.Distance);
             })
@@ -168,18 +201,18 @@ public sealed class SimilarityIndex : IDisposable
 
     // ── Index management ───────────────────────────────────────────────────
 
-    private async Task<List<IndexEntry>> GetOrBuildIndexAsync(CancellationToken ct)
+    private async Task<Dictionary<int, DimensionBucket>> GetOrBuildBucketsAsync(CancellationToken ct)
     {
         // Fast path: valid cached index.
-        if (_index is not null && DateTime.UtcNow - _indexBuiltAt < IndexTtl)
-            return _index;
+        if (_buckets is not null && DateTime.UtcNow - _indexBuiltAt < IndexTtl)
+            return _buckets;
 
         await _loadLock.WaitAsync(ct);
         try
         {
             // Double-checked locking.
-            if (_index is not null && DateTime.UtcNow - _indexBuiltAt < IndexTtl)
-                return _index;
+            if (_buckets is not null && DateTime.UtcNow - _indexBuiltAt < IndexTtl)
+                return _buckets;
 
             _logger.LogInformation("[SimilarityIndex] Building in-memory embedding index…");
 
@@ -195,58 +228,15 @@ public sealed class SimilarityIndex : IDisposable
                     .Select(r =>
                     {
                         var vec = TryDeserialize(r.VectorEmbeddingJson!);
-                        return vec is null ? null : new IndexEntry(r.TrackUniqueHash, vec);
+                        return vec is { Length: > 0 } ? new IndexEntry(r.TrackUniqueHash, vec) : null;
                     })
                     .Where(e => e is not null)
                     .Select(e => e!)
                     .ToList();
             }
 
-            // Embeddings are persisted at whichever dimensionality was available per-track
-            // (1280-D DiscogsEffnet down to an 8-D synthesised fallback — see
-            // EmbeddingExtractionService.PickBestEmbedding). Cosine similarity across mixed
-            // dimensions is meaningless — the HNSW index requires uniform dimensionality
-            // outright, and brute-force silently returns 0.0 for any cross-dimension pair —
-            // so keep only the single dimension most tracks actually have.
-            if (entries.Count > 0)
-            {
-                var dominantDim = entries
-                    .GroupBy(e => e.Vector.Length)
-                    .OrderByDescending(g => g.Count())
-                    .First();
-
-                var dropped = entries.Count - dominantDim.Count();
-                if (dropped > 0)
-                {
-                    _logger.LogWarning(
-                        "[SimilarityIndex] Dropping {Dropped} track(s) with a mismatched embedding dimension " +
-                        "(kept {Dim}-D, used by {Kept} tracks) — re-analyse those tracks to include them.",
-                        dropped, dominantDim.Key, dominantDim.Count());
-                }
-
-                entries = dominantDim.ToList();
-            }
-
-            _index = entries;
-            _hnswIndex = null;
-            _guidToHash = null;
-            _hashToGuid = null;
-            _embeddingLookup = entries.ToDictionary(e => e.TrackHash, e => e.Vector, StringComparer.Ordinal);
-
-            // Build HNSW graph when the library is large enough to benefit from ANN
-            if (entries.Count > HnswThreshold)
-            {
-                _logger.LogInformation(
-                    "[SimilarityIndex] {Count} tracks — building HNSW graph…", entries.Count);
-                (_hnswIndex, _guidToHash, _hashToGuid) = await BuildHnswAsync(entries, ct);
-            }
-
-            _indexBuiltAt = DateTime.UtcNow;
-            _logger.LogInformation(
-                "[SimilarityIndex] Index ready — {Count} tracks, mode={Mode}.",
-                entries.Count,
-                _hnswIndex is not null ? "HNSW" : "BruteForce");
-            return _index;
+            await PopulateBucketsAsync(entries, ct);
+            return _buckets!;
         }
         finally
         {
@@ -254,7 +244,50 @@ public sealed class SimilarityIndex : IDisposable
         }
     }
 
-    private static async Task<(HnswIndex, Dictionary<Guid, string>, Dictionary<string, Guid>)>
+    private async Task PopulateBucketsAsync(List<IndexEntry> entries, CancellationToken ct)
+    {
+        var buckets = new Dictionary<int, DimensionBucket>();
+        var lookup = new Dictionary<string, float[]>(entries.Count, StringComparer.Ordinal);
+
+        foreach (var group in entries.GroupBy(e => e.Vector.Length))
+        {
+            var groupEntries = group.ToList();
+            HnswIndex? hnsw = null;
+            Dictionary<Guid, string>? guidToHash = null;
+
+            if (groupEntries.Count > HnswThreshold)
+            {
+                _logger.LogInformation(
+                    "[SimilarityIndex] {Count} tracks ({Dim}-D) — building HNSW graph…",
+                    groupEntries.Count, group.Key);
+                (hnsw, guidToHash) = await BuildHnswAsync(groupEntries, ct);
+            }
+
+            buckets[group.Key] = new DimensionBucket
+            {
+                Dimension = group.Key,
+                Entries = groupEntries,
+                Hnsw = hnsw,
+                GuidToHash = guidToHash,
+            };
+
+            foreach (var e in groupEntries)
+                lookup[e.TrackHash] = e.Vector;
+        }
+
+        _buckets = buckets;
+        _embeddingLookup = lookup;
+        _totalCount = lookup.Count;
+        _indexBuiltAt = DateTime.UtcNow;
+
+        var summary = string.Join(", ", buckets.OrderByDescending(kv => kv.Value.Entries.Count)
+            .Select(kv => $"{kv.Key}-D:{kv.Value.Entries.Count}({(kv.Value.Hnsw is not null ? "HNSW" : "BruteForce")})"));
+        _logger.LogInformation(
+            "[SimilarityIndex] Index ready — {Count} tracks across {BucketCount} dimension bucket(s): {Summary}",
+            _totalCount, buckets.Count, summary);
+    }
+
+    private static async Task<(HnswIndex, Dictionary<Guid, string>)>
         BuildHnswAsync(List<IndexEntry> entries, CancellationToken ct)
     {
         int dim = entries[0].Vector.Length;
@@ -269,7 +302,6 @@ public sealed class SimilarityIndex : IDisposable
         };
 
         var guidToHash = new Dictionary<Guid, string>(entries.Count);
-        var hashToGuid = new Dictionary<string, Guid>(entries.Count);
 
         await Task.Run(async () =>
         {
@@ -280,11 +312,10 @@ public sealed class SimilarityIndex : IDisposable
                 var vec  = new List<float>(entries[i].Vector);
                 await hnsw.AddAsync(guid, vec, ct);
                 guidToHash[guid] = entries[i].TrackHash;
-                hashToGuid[entries[i].TrackHash] = guid;
             }
         }, ct);
 
-        return (hnsw, guidToHash, hashToGuid);
+        return (hnsw, guidToHash);
     }
 
     private static float[]? TryDeserialize(string json)

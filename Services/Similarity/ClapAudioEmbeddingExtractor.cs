@@ -29,6 +29,14 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
     public const int EmbeddingDimension = 512;
     public const string DefaultModelFileName = "clap_htsat_audio_fp32.onnx";
 
+    /// <summary>Preferred CLAP ONNX model filenames (smaller quantized variants first, FP32 fallback).</summary>
+    public static readonly string[] PreferredModelFileNames =
+    [
+        "clap_htsat_audio_fp16.onnx",
+        "clap_htsat_audio_int8.onnx",
+        DefaultModelFileName,
+    ];
+
     private readonly string _modelPath;
     private readonly ILogger<ClapAudioEmbeddingExtractor> _logger;
     private readonly object _loadGate = new();
@@ -44,7 +52,17 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
         string? modelPath = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _modelPath = modelPath ?? SLSKDONET.Services.Components.ModelFiles.Find(DefaultModelFileName);
+        _modelPath = modelPath ?? ResolveDefaultModelPath();
+    }
+
+    private static string ResolveDefaultModelPath()
+    {
+        foreach (var fileName in PreferredModelFileNames)
+        {
+            var candidate = SLSKDONET.Services.Components.ModelFiles.Find(fileName);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return SLSKDONET.Services.Components.ModelFiles.Find(DefaultModelFileName);
     }
 
     public bool IsAvailable
