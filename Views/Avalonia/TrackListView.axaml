@@ -188,6 +188,12 @@
                                 <MenuItem Header="Vocals: Some vocals" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterSomeVocals, Mode=TwoWay}"/>
                                 <MenuItem Header="Vocals: Instrumental" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterInstrumental, Mode=TwoWay}"/>
                                 <MenuItem Header="Vocals: Intro only" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterIntroOnly, Mode=TwoWay}"/>
+                                <Separator IsVisible="{Binding CanQuickVocalScan}"/>
+                                <MenuItem Header="{Binding QuickVocalScanButtonText}" Command="{Binding ToggleQuickVocalScanCommand}"
+                                          IsVisible="{Binding CanQuickVocalScan}"
+                                          ToolTip.Tip="Quickly estimate vocal share for un-scanned tracks in the background (pausable, #674)"/>
+                                <MenuItem Header="Stop vocal scan" Command="{Binding StopQuickVocalScanCommand}"
+                                          IsVisible="{Binding IsQuickVocalScanRunning}"/>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -223,6 +229,11 @@
                         </StackPanel>
                     </Button>
 
+                    <Button Classes="secondary small" Command="{Binding ToggleQuickVocalScanCommand}"
+                            IsVisible="{Binding IsQuickVocalScanRunning}"
+                            ToolTip.Tip="Click to pause or resume the background quick vocal scan">
+                        <TextBlock Text="{Binding QuickVocalScanButtonText}"/>
+                    </Button>
                     <Button Classes="ghost small" Content="Clear" Command="{Binding ClearFiltersCommand}"
                             IsVisible="{Binding HasActiveFilters}" ToolTip.Tip="Reset search and all filters"/>
                 </StackPanel>
