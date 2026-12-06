@@ -165,9 +165,10 @@
                     <ToggleButton Classes="chip" Content="Grid review" IsChecked="{Binding IsGridReviewFilter, Mode=TwoWay}"
                                   ToolTip.Tip="Tracks whose beat grid is low-confidence and unverified"/>
 
-                    <!-- Narrow list: the quality chips (and below 560 px the status segment) live here. -->
-                    <Button Classes="icon small" IsVisible="{Binding ShowFilterMenu}" Classes.active="{Binding HasActiveFilters}"
-                            ToolTip.Tip="Filters: status and quality">
+                    <!-- Always shown: the vocals filter and the vocal scan live here. On a narrow list the quality
+                         chips (and below 560 px the status segment) move in here too. -->
+                    <Button Classes="icon small" Classes.active="{Binding HasActiveFilters}"
+                            ToolTip.Tip="More filters">
                         <PathIcon Data="{StaticResource icon_filter}" Width="16" Height="16"/>
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -179,10 +180,13 @@
                                           IsChecked="{Binding IsFilterPending, Mode=TwoWay}" IsVisible="{Binding IsToolbarNarrow}"
                                           ToolTip.Tip="Tracks that aren't downloaded yet"/>
                                 <Separator IsVisible="{Binding IsToolbarNarrow}"/>
-                                <MenuItem Header="Lossless (FLAC, WAV)" ToggleType="CheckBox" IsChecked="{Binding IsTierLosslessFilter, Mode=TwoWay}"/>
-                                <MenuItem Header="320 kbps and up" ToggleType="CheckBox" IsChecked="{Binding IsTierHighFilter, Mode=TwoWay}"/>
-                                <MenuItem Header="Low bitrate (under 320)" ToggleType="CheckBox" IsChecked="{Binding IsTierLowFilter, Mode=TwoWay}"/>
-                                <Separator/>
+                                <MenuItem Header="Lossless (FLAC, WAV)" ToggleType="CheckBox" IsChecked="{Binding IsTierLosslessFilter, Mode=TwoWay}"
+                                          IsVisible="{Binding ShowTierFiltersInMenu}"/>
+                                <MenuItem Header="320 kbps and up" ToggleType="CheckBox" IsChecked="{Binding IsTierHighFilter, Mode=TwoWay}"
+                                          IsVisible="{Binding ShowTierFiltersInMenu}"/>
+                                <MenuItem Header="Low bitrate (under 320)" ToggleType="CheckBox" IsChecked="{Binding IsTierLowFilter, Mode=TwoWay}"
+                                          IsVisible="{Binding ShowTierFiltersInMenu}"/>
+                                <Separator IsVisible="{Binding ShowTierFiltersInMenu}"/>
                                 <MenuItem Header="Vocals: All" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterAll, Mode=TwoWay}"/>
                                 <MenuItem Header="Vocals: Vocal" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterVocal, Mode=TwoWay}"/>
                                 <MenuItem Header="Vocals: Some vocals" ToggleType="Radio" GroupName="VocalFilterMenu" IsChecked="{Binding IsVocalFilterSomeVocals, Mode=TwoWay}"/>
@@ -191,7 +195,7 @@
                                 <Separator IsVisible="{Binding CanQuickVocalScan}"/>
                                 <MenuItem Header="{Binding QuickVocalScanButtonText}" Command="{Binding ToggleQuickVocalScanCommand}"
                                           IsVisible="{Binding CanQuickVocalScan}"
-                                          ToolTip.Tip="Quickly estimate vocal share for un-scanned tracks in the background (pausable, #674)"/>
+                                          ToolTip.Tip="Estimate how much singing each track has, for tracks not scanned yet. Runs in the background; you can pause it."/>
                                 <MenuItem Header="Stop vocal scan" Command="{Binding StopQuickVocalScanCommand}"
                                           IsVisible="{Binding IsQuickVocalScanRunning}"/>
                             </MenuFlyout>
@@ -392,7 +396,7 @@
                     </Panel>
                     <Panel Grid.Column="12" Width="64" IsVisible="{Binding ShowVocalsColumn}">
                         <TextBlock Classes="col" Text="VOCALS" Margin="8,0"
-                                   ToolTip.Tip="Estimated vocal share from quick vocal scan (#674)"/>
+                                   ToolTip.Tip="How much of the track has singing, from the vocal scan (More filters → Scan vocals)"/>
                     </Panel>
                 </Grid>
         </Border>
