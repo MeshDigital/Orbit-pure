@@ -24,8 +24,9 @@ public sealed class WhatsNewStepViewModel : SetupStepViewModel
         new WhatsNewItem("Stem separation", "Split tracks into vocals, drums, bass and other for Edit Lab. The standard model (316 MB) takes about 1 minute for a 4-minute track, the high-quality one (1.27 GB) about 4 minutes."),
         new WhatsNewItem("Intake: choose folders and compare copies", "Pick which folders of a drive to check, compare your copy of a track with the incoming one by ear, and turn folders into playlists. If you write to Rekordbox, Intake can also point Rekordbox at a replaced file."),
         new WhatsNewItem("Backup keeps more", "Backups now include album art, Edit Lab projects, three dated copies of your library, and the tracks you removed. You can check a whole backup, and see what a restore will change before you start it."),
-        new WhatsNewItem("Copy music to a drive", "Select tracks in the Library, then More → Move or copy files… → Copy. Run it again later and it only adds what's new."),
-        new WhatsNewItem("Shuffle mixes too", "With shuffle on, Auto-Mix picks the next track ahead of time, so it is mixed in instead of cut to."),
+        new WhatsNewItem("Take playlists with you", "Backup → Selected playlists copies the playlists you tick to a USB stick, SSD, phone or MP3 player: a folder per playlist, with a playlist file that works there too. It shows the size against the free space first, and copying again only adds what's new. To copy loose tracks, select them in the Library, then More → Move or copy files… → Copy."),
+        new WhatsNewItem("Energy you can trust", "Energy 1 to 10 now means the same on every track: a calm track scores low and a peak-time one high, instead of almost everything landing on 7 to 9. Tracks analysed from now on get the new score. Right-click → Set energy overrides it by hand."),
+        new WhatsNewItem("Cleaner mixes", "When Auto-Mix speeds a track up or down to match tempo, the highs stay clear instead of going dull, and mixes start on the track's real beats. With shuffle on, Auto-Mix picks the next track ahead of time, so it is mixed in instead of cut to."),
         new WhatsNewItem("Workstation retired", "Its jobs live in Cue Forge, Transitions and Edit Lab. Locate file… moved to the Library's right-click menu."),
     };
 }
