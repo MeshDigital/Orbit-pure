@@ -70,10 +70,10 @@ this reference and keep only changes that improve it.
     drops that aren't there, and the drop numbers are **not trustworthy yet**.
   - A drop reference that doesn't depend on this inference is plan item H0b.
 
-## BPM, key and beats: Essentia vs the in-process engine (#698)
+## BPM, key and beats: Essentia vs the in-process engine vs MusicalKeyCNN (#698)
 
-`--tempo-key <cache.json>` runs both tempo/key back ends on the same audio and scores them against
-Rekordbox's beat grids from its local analysis cache. Both outputs go through the app's own steps
+`--tempo-key <cache.json>` runs both tempo/key back ends, and MusicalKeyCNN for key, on the same
+audio and scores them against Rekordbox's beat grids from its local analysis cache. Both outputs go through the app's own steps
 (BpmDetectionService, KeyDetectionService, BeatgridDetectionService, the downbeat pick and
 BeatGridFitter); genre-based octave correction and adopting Rekordbox's grid are left out.
 
@@ -86,6 +86,9 @@ dotnet run --project Tests/CueBenchmark -c Release -- --db library_copy.db --tem
   results; `--tempo-key-cached-only` also skips tracks Essentia hasn't scored yet. Use these while
   changing `InProcessTempoKeyEngine`.
 - The sample is fixed: tracks are ordered by a hash of the filename, not alphabetically.
+- `--tempo-key-rekordbox-keys <keys.json>` also scores keys against Rekordbox's. Make the file from a
+  **copy** of Rekordbox's database (never the live one):
+  `dotnet run --project Companions/RekordboxBridge -- keys --db master_copy.db > rb_keys.json`.
 
 What the numbers mean:
 - **BPM:** exact (within 0.05 BPM), close (0.5), Acc1 (4 %), Acc2 (Acc1 or a ×2, ×½, ×3, ×⅓ octave
@@ -96,8 +99,24 @@ What the numbers mean:
 - **Downbeats:** here the downbeat is the strongest of the first four beats. In the app,
   BeatGridFitter also re-picks it from the sub-bass structure events, which this mode doesn't
   compute, so this column understates the app.
-- **Key:** there is no reliable reference yet. The mode reports how often the engines agree with each
-  other and with the file's key tag; deciding which is right needs tracks with a key checked by ear.
+- **Key:** no reference here is checked by ear. Rekordbox's key is its own analysis (or a tag it
+  took over); the file's key tag is often Beatport's or Mixed In Key's. Both are reported, on the
+  tracks where every engine has a key: exact, the MIREX score (1 exact, 0.5 a fifth away, 0.3
+  relative, 0.2 parallel) and "near" (same or a neighbour on the Camelot wheel, what a DJ can mix).
+
+Key results, 2026-12-06 (150 tracks of the owner's library, mostly DnB and house):
+
+| Engine | vs Rekordbox (137): exact | MIREX | near | vs file tag (23): exact | MIREX | s/track |
+|---|---|---|---|---|---|---|
+| Essentia | 40 % | 53.3 | 65 % | 43 % | 53.9 | 36 (with BPM) |
+| InProcess | 44 % | 52.3 | 49 % | 39 % | 50.0 | 2.0 (with BPM) |
+| MusicalKeyCNN | **80 %** | **83.6** | **85 %** | **83 %** | **85.7** | 0.4 |
+
+The in-process engine's misses are mostly the parallel key (31 %: C minor for C major); Essentia's
+are spread over fifths and unrelated keys. Rekordbox agrees with the file tags on 21 of those 24
+tracks and with Essentia on 40 %, so it is not just ORBIT's own keys fed back. MusicalKeyCNN is
+therefore the default key detector in AudioAnalysisService (step 5b); the other engines' key stays
+when its model is missing.
 
 ## Energy score (#697)
 

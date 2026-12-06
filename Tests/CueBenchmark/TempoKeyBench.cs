@@ -3,6 +3,11 @@
 //
 //   Essentia    the bundled essentia_streaming_extractor_music (today's default, AGPL-3.0)
 //   InProcess   ORBIT's InProcessTempoKeyEngine (NWaves FFT, no external program)
+//   KeyCNN      MusicalKeyCNN (key only; Services/AudioAnalysis/MusicalKeyCnn.cs, MIT model)
+//
+// Key references: the file's own key tag, and (with --tempo-key-rekordbox-keys) Rekordbox's key from
+// `RekordboxBridge keys --db <copy of master.db>`. Neither is checked by ear, so both are opinions;
+// the report shows exact matches, the MIREX weighted score and same-or-neighbour on the Camelot wheel.
 //
 // Both outputs go through the same steps as AudioAnalysisService: BpmDetectionService,
 // KeyDetectionService, BeatgridDetectionService, the strongest-of-the-first-4-beats downbeat pick
@@ -48,11 +53,15 @@ static class TempoKeyBench
         public double[] RekordboxDownbeats { get; set; } = [];
         /// <summary>The file's own key tag as Camelot (often Beatport's or Mixed In Key's), "" if none.</summary>
         public string TagKey { get; set; } = "";
+        /// <summary>Rekordbox's key for the file as Camelot, "" if none or not loaded.</summary>
+        public string RekordboxKey { get; set; } = "";
         public EngineResult? Essentia { get; set; }
         public EngineResult? InProcess { get; set; }
+        /// <summary>Key only: <see cref="EngineResult.Bpm"/> stays 0.</summary>
+        public EngineResult? KeyCnn { get; set; }
     }
 
-    public static async Task<int> RunAsync(string dbPath, string cachePath, int limit, string? csvPath, int parallel, bool rerunInProcess = false, bool cachedEssentiaOnly = false)
+    public static async Task<int> RunAsync(string dbPath, string cachePath, int limit, string? csvPath, int parallel, bool rerunInProcess = false, bool cachedEssentiaOnly = false, string? rekordboxKeysPath = null)
     {
         var cache = File.Exists(cachePath)
             ? JsonSerializer.Deserialize<List<TrackRow>>(File.ReadAllText(cachePath)) ?? new()
@@ -80,6 +89,12 @@ static class TempoKeyBench
         var candidates = matched.Take(limit).ToList();
         Console.WriteLine($"Rekordbox grids: {grids.Count}; with an audio file in the library copy: {matched.Count}; scoring {candidates.Count}; cached: {done.Count}");
 
+        var rekordboxKeys = rekordboxKeysPath is null ? new Dictionary<string, string>() : LoadRekordboxKeys(rekordboxKeysPath);
+        if (rekordboxKeysPath is not null) Console.WriteLine($"Rekordbox keys: {rekordboxKeys.Count}");
+
+        using var keyCnn = new MusicalKeyCnn(NullLogger<MusicalKeyCnn>.Instance);
+        Console.WriteLine(keyCnn.IsAvailable ? "MusicalKeyCNN: found" : $"MusicalKeyCNN: NOT found at {MusicalKeyCnn.DefaultModelPath}");
+
         var ingestion = new AudioIngestionPipeline(NullLogger<AudioIngestionPipeline>.Instance);
         int finished = 0;
         var saveLock = new object();
@@ -87,8 +102,10 @@ static class TempoKeyBench
         {
             done.TryGetValue(g.Key, out var cached);
             if (cached is not null && cached.TagKey.Length == 0) cached.TagKey = ReadTagKey(pathByName[g.Key]);
+            if (cached is not null) cached.RekordboxKey = rekordboxKeys.GetValueOrDefault(g.Key, "");
             bool haveEssentia = cached?.Essentia is not null || !essentia.IsAvailable;
-            if (cached is not null && haveEssentia && cached.InProcess is not null && !rerunInProcess)
+            bool haveKeyCnn = cached?.KeyCnn is not null || !keyCnn.IsAvailable;
+            if (cached is not null && haveEssentia && cached.InProcess is not null && haveKeyCnn && !rerunInProcess)
                 return;
             if (cachedEssentiaOnly && cached?.Essentia is null)
                 return; // quick in-process iteration: only tracks Essentia has already scored
@@ -100,6 +117,7 @@ static class TempoKeyBench
                 RekordboxBeats = g.Value.Select(b => b.TimeSeconds).ToArray(),
                 RekordboxDownbeats = g.Value.Where(b => b.BeatInBar == 1).Select(b => b.TimeSeconds).ToArray(),
                 TagKey = ReadTagKey(pathByName[g.Key]),
+                RekordboxKey = rekordboxKeys.GetValueOrDefault(g.Key, ""),
             };
 
             string? wav = null;
@@ -111,8 +129,20 @@ static class TempoKeyBench
                 row.DurationSeconds = (double)mono.Length / sr;
 
                 var sw = Stopwatch.StartNew();
-                var inProc = new InProcessTempoKeyEngine().Analyze(mono, sr, row.DurationSeconds);
-                row.InProcess = Finish(inProc, mono, sr, row.DurationSeconds, sw);
+                if (cached?.InProcess is not null && !rerunInProcess)
+                    row.InProcess = cached.InProcess;
+                else
+                {
+                    var inProc = new InProcessTempoKeyEngine().Analyze(mono, sr, row.DurationSeconds);
+                    row.InProcess = Finish(inProc, mono, sr, row.DurationSeconds, sw);
+                }
+
+                if (keyCnn.IsAvailable && sr == MusicalKeyCqt.SampleRate)
+                {
+                    sw.Restart();
+                    var key = keyCnn.Detect(mono);
+                    row.KeyCnn = new EngineResult { Camelot = key?.Key.Camelot ?? "", Failed = key is null, Seconds = sw.Elapsed.TotalSeconds };
+                }
 
                 if (cached?.Essentia is not null)
                     row.Essentia = cached.Essentia; // slow (~30 s/track): reuse it when only the in-process engine is re-run
@@ -140,7 +170,7 @@ static class TempoKeyBench
             lock (saveLock)
             {
                 if (n % 5 == 0) Save(cachePath, done.Values);
-                Console.WriteLine($"  [{n}] {g.Key}: RB {row.RekordboxBpm:F2} | InProcess {row.InProcess?.Bpm:F2} {row.InProcess?.Camelot} ({row.InProcess?.Seconds:F1}s) | Essentia {row.Essentia?.Bpm:F2} {row.Essentia?.Camelot} ({row.Essentia?.Seconds:F1}s)");
+                Console.WriteLine($"  [{n}] {g.Key}: RB {row.RekordboxBpm:F2} {row.RekordboxKey} | InProcess {row.InProcess?.Bpm:F2} {row.InProcess?.Camelot} ({row.InProcess?.Seconds:F1}s) | Essentia {row.Essentia?.Bpm:F2} {row.Essentia?.Camelot} ({row.Essentia?.Seconds:F1}s) | KeyCNN {row.KeyCnn?.Camelot} ({row.KeyCnn?.Seconds:F1}s)");
             }
         });
         Save(cachePath, done.Values);
@@ -198,27 +228,7 @@ static class TempoKeyBench
                 $"{Median(scored.Select(x => x.E!.Seconds)),7:F2}s" + (failed > 0 ? $"  ({failed} failed/no BPM)" : ""));
         }
 
-        // Key: no ear-checked reference yet (#698 asks for ~100); this only shows how often the two agree.
-        var both = rows.Where(r => r.Essentia is { Failed: false, Camelot.Length: > 0 } && r.InProcess is { Camelot.Length: > 0 }).ToList();
-        if (both.Count > 0)
-        {
-            int same = both.Count(r => r.Essentia!.Camelot == r.InProcess!.Camelot);
-            int compatible = both.Count(r => CamelotCompatible(r.Essentia!.Camelot, r.InProcess!.Camelot));
-            Console.WriteLine($"\nKey, Essentia vs InProcess on {both.Count} tracks: same {100.0 * same / both.Count:F0}%, same or a neighbour on the Camelot wheel {100.0 * compatible / both.Count:F0}%.");
-            Console.WriteLine("Which of the two is right needs tracks with a key checked by ear.");
-        }
-
-        // The file's key tag is a third opinion, not the truth (MusicalKeyCNN's test put Mixed In Key at ~69 %).
-        foreach (var (name, pick) in new (string, Func<TrackRow, EngineResult?>)[] { ("Essentia", r => r.Essentia), ("InProcess", r => r.InProcess) })
-        {
-            var tagged = rows.Where(r => r.TagKey.Length > 0 && pick(r) is { Failed: false, Camelot.Length: > 0 }).ToList();
-            if (tagged.Count == 0) continue;
-            Console.WriteLine($"Key, {name} vs the file's key tag on {tagged.Count} tracks: same {100.0 * tagged.Count(r => pick(r)!.Camelot == r.TagKey) / tagged.Count:F0}%, " +
-                $"same or a neighbour {100.0 * tagged.Count(r => CamelotCompatible(pick(r)!.Camelot, r.TagKey)) / tagged.Count:F0}%.");
-        }
-        var keyCounts = rows.Where(r => r.InProcess is { Camelot.Length: > 0 }).GroupBy(r => r.InProcess!.Camelot).OrderByDescending(g => g.Count()).Take(3)
-            .Select(g => $"{g.Key} ×{g.Count()}");
-        Console.WriteLine("Most common InProcess keys: " + string.Join(", ", keyCounts));
+        ReportKeys(rows);
 
         var bothBpm = rows.Where(r => r.Essentia is { Failed: false, Bpm: > 0 } && r.InProcess is { Bpm: > 0 }).ToList();
         if (bothBpm.Count > 0)
@@ -227,6 +237,83 @@ static class TempoKeyBench
             int inOnly = bothBpm.Count(r => !Acc1(r.Essentia!.Bpm, r.RekordboxBpm) && Acc1(r.InProcess!.Bpm, r.RekordboxBpm));
             Console.WriteLine($"BPM (Acc1) right in only one engine: Essentia only {essOnly}, InProcess only {inOnly}.");
         }
+    }
+
+    static readonly (string Name, Func<TrackRow, EngineResult?> Pick)[] KeyEngines =
+    [
+        ("Essentia", r => r.Essentia),
+        ("InProcess", r => r.InProcess),
+        ("KeyCNN", r => r.KeyCnn),
+    ];
+
+    /// <summary>
+    /// Key against each reference, on the tracks where every engine has a key (so the engines are
+    /// compared on the same tracks). No reference is checked by ear: a tag is often Beatport's or
+    /// Mixed In Key's, and Rekordbox's key is its own analysis (or a tag it took over).
+    /// </summary>
+    static void ReportKeys(List<TrackRow> rows)
+    {
+        Console.WriteLine("\nKey: exact = same key; MIREX = 1 exact, 0.5 fifth, 0.3 relative, 0.2 parallel; near = same or a neighbour on the Camelot wheel.");
+        var engines = KeyEngines.Where(e => rows.Any(r => HasKey(e.Pick(r)))).ToList();
+        foreach (var (refName, reference) in new (string, Func<TrackRow, string>)[] { ("Rekordbox key", r => r.RekordboxKey), ("file key tag", r => r.TagKey) })
+        {
+            var common = rows.Where(r => reference(r).Length > 0 && engines.All(e => HasKey(e.Pick(r)))).ToList();
+            if (common.Count == 0) continue;
+            Console.WriteLine($"\n  vs the {refName}, {common.Count} tracks");
+            Console.WriteLine($"  {"Engine",-10} {"exact",6} {"MIREX",6} {"near",6} {"fifth",6} {"rel",6} {"par",6} {"other",6}");
+            foreach (var (name, pick) in engines)
+            {
+                var kinds = common.Select(r => Relation(pick(r)!.Camelot, reference(r))).ToList();
+                double Pct(string kind) => 100.0 * kinds.Count(k => k == kind) / kinds.Count;
+                double mirex = kinds.Average(k => k switch { "exact" => 1.0, "fifth" => 0.5, "relative" => 0.3, "parallel" => 0.2, _ => 0.0 });
+                double near = 100.0 * common.Count(r => CamelotCompatible(pick(r)!.Camelot, reference(r))) / common.Count;
+                Console.WriteLine($"  {name,-10} {Pct("exact"),5:F0}% {100 * mirex,5:F1} {near,5:F0}% {Pct("fifth"),5:F0}% {Pct("relative"),5:F0}% {Pct("parallel"),5:F0}% {Pct("other"),5:F0}%");
+            }
+        }
+
+        var all = rows.Where(r => engines.All(e => HasKey(e.Pick(r)))).ToList();
+        for (int i = 0; i < engines.Count; i++)
+            for (int j = i + 1; j < engines.Count; j++)
+            {
+                var (a, pa) = engines[i];
+                var (b, pb) = engines[j];
+                Console.WriteLine($"{a} vs {b} on {all.Count} tracks: same {100.0 * all.Count(r => pa(r)!.Camelot == pb(r)!.Camelot) / Math.Max(1, all.Count):F0}%.");
+            }
+        foreach (var (name, pick) in engines)
+        {
+            var top = rows.Where(r => HasKey(pick(r))).GroupBy(r => pick(r)!.Camelot).OrderByDescending(g => g.Count()).Take(3).Select(g => $"{g.Key} ×{g.Count()}");
+            Console.WriteLine($"Most common {name} keys: {string.Join(", ", top)}; median {Median(rows.Where(r => HasKey(pick(r))).Select(r => pick(r)!.Seconds)):F2} s/track");
+        }
+    }
+
+    static bool HasKey(EngineResult? e) => e is { Failed: false, Camelot.Length: > 0 };
+
+    /// <summary>MIREX key relation of an estimate to a reference: exact, fifth (either way, same mode),
+    /// relative (same Camelot number), parallel (same tonic, other mode) or other.</summary>
+    static string Relation(string estimate, string reference)
+    {
+        if (estimate == reference) return "exact";
+        if (!TryCamelot(estimate, out int ne, out char le) || !TryCamelot(reference, out int nr, out char lr)) return "other";
+        int d = Math.Abs(ne - nr);
+        if (le == lr && (d == 1 || d == 11)) return "fifth";
+        if (ne == nr) return "relative";
+        // Parallel (C major 8B / C minor 5A): the minor is 3 steps anticlockwise of the major.
+        int majorNumber = le == 'B' ? ne : nr, minorNumber = le == 'A' ? ne : nr;
+        if ((majorNumber - minorNumber + 12) % 12 == 3) return "parallel";
+        return "other";
+    }
+
+    static Dictionary<string, string> LoadRekordboxKeys(string path)
+    {
+        var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            string? file = item.GetProperty("path").GetString();
+            string? camelot = SLSKDONET.Services.Export.KeyNotation.ToCamelot(item.GetProperty("key").GetString());
+            if (file is not null && camelot is not null) byName.TryAdd(Path.GetFileName(file.Replace('\\', '/')), camelot);
+        }
+        return byName;
     }
 
     static (double All, double Early, double Late, double Downbeats) BeatHits(TrackRow r, EngineResult e)
@@ -336,13 +423,13 @@ static class TempoKeyBench
     static void WriteCsv(List<TrackRow> rows, string path)
     {
         using var w = new StreamWriter(path);
-        w.WriteLine("file,rekordbox_bpm,essentia_bpm,inprocess_bpm,tag_key,essentia_key,inprocess_key,essentia_s,inprocess_s");
+        w.WriteLine("file,rekordbox_bpm,essentia_bpm,inprocess_bpm,tag_key,rekordbox_key,essentia_key,inprocess_key,keycnn_key,essentia_s,inprocess_s,keycnn_s");
         foreach (var r in rows.OrderBy(r => r.FileName))
             w.WriteLine(string.Join(",",
                 "\"" + r.FileName.Replace("\"", "\"\"") + "\"",
                 r.RekordboxBpm.ToString("F3"), r.Essentia?.Bpm.ToString("F3") ?? "", r.InProcess?.Bpm.ToString("F3") ?? "",
-                r.TagKey, r.Essentia?.Camelot ?? "", r.InProcess?.Camelot ?? "",
-                r.Essentia?.Seconds.ToString("F2") ?? "", r.InProcess?.Seconds.ToString("F2") ?? ""));
+                r.TagKey, r.RekordboxKey, r.Essentia?.Camelot ?? "", r.InProcess?.Camelot ?? "", r.KeyCnn?.Camelot ?? "",
+                r.Essentia?.Seconds.ToString("F2") ?? "", r.InProcess?.Seconds.ToString("F2") ?? "", r.KeyCnn?.Seconds.ToString("F2") ?? ""));
         Console.WriteLine($"Per-track CSV: {path}");
     }
 }
