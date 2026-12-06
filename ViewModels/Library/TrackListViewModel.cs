@@ -16,7 +16,7 @@ using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Views;
 using System.Reactive.Disposables;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Services.Audio;
 
 using System.Collections.Specialized;

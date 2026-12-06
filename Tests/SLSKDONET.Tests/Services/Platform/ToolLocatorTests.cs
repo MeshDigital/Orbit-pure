@@ -93,7 +93,7 @@ public sealed class ToolLocatorTests
     {
         var essentia = Path.Combine("/opt/orbit", "Tools", "linux-x64", "essentia_streaming_extractor_music");
         var fpcalc = Path.Combine("/usr/bin", "fpcalc");
-        var existing = new HashSet<string> { essentia, fpcalc };
+        var existing = new HashSet<string> { fpcalc };
 
         var locator = new DefaultToolLocator(
             baseDirectory: "/opt/orbit",
@@ -104,7 +104,6 @@ public sealed class ToolLocatorTests
             managedFfmpegPath: "",
             fileExists: existing.Contains);
 
-        Assert.Equal(essentia, locator.Locate(ExternalTool.Essentia));
         Assert.Equal(fpcalc, locator.Locate(ExternalTool.Fpcalc));
     }
 }

@@ -1,9 +1,14 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-namespace SLSKDONET.Data.Essentia;
+namespace SLSKDONET.Data.Analysis;
 
-// DTOs for mapping Essentia's JSON output
-public class EssentiaOutput
+/// <summary>
+/// Structured output produced by ORBIT's in-process audio analysis engine
+/// (<see cref="Services.AudioAnalysis.InProcessTempoKeyEngine"/>) for BPM, beat-grid,
+/// key, and low-level spectral/rhythm descriptors.
+/// </summary>
+public class TrackAnalysisOutput
 {
     [JsonPropertyName("rhythm")]
     public RhythmData? Rhythm { get; set; }
@@ -15,21 +20,21 @@ public class EssentiaOutput
     public LowLevelData? LowLevel { get; set; }
 
     [JsonPropertyName("highlevel")]
-    public HighLevelData? HighLevel { get; set; } // Phase 13C: AI Layer
+    public HighLevelData? HighLevel { get; set; }
 
     [JsonPropertyName("metadata")]
-    public EssentiaMetadata? Metadata { get; set; }
+    public TrackAnalysisMetadata? Metadata { get; set; }
 }
 
-public class EssentiaMetadata
+public class TrackAnalysisMetadata
 {
     [JsonPropertyName("audio_properties")]
-    public EssentiaAudioProperties? AudioProperties { get; set; }
+    public TrackAnalysisAudioProperties? AudioProperties { get; set; }
 
     public double Duration => AudioProperties?.Duration ?? 0;
 }
 
-public class EssentiaAudioProperties
+public class TrackAnalysisAudioProperties
 {
     [JsonPropertyName("length")]
     public double Duration { get; set; }
@@ -40,10 +45,6 @@ public class RhythmData
     [JsonPropertyName("bpm")]
     public float Bpm { get; set; }
 
-    // Not present in the current essentia_streaming_extractor_music build's output — always
-    // deserializes to 0. Kept for forward-compatibility with any Essentia build/profile that
-    // does emit it; BpmDetectionService.Detect falls back to BpmHistogramFirstPeakWeight
-    // (which this build DOES emit) whenever this is 0.
     [JsonPropertyName("bpm_confidence")]
     public float BpmConfidence { get; set; }
 
@@ -53,16 +54,12 @@ public class RhythmData
     [JsonPropertyName("onset_rate")]
     public float OnsetRate { get; set; }
 
-    // Phase 13A: BPM Drift Detection
     [JsonPropertyName("bpm_histogram")]
     public float[]? BpmHistogram { get; set; }
 
-    // Dominance (0-1 fraction of total histogram mass) of the winning BPM candidate — the real,
-    // always-populated confidence proxy this Essentia build provides for BPM stability.
     [JsonPropertyName("bpm_histogram_first_peak_weight")]
     public float BpmHistogramFirstPeakWeight { get; set; }
 
-    // Task 1.5: absolute beat positions in seconds from Essentia BeatTrackerMultiFeature
     [JsonPropertyName("beats_position")]
     public float[]? Ticks { get; set; }
 }
@@ -71,11 +68,10 @@ public class TonalData
 {
     [JsonPropertyName("key_edma")]
     public KeyData? KeyEdma { get; set; }
-    
+
     [JsonPropertyName("key_krumhansl")]
     public KeyData? KeyKrumhansl { get; set; }
 
-    // Phase 13C: Chord Extraction - Using JsonElement for flexibility since format varies
     [JsonPropertyName("chords_key")]
     public System.Text.Json.JsonElement? ChordsKey { get; set; }
 }
@@ -102,7 +98,7 @@ public class LowLevelData
 
     [JsonPropertyName("spectral_centroid")]
     public StatsData? SpectralCentroid { get; set; }
-    
+
     [JsonPropertyName("spectral_complexity")]
     public StatsData? SpectralComplexity { get; set; }
 
@@ -116,7 +112,6 @@ public class StatsData
     public float Mean { get; set; }
 }
 
-// Phase 13C: AI Layer - TensorFlow Model Outputs
 public class HighLevelData
 {
     [JsonPropertyName("voice_instrumental")]
@@ -224,10 +219,6 @@ public class ModelClasses
     public float Atonal { get; set; }
 }
 
-/// <summary>
-/// Output of the <c>emomusic-msd-musicnn-2.pb</c> regression model.
-/// Both values are on the Russell circumplex scale (1–9).
-/// </summary>
 public class EmoMusicData
 {
     [JsonPropertyName("all")]

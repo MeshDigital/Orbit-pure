@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Utils;
 
 namespace SLSKDONET.Services.AudioAnalysis;
@@ -46,15 +46,15 @@ public sealed class BpmDetectionService
     private const float HalfTimeCorrectionConfidencePenalty = 0.85f;
 
     /// <summary>
-    /// Extracts BPM from <paramref name="essentiaOutput"/> using histogram median smoothing
+    /// Extracts BPM from <paramref name="TrackAnalysisOutput"/> using histogram median smoothing
     /// and writes the result into <paramref name="target"/>.
     /// </summary>
-    public void Detect(EssentiaOutput essentiaOutput, AudioFeaturesEntity target)
+    public void Detect(TrackAnalysisOutput TrackAnalysisOutput, AudioFeaturesEntity target)
     {
-        ArgumentNullException.ThrowIfNull(essentiaOutput);
+        ArgumentNullException.ThrowIfNull(TrackAnalysisOutput);
         ArgumentNullException.ThrowIfNull(target);
 
-        var rhythm = essentiaOutput.Rhythm;
+        var rhythm = TrackAnalysisOutput.Rhythm;
         if (rhythm == null) return;
 
         float rawBpm = rhythm.Bpm;

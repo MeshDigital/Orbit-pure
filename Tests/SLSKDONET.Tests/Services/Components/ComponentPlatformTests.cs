@@ -41,27 +41,35 @@ public sealed class ComponentPlatformTests : IDisposable
     }
 
     [Fact]
-    public void TheIncludedModels_CanBeDownloadedAgain_FromOrbitsRelease()
+    public void EssentiaAndNonCommercialModels_AreRemovedFromCatalog()
     {
-        var catalog = Catalog("linux-x64");
+        var catalog = Catalog("win-x64");
 
-        var genre = catalog.Single(c => c.Id == "genre-models");
-        Assert.Equal(8, genre.Downloads.Count);
-        Assert.All(genre.Downloads, d => Assert.StartsWith(ComponentCatalog.OrbitAssetsBase, d.Url));
+        Assert.DoesNotContain(catalog, c => c.Id == "essentia");
+        Assert.DoesNotContain(catalog, c => c.Id == "genre-models");
         Assert.Single(catalog.Single(c => c.Id == "cue-detr").Downloads);
-        // The Essentia tool is a Windows build.
-        Assert.Empty(catalog.Single(c => c.Id == "essentia").Downloads);
-        Assert.Single(Catalog("win-x64").Single(c => c.Id == "essentia").Downloads);
+        Assert.StartsWith(ComponentCatalog.OrbitAssetsBase, catalog.Single(c => c.Id == "cue-detr").Downloads[0].Url);
     }
 
     [Fact]
-    public void AMissingIncludedModel_ShowsMissing_WithADownloadButton()
+    public void AMissingBundledComponent_ShowsMissing_WithADownloadButton()
     {
-        var genre = Catalog("win-x64").Single(c => c.Id == "genre-models");
-        var manager = new ComponentManager(new[] { genre });
+        var bundled = new ComponentDefinition
+        {
+            Id = "test-bundled",
+            Name = "Test model",
+            Purpose = "Test",
+            Unlocks = "Test",
+            Source = "Test",
+            Kind = ComponentKind.Bundled,
+            InstallDirectory = _dir,
+            Downloads = new[] { ComponentCatalog.CueDetrFile },
+            IsPresent = () => false,
+        };
+        var manager = new ComponentManager(new[] { bundled });
 
-        Assert.Equal(ComponentState.Missing, manager.StateOf(genre));
-        var row = new ComponentRowViewModel(genre, manager, null, a => a());
+        Assert.Equal(ComponentState.Missing, manager.StateOf(bundled));
+        var row = new ComponentRowViewModel(bundled, manager, null, a => a());
         Assert.True(row.ShowInstall);
         Assert.Equal("Missing", row.StatusText);
     }
@@ -94,12 +102,8 @@ public sealed class ComponentPlatformTests : IDisposable
     }
 
     [Fact]
-    public void DownloadedEssentiaAndFFmpeg_AreFoundByTheToolLocator()
+    public void DownloadedFFmpeg_IsFoundByTheToolLocator()
     {
-        var tools = Path.Combine(_dir, "tools");
-        var essentia = new DefaultToolLocator(baseDirectory: _dir, rid: "win-x64", isWindows: true, isMacOS: false, pathEnv: "", managedToolsDirectory: tools);
-        Assert.Contains(Path.Combine(tools, "essentia", "essentia_streaming_extractor_music.exe"), essentia.GetCandidatePaths(ExternalTool.Essentia));
-
         var linux = new DefaultToolLocator(baseDirectory: _dir, rid: "linux-x64", isWindows: false, isMacOS: false, pathEnv: "",
             managedFfmpegPath: Path.Combine(_dir, "ffmpeg", "ffmpeg"), fileExists: p => p == Path.Combine(_dir, "ffmpeg", "ffmpeg"));
         Assert.Equal(Path.Combine(_dir, "ffmpeg", "ffmpeg"), linux.Locate(ExternalTool.Ffmpeg));

@@ -21,7 +21,7 @@ using SLSKDONET.Services.AutoDownload;
 using SLSKDONET.Utils;
 using SLSKDONET.Services.Models;
 using SLSKDONET.Services.Downloads;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using Microsoft.EntityFrameworkCore;
 using SLSKDONET.Services.Repositories; // [NEW] Namespace
 using SLSKDONET.Services.IO; // Added explicit using

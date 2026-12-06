@@ -54,7 +54,7 @@ public sealed class AnalysisPipelineResult
     /// re-entry (onset-density spike, not just a gradual swell).</summary>
     public IReadOnlyList<double> StructuralStrippingReturnTimestamps { get; set; } = Array.Empty<double>();
 
-    // ── Essentia AI signals (fed in from EssentiaOutput when available) ───
+    // ── Essentia AI signals (fed in from TrackAnalysisOutput when available) ───
     /// <summary>0–1. From Essentia HighLevel voice_instrumental model. >0.7 = likely instrumental section.</summary>
     public float EssentiaInstrumentalProbability { get; set; } = 0.5f;
 

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 
 namespace SLSKDONET.Services.Embeddings;
 
@@ -20,12 +20,12 @@ public interface IEmbeddingExtractionService
     Task<bool> SyncEmbeddingAsync(string trackHash, CancellationToken ct = default);
 
     /// <summary>
-    /// Parses an <see cref="EssentiaOutput"/> DTO and returns the best available
+    /// Parses an <see cref="TrackAnalysisOutput"/> DTO and returns the best available
     /// float[] embedding — discogs-effnet activation array if present, otherwise
     /// a synthesised low-level feature vector.  Returns <c>null</c> if nothing useful
     /// can be extracted.
     /// </summary>
-    float[]? ExtractFromEssentiaOutput(EssentiaOutput output);
+    float[]? ExtractFromEssentiaOutput(TrackAnalysisOutput output);
 
     /// <summary>
     /// Builds a section-specific embedding from the best available track embedding plus

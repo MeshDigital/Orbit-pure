@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NWaves.Transforms;
 using NWaves.Windows;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Engine.Analysis;
 
 namespace SLSKDONET.Services.AudioAnalysis;
@@ -11,7 +11,7 @@ namespace SLSKDONET.Services.AudioAnalysis;
 /// <summary>
 /// In-process BPM / key / beat-grid / rhythm descriptor extraction using NWaves FFT over NAudio-decoded
 /// PCM. This is the "NWaves/NAudio profile" alternative to the Essentia CLI: it produces the same
-/// <see cref="EssentiaOutput"/> shape the rest of the pipeline consumes, so
+/// <see cref="TrackAnalysisOutput"/> shape the rest of the pipeline consumes, so
 /// <see cref="BpmDetectionService"/>, <see cref="KeyDetectionService"/> and
 /// <see cref="BeatgridDetectionService"/> run unchanged on its result.
 ///
@@ -44,21 +44,21 @@ public sealed class InProcessTempoKeyEngine
     private readonly SpectralFluxNoveltyEngine _novelty = new();
 
     /// <summary>
-    /// Analyses a mono PCM buffer and returns an <see cref="EssentiaOutput"/>-shaped result. Returns
+    /// Analyses a mono PCM buffer and returns an <see cref="TrackAnalysisOutput"/>-shaped result. Returns
     /// an empty output (no rhythm/tonal/lowlevel) when the signal is too short to analyse, so callers
     /// degrade the same way they do when the Essentia binary is absent.
     /// </summary>
-    public EssentiaOutput Analyze(float[] mono, int sampleRate, double durationSeconds)
+    public TrackAnalysisOutput Analyze(float[] mono, int sampleRate, double durationSeconds)
     {
         if (mono is null || mono.Length < FftSize || sampleRate <= 0)
-            return new EssentiaOutput();
+            return new TrackAnalysisOutput();
 
         // Near-silent input (blank/corrupt file) has no tempo or key to detect.
         double rmsSq = 0;
         for (int i = 0; i < mono.Length; i++)
             rmsSq += (double)mono[i] * mono[i];
         if (Math.Sqrt(rmsSq / mono.Length) < 1e-6)
-            return new EssentiaOutput();
+            return new TrackAnalysisOutput();
 
         // The structural novelty curve (100 ms Gaussian) still drives onset rate and danceability;
         // tempo and phase use a sharper onset envelope, because that smoothing blurs beats at DnB
@@ -77,7 +77,7 @@ public sealed class InProcessTempoKeyEngine
         var ticks = SynthesiseBeats(durationSeconds, bpm, phase);
         (float centroid, float complexity, float rms, float dynamicComplexity) = ComputeLowLevel(mono, sampleRate);
 
-        return new EssentiaOutput
+        return new TrackAnalysisOutput
         {
             Rhythm = new RhythmData
             {

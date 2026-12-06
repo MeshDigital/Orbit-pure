@@ -188,26 +188,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory Condition="'$(Configuration)'=='Release'">Never</CopyToPublishDirectory>
     </Content>
-    <!-- Runtime-only Tools assets (#696): explicit allowlist so developer scripts (reset-database.ps1,
-         analyze.ps1, ORBIT.iss, packaging/, StemBench/, cue-detr/, etc.) are never shipped to users.
-         cue-detr.onnx (159 MB) is an optional download via Settings → Components. -->
-    <Content Include="Tools\essentia_streaming_extractor_music.exe">
-      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="Tools\Essentia\profile.yaml">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="Tools\Essentia\models\*.onnx" Exclude="Tools\Essentia\models\cue-detr.onnx">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="Tools\Essentia\models\*.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
+    <!-- Runtime-only Tools assets (#696, #700): explicit allowlist so developer scripts are never
+         shipped to users. Essentia binary and non-commercial UPF models were removed in #700;
+         cue-detr.onnx (159 MB, MIT) and CLAP (Apache-2.0) are optional downloads via Settings → Components. -->
     <!-- MusicalKeyCNN key detection (#698), 1.9 MB, MIT (see THIRD-PARTY-NOTICES.md). -->
     <Content Include="Tools\Models\musicalkeycnn.onnx;Tools\Models\musicalkeycnn.LICENSE.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

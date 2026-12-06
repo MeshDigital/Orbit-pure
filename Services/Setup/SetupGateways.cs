@@ -380,26 +380,19 @@ public sealed class LibraryFolderSetupGateway : ILibraryFolderSetupGateway
     }
 }
 
-/// <summary>Which bundled analysis models are present (they ship in Tools/Essentia/models; there is no download step).</summary>
+/// <summary>Which bundled analysis models are present (they ship in Tools/Models).</summary>
 public static class AnalysisModelInventory
 {
     public static readonly IReadOnlyList<(string File, string Purpose)> CoreModels = new[]
     {
-        ("discogs-effnet-bsdynamic-1.onnx", "audio embeddings"),
-        ("mtg_jamendo_genre-discogs-effnet-1.onnx", "genre"),
-        ("mood_happy-discogs-effnet-1.onnx", "mood"),
-        ("mood_sad-discogs-effnet-1.onnx", "mood"),
-        ("mood_relaxed-discogs-effnet-1.onnx", "mood"),
-        ("mood_party-discogs-effnet-1.onnx", "mood"),
-        ("mood_aggressive-discogs-effnet-1.onnx", "mood"),
+        ("musicalkeycnn.onnx", "key detection"),
     };
 
     public static string ModelsDirectory(string? baseDirectory = null) =>
-        Path.Combine(baseDirectory ?? AppContext.BaseDirectory, "Tools", "Essentia", "models");
+        SLSKDONET.Services.Components.ModelFiles.BundledDirectory(baseDirectory);
 
     public static AnalysisModelStatus Check(string? baseDirectory = null)
     {
-        // Bundled with ORBIT, or downloaded again from Settings → Components.
         var missing = CoreModels.Where(m => !SLSKDONET.Services.Components.ModelFiles.Exists(m.File, baseDirectory)).Select(m => m.File).ToList();
         return new AnalysisModelStatus(CoreModels.Count - missing.Count, CoreModels.Count, missing);
     }

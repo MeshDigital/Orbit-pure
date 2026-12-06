@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 
 namespace SLSKDONET.Services.AudioAnalysis;
 
@@ -37,12 +37,12 @@ public sealed class CuePointDetectionService
     /// </summary>
     /// <param name="trackUniqueHash">Track identity (content hash).</param>
     /// <param name="features">Audio features already stored for the track.</param>
-    /// <param name="essentiaOutput">Optional — used to refine onset density if available.</param>
+    /// <param name="TrackAnalysisOutput">Optional — used to refine onset density if available.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public async Task<IReadOnlyList<CuePointEntity>> DetectAndPersistAsync(
         string trackUniqueHash,
         AudioFeaturesEntity features,
-        EssentiaOutput? essentiaOutput,
+        TrackAnalysisOutput? TrackAnalysisOutput,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -57,7 +57,7 @@ public sealed class CuePointDetectionService
         }
 
         // ── 1. Build energy curve from features ───────────────────────────
-        float[] energyCurve = BuildEnergyCurve(trackUniqueHash, features, essentiaOutput);
+        float[] energyCurve = BuildEnergyCurve(trackUniqueHash, features, TrackAnalysisOutput);
 
         // ── 2. Run structural analysis ────────────────────────────────────
         var result = StructuralAnalysisEngine.Analyze(
@@ -98,7 +98,7 @@ public sealed class CuePointDetectionService
     /// drop detector can only "find" a drop at its artificial edges. Real variance is
     /// what makes drop/phrase detection actually work.
     /// </summary>
-    private float[] BuildEnergyCurve(string trackUniqueHash, AudioFeaturesEntity f, EssentiaOutput? output)
+    private float[] BuildEnergyCurve(string trackUniqueHash, AudioFeaturesEntity f, TrackAnalysisOutput? output)
     {
         if (!string.IsNullOrWhiteSpace(f.EnergyCurveJson) && f.EnergyCurveJson != "[]")
         {
@@ -123,7 +123,7 @@ public sealed class CuePointDetectionService
     /// A flat curve modulated only by a single scalar can't represent an actual drop —
     /// this exists purely so downstream code always has a non-empty curve to work with.
     /// </summary>
-    private static float[] BuildSyntheticEnergyCurve(AudioFeaturesEntity f, EssentiaOutput? output)
+    private static float[] BuildSyntheticEnergyCurve(AudioFeaturesEntity f, TrackAnalysisOutput? output)
     {
         double duration   = f.TrackDuration;
         double windowSecs = StructuralAnalysisEngine.EnergyWindowSeconds;

@@ -10,7 +10,6 @@ namespace SLSKDONET.Services.Platform;
 public enum ExternalTool
 {
     Ffmpeg,
-    Essentia,
     Fpcalc,
     Curl,
 }
@@ -124,15 +123,6 @@ public sealed class DefaultToolLocator : IToolLocator
             foreach (var name in names)
                 candidates.Add(Path.Combine(_managedToolsDirectory, "chromaprint", name));
         }
-        else if (tool == ExternalTool.Essentia)
-        {
-            foreach (var name in names)
-                candidates.Add(Path.Combine(_baseDirectory, "Tools", "essentia", name));
-            // Downloaded again from Settings → Components.
-            if (!string.IsNullOrWhiteSpace(_managedToolsDirectory))
-                foreach (var name in names)
-                    candidates.Add(Path.Combine(_managedToolsDirectory, "essentia", name));
-        }
         else if (tool == ExternalTool.Curl && _isWindows && !string.IsNullOrWhiteSpace(_systemDirectory))
         {
             // Windows 10 1803+ ships curl.exe in System32
@@ -179,8 +169,6 @@ public sealed class DefaultToolLocator : IToolLocator
     {
         (ExternalTool.Ffmpeg, true) => ["ffmpeg.exe"],
         (ExternalTool.Ffmpeg, false) => ["ffmpeg"],
-        (ExternalTool.Essentia, true) => ["essentia_streaming_extractor_music.exe", "streaming_extractor_music.exe"],
-        (ExternalTool.Essentia, false) => ["essentia_streaming_extractor_music", "streaming_extractor_music"],
         (ExternalTool.Fpcalc, true) => ["fpcalc.exe"],
         (ExternalTool.Fpcalc, false) => ["fpcalc"],
         (ExternalTool.Curl, true) => ["curl.exe"],

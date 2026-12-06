@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Models;
 
 namespace SLSKDONET.Services.AudioAnalysis;
@@ -22,7 +22,7 @@ namespace SLSKDONET.Services.AudioAnalysis;
 /// </summary>
 public class HarmonicAnalysisService
 {
-    public virtual HarmonicVector BuildHarmonicVector(EssentiaOutput? output, AudioFeaturesEntity features)
+    public virtual HarmonicVector BuildHarmonicVector(TrackAnalysisOutput? output, AudioFeaturesEntity features)
     {
         ArgumentNullException.ThrowIfNull(features);
 

@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Data.Entities;
-using SLSKDONET.Data.Essentia;
+using SLSKDONET.Data.Analysis;
 using SLSKDONET.Models;
 using SLSKDONET.Services.AudioAnalysis;
 using Xunit;
@@ -217,14 +217,14 @@ public class TrackFingerprintBuilderTests
         };
     }
 
-    private static EssentiaOutput CreateEssentiaFixture()
+    private static TrackAnalysisOutput CreateEssentiaFixture()
     {
         var histogram = new float[16];
         histogram[4] = 10f;
         histogram[5] = 3f;
         histogram[6] = 1f;
 
-        return new EssentiaOutput
+        return new TrackAnalysisOutput
         {
             Rhythm = new RhythmData
             {
