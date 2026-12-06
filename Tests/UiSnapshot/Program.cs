@@ -264,66 +264,7 @@ static void Vault(string output, string temp, int width, int height)
         Thread.Sleep(300);
         Pump();
     }, path2: Path.Combine(output, "vault-5-selected-playlists.png"));
-
-    // Gig edits (#632 phase 2): the laptop restored from this Vault and edited at a gig...
-    var gigDir = Path.Combine(temp, "gig");
-    Directory.CreateDirectory(gigDir);
-    var seeded = Path.Combine(gigDir, "seed.db");
-    var sqlite = new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={seeded};Pooling=False").Options;
-    using (var db = new AppDbContext(sqlite))
-    {
-        db.Database.EnsureCreated();
-        var playlist = Guid.NewGuid();
-        db.Projects.Add(new PlaylistJobEntity { Id = playlist, SourceTitle = "Saturday warm-up", SourceType = "User", DestinationFolder = string.Empty });
-        var tracks = new[] { ("Bicep", "Glue"), ("Overmono", "So U Kno"), ("Fred again..", "Delilah"), ("Floating Points", "LesAlpx") };
-        for (int i = 0; i < tracks.Length; i++)
-        {
-            db.LibraryEntries.Add(new LibraryEntryEntity { UniqueHash = $"g{i}", Artist = tracks[i].Item1, Title = tracks[i].Item2, FilePath = $@"C:\Music\{i}.flac", Format = "flac" });
-            db.AudioFeatures.Add(new AudioFeaturesEntity { TrackUniqueHash = $"g{i}", Bpm = 130f, BeatGridJson = "[0.5,0.96]", DownbeatOffsetSeconds = 0.5, GridSource = "Analysis" });
-            db.PlaylistTracks.Add(new PlaylistTrackEntity { Id = Guid.NewGuid(), PlaylistId = playlist, TrackUniqueHash = $"g{i}", Artist = "", Title = "", Album = "", SortOrder = i });
-        }
-        db.SaveChanges();
-    }
-    SqliteConnection.ClearAllPools();
-    string GigCopy(string name)
-    {
-        var dir = Path.Combine(gigDir, name);
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, "library.db");
-        File.Copy(seeded, path, overwrite: true);
-        return path;
-    }
-    void GigSql(string db, string sql)
-    {
-        using var c = new SqliteConnection($"Data Source={db};Pooling=False");
-        c.Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = sql;
-        cmd.ExecuteNonQuery();
-    }
-    var laptopDb = GigCopy("laptop");
-    VaultGigEditService.KeepBase(laptopDb, laptopDb, Path.Combine(vaultRoot, VaultService.SnapshotFile));
-    GigSql(laptopDb, "UPDATE LibraryEntries SET Rating = 5, ManualEnergy = 8 WHERE UniqueHash = 'g0'; UPDATE LibraryEntries SET Rating = 2 WHERE UniqueHash = 'g1';"
-        + "UPDATE audio_features SET Bpm = 65, GridSource = 'User', GridVerified = 1 WHERE TrackUniqueHash = 'g2';"
-        + "UPDATE PlaylistTracks SET SortOrder = 9 WHERE TrackUniqueHash = 'g0';");
-    var laptopState = new VaultLocalState(Path.Combine(gigDir, "laptop", "vault-device.json"), NullLogger<VaultLocalState>.Instance);
-    laptopState.RememberVault(vaultRoot);
-    var laptopGig = new VaultGigEditService(laptopState, new NoApplier(), NullLogger<VaultGigEditService>.Instance, () => laptopDb);
-    vm = new VaultViewModel(new VaultService(factory, laptopState, NullLogger<VaultService>.Instance), laptopState, Null<IDialogService>(),
-        NullLogger<VaultViewModel>.Instance, null, () => laptopDb, driveCopy: null, gigEdits: laptopGig);
-    Snap(new VaultPage(vm), vm.LoadAsync(), Path.Combine(output, "vault-5-laptop-edits.png"), width, height);
-    laptopGig.SendAsync(vaultRoot).GetAwaiter().GetResult();
-
-    // ...and the main computer, which rated one of the same tracks meanwhile, reviews them.
-    var mainDb = GigCopy("main");
-    GigSql(mainDb, "UPDATE LibraryEntries SET Rating = 4 WHERE UniqueHash = 'g1';");
-    var mainGig = new VaultGigEditService(local, new NoApplier(), NullLogger<VaultGigEditService>.Instance, () => mainDb);
-    vm = new VaultViewModel(vault, local, Null<IDialogService>(), NullLogger<VaultViewModel>.Instance, null, () => mainDb, driveCopy: null, gigEdits: mainGig);
-    page = new VaultPage(vm);
-    Snap(page, vm.LoadAsync(), null, width, height, after: () => Wait(vm.GigEdits!.ReviewCommand.ExecuteAsync(null)),
-        path2: Path.Combine(output, "vault-6-review-edits.png"));
 }
-
 
 /// <summary>Settings → Components with this PC's real catalog (sandbox profile), then a download that fails.</summary>
 static void Components(string output, string temp, int width, int height)
@@ -474,9 +415,4 @@ sealed class NotFoundHandler : System.Net.Http.HttpMessageHandler
 {
     protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken ct) =>
         Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
-}
-
-sealed class NoApplier : IGigEditApplier
-{
-    public Task<string?> ApplyAsync(GigEdit edit, CancellationToken ct) => Task.FromResult<string?>(null);
 }
