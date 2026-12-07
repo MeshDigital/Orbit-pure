@@ -60,7 +60,7 @@ public class AudioFileFormatTests
     [Theory]
     [InlineData(0, true, true)]      // unknown width: full toolbar
     [InlineData(1200, true, true)]
-    [InlineData(700, false, true)]   // quality chips move into the Filters menu
+    [InlineData(900, false, true)]   // quality chips move into the More filters menu
     [InlineData(320, false, false)]  // status segment too; search narrows
     public void Toolbar_MovesWhatDoesNotFitIntoTheFiltersMenu(double width, bool tierChips, bool statusSegment)
     {

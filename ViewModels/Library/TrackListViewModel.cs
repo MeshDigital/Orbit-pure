@@ -973,7 +973,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     private (bool TierChips, bool StatusSegment) _toolbar = (true, true);
     public bool ShowTierChips => _toolbar.TierChips;
     public bool ShowStatusSegment => _toolbar.StatusSegment;
-    public bool ShowFilterMenu => !_toolbar.TierChips;
+    public bool ShowTierFiltersInMenu => !_toolbar.TierChips;
     public bool IsToolbarNarrow => !_toolbar.StatusSegment;
 
     private void RefitToolbar()
@@ -983,7 +983,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         _toolbar = fitted;
         this.RaisePropertyChanged(nameof(ShowTierChips));
         this.RaisePropertyChanged(nameof(ShowStatusSegment));
-        this.RaisePropertyChanged(nameof(ShowFilterMenu));
+        this.RaisePropertyChanged(nameof(ShowTierFiltersInMenu));
         this.RaisePropertyChanged(nameof(IsToolbarNarrow));
     }
 
