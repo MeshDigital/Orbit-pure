@@ -1103,17 +1103,19 @@
 
         <!-- ═══ Status line + optional AI models hint ═══ -->
         <StackPanel Grid.Column="1" Grid.Row="3">
-            <Border Padding="24,5" Background="{StaticResource BrushBg2}"
-                    BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0"
+            <Border Classes="callout info" Margin="24,4,24,4"
                     IsVisible="{Binding ShowOptionalModelsHint}">
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                    <TextBlock Grid.Column="0" Classes="caption" Text="{Binding OptionalModelsHintText}"
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
+                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                              Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding OptionalModelsHintText}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
-                    <Button Grid.Column="1" Classes="ghost small" Content="Download in Components…"
-                            VerticalAlignment="Center" Margin="0,0,6,0"
+                    <Button Grid.Column="2" Classes="ghost small" Content="Download in Components…"
+                            VerticalAlignment="Center" Margin="0,0,8,0"
                             Command="{Binding GetStemModelCommand}"
                             ToolTip.Tip="Open Settings → Components to download optional AI models"/>
-                    <Button Grid.Column="2" Classes="icon small" VerticalAlignment="Center"
+                    <Button Grid.Column="3" Classes="icon small" VerticalAlignment="Center"
                             Command="{Binding DismissOptionalModelsHintCommand}"
                             ToolTip.Tip="Dismiss for this session">
                         <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
