@@ -118,7 +118,8 @@ public class ImportSourcesProvidersTests : IDisposable
             NullLogger<SoundCloudImportProvider>.Instance);
 
         Assert.True(provider.CanHandle("https://soundcloud.com/dj/sets/rooftop-breaks"));
-        Assert.False(provider.CanHandle("https://soundcloud.com/dj/single-track"));
+        Assert.True(provider.CanHandle("https://soundcloud.com/dj/single-track"));
+        Assert.False(provider.CanHandle("https://soundcloud.com/discover"));
 
         var result = await provider.ImportAsync("https://soundcloud.com/dj/sets/rooftop-breaks");
         Assert.True(result.Success);
