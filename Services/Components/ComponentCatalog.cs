@@ -72,12 +72,25 @@ public static class ComponentCatalog
     /// Optional ORBIT-hosted model downloads (hashes taken from published assets).
     /// </summary>
     internal const string OrbitAssetsBase = "https://github.com/MeshDigital/Orbit-pure/releases/download/models-2026-11-30/";
+    internal const string OrbitAssets20261207Base = "https://github.com/MeshDigital/Orbit-pure/releases/download/models-2026-12-07/";
 
     private static ComponentDownload OrbitAsset(string file, long size, string sha, bool executable = false) =>
         new(OrbitAssetsBase + file, sha, size, file, Executable: executable);
 
+    private static ComponentDownload OrbitAsset20261207(string file, long size, string sha) =>
+        new(OrbitAssets20261207Base + file, sha, size, file);
+
     internal static readonly ComponentDownload CueDetrFile =
         OrbitAsset("cue-detr.onnx", 166_730_503, "0dccc9cccea14a7e1b77aabd672d5659d62b9b2f76ac13e3177e83b6784f3dca");
+
+    internal static readonly ComponentDownload HtDemucsGpuFile =
+        OrbitAsset20261207(DemucsModelManager.HtDemucsExtStftFileName, 174_266_642, "90d6bfc061e066b060e875a22721993419e67b89faaa2976d30c576f4778fef1");
+
+    internal static readonly ComponentDownload[] ClapModelFiles =
+    {
+        OrbitAsset20261207("clap_htsat_audio_fp32.onnx", 117_317_984, "fce1757c6bbf2812c93b378008804ea48b004a15af87a8fb6c03a06b78216192"),
+        OrbitAsset20261207("clap_text_prototypes.json", 98_302, "5c4b8b165dfa81489dde3662b3b6137713e09a72109b8a5d0b558f63f168827e"),
+    };
 
     /// <summary>FFmpeg 9.1 for macOS and Linux (martin-riedl.de builds, downloaded and hashed 2026-11-30); Windows uses FfmpegInstallerService.</summary>
     internal static readonly IReadOnlyDictionary<string, ComponentDownload> FfmpegUnix = new Dictionary<string, ComponentDownload>
@@ -138,6 +151,19 @@ public static class ComponentCatalog
             },
             new()
             {
+                Id = "stems-gpu",
+                Name = "Stem separation · GPU fast",
+                Purpose = "GPU-accelerated stem separation (external-STFT HTDemucs for DirectML).",
+                Unlocks = "Fast vocal detection and Edit Lab stems (~5.6x faster on GPU; used automatically when installed)",
+                Source = "Demucs v4 htdemucs (Meta, MIT); external-STFT ONNX export by ORBIT",
+                Estimate = "About 10 seconds per 4-minute track on a GPU",
+                Kind = ComponentKind.Download,
+                InstallDirectory = ModelsDirectory,
+                Downloads = new[] { HtDemucsGpuFile },
+                IsPresent = () => DemucsSet(dir => ModelFile(dir, DemucsModelManager.HtDemucsExtStftFileName)),
+            },
+            new()
+            {
                 Id = "stems-standard",
                 Name = "Stem separation · standard",
                 Purpose = "Splits a track into vocals, drums, bass and other.",
@@ -174,6 +200,20 @@ public static class ComponentCatalog
                 Downloads = Fpcalc.TryGetValue(tools.CurrentRid, out var fp) ? new[] { fp } : Array.Empty<ComponentDownload>(),
                 IsPresent = () => tools.IsAvailable(ExternalTool.Fpcalc),
                 ManualHint = "No build for this platform: install Chromaprint (fpcalc) with your package manager.",
+            },
+            new()
+            {
+                Id = "clap-genre",
+                Name = "AI genre, mood & similarity (CLAP)",
+                Purpose = "Listens to a track and estimates genre, mood and similar tracks.",
+                Unlocks = "Genre and mood bars, similar tracks, the Genre view",
+                Source = "LAION CLAP (laion/clap-htsat-unfused, Apache-2.0); audio-only ONNX export by ORBIT",
+                Estimate = "Under 1 second per track",
+                Kind = ComponentKind.Download,
+                InstallDirectory = ModelsDirectory,
+                Downloads = ClapModelFiles,
+                RestartToUse = true,
+                IsPresent = () => ClapModelFiles.All(f => ModelFiles.Exists(f.TargetFileName, baseDir)),
             },
             new()
             {

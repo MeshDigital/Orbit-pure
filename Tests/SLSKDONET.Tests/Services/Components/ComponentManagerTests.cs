@@ -158,7 +158,7 @@ public sealed class ComponentManagerTests : IDisposable
         foreach (var rid in new[] { "win-x64", "osx-arm64", "osx-x64", "linux-x64", "linux-arm64" })
             Assert.True(ComponentCatalog.Fpcalc.ContainsKey(rid), rid);
         // Every dependency is listed, bundled ones included, so none is invisible (Essentia removed in #700).
-        Assert.Equal(new[] { "ffmpeg", "stems-standard", "stems-hq", "fpcalc", "cue-detr" }, catalog.Select(c => c.Id));
+        Assert.Equal(new[] { "ffmpeg", "stems-gpu", "stems-standard", "stems-hq", "fpcalc", "clap-genre", "cue-detr" }, catalog.Select(c => c.Id));
     }
 
     [Fact]

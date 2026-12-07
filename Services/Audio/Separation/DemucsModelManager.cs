@@ -82,6 +82,7 @@ public sealed class DemucsModelManager
         ["htdemucs_ft_other.onnx"] = "90E11806C1BB558CA9D9C7E909D28A2854F7F217982E90482DBED6442513DAAD",
         ["htdemucs_ft_vocals.onnx"] = "8C5D5E2DA1F27050240BB80236673307EE3B40D4B064066D9350F4D64BFD544D",
         ["htdemucs.onnx"] = "68D0BF16428EF66E692CDFF8A9CCF28F1EF3F69440D57E58605A4CC55FCC5E74",
+        ["htdemucs_ext_stft.onnx"] = "90D6BFC061E066B060E875A22721993419E67B89FAAA2976D30C576F4778FEF1",
     };
 
     /// <summary>Pin for the legacy <see cref="ModelFileName"/>; none was ever published.</summary>
