@@ -63,7 +63,9 @@ public static class FirstRunDetector
     //      Back/Forward page history, and the 48 kHz crackle + limiter fixes, so beta testers who saw 21 see it too.
     // 23 = Components (Settings + the wizard's new Downloads step, offered to upgraders too), downloadable stem
     //      separation models, shuffle Auto-Mix, Transitions fixes, Workstation retired, Backup/Intake additions.
-    public const int CurrentSetupVersion = 23;
+    // 24 = Essentia removed (#700); optional GPU Stems (htdemucs_ext_stft) & LAION CLAP (genre/mood/similarity)
+    //      published in Settings -> Components, so upgraders are prompted clearly to download recommended AI models.
+    public const int CurrentSetupVersion = 24;
 
     /// <param name="fallbackDownloadDirectory">
     /// The folder ORBIT fills in when config.ini has none (<see cref="Configuration.AppConfig.FallbackDownloadDirectory"/>).
