@@ -419,6 +419,20 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         ? Utils.NumFormat.Ui($"{seconds:0.#} s · ≈{bars:0.#} bars")
         : "—";
 
+    private bool _optionalModelsHintDismissed;
+    private string? _optionalModelsHintText;
+    public string? OptionalModelsHintText
+    {
+        get => _optionalModelsHintText;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _optionalModelsHintText, value);
+            this.RaisePropertyChanged(nameof(ShowOptionalModelsHint));
+        }
+    }
+    public bool ShowOptionalModelsHint => !_optionalModelsHintDismissed && !string.IsNullOrEmpty(_optionalModelsHintText);
+    public ReactiveCommand<Unit, Unit> DismissOptionalModelsHintCommand { get; }
+
     private bool _showEnergyCurve;
     public bool ShowEnergyCurve
     {
@@ -1338,6 +1352,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _lyricsService = lyricsService;
         MeasureVocalsCommand = ReactiveCommand.Create(() => { if (TrackHash is { Length: > 0 } hash) StartVocalMeasurement(hash); });
         GetStemModelCommand = ReactiveCommand.Create(() => _eventBus?.Publish(new NavigateToPageEvent("Settings")));
+        DismissOptionalModelsHintCommand = ReactiveCommand.Create(() =>
+        {
+            _optionalModelsHintDismissed = true;
+            this.RaisePropertyChanged(nameof(ShowOptionalModelsHint));
+        });
+        OptionalModelsHintText = SLSKDONET.Services.Components.OptionalModelsAdvisor.BuildCueForgeRecommendation();
         EnableLyricsCommand = ReactiveCommand.Create(EnableLyrics);
         RetryLyricsCommand = ReactiveCommand.Create(() => { _lyricsHash = null; CanRetryLyrics = false; RefreshLyrics(); });
         _cueService = cueService;

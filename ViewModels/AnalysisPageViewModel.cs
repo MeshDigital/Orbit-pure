@@ -375,6 +375,24 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
 
     public bool CanScanIntegrity => !_isIntegrityScanRunning && _corruptionScanService is not null;
 
+    // ── Optional AI models recommendation banner ─────────────────────────────
+    private bool _optionalModelsBannerDismissed;
+    private string? _optionalModelsBannerText;
+
+    public string? OptionalModelsBannerText
+    {
+        get => _optionalModelsBannerText;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _optionalModelsBannerText, value);
+            this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
+        }
+    }
+
+    public bool ShowOptionalModelsBanner => !_optionalModelsBannerDismissed && !string.IsNullOrEmpty(_optionalModelsBannerText);
+    public ReactiveCommand<Unit, Unit> OpenComponentsSettingsCommand { get; private set; } = null!;
+    public ReactiveCommand<Unit, Unit> DismissOptionalModelsBannerCommand { get; private set; } = null!;
+
     // ── Remediation state ────────────────────────────────────────────────────
     public ReactiveCommand<Unit, Unit> FixAllIssuesCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> FixCorruptCommand   { get; private set; } = null!;
@@ -527,6 +545,13 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         ClearPerformanceProbeHistoryCommand = ReactiveCommand.Create(ClearPerformanceProbeHistory);
         SetPaneModeCommand = ReactiveCommand.Create<AnalysisPaneMode>(SetPaneMode);
         RetryLoadLibraryCommand = ReactiveCommand.CreateFromTask(LoadLibraryAsync);
+        OpenComponentsSettingsCommand = ReactiveCommand.Create(() => { _eventBus?.Publish(new NavigateToPageEvent("Settings")); });
+        DismissOptionalModelsBannerCommand = ReactiveCommand.Create(() =>
+        {
+            _optionalModelsBannerDismissed = true;
+            this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
+        });
+        OptionalModelsBannerText = SLSKDONET.Services.Components.OptionalModelsAdvisor.BuildAnalysisRecommendation();
 
         var canScan = this.WhenAnyValue(x => x.CanScanIntegrity);
         ScanLibraryIntegrityCommand = ReactiveCommand.CreateFromTask(ScanLibraryIntegrityAsync, canScan);

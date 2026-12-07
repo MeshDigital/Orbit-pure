@@ -527,11 +527,11 @@ public sealed class ComponentsStepViewModel : SetupStepViewModel
 
     public SLSKDONET.ViewModels.Components.ComponentsViewModel Components { get; }
 
-    public override string Title => "Downloads";
+    public override string Title => "Optional AI models & tools";
     public override string ShortTitle => "Downloads";
-    public override string Subtitle => "Optional extras. Download what you want now, or any time later in Settings → Components.";
+    public override string Subtitle => "ORBIT ships lean so updates stay fast. Optional AI models (LAION CLAP for genre/mood/similarity, GPU Stems for vocals & Edit Lab, CUE-DETR for AI cues) are recommended to enhance accuracy — download them once here, or any time in Settings → Components.";
     public override bool CanSkip => true;
-    public override string? SkipNote => "Everything here can be downloaded later in Settings → Components.";
+    public override string? SkipNote => "Optional AI models can be downloaded any time later in Settings → Components.";
 
     public override void OnShown() => Components.RefreshAll();
 
