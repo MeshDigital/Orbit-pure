@@ -55,6 +55,9 @@
                     <PathIcon Data="{StaticResource icon_more}"/>
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="Export Rejects &amp; Suspicious as CSV…" Command="{Binding ExportIssuesCsvCommand}"
+                                      ToolTip.Tip="Save a CSV list of broken, fake-lossless, low-bitrate and short files from this session"/>
+                            <Separator/>
                             <MenuItem Header="Close this session" Command="{Binding CloseSessionCommand}"
                                       ToolTip.Tip="Finish with this drive. Files already added stay in your library."/>
                         </MenuFlyout>
@@ -381,8 +384,13 @@
                                     <TextBlock Text="{Binding LaneText}"/>
                                 </Border>
                                 <Grid Grid.Column="5" ColumnDefinitions="*,Auto" Margin="0,0,8,0">
-                                    <TextBlock Classes="caption" Text="{Binding ReasonText}" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReasonText}"/>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Classes="caption" Text="{Binding ReasonText}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReasonText}"/>
+                                        <TextBlock Classes="caption accent" Text="{Binding TagCleanupPreview}"
+                                                   IsVisible="{Binding HasTagCleanupPreview}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TagCleanupPreview}"/>
+                                    </StackPanel>
                                     <Button Grid.Column="1" Classes="icon" Command="{Binding CompareCommand}" IsVisible="{Binding CanCompare}"
                                             VerticalAlignment="Center" ToolTip.Tip="Compare with your copy: quality side by side, A/B listening"
                                             AutomationProperties.Name="Compare with your copy">

@@ -73,6 +73,7 @@ public sealed class IntakeRowViewModel : ReactiveObject
             && item.Status != IntakeItemStatus.Failed)
             CompareCommand = new RelayCommand(() => compare(this));
         Item = item;
+        TagCleanupPreview = IntakeTagCleanupPreview.Build(item);
         ActionOptions = IntakeApplyService.AllowedActions(item)
             .Select(a => new IntakeActionOption(a, IntakeActionOption.LabelFor(a)))
             .ToList();
@@ -107,6 +108,10 @@ public sealed class IntakeRowViewModel : ReactiveObject
         : "–";
 
     public string ReasonText => Item.Status == IntakeItemStatus.Failed ? Item.Error ?? "Couldn't be checked" : Item.Reason ?? string.Empty;
+
+    /// <summary>Preview of #550 tag-cleanup changes if this file is kept (#657); null when tags look clean.</summary>
+    public string? TagCleanupPreview { get; }
+    public bool HasTagCleanupPreview => !string.IsNullOrEmpty(TagCleanupPreview);
 
     public string LaneText => Item.Status == IntakeItemStatus.Failed ? "Failed" : Item.Lane switch
     {
@@ -179,6 +184,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     private readonly RelayCommand _cancelCommand;
     private readonly AsyncRelayCommand _applyCommand;
     private readonly AsyncRelayCommand _closeSessionCommand;
+    private readonly AsyncRelayCommand _exportIssuesCsvCommand;
     private readonly AsyncRelayCommand _retryFailedCommand;
     private readonly RelayCommand _openBackupCommand;
     private string _spaceText = string.Empty;
@@ -230,6 +236,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         _cancelCommand = new RelayCommand(() => _workCts?.Cancel(), () => IsBusy);
         _applyCommand = new AsyncRelayCommand(ApplyAsync, () => !IsBusy && IsReviewing && DecisionsCount > 0);
         _closeSessionCommand = new AsyncRelayCommand(CloseSessionAsync, () => !IsBusy && HasSession);
+        _exportIssuesCsvCommand = new AsyncRelayCommand(ExportIssuesCsvAsync, () => !IsBusy && HasSession);
         _retryFailedCommand = new AsyncRelayCommand(RetryFailedAsync, () => !IsBusy && FailedCount > 0);
         _openBackupCommand = new RelayCommand(() => _navigation?.NavigateTo("Vault"), () => _navigation != null);
         SetShownKeepCommand = new AsyncRelayCommand(() => SetShownAsync(IntakeAction.Keep), () => !IsBusy && ShownChoosableCount > 0);
@@ -260,6 +267,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     public RelayCommand CancelCommand => _cancelCommand;
     public AsyncRelayCommand ApplyCommand => _applyCommand;
     public AsyncRelayCommand CloseSessionCommand => _closeSessionCommand;
+    public AsyncRelayCommand ExportIssuesCsvCommand => _exportIssuesCsvCommand;
     public AsyncRelayCommand RetryFailedCommand => _retryFailedCommand;
     public RelayCommand OpenBackupCommand => _openBackupCommand;
     public AsyncRelayCommand SetShownKeepCommand { get; }
@@ -677,6 +685,35 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>Ends the session (files already applied stay); the page goes back to picking a drive.</summary>
+    private async Task ExportIssuesCsvAsync()
+    {
+        if (_session is null) return;
+        var issueItems = _allRows
+            .Select(r => r.Item)
+            .Where(i => i.Lane is IntakeLane.Reject or IntakeLane.Suspicious || i.Status == IntakeItemStatus.Failed)
+            .ToList();
+        if (issueItems.Count == 0)
+        {
+            _notifications?.Show("Nothing to export", "This session has no Reject, Suspicious or Failed files.", NotificationType.Information);
+            return;
+        }
+
+        var defaultName = $"intake-issues-{DateTime.Now:yyyyMMdd-HHmm}.csv";
+        var path = await _dialogs.SaveFileAsync("Export Rejects & Suspicious as CSV", defaultName, "csv");
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        try
+        {
+            int count = await Task.Run(() => IntakeCsvExporter.WriteToFile(path, issueItems));
+            _notifications?.Show("CSV exported", $"Wrote {CountFormat.Of(count, "row")} to {System.IO.Path.GetFileName(path)}.", NotificationType.Success);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Intake CSV export failed for {Path}", path);
+            _notifications?.Show("Couldn't export CSV", ex.Message, NotificationType.Warning);
+        }
+    }
+
     private async Task CloseSessionAsync()
     {
         if (_session == null) return;
