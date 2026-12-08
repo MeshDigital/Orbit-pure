@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Extensions.Logging.Abstractions;
+using SLSKDONET.Models;
+using SLSKDONET.Services;
 using SLSKDONET.Services.Shell;
 using Xunit;
 
@@ -322,5 +326,72 @@ public class ShellStatusTests
             for (var x = 0; x < n; x++)
                 if (next[y * n + x] == prev[y * n + (n - 1 - x)]) mirrored++;
         Assert.True(mirrored > n * n * 0.95, $"only {mirrored} of {n * n} pixels mirror");
+    }
+
+    // ── Traybar UX & single-icon toast delegation ───────────────────────────────────────
+
+    [Theory]
+    [InlineData(false, "Mute")]
+    [InlineData(true, "Unmute")]
+    public void Menu_MuteItem_FollowsPlaybackMuteState(bool muted, string expectedLabel)
+    {
+        var p = Playing() with { IsMuted = muted };
+        var menu = ShellStatusFormatter.BuildMenu(State(p));
+
+        Assert.Equal(expectedLabel, menu.MuteLabel);
+        Assert.Equal(muted, menu.IsMuted);
+    }
+
+    [Fact]
+    public void Menu_DownloadsStatusHeader_HiddenWhenIdle_ShownWhenActive()
+    {
+        Assert.Null(ShellStatusFormatter.BuildMenu(State()).DownloadsStatusHeader);
+
+        var active = ShellStatusFormatter.BuildMenu(State(d: Downloads(downloading: 2, queued: 5)));
+        Assert.Equal("Downloads: 2 downloading · 5 queued", active.DownloadsStatusHeader);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, null, TrayClickAction.Show)] // hidden in tray -> show
+    [InlineData(true, true, false, null, TrayClickAction.Show)]   // minimised -> restore & show
+    [InlineData(true, false, false, 2000, TrayClickAction.Show)]  // visible behind another window -> bring forward
+    [InlineData(true, false, true, null, TrayClickAction.Hide)]   // visible and focused -> hide to tray
+    [InlineData(true, false, false, 150, TrayClickAction.Hide)]   // lost focus to Shell_TrayWnd on click -> hide to tray
+    public void LeftClick_ResolvesShowOrHideCleanly(
+        bool isVisible,
+        bool isMinimized,
+        bool isActive,
+        int? sinceDeactivatedMs,
+        TrayClickAction expected)
+    {
+        TimeSpan? dt = sinceDeactivatedMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null;
+        Assert.Equal(expected, ShellStatusFormatter.ResolveLeftClickAction(isVisible, isMinimized, isActive, dt));
+    }
+
+    [Fact]
+    public void WindowsToastService_DelegatesToSingleTrayIconSink_AndPublishesNavOnClick()
+    {
+        using var bus = new EventBusService();
+        var navEvents = new List<OpenConversationRequestedEvent>();
+        using var sub = bus.GetEvent<OpenConversationRequestedEvent>().Subscribe(navEvents.Add);
+
+        using var toast = new WindowsToastService(bus, NullLogger<WindowsToastService>.Instance);
+        var received = new List<(string Title, string Message, ToastSeverity Severity)>();
+        toast.RegisterTrayBalloonSink((title, message, severity) =>
+        {
+            received.Add((title, message, severity));
+            return true;
+        });
+
+        toast.ShowIfUnfocused("Message from alice", "got that promo?", ToastSeverity.Info, navigateUsername: "alice");
+
+        Assert.Single(received);
+        Assert.Equal(("Message from alice", "got that promo?", ToastSeverity.Info), received[0]);
+
+        // Clicking the balloon navigates once and clears the pending target.
+        toast.NotifyBalloonClicked();
+        toast.NotifyBalloonClicked();
+        Assert.Single(navEvents);
+        Assert.Equal("alice", navEvents[0].Username);
     }
 }

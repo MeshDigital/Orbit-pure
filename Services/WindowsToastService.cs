@@ -106,7 +106,10 @@ public sealed class WindowsToastService : IDisposable
     private bool _iconAdded;
     private IntPtr _ownedIcon = IntPtr.Zero;
     private DateTime _lastBalloonUtc = DateTime.MinValue;
+    private System.Threading.Timer? _fallbackAnchorCleanupTimer;
+    private Func<string, string, ToastSeverity, bool>? _trayBalloonSink;
     private const int IconUid = 1;
+    private static readonly TimeSpan FallbackAnchorTtl = TimeSpan.FromSeconds(12);
 
     // Held in a field, never a local — native code holds an unmanaged pointer to this delegate for
     // the life of the subclass, so letting the GC collect it would crash the process on the next click.
@@ -135,6 +138,21 @@ public sealed class WindowsToastService : IDisposable
         _initialized = true;
         TrySubclassWndProc();
     }
+
+    /// <summary>
+    /// Registers the active single tray icon (<see cref="Shell.WindowsTrayIconHost"/>) as the
+    /// balloon sink so OS toasts reuse the existing ORBIT tray icon instead of adding a second
+    /// <c>Shell_NotifyIcon</c> entry to the Windows notification area.
+    /// </summary>
+    public void RegisterTrayBalloonSink(Func<string, string, ToastSeverity, bool>? sink)
+    {
+        _trayBalloonSink = sink;
+        if (sink is not null)
+            RemoveAnchorIcon();
+    }
+
+    /// <summary>Invoked by the single tray icon host when the user clicks a Windows toast.</summary>
+    public void NotifyBalloonClicked() => HandleBalloonClicked();
 
     /// <summary>Adds the balloon's anchor icon if it isn't there yet. False when that fails.</summary>
     private bool EnsureAnchorIcon()
@@ -175,6 +193,9 @@ public sealed class WindowsToastService : IDisposable
 
     private void RemoveAnchorIcon()
     {
+        _fallbackAnchorCleanupTimer?.Dispose();
+        _fallbackAnchorCleanupTimer = null;
+
         if (!_iconAdded) return;
         _iconAdded = false;
         try
@@ -225,17 +246,7 @@ public sealed class WindowsToastService : IDisposable
             var evt = lParam.ToInt64();
             if (evt == NIN_BALLOONUSERCLICK)
             {
-                try
-                {
-                    var username = _pendingNavUsername;
-                    var roomName = _pendingNavRoomName;
-                    if (!string.IsNullOrWhiteSpace(username) || !string.IsNullOrWhiteSpace(roomName))
-                        _eventBus.Publish(new OpenConversationRequestedEvent(username, roomName));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "[WindowsToast] Failed to handle balloon click");
-                }
+                HandleBalloonClicked();
             }
 
             // The anchor icon only exists for the notification's lifetime.
@@ -248,6 +259,23 @@ public sealed class WindowsToastService : IDisposable
         return CallWindowProc(_originalWndProc, hWnd, msg, wParam, lParam);
     }
 
+    private void HandleBalloonClicked()
+    {
+        try
+        {
+            var username = _pendingNavUsername;
+            var roomName = _pendingNavRoomName;
+            _pendingNavUsername = null;
+            _pendingNavRoomName = null;
+            if (!string.IsNullOrWhiteSpace(username) || !string.IsNullOrWhiteSpace(roomName))
+                _eventBus.Publish(new OpenConversationRequestedEvent(username, roomName));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "[WindowsToast] Failed to handle balloon click");
+        }
+    }
+
     /// <summary>
     /// Shows a real Windows toast, but only while the ORBIT window doesn't have focus — when it's
     /// focused/on-screen, the existing in-app toast already covers it, and popping both would be
@@ -258,19 +286,24 @@ public sealed class WindowsToastService : IDisposable
     /// </summary>
     public void ShowIfUnfocused(string title, string message, ToastSeverity severity = ToastSeverity.Info, string? navigateUsername = null, string? navigateRoomName = null)
     {
-        if (!_initialized)
+        var sink = _trayBalloonSink;
+        if (!_initialized && sink is null)
             return;
 
         try
         {
-            if (GetForegroundWindow() == _hwnd)
-                return;
-
-            if (!EnsureAnchorIcon())
+            if (_hwnd != IntPtr.Zero && GetForegroundWindow() == _hwnd)
                 return;
 
             _pendingNavUsername = navigateUsername;
             _pendingNavRoomName = navigateRoomName;
+
+            // Preferred path: reuse ORBIT's single tray icon so Windows never shows a second icon.
+            if (sink is not null && sink(title, message, severity))
+                return;
+
+            if (!_initialized || !EnsureAnchorIcon())
+                return;
 
             var data = new NOTIFYICONDATA
             {
@@ -291,6 +324,15 @@ public sealed class WindowsToastService : IDisposable
 
             _lastBalloonUtc = DateTime.UtcNow;
             Shell_NotifyIcon(NIM_MODIFY, ref data);
+
+            // Hard safety net: if Focus Assist or Action Center suppresses NIN_BALLOONTIMEOUT,
+            // never leave the fallback anchor icon stuck in the tray.
+            _fallbackAnchorCleanupTimer?.Dispose();
+            _fallbackAnchorCleanupTimer = new System.Threading.Timer(
+                _ => RemoveAnchorIcon(),
+                null,
+                FallbackAnchorTtl,
+                System.Threading.Timeout.InfiniteTimeSpan);
         }
         catch (Exception ex)
         {

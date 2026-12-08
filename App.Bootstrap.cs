@@ -335,6 +335,11 @@ public partial class App
 
                 Services?.GetService<Services.NetworkActivityMonitor>()?.Dispose();
 
+                // Remove the Windows notification-area icon cleanly before the process exits so
+                // Explorer never leaves a ghost ORBIT icon behind on restart.
+                Services?.GetService<Services.Shell.TrayIconController>()?.Dispose();
+                Services?.GetService<Services.WindowsToastService>()?.Dispose();
+
                 try
                 {
                     if (Services != null)

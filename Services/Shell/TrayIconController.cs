@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -26,32 +27,39 @@ public sealed class TrayIconController : IDisposable
 
     private readonly ShellStateMonitor _monitor;
     private readonly WindowsTaskbarIntegration _taskbar;
+    private readonly WindowsToastService _toastService;
     private readonly AppConfig _config;
     private readonly ILogger<TrayIconController> _logger;
     private readonly TaskbarProgressMapper _progressMapper = new();
 
     private Window? _window;
     private TrayIcon? _trayIcon;
+    private WindowsTrayIconHost? _windowsHost;
     private WindowState _restoreState = WindowState.Normal;
     private bool _wasShown = true;
     private bool _closeHintShown;
+    private DateTime _lastDeactivatedUtc = DateTime.MinValue;
     private DispatcherTimer? _errorFlashTimer;
 
     private NativeMenuItem? _nowPlayingItem;
     private NativeMenuItem? _playPauseItem;
     private NativeMenuItem? _nextItem;
     private NativeMenuItem? _previousItem;
+    private NativeMenuItem? _muteItem;
+    private NativeMenuItem? _downloadsStatusItem;
     private NativeMenuItem? _downloadsItem;
     private NativeMenuItem? _windowItem;
 
     public TrayIconController(
         ShellStateMonitor monitor,
         WindowsTaskbarIntegration taskbar,
+        WindowsToastService toastService,
         AppConfig config,
         ILogger<TrayIconController> logger)
     {
         _monitor = monitor;
         _taskbar = taskbar;
+        _toastService = toastService;
         _config = config;
         _logger = logger;
     }
@@ -80,6 +88,7 @@ public sealed class TrayIconController : IDisposable
         }
 
         mainWindow.PropertyChanged += OnWindowPropertyChanged;
+        mainWindow.Deactivated += OnWindowDeactivated;
 
         _taskbar.ThumbButtonClicked += OnThumbButtonClicked;
         _taskbar.Attach(mainWindow);
@@ -91,9 +100,29 @@ public sealed class TrayIconController : IDisposable
 
     private void CreateTrayIcon()
     {
+        // On Windows, own a single native Shell_NotifyIcon so the tray icon, its menu,
+        // Explorer-restart recovery, and Windows Action Center toasts all share one icon
+        // (eliminating the duplicate ORBIT tray icon previously added by WindowsToastService).
+        if (OperatingSystem.IsWindows() && _window is not null)
+        {
+            var host = new WindowsTrayIconHost(_logger);
+            if (host.Start(_window))
+            {
+                host.LeftClicked += ToggleWindow;
+                host.DoubleClicked += ShowWindow;
+                host.BalloonClicked += OnBalloonClicked;
+                _windowsHost = host;
+                _toastService.RegisterTrayBalloonSink(host.ShowBalloon);
+                IsTrayIconActive = true;
+                return;
+            }
+            host.Dispose();
+        }
+
         if (Application.Current is not { } app) return;
 
-        // The multi-resolution .ico (16…256) instead of one 790 px PNG: Windows picks the exact
+        // Cross-platform fallback (macOS / Linux, or if Win32 host failed).
+        // The multi-resolution .ico (16…256) instead of one 790 px PNG: OS picks the exact
         // small-icon size for the current DPI, so the tray glyph stays crisp at 16/20/24/32 px.
         WindowIcon icon;
         using (var stream = AssetLoader.Open(new Uri(IconUri)))
@@ -103,8 +132,11 @@ public sealed class TrayIconController : IDisposable
         _playPauseItem = Item("Play", (_, _) => _monitor.TogglePlayPause());
         _nextItem = Item("Next", (_, _) => _monitor.NextTrack());
         _previousItem = Item("Previous", (_, _) => _monitor.PreviousTrack());
+        _muteItem = Item("Mute", (_, _) => _monitor.ToggleMute());
+        _downloadsStatusItem = new NativeMenuItem("Downloads idle") { IsEnabled = false, IsVisible = false };
         _downloadsItem = Item("Pause downloads", (_, _) => _monitor.ToggleDownloads());
         _windowItem = Item("Hide ORBIT", (_, _) => ToggleWindow());
+        var openDownloadsItem = Item("Open Downloads", (_, _) => OpenDownloads());
         var settingsItem = Item("Settings", (_, _) => OpenSettings());
         var quitItem = Item("Quit ORBIT", (_, _) => Quit());
 
@@ -113,10 +145,13 @@ public sealed class TrayIconController : IDisposable
         menu.Items.Add(_playPauseItem);
         menu.Items.Add(_nextItem);
         menu.Items.Add(_previousItem);
+        menu.Items.Add(_muteItem);
         menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(_downloadsStatusItem);
         menu.Items.Add(_downloadsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_windowItem);
+        menu.Items.Add(openDownloadsItem);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(quitItem);
@@ -132,6 +167,12 @@ public sealed class TrayIconController : IDisposable
 
         TrayIcon.SetIcons(app, new TrayIcons { _trayIcon });
         IsTrayIconActive = true;
+    }
+
+    private void OnBalloonClicked()
+    {
+        ShowWindow();
+        _toastService.NotifyBalloonClicked();
     }
 
     private NativeMenuItem Item(string header, EventHandler handler)
@@ -155,21 +196,61 @@ public sealed class TrayIconController : IDisposable
 
     private void Apply(ShellState state)
     {
-        if (_trayIcon is not null)
+        var tip = ShellStatusFormatter.BuildTooltip(state);
+        var menu = ShellStatusFormatter.BuildMenu(state);
+
+        if (_windowsHost is not null)
         {
-            var tip = ShellStatusFormatter.BuildTooltip(state);
+            _windowsHost.SetTooltip(tip);
+            _windowsHost.SetMenuEntries(BuildWindowsMenuEntries(menu));
+        }
+        else if (_trayIcon is not null)
+        {
             if (_trayIcon.ToolTipText != tip) _trayIcon.ToolTipText = tip;
 
-            var menu = ShellStatusFormatter.BuildMenu(state);
             SetItem(_nowPlayingItem, menu.NowPlayingHeader, enabled: false);
             SetItem(_playPauseItem, menu.PlayPauseLabel, menu.CanPlayPause);
             SetItem(_nextItem, "Next", menu.CanNext);
             SetItem(_previousItem, "Previous", menu.CanPrevious);
+            SetItem(_muteItem, menu.MuteLabel, enabled: true);
+            if (_downloadsStatusItem is not null)
+            {
+                var showStatus = menu.DownloadsStatusHeader is not null;
+                if (_downloadsStatusItem.IsVisible != showStatus) _downloadsStatusItem.IsVisible = showStatus;
+                if (showStatus && _downloadsStatusItem.Header != menu.DownloadsStatusHeader)
+                    _downloadsStatusItem.Header = menu.DownloadsStatusHeader;
+            }
             SetItem(_downloadsItem, menu.DownloadsLabel, menu.CanToggleDownloads);
             SetItem(_windowItem, menu.WindowLabel, enabled: true);
         }
 
         ApplyTaskbar(state);
+    }
+
+    private IReadOnlyList<TrayMenuEntry> BuildWindowsMenuEntries(TrayMenuModel menu)
+    {
+        var entries = new List<TrayMenuEntry>(15)
+        {
+            new(menu.NowPlayingHeader, IsEnabled: false),
+            new(menu.PlayPauseLabel, IsEnabled: menu.CanPlayPause, OnClick: _monitor.TogglePlayPause),
+            new("Next", IsEnabled: menu.CanNext, OnClick: _monitor.NextTrack),
+            new("Previous", IsEnabled: menu.CanPrevious, OnClick: _monitor.PreviousTrack),
+            new(menu.MuteLabel, IsEnabled: true, IsChecked: menu.IsMuted, OnClick: _monitor.ToggleMute),
+            TrayMenuEntry.Separator,
+        };
+
+        if (menu.DownloadsStatusHeader is not null)
+            entries.Add(new(menu.DownloadsStatusHeader, IsEnabled: false));
+
+        entries.Add(new(menu.DownloadsLabel, IsEnabled: menu.CanToggleDownloads, OnClick: _monitor.ToggleDownloads));
+        entries.Add(TrayMenuEntry.Separator);
+        entries.Add(new(menu.WindowLabel, IsEnabled: true, IsBold: true, OnClick: ToggleWindow));
+        entries.Add(new("Open Downloads", IsEnabled: true, OnClick: OpenDownloads));
+        entries.Add(new("Settings", IsEnabled: true, OnClick: OpenSettings));
+        entries.Add(TrayMenuEntry.Separator);
+        entries.Add(new("Quit ORBIT", IsEnabled: true, OnClick: Quit));
+
+        return entries;
     }
 
     private static void SetItem(NativeMenuItem? item, string header, bool enabled)
@@ -212,6 +293,11 @@ public sealed class TrayIconController : IDisposable
         }
     }
 
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        _lastDeactivatedUtc = DateTime.UtcNow;
+    }
+
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
         if (e.Property != Visual.IsVisibleProperty && e.Property != Window.WindowStateProperty) return;
@@ -233,10 +319,24 @@ public sealed class TrayIconController : IDisposable
     private bool IsWindowShown() =>
         _window is { IsVisible: true } w && w.WindowState != WindowState.Minimized;
 
-    /// <summary>Tray left-click: hide when on screen, otherwise show, restore and bring to front.</summary>
+    /// <summary>
+    /// Tray left-click: bring ORBIT forward whenever it is hidden, minimised, or behind another
+    /// window; hide to tray only when ORBIT is already visible and focused in front.
+    /// </summary>
     public void ToggleWindow()
     {
-        if (IsWindowShown()) HideWindow();
+        if (_window is not { } w) return;
+        TimeSpan? sinceDeactivated = _lastDeactivatedUtc == DateTime.MinValue
+            ? null
+            : DateTime.UtcNow - _lastDeactivatedUtc;
+
+        var action = ShellStatusFormatter.ResolveLeftClickAction(
+            isVisible: w.IsVisible,
+            isMinimized: w.WindowState == WindowState.Minimized,
+            isActive: w.IsActive,
+            sinceDeactivated: sinceDeactivated);
+
+        if (action == TrayClickAction.Hide) HideWindow();
         else ShowWindow();
     }
 
@@ -269,6 +369,13 @@ public sealed class TrayIconController : IDisposable
         }
     }
 
+    private void OpenDownloads()
+    {
+        ShowWindow();
+        if (_window?.DataContext is SLSKDONET.Views.MainViewModel vm && vm.NavigateProjectsCommand.CanExecute(null))
+            vm.NavigateProjectsCommand.Execute(null);
+    }
+
     private void OpenSettings()
     {
         ShowWindow();
@@ -298,11 +405,25 @@ public sealed class TrayIconController : IDisposable
     {
         _monitor.StateChanged -= Apply;
         _taskbar.ThumbButtonClicked -= OnThumbButtonClicked;
-        if (_window is not null) _window.PropertyChanged -= OnWindowPropertyChanged;
+        if (_window is not null)
+        {
+            _window.PropertyChanged -= OnWindowPropertyChanged;
+            _window.Deactivated -= OnWindowDeactivated;
+        }
         _errorFlashTimer?.Stop();
         _errorFlashTimer = null;
         _monitor.Dispose();
         _taskbar.Dispose();
+        if (_windowsHost is not null)
+        {
+            _toastService.RegisterTrayBalloonSink(null);
+            _windowsHost.LeftClicked -= ToggleWindow;
+            _windowsHost.DoubleClicked -= ShowWindow;
+            _windowsHost.BalloonClicked -= OnBalloonClicked;
+            _windowsHost.Dispose();
+            _windowsHost = null;
+            IsTrayIconActive = false;
+        }
         if (_trayIcon is not null)
         {
             try
@@ -315,6 +436,7 @@ public sealed class TrayIconController : IDisposable
                 _logger.LogDebug(ex, "[Tray] Removing the tray icon failed (process is exiting anyway)");
             }
             _trayIcon = null;
+            IsTrayIconActive = false;
         }
     }
 }
