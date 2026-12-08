@@ -1,32 +1,20 @@
-# Description
-Please include a summary of the change and which issue is fixed. Please also include relevant motivation and context.
+## Summary
 
-Fixes # (issue)
+<!-- What changed and why. Link the tracking issue: Closes #n or Part of #n. -->
 
-## Type of change
+Closes #
 
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
-- [ ] Documentation update
+## Validation
 
-# How Has This Been Tested?
-Please describe the tests that you ran to verify your changes.
+- [ ] `.\Tools\validate.ps1` passes (`git diff --check`, `dotnet build SLSKDONET.csproj`, Architecture guards, `dotnet format analyzers`)
+- [ ] Focused unit tests for touched areas pass (paste command / summary below)
+- [ ] Checked `gh pr list` for overlap on core files (`App.Composition.cs`, `SLSKDONET.csproj`, `Database/AppDbContext.cs`, `Themes/DesignTokens.axaml`, `Services/Setup/FirstRunDetector.cs`, `AGENTS.md`)
 
-- [ ] Unit Tests
-- [ ] Manual Verification (Describe below)
+## ORBIT Checklist
 
-**Test Configuration**:
-* OS: [e.g. Windows 11]
-* Version: [e.g. .NET 8.0]
-
-# Checklist:
-
-- [ ] My code follows the style guidelines of this project
-- [ ] I have performed a self-review of my own code
-- [ ] I have commented my code, particularly in hard-to-understand areas
-- [ ] I have made corresponding changes to the documentation
-- [ ] My changes generate no new warnings
-- [ ] I have added tests that prove my fix is effective or that my feature works
-- [ ] New and existing unit tests pass locally with my changes
-- [ ] If user-facing: bumped `CurrentSetupVersion` and refreshed the What's-new items
+- [ ] **No placebo UI / no silent failures** (every control wired; no empty `catch {}`)
+- [ ] **ViewModels:** event-bus / collection / timer subscriptions implement `IDisposable` and unsubscribe
+- [ ] **Tests:** isolated DB only (`ORBIT_DB_PATH` + `TestDatabaseSetup`); never touches `%AppData%/ORBIT`
+- [ ] **Schema changes (if any):** `SchemaMigratorService` raw SQL + `FreshDatabaseSchemaParityTests` (no `dotnet ef migrations add`)
+- [ ] **User-facing release changes (if any):** bumped `FirstRunDetector.CurrentSetupVersion` and updated `WhatsNewStepViewModel.Items`
+- [ ] **Hygiene:** no secrets, `config.ini`, `*.db`, `.bak`, or hack scripts under source directories
