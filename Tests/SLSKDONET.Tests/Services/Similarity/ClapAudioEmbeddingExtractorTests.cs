@@ -96,6 +96,35 @@ public class ClapAudioEmbeddingExtractorTests
     }
 
     [Fact]
+    public void Extractor_DoesNotLockOutFutureLoads_WhenModelWasMissingInitially()
+    {
+        var tempModel = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            $"orbit-clap-hotload-{Guid.NewGuid():N}.onnx");
+
+        try
+        {
+            using var extractor = new ClapAudioEmbeddingExtractor(
+                NullLogger<ClapAudioEmbeddingExtractor>.Instance,
+                modelPath: tempModel);
+
+            // Missing on first check: must remain false without permanently poisoning _loadAttempted.
+            Assert.False(extractor.IsAvailable);
+            Assert.False(extractor.HasAttemptedLoad);
+
+            // Once a file lands on disk later in the same session, the next check tries to load it.
+            System.IO.File.WriteAllBytes(tempModel, new byte[] { 0x00, 0x01, 0x02, 0x03 });
+            Assert.False(extractor.IsAvailable);
+            Assert.True(extractor.HasAttemptedLoad);
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempModel))
+                System.IO.File.Delete(tempModel);
+        }
+    }
+
+    [Fact]
     public void ResampleTo48k_ReturnsIdentityAt48kAndScalesLengthFrom44100()
     {
         var input48k = new float[1000];

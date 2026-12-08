@@ -660,6 +660,7 @@ public partial class AnalysisPageViewModel
 
     private async Task LoadLibraryAsync()
     {
+        RefreshOptionalModelsBanner();
         if (_libraryService is null)
             return;
 

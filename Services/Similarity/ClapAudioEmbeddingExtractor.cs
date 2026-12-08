@@ -37,13 +37,15 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
         DefaultModelFileName,
     ];
 
-    private readonly string _modelPath;
+    private readonly string? _explicitModelPath;
+    private string _modelPath;
     private readonly ILogger<ClapAudioEmbeddingExtractor> _logger;
     private readonly object _loadGate = new();
     private readonly SemaphoreSlim _inferenceLock = new(1, 1);
 
     private InferenceSession? _session;
     private bool _loadAttempted;
+    private bool _loggedMissing;
     private string? _modelTag;
     private bool _disposed;
 
@@ -52,6 +54,7 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
         string? modelPath = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _explicitModelPath = modelPath;
         _modelPath = modelPath ?? ResolveDefaultModelPath();
     }
 
@@ -73,6 +76,8 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
             return _session is not null;
         }
     }
+
+    internal bool HasAttemptedLoad => _loadAttempted;
 
     /// <summary>Cache-invalidation model tag: <c>clap-htsat-unfused|{SHA256_8}|mel1</c>.</summary>
     public string? ModelTag
@@ -150,18 +155,25 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
 
     private void EnsureSessionLoaded()
     {
-        if (_loadAttempted || _disposed) return;
+        if (_session is not null || _disposed) return;
         lock (_loadGate)
         {
-            if (_loadAttempted || _disposed) return;
-            _loadAttempted = true;
+            if (_session is not null || _loadAttempted || _disposed) return;
+
+            if (_explicitModelPath is null)
+                _modelPath = ResolveDefaultModelPath();
 
             if (string.IsNullOrWhiteSpace(_modelPath) || !File.Exists(_modelPath))
             {
-                _logger.LogInformation("CLAP ONNX model not found at {Path}; CLAP embeddings unavailable.", _modelPath);
+                if (!_loggedMissing)
+                {
+                    _loggedMissing = true;
+                    _logger.LogInformation("CLAP ONNX model not found at {Path}; CLAP embeddings unavailable.", _modelPath);
+                }
                 return;
             }
 
+            _loadAttempted = true;
             try
             {
                 using var opts = new SessionOptions();

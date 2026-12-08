@@ -803,6 +803,55 @@ public class CueForgeViewModelEditingTests
         Assert.False(vm.IsMeasuringVocals);
     }
 
+    [Fact]
+    public async Task OptionalModelsHint_RefreshesWhenComponentManagerChanged_AndUnsubscribesOnDispose()
+    {
+        var installed = false;
+        var def = new SLSKDONET.Services.Components.ComponentDefinition
+        {
+            Id = "cue-detr",
+            Name = "CUE-DETR",
+            Purpose = "p",
+            Unlocks = "u",
+            Source = "s",
+            Kind = SLSKDONET.Services.Components.ComponentKind.Download,
+            Downloads = Array.Empty<SLSKDONET.Services.Components.ComponentDownload>(),
+            CustomInstall = (_, _) =>
+            {
+                installed = true;
+                return Task.FromResult((true, "ok"));
+            },
+            IsPresent = () => installed,
+        };
+        using var manager = new SLSKDONET.Services.Components.ComponentManager(new[] { def });
+        using var vm = new CueForgeViewModel(
+            new FakeCueStore(),
+            new FakeTransport(),
+            new AppConfig(),
+            ui: a => { a(); return Task.CompletedTask; },
+            componentManager: manager);
+
+        int evalCount = 0;
+        vm.OptionalModelsHintProvider = () =>
+        {
+            evalCount++;
+            return installed ? null : "Optional AI models are recommended.";
+        };
+        vm.RefreshOptionalModelsHint();
+        Assert.True(vm.ShowOptionalModelsHint);
+
+        var res = await manager.InstallAsync(def);
+        Assert.True(res.Success);
+        Assert.False(vm.ShowOptionalModelsHint);
+        Assert.Null(vm.OptionalModelsHintText);
+
+        int beforeDisposeCount = evalCount;
+        vm.Dispose();
+        installed = false;
+        await manager.InstallAsync(def);
+        Assert.Equal(beforeDisposeCount, evalCount);
+    }
+
     // ── Beat jump and beat-grid fixes ──────────────────────────────────────────
 
     /// <summary>Flux Pavilion - Emotional (MUST DIE! Remix): 150 BPM, first downbeat 2.0076 s, 4:03.</summary>

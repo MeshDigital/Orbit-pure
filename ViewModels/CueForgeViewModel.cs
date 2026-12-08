@@ -419,6 +419,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         ? Utils.NumFormat.Ui($"{seconds:0.#} s · ≈{bars:0.#} bars")
         : "—";
 
+    private readonly SLSKDONET.Services.Components.ComponentManager? _componentManager;
+    internal Func<string?> OptionalModelsHintProvider { get; set; } =
+        () => SLSKDONET.Services.Components.OptionalModelsAdvisor.BuildCueForgeRecommendation();
     private bool _optionalModelsHintDismissed;
     private string? _optionalModelsHintText;
     public string? OptionalModelsHintText
@@ -1319,11 +1322,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         Services.Rekordbox.RekordboxLibraryService rekordbox,
         Services.AudioAnalysis.IBeatGridEditService gridEditService,
         Services.AudioAnalysis.IVocalActivityService? vocalActivity = null,
-        Services.Lyrics.ILyricsService? lyricsService = null)
+        Services.Lyrics.ILyricsService? lyricsService = null,
+        SLSKDONET.Services.Components.ComponentManager? componentManager = null)
         : this(cueService, new PlayerViewModelCueForgeTransport(playerViewModel, databaseService), config,
                libraryService, engineCueService, camelotKeyService, logger, configManager, dialogService, eventBus,
                cueSessions, ui: null, restoreSession: true, rekordbox: rekordbox, gridEditService: gridEditService,
-               vocalActivity: vocalActivity, lyricsService: lyricsService)
+               vocalActivity: vocalActivity, lyricsService: lyricsService, componentManager: componentManager)
     {
     }
 
@@ -1346,10 +1350,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         Services.Rekordbox.RekordboxLibraryService? rekordbox = null,
         Services.AudioAnalysis.IBeatGridEditService? gridEditService = null,
         Services.AudioAnalysis.IVocalActivityService? vocalActivity = null,
-        Services.Lyrics.ILyricsService? lyricsService = null)
+        Services.Lyrics.ILyricsService? lyricsService = null,
+        SLSKDONET.Services.Components.ComponentManager? componentManager = null)
     {
         _vocalActivity = vocalActivity;
         _lyricsService = lyricsService;
+        _componentManager = componentManager;
         MeasureVocalsCommand = ReactiveCommand.Create(() => { if (TrackHash is { Length: > 0 } hash) StartVocalMeasurement(hash); });
         GetStemModelCommand = ReactiveCommand.Create(() => _eventBus?.Publish(new NavigateToPageEvent("Settings")));
         DismissOptionalModelsHintCommand = ReactiveCommand.Create(() =>
@@ -1357,7 +1363,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             _optionalModelsHintDismissed = true;
             this.RaisePropertyChanged(nameof(ShowOptionalModelsHint));
         });
-        OptionalModelsHintText = SLSKDONET.Services.Components.OptionalModelsAdvisor.BuildCueForgeRecommendation();
+        OptionalModelsHintText = OptionalModelsHintProvider();
+        if (_componentManager is not null)
+            _componentManager.Changed += OnComponentChanged;
         EnableLyricsCommand = ReactiveCommand.Create(EnableLyrics);
         RetryLyricsCommand = ReactiveCommand.Create(() => { _lyricsHash = null; CanRetryLyrics = false; RefreshLyrics(); });
         _cueService = cueService;
@@ -2950,8 +2958,18 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         PlayFrom(Math.Max(0, cue.Timestamp - preRoll));
     }
 
+    private void OnComponentChanged(string _) => RefreshOptionalModelsHint();
+
+    public void RefreshOptionalModelsHint()
+    {
+        var next = OptionalModelsHintProvider();
+        _ = _ui(() => OptionalModelsHintText = next);
+    }
+
     public void Dispose()
     {
+        if (_componentManager is not null)
+            _componentManager.Changed -= OnComponentChanged;
         _vocalCts?.Cancel();
         _lyricsCts?.Cancel();
         Session.Dispose();
