@@ -37,7 +37,7 @@ public sealed class WalModeInterceptor : DbConnectionInterceptor
             "PRAGMA journal_mode=WAL;" +
             "PRAGMA synchronous=NORMAL;" +
             "PRAGMA busy_timeout=10000;" +
-            "PRAGMA cache_size=-10000;" +
+            "PRAGMA cache_size=-2000;" +
             "PRAGMA wal_autocheckpoint=1000;" +
             // AudioFeatures rows are created after analysis, not at download time, so
             // PlaylistTrack rows would always violate the FK before analysis runs.

@@ -105,6 +105,8 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     private Task? _laneAutotuneTask;
     private Task? _processingTask;
     private readonly object _processingLock = new();
+    private int _refillInProgress;
+    private long _nextAllowedRefillUtcTicks;
     public bool IsRunning => _processingTask != null && !_processingTask.IsCompleted;
 
     private bool _isPaused;

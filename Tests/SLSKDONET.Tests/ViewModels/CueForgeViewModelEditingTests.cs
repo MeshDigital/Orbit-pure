@@ -786,6 +786,23 @@ public class CueForgeViewModelEditingTests
         Assert.False(vm.IsMeasuringVocals);
     }
 
+    [Fact]
+    public async Task RestoringTrackWithAutoMeasureDisabled_DoesNotStartDemucsVocalScan()
+    {
+        var features = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240, VocalSectionsJson = null };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.GetAudioFeaturesByHashAsync(Hash)).ReturnsAsync(features);
+        var vocals = new FakeVocals { IsAvailable = true };
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist", autoMeasureVocals: false);
+        await Task.Delay(80);
+
+        Assert.Empty(vocals.Measured);
+        Assert.False(vm.IsMeasuringVocals);
+    }
+
     // ── Beat jump and beat-grid fixes ──────────────────────────────────────────
 
     /// <summary>Flux Pavilion - Emotional (MUST DIE! Remix): 150 BPM, first downbeat 2.0076 s, 4:03.</summary>

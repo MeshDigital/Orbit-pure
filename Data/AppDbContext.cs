@@ -8,6 +8,11 @@ namespace SLSKDONET.Data;
 
 public class AppDbContext : DbContext
 {
+    // Reusing one static interceptor preserves EF Core's internal IServiceProvider cache across
+    // every new AppDbContext() / CreateDbContextAsync() call instead of compiling a new 55-entity
+    // IModel + DI container per context.
+    private static readonly SLSKDONET.Database.Interceptors.WalModeInterceptor SharedWalModeInterceptor = new();
+
     public AppDbContext()
     {
     }
@@ -92,7 +97,7 @@ public class AppDbContext : DbContext
                 options.CommandTimeout(30); // 30 second timeout for long operations
             })
             // Issue #45: apply WAL mode + PRAGMAs before any EF Core operation runs
-            .AddInterceptors(new SLSKDONET.Database.Interceptors.WalModeInterceptor())
+            .AddInterceptors(SharedWalModeInterceptor)
             .ConfigureWarnings(warnings =>
             {
                 // Suppress this warning since we use runtime schema patching via SchemaMigratorService

@@ -15,39 +15,87 @@ internal sealed class ExclusiveSessions<TSession> : IDisposable where TSession :
     private readonly Func<string, bool, (TSession Session, bool OnGpu)> _create;
     private readonly Func<Exception, bool> _isSessionFailure;
     private readonly Action<string, Exception> _onFallback;
+    private readonly TimeSpan? _idleTimeout;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<string, (TSession Session, bool OnGpu)> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _gpuFailed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _idleGate = new();
+    private Timer? _idleTimer;
+    private int _activeRuns;
+    private bool _disposed;
 
     /// <param name="create">Makes the session for a model path; the flag says whether the GPU may be used.</param>
     /// <param name="isSessionFailure">Which exceptions mean the GPU session can't be used.</param>
     /// <param name="onFallback">Told when a model moves to the CPU.</param>
-    public ExclusiveSessions(Func<string, bool, (TSession Session, bool OnGpu)> create, Func<Exception, bool> isSessionFailure, Action<string, Exception> onFallback)
+    /// <param name="idleTimeout">Optional idle timeout after which cached sessions are disposed to reclaim RAM/VRAM.</param>
+    public ExclusiveSessions(
+        Func<string, bool, (TSession Session, bool OnGpu)> create,
+        Func<Exception, bool> isSessionFailure,
+        Action<string, Exception> onFallback,
+        TimeSpan? idleTimeout = null)
     {
         _create = create;
         _isSessionFailure = isSessionFailure;
         _onFallback = onFallback;
+        _idleTimeout = idleTimeout;
     }
 
     /// <summary>Runs <paramref name="use"/> with the model's session. Don't keep the session beyond the call.</summary>
     public TResult Run<TResult>(string modelPath, Func<TSession, TResult> use, CancellationToken ct)
     {
-        _lock.Wait(ct);
+        Interlocked.Increment(ref _activeRuns);
+        lock (_idleGate)
+            _idleTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
         try
         {
-            var (session, onGpu) = GetOrCreate(modelPath);
+            _lock.Wait(ct);
             try
             {
-                return use(session);
+                var (session, onGpu) = GetOrCreate(modelPath);
+                try
+                {
+                    return use(session);
+                }
+                catch (Exception ex) when (onGpu && _isSessionFailure(ex))
+                {
+                    _gpuFailed.Add(modelPath);
+                    _sessions.Remove(modelPath);
+                    session.Dispose();
+                    _onFallback(modelPath, ex);
+                    return use(GetOrCreate(modelPath).Session);
+                }
             }
-            catch (Exception ex) when (onGpu && _isSessionFailure(ex))
+            finally
             {
-                _gpuFailed.Add(modelPath);
-                _sessions.Remove(modelPath);
-                session.Dispose();
-                _onFallback(modelPath, ex);
-                return use(GetOrCreate(modelPath).Session);
+                _lock.Release();
             }
+        }
+        finally
+        {
+            if (Interlocked.Decrement(ref _activeRuns) == 0 && _idleTimeout is { } t)
+            {
+                lock (_idleGate)
+                {
+                    if (!_disposed && Volatile.Read(ref _activeRuns) == 0)
+                    {
+                        _idleTimer ??= new Timer(_ => ReleaseIdle(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                        _idleTimer.Change(t, Timeout.InfiniteTimeSpan);
+                    }
+                }
+            }
+        }
+    }
+
+    internal void ReleaseIdle()
+    {
+        if (_disposed || Volatile.Read(ref _activeRuns) > 0) return;
+        if (!_lock.Wait(0)) return;
+        try
+        {
+            if (_disposed || Volatile.Read(ref _activeRuns) > 0) return;
+            foreach (var (session, _) in _sessions.Values) session.Dispose();
+            _sessions.Clear();
         }
         finally
         {
@@ -65,6 +113,12 @@ internal sealed class ExclusiveSessions<TSession> : IDisposable where TSession :
     /// <summary>Waits for the running call, if any, then frees the sessions.</summary>
     public void Dispose()
     {
+        lock (_idleGate)
+        {
+            _disposed = true;
+            _idleTimer?.Dispose();
+            _idleTimer = null;
+        }
         _lock.Wait();
         try
         {
