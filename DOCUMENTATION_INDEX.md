@@ -1,13 +1,14 @@
 # ORBIT — Documentation Index
 
 This index was rewritten on 2026-08-10 after removing ~350 files of stale, auto-generated
-process documentation (see [DOCUMENTATION_STATUS.md](DOCUMENTATION_STATUS.md) for what was
+process documentation (see [DOCS/archive/DOCUMENTATION_STATUS.md](DOCS/archive/DOCUMENTATION_STATUS.md) for what was
 removed and why). Every link below was verified to point at a file that actually exists.
 
 ## Start here
 
 | Doc | What it's for |
 |---|---|
+| [AGENTS.md](AGENTS.md) | Authoritative repository rules for all coding agents (imported by `CLAUDE.md` via `@AGENTS.md`) |
 | [README.md](README.md) | What ORBIT is, how to build/run it |
 | [FEATURES.md](FEATURES.md) | User-facing feature list |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System design — layers, data flow, the major subsystems |
@@ -25,7 +26,7 @@ removed and why). Every link below was verified to point at a file that actually
 |---|---|
 | [ARCHITECTURE_DEEPDIVE.md](ARCHITECTURE_DEEPDIVE.md) | Broader architectural deep-dive, complements ARCHITECTURE.md |
 | [DOWNLOAD_CENTER_ARCHITECTURE.md](DOWNLOAD_CENTER_ARCHITECTURE.md) | Downloads Center overview |
-| [QUEUE_SYSTEM_INVESTIGATION.md](QUEUE_SYSTEM_INVESTIGATION.md) | Download Center queue system investigation |
+| [DOCS/archive/QUEUE_SYSTEM_INVESTIGATION.md](DOCS/archive/QUEUE_SYSTEM_INVESTIGATION.md) | Historical: Download Center queue system investigation |
 | [LIBRARY_VIRTUALIZATION_DEEPDIVE.md](LIBRARY_VIRTUALIZATION_DEEPDIVE.md) | Library UI virtualization & data pipeline |
 | [SOULSEEK_LOGIN_AND_SERVICE_SIGNALS_TECHNICAL.md](SOULSEEK_LOGIN_AND_SERVICE_SIGNALS_TECHNICAL.md) | Soulseek login/service signal handling |
 | [SEARCH_ENGINE_HEURISTIC_UPGRADE_PLAN.md](DOCS/archive/plans/SEARCH_ENGINE_HEURISTIC_UPGRADE_PLAN.md) | Search ranking heuristics plan |
@@ -89,13 +90,6 @@ decision was made, not a live reference. Treat anything here as possibly superse
 | Doc | Covers |
 |---|---|
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Code of conduct |
-| [DOCUMENTATION_STATUS.md](DOCUMENTATION_STATUS.md) | Current documentation health + the 2026-08-10 sprawl cleanup |
-| [DOCUMENTATION_AUDIT_JAN2026.md](DOCUMENTATION_AUDIT_JAN2026.md) | Historical: the Jan 2026 documentation audit (superseded by this index, kept for record) |
-| [CLEANUP_COMPLETE_SUMMARY.md](CLEANUP_COMPLETE_SUMMARY.md) | Historical: an earlier repo cleanup pass |
-
----
-
-**Note on `.agent/` and `agent/`:** these directories hold scaffolding for a phase-based
-autonomous development loop (checkpoints, driver workflows, phase memory). They're
-process/tooling state, not user- or developer-facing documentation, and are intentionally
-not indexed here.
+| [DOCS/archive/DOCUMENTATION_STATUS.md](DOCS/archive/DOCUMENTATION_STATUS.md) | Historical: documentation health + the 2026-08-10 sprawl cleanup |
+| [DOCS/archive/DOCUMENTATION_AUDIT_JAN2026.md](DOCS/archive/DOCUMENTATION_AUDIT_JAN2026.md) | Historical: the Jan 2026 documentation audit (superseded by this index, kept for record) |
+| [DOCS/archive/CLEANUP_COMPLETE_SUMMARY.md](DOCS/archive/CLEANUP_COMPLETE_SUMMARY.md) | Historical: an earlier repo cleanup pass |
