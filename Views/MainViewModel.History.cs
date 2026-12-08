@@ -66,7 +66,7 @@ public partial class MainViewModel
         PageType.NowPlaying => "Now Playing",
         PageType.Projects => "Download Center",
         PageType.EditLab => "Edit Lab",
-        PageType.FlowBuilder => "Transitions",
+        PageType.FlowBuilder => "Auto-Mix",
         PageType.Home when page is not Avalonia.HomePage => page.GetType().Name.Replace("Page", ""),
         var t => t.ToString(),
     };

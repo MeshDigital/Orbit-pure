@@ -18,7 +18,7 @@ public sealed class WhatsNewStepViewModel : SetupStepViewModel
 
     public IReadOnlyList<WhatsNewItem> Items { get; } = new[]
     {
-        new WhatsNewItem("See where the vocals are", "Prep for Mix and Cue Forge find where the vocals start, stop and come back, and show it as a bar on the waveform in Cue Forge and Transitions. Auto-Mix uses it to avoid two voices at once. In the Library, More filters → Scan vocals estimates how much singing every track has, in the background; then filter by Vocal, Some vocals or Instrumental, or show the Vocals column. It needs a stem model: download one in Settings → Components."),
+        new WhatsNewItem("See where the vocals are", "Prep for Mix and Cue Forge find where the vocals start, stop and come back, and show it as a bar on the waveform in Cue Forge and Auto-Mix. Auto-Mix uses it to avoid two voices at once. In the Library, More filters → Scan vocals estimates how much singing every track has, in the background; then filter by Vocal, Some vocals or Instrumental, or show the Vocals column. It needs a stem model: download one in Settings → Components."),
         new WhatsNewItem("Lyrics", "The microphone button on Now Playing shows the lyrics and follows the song; click a line to jump to it. In Cue Forge, Layers → Lyrics lane shows them under the waveform. Off until you turn it on: ORBIT then sends the artist and title to lrclib.net, and nothing else."),
         new WhatsNewItem("Download what you need: Components", "Settings → Components lists everything ORBIT uses besides itself, such as FFmpeg, stem separation and the analysis models. Download any of them when you want, and remove them from the same list. AI cue points (CUE-DETR) are now one of those downloads. The next page of this wizard offers the same downloads."),
         new WhatsNewItem("Stem separation", "Split tracks into vocals, drums, bass and other for Edit Lab. The standard model (316 MB) takes about 1 minute for a 4-minute track, the high-quality one (1.27 GB) about 4 minutes."),
@@ -28,6 +28,6 @@ public sealed class WhatsNewStepViewModel : SetupStepViewModel
         new WhatsNewItem("Energy you can trust", "Energy 1 to 10 now means the same on every track: a calm track scores low and a peak-time one high, instead of almost everything landing on 7 to 9. For tracks you already have, the Analysis page offers Measure: about a second a track. Right-click → Set energy overrides it by hand."),
         new WhatsNewItem("Better keys", "A new key detector: on 150 test tracks it agreed with Rekordbox's key 80 % of the time, the old one 40 %. Tracks analysed from now on get it; right-click → Analyse updates a track you already have."),
         new WhatsNewItem("Cleaner mixes", "When Auto-Mix speeds a track up or down to match tempo, the highs stay clear instead of going dull, and mixes start on the track's real beats. With shuffle on, Auto-Mix picks the next track ahead of time, so it is mixed in instead of cut to."),
-        new WhatsNewItem("Workstation retired", "Its jobs live in Cue Forge, Transitions and Edit Lab. Locate file… moved to the Library's right-click menu."),
+        new WhatsNewItem("Workstation retired", "Its jobs live in Cue Forge, Auto-Mix and Edit Lab. Locate file… moved to the Library's right-click menu."),
     };
 }
