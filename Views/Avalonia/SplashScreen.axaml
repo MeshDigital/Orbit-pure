@@ -7,6 +7,7 @@
         x:DataType="vm:MainViewModel"
         Title="Loading ORBIT..."
         Width="460" Height="280"
+        CanResize="False"
         WindowStartupLocation="CenterScreen"
         SystemDecorations="None"
         Topmost="True"
@@ -19,7 +20,13 @@
             <TextBlock Classes="display" Text="ORBIT" HorizontalAlignment="Center" LetterSpacing="8"/>
             <TextBlock Classes="section" Text="STARTING UP" HorizontalAlignment="Center"/>
             <StackPanel Spacing="12" Margin="0,24,0,0">
-                <ProgressBar Classes="meter" IsIndeterminate="True" Width="280"/>
+                <ProgressBar x:Name="StartupProgressBar" Classes="meter" Minimum="0" Maximum="100" IsIndeterminate="True" Width="280">
+                    <ProgressBar.Transitions>
+                        <Transitions>
+                            <DoubleTransition Property="Value" Duration="0:0:0.22"/>
+                        </Transitions>
+                    </ProgressBar.Transitions>
+                </ProgressBar>
                 <TextBlock x:Name="StatusTextBlock" Classes="body-sm" Text="Ready" HorizontalAlignment="Center"
                            TextTrimming="CharacterEllipsis" MaxWidth="340"/>
             </StackPanel>

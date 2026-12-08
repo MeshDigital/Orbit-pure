@@ -96,24 +96,53 @@ public partial class App
         try
         {
             var databaseService = Services.GetRequiredService<DatabaseService>();
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => splashScreen.UpdateStatus("Optimizing Database..."));
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                () => splashScreen.UpdateStatus("Optimizing database…", progressPercent: null),
+                Avalonia.Threading.DispatcherPriority.Render);
             await databaseService.InitAsync().WaitAsync(initCts.Token);
             Serilog.Log.Information("✅ Database initialization completed successfully");
 
+            await StepUiAsync(splashScreen, "Checking setup…", 25, () => { });
             var (showSetupWizard, setupMode) = await EvaluateFirstRunAsync(Services);
 
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => splashScreen.UpdateStatus("Starting UI..."));
-            await Task.Delay(50);
+            // Pre-warm pure backend singletons off the UI thread so constructing the ViewModels
+            // doesn't stall the splash screen's animation loop for seconds.
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                () => splashScreen.UpdateStatus("Loading core services…", 35),
+                Avalonia.Threading.DispatcherPriority.Render);
+            await Task.Delay(24);
+            PrewarmBackendServices(Services);
 
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            await StepUiAsync(splashScreen, "Loading player & library…", 62, () =>
+            {
+                _ = Services.GetRequiredService<PlayerViewModel>();
+                _ = Services.GetRequiredService<LibraryViewModel>();
+            });
+
+            await StepUiAsync(splashScreen, "Loading search & settings…", 74, () =>
+            {
+                _ = Services.GetRequiredService<SearchViewModel>();
+                _ = Services.GetRequiredService<ConnectionViewModel>();
+                _ = Services.GetRequiredService<SettingsViewModel>();
+            });
+
+            await StepUiAsync(splashScreen, "Loading workspace…", 86, () =>
+            {
+                _ = Services.GetRequiredService<HomeViewModel>();
+                _ = Services.GetRequiredService<TimelineViewModel>();
+                _ = Services.GetRequiredService<FlowBuilderViewModel>();
+                _ = Services.GetService<ViewModels.Workstation.WorkstationViewModel>();
+                _ = Services.GetService<ViewModels.Sets.SetsViewModel>();
+            });
+
+            await StepUiAsync(splashScreen, "Opening ORBIT…", 95, () =>
             {
                 mainVm = Services.GetRequiredService<MainViewModel>();
                 mainVm.StatusText = "Finalizing UI...";
                 mainVm.IsInitializing = true;
-                splashScreen.UpdateStatus("Loading interface...");
             });
 
-            await Task.Delay(1);
+            await Task.Delay(24);
 
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 ShowMainWindow(desktop, splashScreen, mainVm, showSetupWizard, setupMode));
@@ -142,7 +171,62 @@ public partial class App
         {
             Serilog.Log.Error(ex, "Background initialization failed");
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-                splashScreen.UpdateStatus($"Error: {ex.Message}"));
+                splashScreen.UpdateStatus($"Error: {ex.Message}", progressPercent: 0));
+        }
+    }
+
+    private static async Task StepUiAsync(
+        Views.Avalonia.SplashScreen splashScreen,
+        string status,
+        double percent,
+        Action work)
+    {
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            () => splashScreen.UpdateStatus(status, percent),
+            Avalonia.Threading.DispatcherPriority.Render);
+        await Task.Delay(24);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(work);
+    }
+
+    /// <summary>
+    /// Eagerly instantiates pure non-UI singletons on the background bootstrap thread so resolving
+    /// ViewModels on the UI thread stays crisp and never freezes the splash progress animation.
+    /// </summary>
+    private static void PrewarmBackendServices(IServiceProvider services)
+    {
+        Type[] serviceTypes =
+        [
+            typeof(ISoulseekAdapter),
+            typeof(ISoulseekCredentialService),
+            typeof(IConnectionLifecycleService),
+            typeof(DownloadDiscoveryService),
+            typeof(DownloadManager),
+            typeof(SearchOrchestrationService),
+            typeof(ILibraryService),
+            typeof(ICuePointService),
+            typeof(DashboardService),
+            typeof(SpotifyAuthService),
+            typeof(ISpotifyMetadataService),
+            typeof(NativeDependencyHealthService),
+            typeof(IFileInteractionService),
+            typeof(Services.Input.IKeyboardMappingService),
+            typeof(Services.Components.ComponentManager),
+            typeof(Services.Platform.FfmpegInstallerService),
+            typeof(IAudioPlayerService),
+            typeof(Services.AudioAnalysis.IPlaylistPrepCoordinator),
+            typeof(Services.Audio.Separation.CachedStemSeparator),
+        ];
+
+        foreach (var serviceType in serviceTypes)
+        {
+            try
+            {
+                _ = services.GetService(serviceType);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Debug(ex, "Pre-warming optional backend service {Service} failed", serviceType.Name);
+            }
         }
     }
 
