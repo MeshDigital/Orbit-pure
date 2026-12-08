@@ -168,6 +168,48 @@
                     Command="{Binding ToggleQueueCommand}" ToolTip.Tip="Queue">
                 <PathIcon Data="{StaticResource icon_queue}"/>
             </Button>
+            <Button Classes="icon" Classes.active="{Binding IsListeningEqActive}" ToolTip.Tip="Listening EQ">
+                <PathIcon Data="{StaticResource icon_tune}"/>
+                <Button.Flyout>
+                    <Flyout Placement="TopEdgeAlignedRight">
+                        <StackPanel Width="240" Spacing="12" Margin="4">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="section" Text="LISTENING EQ" VerticalAlignment="Center"/>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsListeningEqEnabled, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0"
+                                              AutomationProperties.Name="Enable listening EQ"/>
+                            </Grid>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="caption" Text="Low (100 Hz)"/>
+                                    <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding ListeningEqLowDisplay}"/>
+                                </Grid>
+                                <Slider Minimum="-12" Maximum="12" TickFrequency="1" Value="{Binding ListeningEqLowDb, Mode=TwoWay}"
+                                        ToolTip.Tip="Low shelf gain (100 Hz)"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="caption" Text="Mid (1 kHz)"/>
+                                    <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding ListeningEqMidDisplay}"/>
+                                </Grid>
+                                <Slider Minimum="-12" Maximum="12" TickFrequency="1" Value="{Binding ListeningEqMidDb, Mode=TwoWay}"
+                                        ToolTip.Tip="Mid peak gain (1 kHz)"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="caption" Text="High (8 kHz)"/>
+                                    <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding ListeningEqHighDisplay}"/>
+                                </Grid>
+                                <Slider Minimum="-12" Maximum="12" TickFrequency="1" Value="{Binding ListeningEqHighDb, Mode=TwoWay}"
+                                        ToolTip.Tip="High shelf gain (8 kHz)"/>
+                            </StackPanel>
+                            <Button Classes="ghost small" Content="Reset flat" HorizontalAlignment="Right"
+                                    Command="{Binding ResetListeningEqCommand}"
+                                    ToolTip.Tip="Reset all EQ bands to 0.0 dB and bypass"/>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
 
             <Border Classes="divider vertical" Height="20" Margin="8,0"/>
 

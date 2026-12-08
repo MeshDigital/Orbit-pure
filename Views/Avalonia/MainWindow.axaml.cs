@@ -73,6 +73,8 @@ namespace SLSKDONET.Views.Avalonia
             _ambientModeService?.NotifyUserActivity();
         }
 
+        private SLSKDONET.Services.Platform.WindowsGlobalMediaKeyHook? _globalMediaKeyHook;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -84,6 +86,7 @@ namespace SLSKDONET.Views.Avalonia
             // Get config from DataContext (MainViewModel will set it)
             this.Opened += OnWindowOpened;
             this.Closing += OnWindowClosing;
+            this.Closed += (_, _) => { _globalMediaKeyHook?.Dispose(); _globalMediaKeyHook = null; };
 
             // Responsive layout: auto-collapse navigation on small screens
             this.PropertyChanged += OnWindowPropertyChanged;
@@ -202,6 +205,38 @@ namespace SLSKDONET.Views.Avalonia
                         }
                         break;
 
+                    case global::Avalonia.Input.Key.MediaPlayPause:
+                        if (vm.PlayerViewModel.TogglePlayPauseCommand.CanExecute(null))
+                        {
+                            vm.PlayerViewModel.TogglePlayPauseCommand.Execute(null);
+                            e.Handled = true;
+                        }
+                        break;
+
+                    case global::Avalonia.Input.Key.MediaNextTrack:
+                        if (vm.PlayerViewModel.NextTrackCommand.CanExecute(null))
+                        {
+                            vm.PlayerViewModel.NextTrackCommand.Execute(null);
+                            e.Handled = true;
+                        }
+                        break;
+
+                    case global::Avalonia.Input.Key.MediaPreviousTrack:
+                        if (vm.PlayerViewModel.PreviousTrackCommand.CanExecute(null))
+                        {
+                            vm.PlayerViewModel.PreviousTrackCommand.Execute(null);
+                            e.Handled = true;
+                        }
+                        break;
+
+                    case global::Avalonia.Input.Key.MediaStop:
+                        if (vm.PlayerViewModel.StopCommand.CanExecute(null))
+                        {
+                            vm.PlayerViewModel.StopCommand.Execute(null);
+                            e.Handled = true;
+                        }
+                        break;
+
                     case global::Avalonia.Input.Key.Escape:
                         // Theater Mode is now real OS fullscreen (see OnZenModeChanged) — Escape
                         // is the expected way out on every platform, so it needs an explicit exit,
@@ -299,6 +334,24 @@ namespace SLSKDONET.Views.Avalonia
                         vm.OverlaysPanelWidth   = config.OverlaysPanelWidth > 0 ? config.OverlaysPanelWidth : 250;
                     }
                 }
+            }
+            // Register Windows global hardware media keys (#694) so Play/Pause/Next/Prev work even when minimized.
+            _globalMediaKeyHook?.Dispose();
+            _globalMediaKeyHook = SLSKDONET.Services.Platform.WindowsGlobalMediaKeyHook.TryAttach(
+                this,
+                onPlayPause: () => DispatchMediaCommand(vm => vm.PlayerViewModel.TogglePlayPauseCommand),
+                onNext: () => DispatchMediaCommand(vm => vm.PlayerViewModel.NextTrackCommand),
+                onPrevious: () => DispatchMediaCommand(vm => vm.PlayerViewModel.PreviousTrackCommand),
+                onStop: () => DispatchMediaCommand(vm => vm.PlayerViewModel.StopCommand));
+        }
+
+        private void DispatchMediaCommand(Func<MainViewModel, System.Windows.Input.ICommand> selector)
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                var cmd = selector(vm);
+                if (cmd.CanExecute(null))
+                    cmd.Execute(null);
             }
         }
 

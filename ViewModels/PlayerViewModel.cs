@@ -887,6 +887,107 @@ namespace SLSKDONET.ViewModels
         public ICommand ToggleQueueCommand { get; }
         public ICommand ToggleLikeCommand { get; } // Phase 9.3
         public ICommand ToggleMuteCommand { get; }
+
+        // ── Master 3-band Listening EQ (#694) ─────────────────────────────
+        private bool _isListeningEqEnabled;
+        private double _listeningEqLowDb;
+        private double _listeningEqMidDb;
+        private double _listeningEqHighDb;
+
+        public bool IsListeningEqEnabled
+        {
+            get => _isListeningEqEnabled;
+            set
+            {
+                if (_isListeningEqEnabled == value) return;
+                _isListeningEqEnabled = value;
+                ApplyListeningEq();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsListeningEqActive));
+            }
+        }
+
+        public double ListeningEqLowDb
+        {
+            get => _listeningEqLowDb;
+            set
+            {
+                var clamped = Math.Clamp(value, -12.0, 12.0);
+                if (Math.Abs(_listeningEqLowDb - clamped) < 1e-4) return;
+                _listeningEqLowDb = clamped;
+                if (Math.Abs(clamped) >= 0.05 && !_isListeningEqEnabled)
+                    IsListeningEqEnabled = true;
+                else
+                    ApplyListeningEq();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ListeningEqLowDisplay));
+                OnPropertyChanged(nameof(IsListeningEqActive));
+            }
+        }
+
+        public double ListeningEqMidDb
+        {
+            get => _listeningEqMidDb;
+            set
+            {
+                var clamped = Math.Clamp(value, -12.0, 12.0);
+                if (Math.Abs(_listeningEqMidDb - clamped) < 1e-4) return;
+                _listeningEqMidDb = clamped;
+                if (Math.Abs(clamped) >= 0.05 && !_isListeningEqEnabled)
+                    IsListeningEqEnabled = true;
+                else
+                    ApplyListeningEq();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ListeningEqMidDisplay));
+                OnPropertyChanged(nameof(IsListeningEqActive));
+            }
+        }
+
+        public double ListeningEqHighDb
+        {
+            get => _listeningEqHighDb;
+            set
+            {
+                var clamped = Math.Clamp(value, -12.0, 12.0);
+                if (Math.Abs(_listeningEqHighDb - clamped) < 1e-4) return;
+                _listeningEqHighDb = clamped;
+                if (Math.Abs(clamped) >= 0.05 && !_isListeningEqEnabled)
+                    IsListeningEqEnabled = true;
+                else
+                    ApplyListeningEq();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ListeningEqHighDisplay));
+                OnPropertyChanged(nameof(IsListeningEqActive));
+            }
+        }
+
+        public bool IsListeningEqActive =>
+            _isListeningEqEnabled && (Math.Abs(_listeningEqLowDb) >= 0.05 || Math.Abs(_listeningEqMidDb) >= 0.05 || Math.Abs(_listeningEqHighDb) >= 0.05);
+
+        public string ListeningEqLowDisplay => Utils.NumFormat.Db(_listeningEqLowDb, signed: true);
+        public string ListeningEqMidDisplay => Utils.NumFormat.Db(_listeningEqMidDb, signed: true);
+        public string ListeningEqHighDisplay => Utils.NumFormat.Db(_listeningEqHighDb, signed: true);
+        public ICommand ResetListeningEqCommand { get; }
+
+        private void ApplyListeningEq() =>
+            _playerService.SetListeningEq(_isListeningEqEnabled, (float)_listeningEqLowDb, (float)_listeningEqMidDb, (float)_listeningEqHighDb);
+
+        private void ResetListeningEq()
+        {
+            _isListeningEqEnabled = false;
+            _listeningEqLowDb = 0;
+            _listeningEqMidDb = 0;
+            _listeningEqHighDb = 0;
+            ApplyListeningEq();
+            OnPropertyChanged(nameof(IsListeningEqEnabled));
+            OnPropertyChanged(nameof(ListeningEqLowDb));
+            OnPropertyChanged(nameof(ListeningEqMidDb));
+            OnPropertyChanged(nameof(ListeningEqHighDb));
+            OnPropertyChanged(nameof(ListeningEqLowDisplay));
+            OnPropertyChanged(nameof(ListeningEqMidDisplay));
+            OnPropertyChanged(nameof(ListeningEqHighDisplay));
+            OnPropertyChanged(nameof(IsListeningEqActive));
+        }
         public ICommand ResetPitchCommand { get; }
         public ICommand SeekCommand { get; } // Phase 12.6: Waveform Seeking
 
@@ -1364,6 +1465,7 @@ namespace SLSKDONET.ViewModels
             ToggleQueueCommand = new RelayCommand(ToggleQueue);
             ToggleLikeCommand = new AsyncRelayCommand(ToggleLikeAsync); // Phase 9.3
             ToggleMuteCommand = new RelayCommand(ToggleMute);
+            ResetListeningEqCommand = new RelayCommand(ResetListeningEq);
             ResetPitchCommand = new RelayCommand(() => Pitch = 1.0);
             SeekCommand = new RelayCommand<float>(Seek);
             SeekForwardCommand = new RelayCommand(() => SeekRelative(10)); // Seek forward 10 seconds
