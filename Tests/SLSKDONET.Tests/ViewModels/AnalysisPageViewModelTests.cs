@@ -259,6 +259,52 @@ public class AnalysisPageViewModelTests : IDisposable
         Assert.Contains("No tracks with audio on disk", _vm.CoverageSummary);
     }
 
+    [Fact]
+    public async Task OptionalModelsBanner_RefreshesWhenComponentManagerChanged_AndUnsubscribesOnDispose()
+    {
+        var installed = false;
+        var def = new SLSKDONET.Services.Components.ComponentDefinition
+        {
+            Id = "clap-genre",
+            Name = "CLAP",
+            Purpose = "p",
+            Unlocks = "u",
+            Source = "s",
+            Kind = SLSKDONET.Services.Components.ComponentKind.Download,
+            Downloads = Array.Empty<SLSKDONET.Services.Components.ComponentDownload>(),
+            CustomInstall = (_, _) =>
+            {
+                installed = true;
+                return Task.FromResult((true, "ok"));
+            },
+            IsPresent = () => installed,
+        };
+        using var manager = new SLSKDONET.Services.Components.ComponentManager(new[] { def });
+        var projectionService = new LifecycleProjectionService(new Mock<ILibraryService>().Object);
+        using var vm = new AnalysisPageViewModel(_bus, lifecycleProjectionService: projectionService, componentManager: manager);
+
+        int evalCount = 0;
+        vm.OptionalModelsRecommendationProvider = () =>
+        {
+            evalCount++;
+            return installed ? null : "Optional AI models are recommended.";
+        };
+        vm.RefreshOptionalModelsBanner();
+        Assert.True(vm.ShowOptionalModelsBanner);
+        Assert.Equal("Optional AI models are recommended.", vm.OptionalModelsBannerText);
+
+        var res = await manager.InstallAsync(def);
+        Assert.True(res.Success);
+        Assert.False(vm.ShowOptionalModelsBanner);
+        Assert.Null(vm.OptionalModelsBannerText);
+
+        int beforeDisposeCount = evalCount;
+        vm.Dispose();
+        installed = false;
+        await manager.InstallAsync(def);
+        Assert.Equal(beforeDisposeCount, evalCount);
+    }
+
     private void SetCoverage(PlaylistAnalysisCoverage coverage)
     {
         typeof(AnalysisPageViewModel).GetField("_coverage", BindingFlags.Instance | BindingFlags.NonPublic)!

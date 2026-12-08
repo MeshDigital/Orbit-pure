@@ -376,8 +376,12 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public bool CanScanIntegrity => !_isIntegrityScanRunning && _corruptionScanService is not null;
 
     // ── Optional AI models recommendation banner ─────────────────────────────
+    private readonly SLSKDONET.Services.Components.ComponentManager? _componentManager;
+    private bool _disposed;
     private bool _optionalModelsBannerDismissed;
     private string? _optionalModelsBannerText;
+    internal Func<string?> OptionalModelsRecommendationProvider { get; set; } =
+        () => SLSKDONET.Services.Components.OptionalModelsAdvisor.BuildAnalysisRecommendation();
 
     public string? OptionalModelsBannerText
     {
@@ -492,7 +496,8 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         LoudnessBackfillViewModel? loudnessBackfill = null,
         EnrichmentViewModel? enrichment = null,
         AnalysisCoverageService? coverageService = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        SLSKDONET.Services.Components.ComponentManager? componentManager = null)
     {
         _eventBus = eventBus;
         LoudnessBackfill = loudnessBackfill;
@@ -507,6 +512,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         _cueStructureJob = cueStructureJob;
         _config = config;
         _configManager = configManager;
+        _componentManager = componentManager;
 
         if (_libraryService is null)
             LoadMockData();
@@ -551,7 +557,9 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             _optionalModelsBannerDismissed = true;
             this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
         });
-        OptionalModelsBannerText = SLSKDONET.Services.Components.OptionalModelsAdvisor.BuildAnalysisRecommendation();
+        OptionalModelsBannerText = OptionalModelsRecommendationProvider();
+        if (_componentManager is not null)
+            _componentManager.Changed += OnComponentChanged;
 
         var canScan = this.WhenAnyValue(x => x.CanScanIntegrity);
         ScanLibraryIntegrityCommand = ReactiveCommand.CreateFromTask(ScanLibraryIntegrityAsync, canScan);
@@ -667,8 +675,24 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     }
 
 
+    private void OnComponentChanged(string _) => RefreshOptionalModelsBanner();
+
+    internal void RefreshOptionalModelsBanner()
+    {
+        void Apply() => OptionalModelsBannerText = OptionalModelsRecommendationProvider();
+
+        if (Avalonia.Application.Current is not null && !Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+            Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+        else
+            Apply();
+    }
+
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        if (_componentManager is not null)
+            _componentManager.Changed -= OnComponentChanged;
         _cts.Cancel();
         _disposables.Dispose();
         _cts.Dispose();

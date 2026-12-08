@@ -309,6 +309,7 @@ public partial class AnalysisPageViewModel
 
     private async Task RefreshCoverageAsync()
     {
+        RefreshOptionalModelsBanner();
         if (_coverageService is null) return;
 
         var version = ++_coverageRefreshVersion;
