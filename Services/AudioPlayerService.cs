@@ -276,6 +276,11 @@ namespace SLSKDONET.Services
         /// <summary>MX1 (#600): Unified single-output stereo mix graph owning the one audio device,
         /// running fixed at the output device's current sample rate for the whole session.</summary>
         private AutoMixBusSampleProvider _mixBus;
+        private ListeningEqSampleProvider _listeningEq;
+        private bool _listeningEqEnabled;
+        private float _listeningEqLowDb;
+        private float _listeningEqMidDb;
+        private float _listeningEqHighDb;
         private IWavePlayer? _sharedOutput;
 
         /// <summary>Guards <see cref="_current"/>, <see cref="_next"/>, <see cref="_nextFilePath"/>,
@@ -385,6 +390,7 @@ namespace SLSKDONET.Services
             _config = config;
             _isInitialized = true;
             _mixBus = CreateMixBus(44100);
+            _listeningEq = new ListeningEqSampleProvider(_mixBus);
             _timer = new System.Timers.Timer(TimerIntervalSeconds * 1000);
             _timer.Elapsed += OnTimerElapsed;
             _timer.Start();
@@ -440,6 +446,7 @@ namespace SLSKDONET.Services
 
             DetachMixBusEvents(_mixBus);
             _mixBus = CreateMixBus(deviceRate);
+            _listeningEq = CreateListeningEq(_mixBus);
             Serilog.Log.Information("[AudioPlayerService] Mix bus aligned to output device rate: {Rate} Hz", deviceRate);
         }
 
@@ -1093,14 +1100,31 @@ namespace SLSKDONET.Services
             throw new InvalidOperationException("No audio output device could be opened.", last);
         }
 
-        /// <summary>Opens the single shared audio output device feeding <see cref="_mixBus"/> (#600 MX1).</summary>
+        /// <summary>Configures the 3-band master listening EQ (#694).</summary>
+        public void SetListeningEq(bool enabled, float lowDb, float midDb, float highDb)
+        {
+            _listeningEqEnabled = enabled;
+            _listeningEqLowDb = lowDb;
+            _listeningEqMidDb = midDb;
+            _listeningEqHighDb = highDb;
+            _listeningEq?.Configure(enabled, lowDb, midDb, highDb);
+        }
+
+        private ListeningEqSampleProvider CreateListeningEq(ISampleProvider source)
+        {
+            var eq = new ListeningEqSampleProvider(source);
+            eq.Configure(_listeningEqEnabled, _listeningEqLowDb, _listeningEqMidDb, _listeningEqHighDb);
+            return eq;
+        }
+
+        /// <summary>Opens the single shared audio output device feeding <see cref="_listeningEq"/> (#600 MX1, #694).</summary>
         private IWavePlayer EnsureSharedOutput()
         {
             if (_sharedOutput != null) return _sharedOutput;
             // Never touch output.Volume. On NAudio's WasapiOut that property is the DEVICE's Windows
             // master volume (AudioEndpointVolume), not a per-stream level. All real gain — master
             // volume, crossfades, loudness — goes through deck.Gain / _mixBus.MasterVolume.
-            _sharedOutput = OutputFactory?.Invoke(_mixBus) ?? CreateConfiguredOutputDevice(_mixBus);
+            _sharedOutput = OutputFactory?.Invoke(_listeningEq) ?? CreateConfiguredOutputDevice(_listeningEq);
             return _sharedOutput;
         }
 
@@ -1143,11 +1167,12 @@ namespace SLSKDONET.Services
                     }
                     newBus.IsPaused = !wasPlaying;
                     _mixBus = newBus;
+                    _listeningEq = CreateListeningEq(_mixBus);
                     RefreshScheduledBusTransition();
                     Serilog.Log.Information("[AudioPlayerService] Mix bus updated to new output device rate: {Rate} Hz", newRate);
                 }
 
-                var fresh = OutputFactory?.Invoke(_mixBus) ?? CreateConfiguredOutputDevice(_mixBus);
+                var fresh = OutputFactory?.Invoke(_listeningEq) ?? CreateConfiguredOutputDevice(_listeningEq);
                 _sharedOutput = fresh;
                 try { old.Stop(); }
                 catch (Exception ex) { Serilog.Log.Debug(ex, "[AudioPlayerService] Stopping previous output device"); }

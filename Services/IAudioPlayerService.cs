@@ -99,6 +99,9 @@ namespace SLSKDONET.Services
 
         void Pause();
         void Stop();
+
+        /// <summary>Configures the 3-band master listening EQ (#694); no-op on mock implementations.</summary>
+        void SetListeningEq(bool enabled, float lowDb, float midDb, float highDb) { }
     }
 
     public class AudioLevelsEventArgs : EventArgs
