@@ -86,6 +86,7 @@ public sealed class ShellStateMonitor : IDisposable
     public void TogglePlayPause() => Run(_player.TogglePlayPauseCommand, "play/pause");
     public void NextTrack() => Run(_player.NextTrackCommand, "next track");
     public void PreviousTrack() => Run(_player.PreviousTrackCommand, "previous track");
+    public void ToggleMute() => Run(_player.ToggleMuteCommand, "mute/unmute");
 
     /// <summary>Start (engine stopped) / Resume (paused) / Pause (running) — the Download Center header's one engine toggle.</summary>
     public void ToggleDownloads() =>
@@ -120,6 +121,7 @@ public sealed class ShellStateMonitor : IDisposable
             case nameof(PlayerViewModel.HasCurrentTrack):
             case nameof(PlayerViewModel.CurrentQueueIndex):
             case nameof(PlayerViewModel.RepeatMode):
+            case nameof(PlayerViewModel.IsMuted):
             case null:
                 MarkDirty();
                 break;
@@ -216,7 +218,8 @@ public sealed class ShellStateMonitor : IDisposable
             // or start the queue — and nothing else.
             CanPlayPause: hasTrack || !_player.IsQueueEmpty,
             CanNext: _player.NextTrackCommand.CanExecute(null),
-            CanPrevious: _player.PreviousTrackCommand.CanExecute(null));
+            CanPrevious: _player.PreviousTrackCommand.CanExecute(null),
+            IsMuted: _player.IsMuted);
 
         return new ShellState(playback, _downloads.GetShellDownloadState(), _isWindowShown());
     }

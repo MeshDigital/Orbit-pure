@@ -15,9 +15,10 @@ public sealed record ShellPlaybackState(
     string? Title,
     bool CanPlayPause,
     bool CanNext,
-    bool CanPrevious)
+    bool CanPrevious,
+    bool IsMuted = false)
 {
-    public static readonly ShellPlaybackState Empty = new(false, false, null, null, false, false, false);
+    public static readonly ShellPlaybackState Empty = new(false, false, null, null, false, false, false, false);
 }
 
 /// <summary>Download-engine facts the shell cares about, snapshotted from the Download Center.</summary>
@@ -49,9 +50,19 @@ public sealed record TrayMenuModel(
     bool CanPlayPause,
     bool CanNext,
     bool CanPrevious,
+    string MuteLabel,
+    bool IsMuted,
+    string? DownloadsStatusHeader,
     string DownloadsLabel,
     bool CanToggleDownloads,
     string WindowLabel);
+
+/// <summary>What left-clicking the tray icon should do for the current window state.</summary>
+public enum TrayClickAction
+{
+    Show,
+    Hide,
+}
 
 /// <summary>Labels and enabled-state of the three taskbar thumbnail-toolbar buttons.</summary>
 public sealed record ThumbBarModel(bool CanPrevious, bool CanPlayPause, bool CanNext, bool ShowPauseGlyph, string PlayPauseTip);
@@ -145,15 +156,49 @@ public static class ShellStatusFormatter
             ? "Start downloads"
             : d.EnginePaused ? "Resume downloads" : "Pause downloads";
 
+        var downloadsLine = BuildDownloadsLine(d);
+        var downloadsStatusHeader = downloadsLine is null
+            ? null
+            : Truncate("Downloads: " + downloadsLine, MaxMenuHeaderLength);
+
         return new TrayMenuModel(
             NowPlayingHeader: header,
             PlayPauseLabel: p.IsPlaying ? "Pause" : "Play",
             CanPlayPause: p.CanPlayPause,
             CanNext: p.CanNext,
             CanPrevious: p.CanPrevious,
+            MuteLabel: p.IsMuted ? "Unmute" : "Mute",
+            IsMuted: p.IsMuted,
+            DownloadsStatusHeader: downloadsStatusHeader,
             DownloadsLabel: downloadsLabel,
             CanToggleDownloads: d.CanToggleEngine,
             WindowLabel: state.IsWindowShown ? "Hide ORBIT" : "Show ORBIT");
+    }
+
+    /// <summary>
+    /// On Windows, clicking the notification area transfers focus to <c>Shell_TrayWnd</c> on mouse-down
+    /// right before <c>WM_LBUTTONUP</c> reaches our tray handler. Treat a window that lost focus within
+    /// this grace window as still "focused in front" so clicking the tray icon hides it cleanly.
+    /// </summary>
+    public static readonly TimeSpan TrayFocusGracePeriod = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>
+    /// Left-clicking the tray icon brings ORBIT forward whenever it is hidden, minimised, or buried
+    /// behind another window; it only hides to the tray when ORBIT is already visible and focused.
+    /// </summary>
+    public static TrayClickAction ResolveLeftClickAction(
+        bool isVisible,
+        bool isMinimized,
+        bool isActive,
+        TimeSpan? sinceDeactivated = null)
+    {
+        if (!isVisible || isMinimized)
+            return TrayClickAction.Show;
+
+        var wasJustActive = isActive
+            || (sinceDeactivated is { } dt && dt >= TimeSpan.Zero && dt <= TrayFocusGracePeriod);
+
+        return wasJustActive ? TrayClickAction.Hide : TrayClickAction.Show;
     }
 
     public static ThumbBarModel BuildThumbBar(ShellPlaybackState p) =>
