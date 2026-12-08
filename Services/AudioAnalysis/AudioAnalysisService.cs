@@ -694,6 +694,14 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             // unavailable or a model cannot run). Structure/cues are verified by their queue jobs.
             var verifiableOutputs = engines & (AnalysisEngine.Waveform | AnalysisEngine.Loudness |
                 AnalysisEngine.Tempo | AnalysisEngine.Key | AnalysisEngine.Mood);
+            // Mood/genre relies on optional AI models (CLAP or Discogs-EffNet). When neither model
+            // is installed on disk, full-pipeline analysis of newly downloaded tracks must still
+            // succeed instead of failing every track after saving partial features; an explicit
+            // Mood-only repair run still reports the missing output honestly.
+            bool hasOptionalMoodModel = _clapEmbedding is { IsAvailable: true } || _effnetEmbedding is { IsAvailable: true };
+            if (engines != AnalysisEngine.Mood && !hasOptionalMoodModel)
+                verifiableOutputs &= ~AnalysisEngine.Mood;
+
             var presentOutputs = AnalysisCoverageAnalyzer.Detect(features);
             var missingOutputs = verifiableOutputs & ~presentOutputs;
             if (missingOutputs != AnalysisEngine.None)

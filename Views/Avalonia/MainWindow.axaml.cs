@@ -315,9 +315,24 @@ namespace SLSKDONET.Views.Avalonia
                     if (!double.IsNaN(config.WindowHeight) && config.WindowHeight > 0)
                         Height = config.WindowHeight;
                     
-                    if (!double.IsNaN(config.WindowX) && !double.IsNaN(config.WindowY))
+                    if (!double.IsNaN(config.WindowX) && !double.IsNaN(config.WindowY)
+                        && config.WindowX > -10000 && config.WindowY > -10000)
                     {
-                        Position = new PixelPoint((int)config.WindowX, (int)config.WindowY);
+                        var candidatePos = new PixelPoint((int)config.WindowX, (int)config.WindowY);
+                        var candidateRect = new PixelRect(
+                            candidatePos,
+                            new PixelSize(Math.Max(360, (int)Width), Math.Max(500, (int)Height)));
+                        bool fitsAnyScreen = false;
+                        foreach (var screen in Screens.All)
+                        {
+                            if (screen.WorkingArea.Intersects(candidateRect))
+                            {
+                                fitsAnyScreen = true;
+                                break;
+                            }
+                        }
+                        if (fitsAnyScreen)
+                            Position = candidatePos;
                     }
                     
                     if (config.WindowMaximized)
@@ -406,10 +421,13 @@ namespace SLSKDONET.Views.Avalonia
                 
                 if (config != null && configManager != null)
                 {
-                    config.WindowWidth = Width;
-                    config.WindowHeight = Height;
-                    config.WindowX = Position.X;
-                    config.WindowY = Position.Y;
+                    if (WindowState == WindowState.Normal && IsVisible && Position.X > -10000 && Position.Y > -10000)
+                    {
+                        config.WindowWidth = Width;
+                        config.WindowHeight = Height;
+                        config.WindowX = Position.X;
+                        config.WindowY = Position.Y;
+                    }
                     config.WindowMaximized = WindowState == WindowState.Maximized;
 
                     // Persist five-column panel state (Epic 12 #110)

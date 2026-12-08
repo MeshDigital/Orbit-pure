@@ -59,4 +59,43 @@ public class ExclusiveSessionsTests
         using var sessions = new ExclusiveSessions<FakeSession>((_, gpu) => (new FakeSession { OnGpu = gpu }, gpu), _ => false, (_, _) => { });
         Assert.Throws<OutOfMemoryException>(() => sessions.Run("model.onnx", s => s.Use(), CancellationToken.None));
     }
+
+    [Theory]
+    [InlineData("models/htdemucs_ext_stft.onnx", true)]
+    [InlineData("models/htdemucs_ft_vocals_ext_stft.onnx", true)]
+    [InlineData("models/htdemucs.onnx", false)]
+    [InlineData("models/htdemucs_ft_vocals.onnx", false)]
+    public void IsGpuCompatibleModel_OnlyAllowsExternalStftExports(string path, bool expected)
+    {
+        Assert.Equal(expected, DemucsOnnxSeparator.IsGpuCompatibleModel(path));
+    }
+
+    [Fact]
+    public async Task IdleTimeout_DisposesCachedSession_AndRecreatesCleanlyNextRun()
+    {
+        var created = new List<FakeSession>();
+        using var sessions = new ExclusiveSessions<FakeSession>(
+            (_, _) =>
+            {
+                var s = new FakeSession { OnGpu = false };
+                created.Add(s);
+                return (s, false);
+            },
+            _ => false,
+            (_, _) => { },
+            idleTimeout: TimeSpan.FromMilliseconds(40));
+
+        Assert.Equal("cpu", sessions.Run("m.onnx", s => s.Use(), CancellationToken.None));
+        Assert.Single(created);
+        Assert.False(created[0].Disposed);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!created[0].Disposed && sw.Elapsed < TimeSpan.FromSeconds(2))
+            await Task.Delay(15);
+
+        Assert.True(created[0].Disposed);
+        Assert.Equal("cpu", sessions.Run("m.onnx", s => s.Use(), CancellationToken.None));
+        Assert.Equal(2, created.Count);
+        Assert.False(created[1].Disposed);
+    }
 }

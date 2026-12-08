@@ -260,7 +260,7 @@ public partial class DownloadManager
         }
     }
 
-    private void HydrateAndAddEntities(List<PlaylistTrackEntity> entities)
+    private int HydrateAndAddEntities(List<PlaylistTrackEntity> entities)
     {
         // Build models and contexts outside _collectionLock to keep the critical section minimal (#316).
         var hydratedContexts = new List<DownloadContext>(entities.Count);
@@ -333,16 +333,42 @@ public partial class DownloadManager
             batchBuffer.Add((model, ctx.State));
         }
 
+        var addedContexts = new List<DownloadContext>(hydratedContexts.Count);
+        var addedBatch = new List<(PlaylistTrack, PlaylistTrackState?)>(batchBuffer.Count);
+
         lock (_collectionLock)
         {
-            _downloads.AddRange(hydratedContexts);
+            var existingIds = new HashSet<Guid>(_downloads.Count);
+            var existingGlobalIds = new HashSet<string>(_downloads.Count, StringComparer.Ordinal);
+            foreach (var d in _downloads)
+            {
+                existingIds.Add(d.Model.Id);
+                if (!string.IsNullOrEmpty(d.GlobalId))
+                    existingGlobalIds.Add(d.GlobalId);
+            }
+
+            for (int i = 0; i < hydratedContexts.Count; i++)
+            {
+                var ctx = hydratedContexts[i];
+                if (!existingIds.Add(ctx.Model.Id)
+                    || (!string.IsNullOrEmpty(ctx.GlobalId) && !existingGlobalIds.Add(ctx.GlobalId)))
+                    continue;
+
+                addedContexts.Add(ctx);
+                addedBatch.Add(batchBuffer[i]);
+            }
+
+            if (addedContexts.Count > 0)
+                _downloads.AddRange(addedContexts);
         }
 
         // Issue #4 / #316: Publish outside _collectionLock so event subscribers never run under the lock.
-        if (batchBuffer.Count > 0)
+        if (addedBatch.Count > 0)
         {
-            _eventBus.Publish(new BatchTracksAddedEvent(batchBuffer.AsReadOnly()));
+            _eventBus.Publish(new BatchTracksAddedEvent(addedBatch.AsReadOnly()));
         }
+
+        return addedContexts.Count;
     }
 
     /// <summary>
@@ -350,7 +376,7 @@ public partial class DownloadManager
     /// Manages memory pressure by ensuring we don't hydrate 50,000 pending tracks.
     /// Refactoring: Added optional projectId to support targeted project activation.
     /// </summary>
-    private async Task RefillQueueAsync(Guid? projectId = null)
+    private async Task<int> RefillQueueAsync(Guid? projectId = null)
     {
         try
         {
@@ -364,13 +390,13 @@ public partial class DownloadManager
                     ? _downloads.Count(d => d.Model.PlaylistId == projectId && d.State == PlaylistTrackState.Pending)
                     : _downloads.Count(d => d.State == PlaylistTrackState.Pending);
 
-                if (pendingCount >= LAZY_QUEUE_BUFFER_SIZE) return; // Buffer full enough
+                if (pendingCount >= LAZY_QUEUE_BUFFER_SIZE) return 0; // Buffer full enough
 
                 needed = LAZY_QUEUE_BUFFER_SIZE - pendingCount;
                 excludeIds = _downloads.Select(d => d.Model.Id).ToList();
             }
 
-            if (needed <= 0) return;
+            if (needed <= 0) return 0;
 
             // Fetch next batch from "Waiting Room" (DB)
             // If projectId is provided, we ONLY fetch for that project to prevent global mass-initialization
@@ -382,12 +408,14 @@ public partial class DownloadManager
             {
                 _logger.LogDebug("Refilling queue with {Count} tracks for {Scope}",
                     newTracks.Count, projectId.HasValue ? $"Project {projectId}" : "Global Queue");
-                HydrateAndAddEntities(newTracks);
+                return HydrateAndAddEntities(newTracks);
             }
+            return 0;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to refill queue from database");
+            return 0;
         }
     }
         // Processing loop picks this up automatically

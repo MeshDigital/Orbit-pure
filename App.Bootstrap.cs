@@ -176,6 +176,7 @@ public partial class App
         mainWindow.Show();
         SLSKDONET.Services.Diagnostics.StartupTelemetry.MarkOnce("Main window shown");
         splashScreen.Close();
+        mainWindow.Activate();
 
         Services.GetRequiredService<GlobalHotkeyService>().AttachToCurrentMainWindow();
 

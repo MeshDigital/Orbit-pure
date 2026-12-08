@@ -279,13 +279,31 @@ public partial class DownloadManager
                     // Pre-search is intentionally disabled in strict-concurrency mode.
                 }
 
-                if (needsRefill)
+                if (needsRefill
+                    && DateTime.UtcNow.Ticks >= Volatile.Read(ref _nextAllowedRefillUtcTicks)
+                    && Interlocked.CompareExchange(ref _refillInProgress, 1, 0) == 0)
                 {
-                    // Trigger background refill outside _collectionLock (#316)
+                    // Trigger single-flight background refill outside _collectionLock (#316)
                     _ = Task.Run(async () =>
                     {
-                        try { await RefillQueueAsync(); }
-                        catch (Exception ex) { _logger.LogError(ex, "Background queue refill failed"); }
+                        int added = 0;
+                        try
+                        {
+                            added = await RefillQueueAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "Background queue refill failed");
+                        }
+                        finally
+                        {
+                            // Back off 10s when no rows were hydrated (or 2s when batch added) so idle
+                            // queue loops never spam AppDbContext every 500 ms.
+                            Volatile.Write(
+                                ref _nextAllowedRefillUtcTicks,
+                                DateTime.UtcNow.AddSeconds(added > 0 ? 2 : 10).Ticks);
+                            Interlocked.Exchange(ref _refillInProgress, 0);
+                        }
                     });
                 }
 

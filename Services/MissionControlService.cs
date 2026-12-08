@@ -41,7 +41,8 @@ namespace SLSKDONET.Services
         private double SampleCpuLoad()
         {
             var now = DateTime.UtcNow;
-            var cpuTime = Process.GetCurrentProcess().TotalProcessorTime;
+            using var currentProcess = Process.GetCurrentProcess();
+            var cpuTime = currentProcess.TotalProcessorTime;
 
             if (_lastCpuSampleAtUtc == DateTime.MinValue)
             {
@@ -266,20 +267,30 @@ namespace SLSKDONET.Services
 
         private int GetZombieProcessCount()
         {
+            Process[]? ffmpegs = null;
             try
             {
-                var ffmpegs = Process.GetProcessesByName("ffmpeg");
+                ffmpegs = Process.GetProcessesByName("ffmpeg");
                 var activeConversions = _downloadManager.ActiveDownloads.Count(d => d.State == PlaylistTrackState.Downloading);
-                
+
                 if (ffmpegs.Length > activeConversions)
                 {
                     return ffmpegs.Length - activeConversions;
                 }
                 return 0;
             }
-            catch 
+            catch (Exception ex)
             {
+                _logger.LogDebug(ex, "Failed to inspect running ffmpeg processes");
                 return 0;
+            }
+            finally
+            {
+                if (ffmpegs is not null)
+                {
+                    foreach (var p in ffmpegs)
+                        p.Dispose();
+                }
             }
         }
 

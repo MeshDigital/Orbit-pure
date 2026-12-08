@@ -86,8 +86,19 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
         _modelManager = modelManager;
         _logger = logger;
         _preferCpu = preferCpu;
-        _sessions = new ExclusiveSessions<InferenceSession>(CreateSession, ex => ex is OnnxRuntimeException, LogCpuFallback);
+        _sessions = new ExclusiveSessions<InferenceSession>(
+            CreateSession,
+            ex => ex is OnnxRuntimeException,
+            LogCpuFallback,
+            idleTimeout: TimeSpan.FromMinutes(2));
     }
+
+    /// <summary>
+    /// Only external-STFT Demucs exports (<c>*_ext_stft*.onnx</c>) are DirectML-safe; legacy
+    /// internal-STFT exports trigger multi-GB DirectML graph-fusion/shared-VRAM explosions.
+    /// </summary>
+    internal static bool IsGpuCompatibleModel(string modelPath)
+        => Path.GetFileName(modelPath).Contains("_ext_stft", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Loads one model file. A model (and its DirectML/CPU execution provider setup) is expensive to load, so
@@ -103,7 +114,7 @@ public sealed class DemucsOnnxSeparator : IStemSeparator, IDisposable
 
         using var sessionOptions = new SessionOptions();
         bool onGpu = false;
-        if (_preferCpu || !allowGpu)
+        if (_preferCpu || !allowGpu || !IsGpuCompatibleModel(modelPath))
         {
             ExecutionProvider = "CPU";
         }

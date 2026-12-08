@@ -1525,13 +1525,15 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
         if (restoreSession)
         {
-            // Follow whatever the player is already on; otherwise reopen the last Cue Forge track.
+            // Follow whatever the player is already on; otherwise reopen the last Cue Forge track
+            // without auto-starting a heavy Demucs vocal separation before the user even visits Cue Forge.
             if (_transport.CurrentTrackHash is { Length: > 0 } current)
-                _ = LoadTrackAsync(current, _transport.Title, _transport.Artist);
+                _ = LoadTrackAsync(current, _transport.Title, _transport.Artist, autoMeasureVocals: false);
             else if (!string.IsNullOrEmpty(_config.CueForgeLastTrackHash))
                 _ = LoadTrackAsync(_config.CueForgeLastTrackHash,
                                    _config.CueForgeLastTrackTitle,
-                                   _config.CueForgeLastTrackArtist);
+                                   _config.CueForgeLastTrackArtist,
+                                   autoMeasureVocals: false);
         }
     }
 
@@ -1666,7 +1668,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private int _loadVersion;
     private string? _trackFilePath;
 
-    public async Task LoadTrackAsync(string trackHash, string? title = null, string? artist = null)
+    public async Task LoadTrackAsync(string trackHash, string? title = null, string? artist = null, bool autoMeasureVocals = true)
     {
         // Reopening the track that is already open (Flow Builder's or the Library's "Open in Cue
         // Forge") must not reload the stored cues over an unsaved draft — that silently threw the
@@ -1793,7 +1795,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 EnergyCurveData = ParseJsonFloatArray(features.EnergyCurveJson);
                 VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
                 // #673: a track opened without vocal sections gets them measured in the background (stem model installed).
-                if (!Engine.Analysis.VocalActivity.IsMeasured(features))
+                if (autoMeasureVocals && !Engine.Analysis.VocalActivity.IsMeasured(features))
                     StartVocalMeasurement(trackHash);
 
                 var beatGrid = ParseJsonFloatArray(features.BeatGridJson)?.Select(f => (double)f).ToList()
