@@ -7,7 +7,74 @@ on:
     branches: [ master ]
 
 jobs:
+  classify:
+    name: Classify changes & diff hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needs-dotnet: ${{ steps.paths.outputs.needs-dotnet }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths & check whitespace
+        id: paths
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if ($env:EVENT_NAME -ne 'pull_request') {
+            "needs-dotnet=true" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          git diff --check $env:PR_BASE_SHA $env:PR_HEAD_SHA --
+          if ($LASTEXITCODE -ne 0) {
+            throw "PR contains whitespace or conflict-marker errors (git diff --check failed)."
+          }
+
+          $paths = @(git diff --name-only --no-renames $env:PR_BASE_SHA $env:PR_HEAD_SHA --)
+          if ($LASTEXITCODE -ne 0 -or $paths.Count -eq 0) {
+            "needs-dotnet=true" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          $needsDotnet = $false
+          foreach ($raw in $paths) {
+            $p = $raw -replace '\\', '/'
+            $isDocsOrGovernance = (
+              $p.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) -or
+              $p.StartsWith('DOCS/', [System.StringComparison]::Ordinal) -or
+              $p.StartsWith('.github/agents/', [System.StringComparison]::Ordinal) -or
+              $p.StartsWith('.github/instructions/', [System.StringComparison]::Ordinal) -or
+              $p.StartsWith('.github/ISSUE_TEMPLATE/', [System.StringComparison]::Ordinal) -or
+              $p -eq '.github/pull_request_template.md' -or
+              $p -eq '.github/copilot-instructions.md' -or
+              $p -eq 'Tools/validate.ps1' -or
+              $p.StartsWith('Tools/githooks/', [System.StringComparison]::Ordinal)
+            )
+            if (-not $isDocsOrGovernance) {
+              $needsDotnet = $true
+              break
+            }
+          }
+
+          $val = $needsDotnet.ToString().ToLowerInvariant()
+          "needs-dotnet=$val" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          @(
+            '## Changed-path classification'
+            "- Changed files: $($paths.Count)"
+            "- Needs .NET build & test matrix: **$val**"
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
   build-and-test:
+    needs: classify
+    if: github.event_name == 'push' || needs.classify.outputs.needs-dotnet == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -54,3 +121,24 @@ jobs:
           name: coverage-${{ matrix.os }}
           path: TestResults/**/coverage.cobertura.xml
           if-no-files-found: warn
+
+  ci-gate:
+    name: CI Gate
+    needs: [ classify, build-and-test ]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify gate results
+        shell: pwsh
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          BUILD_RESULT: ${{ needs.build-and-test.result }}
+        run: |
+          if ($env:CLASSIFY_RESULT -ne 'success') {
+            throw "classify job result: $env:CLASSIFY_RESULT"
+          }
+          if ($env:BUILD_RESULT -notin @('success', 'skipped')) {
+            throw "build-and-test job result: $env:BUILD_RESULT"
+          }
+          Write-Host "CI Gate passed (classify=$env:CLASSIFY_RESULT, build-and-test=$env:BUILD_RESULT)."
