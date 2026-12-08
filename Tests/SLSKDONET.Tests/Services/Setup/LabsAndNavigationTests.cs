@@ -26,14 +26,14 @@ public class LabsAndNavigationTests
     }
 
     [Fact]
-    public void Sidebar_HasCoreGroups_TransitionsLabel_AndLabsGroup()
+    public void Sidebar_HasCoreGroups_AutoMixLabel_AndLabsGroup()
     {
         var xaml = ReadRepoFile("Views/Avalonia/MainWindow.axaml");
         Assert.Contains("Text=\"ACQUIRE\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"LIBRARY &amp; PREP\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"PLAY &amp; MIX\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"LABS\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"Transitions\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Auto-Mix\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"Now Playing\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"Downloads\"", xaml, StringComparison.Ordinal);
     }

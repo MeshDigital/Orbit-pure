@@ -518,11 +518,11 @@
                                 </Button>
 
                                 <Button x:Name="NavFlowBuilder" Classes="nav" Command="{Binding NavigateFlowBuilderCommand}"
-                                        ToolTip.Tip="Transitions — Arrange playlist transitions for ORBIT playback with MIX enabled"
+                                        ToolTip.Tip="Auto-Mix — Arrange how tracks mix together when MIX is enabled"
                                         Classes.selected="{Binding IsFlowBuilderOverlayActive}">
                                     <StackPanel Orientation="Horizontal" Spacing="10">
                                         <PathIcon Data="{StaticResource icon_waves}"/>
-                                        <TextBlock Text="Transitions" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Auto-Mix" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
