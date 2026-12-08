@@ -15,6 +15,7 @@ ORBIT is an **Avalonia** (.NET 9) desktop music manager / DJ prep workstation (S
 ## Agent lanes & git workflow
 - **Main checkout belongs to the user.** Each agent works only in its own worktree, created from fresh `origin/master` and placed **outside OneDrive** (e.g. `C:\dev\orbit-wt\<short-name>`).
 - **Own branch prefix:** use `claude/<short-name>`, `gemini/<short-name>`, or `copilot/<short-name>`. Never push to another agent's branch or PR.
+- **Local git hooks:** enable once per clone with `git config core.hooksPath Tools/githooks` (blocks commits on `master` and staged `*.db`/`config.ini`/`.bak`/source-dir scripts while forwarding Git LFS hooks).
 - **Track work in GitHub issues:** search open issues, PRs, and branches before starting so nothing is duplicated. Link PRs with `Closes #n` or `Part of #n`.
 - **Core-file overlap check:** before opening or merging a PR, run `gh pr list` and check for overlap on high-contention files: `App.Composition.cs`, `SLSKDONET.csproj`, `Database/AppDbContext.cs`, `Themes/DesignTokens.axaml`, `Services/Setup/FirstRunDetector.cs`, `AGENTS.md`.
 - **Merge stops:** do not merge when CI failed or did not run, secrets/runtime files are in the diff, core-file overlap is unresolved, or merging would require bypassing branch protection/checks.
@@ -66,9 +67,13 @@ The version int is independent of the marketing version (the 0.10 → 0.2 line r
 - For "should work but doesn't" bugs, check first whether the feature was built but never wired.
 
 ## Engineering & shared knowledge
+- **Smallest complete change:** reuse existing ORBIT helpers/services/controls first (house components like `VirtualGrid` and `DesignTokens` beat raw widgets) → .NET BCL / Avalonia → already-installed NuGet packages (never add a dependency for a few lines) → minimum new code. No unasked abstractions, wrappers, options, or "for later" code; deletion beats addition.
+- **Fix root causes, finish the change:** on a bug fix, grep every caller of the touched function and fix the root cause once in shared code. Update every caller, test, fixture, and config the change reaches; moved/merged code keeps its error handling and validation.
+- **Never cut:** trust-boundary validation, error handling that prevents data loss (audio library files, SQLite DB), security, accessibility, or ORBIT's regression-test and UI-state requirements. Mark any deliberate trade-off with `// shortcut: <known limit>, <when to revisit>`.
 - **Contracts & scope:** do not "clean up" unrelated public/service interfaces next to touched code. Keep one concern per branch/PR; state any scope widening in the PR.
 - **Tests:** bug fixes add a failing-first regression test. Pin behaviour and edge cases (empty, single item, error, disposal, DB isolation), not private helper call counts.
 - **Shared knowledge:** anything another agent needs goes in the repo — rules/pitfalls in `AGENTS.md`, durable architecture/domain notes in `DOCS/memory/` (validated by `Tools/validate-memory-governance.ps1`). Keep private tool memory for tool-specific preferences only.
+- **Honest closing note:** end task replies with 1–2 lines noting what was skipped or not verified (e.g. manual UI run, other OSes) and any open risk.
 
 ## Done means & session economy
 - **One validation command:** run `.\Tools\validate.ps1` before committing/pushing (checks `git diff --check`, `dotnet build SLSKDONET.csproj`, `Tests/SLSKDONET.Tests/Architecture/*`, `dotnet format analyzers`, and memory governance if `DOCS/memory/` changed), plus focused unit tests for touched areas.

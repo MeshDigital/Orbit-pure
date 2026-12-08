@@ -49,6 +49,11 @@ try {
     }
 
     if ($inGitRepo) {
+        $hooksPath = (git config --get core.hooksPath 2>$null)
+        if ($hooksPath -ne 'Tools/githooks') {
+            Write-Host "`n[Tip] Repo git hooks are not enabled locally. Run: git config core.hooksPath Tools/githooks" -ForegroundColor Yellow
+        }
+
         Invoke-Step 'Git diff hygiene (git diff --check)' {
             git diff --check
             if ($LASTEXITCODE -ne 0) { return }

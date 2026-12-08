@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+if [ "$branch" = "master" ]; then
+    echo "ERROR: Direct commits to 'master' are blocked by Tools/githooks/pre-commit." >&2
+    echo "Create a feature branch in a worktree (e.g. claude/<name>, gemini/<name>, copilot/<name>) and merge via PR." >&2
+    exit 1
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -n "$staged" ]; then
+    bad=$(printf '%s\n' "$staged" | grep -Ei '(^|/)config\.ini$|\.(db|db-wal|db-shm|bak)$|^(Services|ViewModels|Views|Tests)/.*\.(py|ps1|bat)$' || true)
+    if [ -n "$bad" ]; then
+        echo "ERROR: Blocked file(s) staged for commit (AGENTS.md hard stop 3):" >&2
+        printf '%s\n' "$bad" | sed 's/^/  - /' >&2
+        echo "Unstage these files (developer scripts belong in Tools/; never commit config.ini, *.db, or *.bak)." >&2
+        exit 1
+    fi
+fi
+
+exit 0
