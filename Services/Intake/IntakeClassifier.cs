@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using SLSKDONET.Configuration;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Services.Audio;
 using SLSKDONET.Services.Library.Maintenance;
@@ -44,13 +45,29 @@ public static class IntakeClassifier
     /// <summary>Shorter than this (seconds) and the file is most likely a store preview.</summary>
     public const int PreviewMaxSeconds = 45;
 
-    /// <summary>Lossy files below this bitrate (kbps) are worth upgrading.</summary>
+    /// <summary>Default lossy bitrate floor (kbps) when no Search quality profile is supplied.</summary>
     public const int LowBitrateKbps = 256;
 
     /// <summary>A spectral "transcoded" verdict needs at least this confidence to flag a file.</summary>
     public const double SpectralFlagConfidence = 0.6;
 
-    public static IntakeVerdict Classify(IntakeFacts facts, IntakeLibraryMatch? match)
+    /// <summary>
+    /// Resolves Intake's lossy bitrate floor from Search's configured quality profile (#657) so
+    /// Search and Intake agree on what counts as an acceptable lossy bitrate.
+    /// </summary>
+    public static int ResolveLowBitrateFloor(AppConfig? config)
+    {
+        if (config is null) return LowBitrateKbps;
+        return SearchQualityProfiles.Detect(config) switch
+        {
+            SearchQualityProfileKind.NonStrict => SearchQualityProfiles.NonStrict.LossyMinBitrateKbps,
+            SearchQualityProfileKind.Strict => SearchQualityProfiles.Strict.LossyMinBitrateKbps,
+            SearchQualityProfileKind.Stricter => SearchQualityProfiles.Stricter.LossyMinBitrateKbps,
+            _ => config.PreferredMinBitrate is >= 64 and <= 320 ? config.PreferredMinBitrate : LowBitrateKbps,
+        };
+    }
+
+    public static IntakeVerdict Classify(IntakeFacts facts, IntakeLibraryMatch? match, int lowBitrateKbps = LowBitrateKbps)
     {
         ArgumentNullException.ThrowIfNull(facts);
 
@@ -60,15 +77,17 @@ public static class IntakeClassifier
         if (facts.DecodeErrorCount >= RejectDecodeErrors)
             return new(IntakeLane.Reject, IntakeAction.Skip, $"Doesn't decode cleanly ({facts.DecodeErrorCount} errors)");
 
-        if (facts.DurationSeconds > 0 && facts.DurationSeconds < PreviewMaxSeconds)
-            return new(IntakeLane.Reject, IntakeAction.Skip, $"Only {facts.DurationSeconds} s long, likely a preview");
-
         if (match is { Kind: IntakeMatchKind.ContentHash })
             return new(IntakeLane.Duplicate, IntakeAction.Skip, $"Same audio as {Describe(match)} in your library");
 
+        // Short files (< 45 s) are flagged for review as potential DJ tools/intros rather than
+        // hard-rejected as broken (#657).
+        if (facts.DurationSeconds > 0 && facts.DurationSeconds < PreviewMaxSeconds)
+            return new(IntakeLane.Suspicious, IntakeAction.Skip, $"Short ({facts.DurationSeconds} s): a DJ tool?");
+
         var format = Format(facts.Extension);
         bool fakeLossless = IsFlaggedBySpectral(facts) && AudioFormats.LosslessTokenSet.Contains(format);
-        bool lowBitrate = !AudioFormats.LosslessTokenSet.Contains(format) && facts.BitrateKbps > 0 && facts.BitrateKbps < LowBitrateKbps;
+        bool lowBitrate = !AudioFormats.LosslessTokenSet.Contains(format) && facts.BitrateKbps > 0 && facts.BitrateKbps < lowBitrateKbps;
         bool upscaledLossy = IsFlaggedBySpectral(facts) && !fakeLossless;
         bool suspicious = fakeLossless || lowBitrate || upscaledLossy;
 

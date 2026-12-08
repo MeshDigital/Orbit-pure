@@ -40,23 +40,27 @@ public sealed class IntakeScanService
     private readonly IIntakeFileInspector _inspector;
     private readonly ILogger<IntakeScanService> _logger;
     private readonly Func<CancellationToken, Task<IntakeLibraryIndex>> _loadIndex;
+    private readonly Configuration.ConfigManager? _configManager;
 
     public IntakeScanService(
         IDbContextFactory<AppDbContext> dbFactory,
         IIntakeFileInspector inspector,
-        ILogger<IntakeScanService> logger)
-        : this(dbFactory, inspector, logger, null) { }
+        ILogger<IntakeScanService> logger,
+        Configuration.ConfigManager? configManager = null)
+        : this(dbFactory, inspector, logger, null, configManager) { }
 
     internal IntakeScanService(
         IDbContextFactory<AppDbContext> dbFactory,
         IIntakeFileInspector inspector,
         ILogger<IntakeScanService> logger,
-        Func<CancellationToken, Task<IntakeLibraryIndex>>? loadIndex)
+        Func<CancellationToken, Task<IntakeLibraryIndex>>? loadIndex,
+        Configuration.ConfigManager? configManager = null)
     {
         _dbFactory = dbFactory;
         _inspector = inspector;
         _logger = logger;
         _loadIndex = loadIndex ?? (ct => IntakeLibraryIndex.LoadAsync(dbFactory, ct));
+        _configManager = configManager;
     }
 
     /// <summary>Files checked at once. The full decode check is CPU-bound, so half the cores, at most 4.</summary>
@@ -301,10 +305,11 @@ public sealed class IntakeScanService
         item.MatchedFormat = match?.Format;
         item.MatchedBitrate = match?.Bitrate;
 
+        int lowBitrateFloor = IntakeClassifier.ResolveLowBitrateFloor(_configManager?.GetCurrent());
         var verdict = IntakeClassifier.Classify(new IntakeFacts(
             item.Extension, f != null, item.Artist, item.Title, item.DurationSeconds, item.BitrateKbps,
             item.DecodeErrorCount, inspection.Spectral?.Verdict, inspection.Spectral?.Confidence ?? 0,
-            inspection.Spectral?.SpectralCutoffHz), match);
+            inspection.Spectral?.SpectralCutoffHz), match, lowBitrateFloor);
         item.Lane = verdict.Lane;
         item.Action = verdict.Action;
         item.Reason = verdict.Reason;

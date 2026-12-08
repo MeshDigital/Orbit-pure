@@ -987,6 +987,70 @@ public sealed class VaultService
             throw new InvalidDataException($"The database snapshot failed its check ({check}); the Vault's previous snapshot is kept.");
         }
         RotateSnapshots(vaultRoot, SwapSnapshot(temp, target));
+        SnapshotRekordboxDatabase(vaultRoot);
+    }
+
+    /// <summary>
+    /// Snapshots Rekordbox's <c>master.db</c> (+ WAL/SHM if present) into <c>&lt;vaultRoot&gt;/rekordbox/</c>
+    /// when Rekordbox is closed (#657). Fail-open: never aborts an ORBIT Vault backup.
+    /// </summary>
+    internal bool SnapshotRekordboxDatabase(string vaultRoot, string? masterDbPath = null, Func<bool>? isRekordboxRunning = null)
+    {
+        var source = masterDbPath ?? DefaultRekordboxMasterDbPath();
+        if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+            return false;
+
+        if ((isRekordboxRunning ?? IsRekordboxProcessRunning)())
+        {
+            _logger.LogInformation("Vault: Rekordbox is running; skipping master.db snapshot.");
+            return false;
+        }
+
+        try
+        {
+            var destDir = Path.Combine(vaultRoot, "rekordbox");
+            Directory.CreateDirectory(destDir);
+            var destDb = Path.Combine(destDir, "master.db");
+            var tempDb = destDb + PartSuffix;
+            File.Copy(source, tempDb, overwrite: true);
+            File.Move(tempDb, destDb, overwrite: true);
+
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var sideSource = source + suffix;
+                var sideDest = destDb + suffix;
+                if (File.Exists(sideSource))
+                    File.Copy(sideSource, sideDest, overwrite: true);
+                else if (File.Exists(sideDest))
+                    File.Delete(sideDest);
+            }
+
+            _logger.LogInformation("Vault: snapshotted Rekordbox master.db to {Dest}", destDb);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Vault: could not snapshot Rekordbox master.db (continuing backup)");
+            return false;
+        }
+    }
+
+    private static string DefaultRekordboxMasterDbPath() =>
+        OperatingSystem.IsMacOS()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Pioneer", "rekordbox", "master.db")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pioneer", "rekordbox", "master.db");
+
+    private bool IsRekordboxProcessRunning()
+    {
+        try
+        {
+            return System.Diagnostics.Process.GetProcessesByName("rekordbox").Length > 0;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
+        {
+            _logger.LogDebug(ex, "Vault: could not query Rekordbox process state");
+            return false;
+        }
     }
 
     /// <summary>

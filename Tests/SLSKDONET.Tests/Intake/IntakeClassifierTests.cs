@@ -41,12 +41,17 @@ public sealed class IntakeClassifierTests
         Assert.Equal(expected, IntakeClassifier.Classify(Facts(decodeErrors: errors), null).Lane);
 
     [Theory]
-    [InlineData(30, IntakeLane.Reject)]
-    [InlineData(44, IntakeLane.Reject)]
+    [InlineData(30, IntakeLane.Suspicious)]
+    [InlineData(44, IntakeLane.Suspicious)]
     [InlineData(45, IntakeLane.Good)]
-    [InlineData(0, IntakeLane.Good)] // unknown duration is not a preview
-    public void ShortFiles_AreRejectedAsPreviews(int seconds, IntakeLane expected) =>
-        Assert.Equal(expected, IntakeClassifier.Classify(Facts(duration: seconds), null).Lane);
+    [InlineData(0, IntakeLane.Good)] // unknown duration is not flagged
+    public void ShortFiles_AreFlaggedAsSuspiciousDjToolNotRejected(int seconds, IntakeLane expected)
+    {
+        var v = IntakeClassifier.Classify(Facts(duration: seconds), null);
+        Assert.Equal(expected, v.Lane);
+        if (expected == IntakeLane.Suspicious)
+            Assert.Contains("DJ tool", v.Reason, StringComparison.OrdinalIgnoreCase);
+    }
 
     [Fact]
     public void ExactCopyOfOwnedAudio_IsDuplicate_EvenWhenLabelledBetter()
