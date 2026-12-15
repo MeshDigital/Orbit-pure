@@ -358,6 +358,13 @@ namespace SLSKDONET.Views.Avalonia
                 onNext: () => DispatchMediaCommand(vm => vm.PlayerViewModel.NextTrackCommand),
                 onPrevious: () => DispatchMediaCommand(vm => vm.PlayerViewModel.PreviousTrackCommand),
                 onStop: () => DispatchMediaCommand(vm => vm.PlayerViewModel.StopCommand));
+            if (_globalMediaKeyHook is { UnavailableKeys: { Count: > 0 } keys })
+            {
+                var notifications = (App.Current as App)?.Services?.GetService(typeof(INotificationService)) as INotificationService;
+                notifications?.Show("Media keys in use",
+                    $"Another app is using: {string.Join(", ", keys)}. Close that app and switch back to ORBIT to use them here.",
+                    NotificationType.Information);
+            }
         }
 
         private void DispatchMediaCommand(Func<MainViewModel, System.Windows.Input.ICommand> selector)

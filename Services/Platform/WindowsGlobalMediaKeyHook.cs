@@ -9,7 +9,8 @@ namespace SLSKDONET.Services.Platform;
 /// Registers Windows global hardware media hotkeys (Play/Pause, Next, Previous, Stop) on a
 /// top-level Avalonia <see cref="Window"/> so keyboard media keys control ORBIT playback even
 /// when the window is minimised or in the background (#694).
-/// No-op on non-Windows platforms; fails open if another app already holds a hotkey.
+/// No-op on non-Windows platforms. A key another app already holds is listed in
+/// <see cref="UnavailableKeys"/> and tried again whenever ORBIT's window is activated.
 /// </summary>
 public sealed class WindowsGlobalMediaKeyHook : IDisposable
 {
@@ -31,7 +32,7 @@ public sealed class WindowsGlobalMediaKeyHook : IDisposable
     private readonly Action _onNext;
     private readonly Action _onPrevious;
     private readonly Action _onStop;
-    private readonly List<int> _registeredIds = new();
+    private readonly MediaKeyRegistration _keys;
     private nint _hwnd;
     private Win32Properties.CustomWndProcHookCallback? _hook;
     private bool _disposed;
@@ -54,7 +55,12 @@ public sealed class WindowsGlobalMediaKeyHook : IDisposable
         _onNext = onNext;
         _onPrevious = onPrevious;
         _onStop = onStop;
+        _keys = new MediaKeyRegistration((id, vk) =>
+            RegisterHotKey(_hwnd, id, ModNoRepeat, vk) ? 0 : Marshal.GetLastPInvokeError());
     }
+
+    /// <summary>Keys that do nothing in ORBIT because another app holds them, e.g. "Next".</summary>
+    public IReadOnlyList<string> UnavailableKeys => _keys.Missing;
 
     public static WindowsGlobalMediaKeyHook? TryAttach(
         Window window,
@@ -78,23 +84,14 @@ public sealed class WindowsGlobalMediaKeyHook : IDisposable
     private void Attach(nint hwnd)
     {
         _hwnd = hwnd;
-        TryRegister(IdPlayPause, VkMediaPlayPause);
-        TryRegister(IdNextTrack, VkMediaNextTrack);
-        TryRegister(IdPrevTrack, VkMediaPrevTrack);
-        TryRegister(IdStop, VkMediaStop);
-
-        if (_registeredIds.Count == 0)
-            return;
+        _keys.TryRegisterMissing();
 
         _hook = WndProc;
         Win32Properties.AddWndProcHookCallback(_window, _hook);
+        _window.Activated += OnWindowActivated;
     }
 
-    private void TryRegister(int id, uint vk)
-    {
-        if (RegisterHotKey(_hwnd, id, ModNoRepeat, vk))
-            _registeredIds.Add(id);
-    }
+    private void OnWindowActivated(object? sender, EventArgs e) => _keys.TryRegisterMissing();
 
     private nint WndProc(nint hWnd, uint msg, nint wParam, nint lParam, ref bool handled)
     {
@@ -128,6 +125,7 @@ public sealed class WindowsGlobalMediaKeyHook : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _window.Activated -= OnWindowActivated;
 
         if (_hook is not null)
         {
@@ -137,9 +135,54 @@ public sealed class WindowsGlobalMediaKeyHook : IDisposable
 
         if (_hwnd != nint.Zero && OperatingSystem.IsWindows())
         {
-            foreach (var id in _registeredIds)
+            foreach (var id in _keys.TakeRegistered())
                 UnregisterHotKey(_hwnd, id);
         }
-        _registeredIds.Clear();
+    }
+
+    /// <summary>Which media keys ORBIT got. Separate from the window so it can be tested.</summary>
+    internal sealed class MediaKeyRegistration
+    {
+        private readonly Func<int, uint, int> _register;
+        private readonly List<int> _registered = new();
+        private readonly List<(int Id, uint Vk, string Name)> _missing = new()
+        {
+            (IdPlayPause, VkMediaPlayPause, "Play/Pause"),
+            (IdNextTrack, VkMediaNextTrack, "Next"),
+            (IdPrevTrack, VkMediaPrevTrack, "Previous"),
+            (IdStop, VkMediaStop, "Stop"),
+        };
+        private bool _reported;
+
+        /// <param name="register">Registers (id, virtual key); returns 0 or the Windows error code.</param>
+        public MediaKeyRegistration(Func<int, uint, int> register) => _register = register;
+
+        public IReadOnlyList<string> Missing => _missing.ConvertAll(k => k.Name);
+
+        public void TryRegisterMissing()
+        {
+            foreach (var key in _missing.ToArray())
+            {
+                var error = _register(key.Id, key.Vk);
+                if (error == 0)
+                {
+                    _missing.Remove(key);
+                    _registered.Add(key.Id);
+                    if (_reported) Serilog.Log.Information("[MediaKeys] {Key} key is available again", key.Name);
+                }
+                else if (!_reported)
+                {
+                    Serilog.Log.Warning("[MediaKeys] Could not register the {Key} key (Windows error {Error}); another app probably holds it", key.Name, error);
+                }
+            }
+            _reported = true;
+        }
+
+        public IReadOnlyList<int> TakeRegistered()
+        {
+            var ids = _registered.ToArray();
+            _registered.Clear();
+            return ids;
+        }
     }
 }
