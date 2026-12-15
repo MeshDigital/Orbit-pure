@@ -60,7 +60,15 @@ public class SearchViewModelTests
         var searchTask = InvokeUnifiedSearchAsync(vm);
         await Task.Delay(150);
 
-        vm.CancelSearchCommand.Execute(null);
+        // As in the app: Stop runs on the thread that also adds the results. From another thread, a batch
+        // being added at that moment would still write its own status after "Stopped listening".
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scheduler.Schedule(() =>
+        {
+            try { vm.CancelSearchCommand.Execute(null); cancelled.SetResult(); }
+            catch (Exception ex) { cancelled.SetException(ex); }
+        });
+        await WaitForTaskAsync(cancelled.Task, TimeSpan.FromSeconds(5));
         await WaitForTaskAsync(searchTask, TimeSpan.FromSeconds(5));
 
         var countAfterCancel = vm.SearchResultsView.Count;
