@@ -26,23 +26,23 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | Package | Version | Licence | Copyright | Link |
 |---|---|---|---|---|
 | Avalonia.Angle.Windows.Natives | 2.1.22045.20230930 | LICENSE in the package | Copyright 2013-2023 © The AvaloniaUI Project | https://avaloniaui.net/ |
-| Avalonia.BuildServices | 0.0.29 | not stated |  |  |
-| Avalonia.Controls.ColorPicker | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Controls.DataGrid | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.BuildServices | 0.0.31 | not stated |  |  |
+| Avalonia.Controls.ColorPicker | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Controls.DataGrid | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | Avalonia.Controls.ItemsRepeater | 11.1.5 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/ |
 | Avalonia.Controls.Skia | 11.2.0 | MIT | Copyright © Wiesław Šoltés 2024 | https://github.com/wieslawsoltes/Svg.Skia |
-| Avalonia.Desktop | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Diagnostics | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Fonts.Inter | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.FreeDesktop | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Native | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.ReactiveUI | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Remote.Protocol | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Skia | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Themes.Fluent | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Themes.Simple | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Win32 | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.X11 | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Desktop | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Diagnostics | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Fonts.Inter | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.FreeDesktop | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Native | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.ReactiveUI | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Remote.Protocol | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Skia | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Themes.Fluent | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Themes.Simple | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Win32 | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.X11 | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | Avalonia.Xaml.Behaviors | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
 | Avalonia.Xaml.Interactions.Custom | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
 | Avalonia.Xaml.Interactions.DragAndDrop | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
@@ -51,7 +51,7 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | Avalonia.Xaml.Interactions.Responsive | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
 | Avalonia.Xaml.Interactions | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
 | Avalonia.Xaml.Interactivity | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia | 11.2.2 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | CsvHelper | 33.1.0 | MS-PL OR Apache-2.0 | Copyright © 2009-2024 Josh Close | https://joshclose.github.io/CsvHelper/ |
 | DynamicData | 9.4.1 | MIT | Copyright (c) Roland Pheasant 2011-2025 | http://dynamic-data.org/ |
 | EmbedIO | 3.5.2 | https://raw.githubusercontent.com/unosquare/embedio/master/LICENSE | Copyright © Unosquare 2013-2020 | http://unosquare.github.io/embedio |
