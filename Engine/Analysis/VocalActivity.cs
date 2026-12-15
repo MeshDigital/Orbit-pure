@@ -252,6 +252,27 @@ public static class VocalActivity
     public static string SectionsJson(IEnumerable<VocalSection> sections) =>
         "[" + string.Join(",", sections.Select(s => string.Create(CultureInfo.InvariantCulture, $"[{s.Start:0.0},{s.End:0.0}]"))) + "]";
 
+    /// <summary>Singing with less than this many bars of rest in between is one vocal part.</summary>
+    public const int PartGapBars = 4;
+
+    /// <summary>
+    /// The vocal parts a DJ thinks in (a verse, a chorus): sections with a rest shorter than
+    /// <see cref="PartGapBars"/> bars are one part. Without a tempo, 120 BPM is assumed.
+    /// </summary>
+    public static IReadOnlyList<VocalSection> Parts(IReadOnlyList<VocalSection> sections, double bpm)
+    {
+        double gap = PartGapBars * 240 / (bpm > 0 ? bpm : 120);
+        var parts = new List<VocalSection>();
+        foreach (var s in sections.OrderBy(s => s.Start))
+        {
+            if (parts.Count > 0 && s.Start - parts[^1].End < gap)
+                parts[^1] = new VocalSection(parts[^1].Start, Math.Max(parts[^1].End, s.End));
+            else
+                parts.Add(s);
+        }
+        return parts;
+    }
+
     /// <summary>Stored sections; null when the track hasn't been measured with the section rule (or the JSON is damaged).</summary>
     public static IReadOnlyList<VocalSection>? ParseSections(string? json)
     {

@@ -990,6 +990,60 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         return cue;
     }
 
+    public const string VocalInName = "[VOX IN]";
+    public const string VocalOutName = "[VOX OUT]";
+
+    /// <summary>
+    /// Memory cues where each vocal part starts and ends, so you (and the CDJ) see the singing coming. With Snap
+    /// on they sit on the beat just outside the voice. Running it again replaces the earlier ones; every other
+    /// cue stays. One undo step. Returns how many parts were marked.
+    /// </summary>
+    public int MarkVocalParts(IReadOnlyList<Engine.Analysis.VocalSection> parts)
+    {
+        if (TrackHash is null || parts.Count == 0) return 0;
+        PushSnapshot();
+        ReplaceCues(Cues.Where(c => c.IsLoop || c.Name is not (VocalInName or VocalOutName)).ToList());
+        double beat = SnapToGrid && Bpm > 0 ? 60.0 / Bpm : 0;
+        // 0.02: a voice that starts exactly on the beat isn't pushed a whole beat away by rounding.
+        double Outside(double t, bool after) => beat <= 0 ? t
+            : GridOffset + beat * (after ? Math.Ceiling((t - GridOffset) / beat - 0.02) : Math.Floor((t - GridOffset) / beat + 0.02));
+        foreach (var part in parts)
+        {
+            InsertCueSorted(VocalCue(Outside(part.Start, after: false), VocalInName));
+            // A part that runs to the end of the track has no "out" to mix from.
+            if (part.End < Duration - 1) InsertCueSorted(VocalCue(Outside(part.End, after: true), VocalOutName));
+        }
+        Changed($"Marked {parts.Count} vocal {(parts.Count == 1 ? "part" : "parts")} with memory cues. Ctrl+Z to undo.");
+        return parts.Count;
+    }
+
+    /// <summary>A memory cue on a lyric line, named after its words. The other cues stay.</summary>
+    public OrbitCue? AddLyricCue(double seconds, string text)
+    {
+        if (TrackHash is null) return null;
+        text = string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > MaxLyricCueName) text = text[..MaxLyricCueName].TrimEnd() + "…";
+        PushSnapshot();
+        var cue = VocalCue(SnapTime(seconds), text.Length == 0 ? $"Memory {MemoryCueCount + 1}" : text);
+        InsertCueSorted(cue);
+        SelectedCue = cue;
+        Changed($"Added \"{cue.Name}\" at {CueForgeGrid.FormatTime(cue.Timestamp)}");
+        return cue;
+    }
+
+    private const int MaxLyricCueName = 32;
+
+    private OrbitCue VocalCue(double seconds, string name) => new()
+    {
+        Timestamp = Math.Clamp(seconds, 0, Duration),
+        Name = name,
+        Color = RekordboxColorForRole(CueRole.Vocals),
+        Role = CueRole.Vocals,
+        Source = CueSource.User,
+        SlotIndex = -1, // memory cue: never takes a hot cue pad
+        Confidence = 1.0,
+    };
+
     // A single delete is undoable, so no confirm dialog — the status line points at Ctrl+Z instead.
     private void DeleteCue(OrbitCue? cue)
     {

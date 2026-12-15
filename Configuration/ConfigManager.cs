@@ -174,6 +174,7 @@ public class ConfigManager
                 WaveformShowPhraseSections = bool.TryParse(config["Waveform:ShowPhraseSections"], out var wsps) ? wsps : true,
                 WaveformShowBeatGrid = bool.TryParse(config["Waveform:ShowBeatGrid"], out var wsbg) ? wsbg : true,
                 WaveformShowLyrics = bool.TryParse(config["Waveform:ShowLyrics"], out var wslyr) && wslyr,
+                WaveformShowVocals = !bool.TryParse(config["Waveform:ShowVocals"], out var wsvoc) || wsvoc,
                 WaveformGain = float.TryParse(config["Waveform:Gain"], System.Globalization.CultureInfo.InvariantCulture, out var wg) ? wg : 1.0f,
 
                 // [Library] & Upgrade Scout
@@ -423,6 +424,7 @@ public class ConfigManager
         iniContent.AppendLine($"ShowPhraseSections = {config.WaveformShowPhraseSections}");
         iniContent.AppendLine($"ShowBeatGrid = {config.WaveformShowBeatGrid}");
         iniContent.AppendLine($"ShowLyrics = {config.WaveformShowLyrics}");
+        iniContent.AppendLine($"ShowVocals = {config.WaveformShowVocals}");
         iniContent.AppendLine($"Gain = {config.WaveformGain.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         iniContent.AppendLine();

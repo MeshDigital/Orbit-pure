@@ -366,6 +366,7 @@ public class AppConfig
     public bool WaveformShowPhraseSections { get; set; } = false;
     public bool WaveformShowBeatGrid { get; set; } = true;
     public bool WaveformShowLyrics { get; set; } = false;
+    public bool WaveformShowVocals { get; set; } = true; // Cue Forge's vocal lane
     public float WaveformGain { get; set; } = 1.0f;
 
     // Library smart insert (segment-aware playlist intelligence)
