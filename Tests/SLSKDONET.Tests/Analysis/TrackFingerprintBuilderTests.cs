@@ -97,6 +97,30 @@ public class TrackFingerprintBuilderTests
         }
     }
 
+    [Theory]
+    [InlineData("k motionz|misbehave")]
+    [InlineData("v o e|chemical (synthetic remix)")]
+    [InlineData("m.i.a.|paper planes")]
+    public async Task Store_SavesToDisk_WhateverTheNameStartsWith(string hash)
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "orbit-fingerprint-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var store = new TrackFingerprintStore(NullLogger<TrackFingerprintStore>.Instance, tempRoot);
+            var sut = new TrackFingerprintBuilderService(new HarmonicAnalysisService());
+            await store.SaveAsync(sut.Build(hash, CreateFeaturesFixture(), CreateEssentiaFixture(), CreatePhraseFixture(), DateTime.UnixEpoch));
+            store.Invalidate(hash); // read it back from disk, not from memory
+
+            Assert.True(File.Exists(store.GetStoragePath(hash)));
+            Assert.Equal(hash, (await store.GetAsync(hash))?.TrackUniqueHash);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
         [Fact]
         public async Task Store_LoadsV1Fingerprint_WithoutThrowing_WhenHarmonicIsMissing()
         {

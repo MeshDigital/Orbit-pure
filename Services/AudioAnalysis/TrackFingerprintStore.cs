@@ -155,6 +155,9 @@ public sealed class TrackFingerprintStore : IDisposable
     {
         var safeHash = SanitizeForFilename(trackHash);
         var shard = safeHash.Length >= 2 ? safeHash[..2].ToLowerInvariant() : "00";
+        // Windows drops a trailing space from a folder name, so "K Motionz" ended up with a folder "k"
+        // and a file path through "k " that doesn't exist: those fingerprints could never be saved.
+        if (shard[1] == ' ') shard = $"{shard[0]}_";
         return Path.Combine(_root, shard, $"{safeHash}.fingerprint.json");
     }
 
