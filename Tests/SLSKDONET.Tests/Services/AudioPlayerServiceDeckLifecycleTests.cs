@@ -28,6 +28,9 @@ namespace SLSKDONET.Tests.Services;
 /// </summary>
 public class AudioPlayerServiceDeckLifecycleTests : IDisposable
 {
+    /// <summary>Events are raised from the thread pool, which other tests can keep busy for seconds on a small CI machine.</summary>
+    private static readonly TimeSpan EventTimeout = TimeSpan.FromSeconds(15);
+
     private readonly List<string> _files = new();
     private readonly List<FakeOutput> _outputs = new();
 
@@ -105,10 +108,12 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         // Drain the single shared mix bus until Track A runs out and Track B is promoted.
         var buf = new float[2048];
         var source = _outputs[0].Source!;
-        for (int i = 0; i < 60 && !advanced.IsSet; i++)
+        for (int i = 0; i < 60 && sut.LoadedFilePath != trackB; i++)
             source.Read(buf, 0, buf.Length);
 
-        Assert.True(advanced.Wait(TimeSpan.FromSeconds(2)), "a natural end of track must still hand over to the next track");
+        // The handover itself happens inside Read; only the event goes through the thread pool.
+        Assert.Equal(trackB, sut.LoadedFilePath);
+        Assert.True(advanced.Wait(EventTimeout), "a natural end of track must still hand over to the next track");
         Assert.Single(_outputs);
         Assert.Equal(trackB, sut.LoadedFilePath);
         Assert.True(sut.IsPlaying);
@@ -145,9 +150,9 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         for (int i = 0; i < 120 && !advanced.IsSet; i++)
             source.Read(buf, 0, buf.Length);
 
-        Assert.True(started.Wait(TimeSpan.FromSeconds(2)), "CrossfadeStarted should fire on the scheduled sample");
-        Assert.True(ended.Wait(TimeSpan.FromSeconds(2)), "CrossfadeEnded should fire when transition finishes");
-        Assert.True(advanced.Wait(TimeSpan.FromSeconds(2)), "TrackAdvanced should fire after promotion");
+        Assert.True(started.Wait(EventTimeout), "CrossfadeStarted should fire on the scheduled sample");
+        Assert.True(ended.Wait(EventTimeout), "CrossfadeEnded should fire when transition finishes");
+        Assert.True(advanced.Wait(EventTimeout), "TrackAdvanced should fire after promotion");
         Assert.Single(_outputs);
         Assert.Equal(trackB, sut.LoadedFilePath);
         Assert.True(sut.IsPlaying);
