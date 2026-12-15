@@ -305,7 +305,8 @@
                                     PanOnBackgroundDrag="True"
                                     PreviewSeekCommand="{Binding PreviewSeekOutgoingCommand}"
                                     AddCueAtCommand="{Binding AddCueToOutgoingInCueForgeCommand}"
-                                    SetDropAtCommand="{Binding OutgoingEditor.Session.SetDropAtCommand}"
+                                    SetDrop1AtCommand="{Binding OutgoingEditor.Session.SetDrop1AtCommand}"
+                                    SetDrop2AtCommand="{Binding OutgoingEditor.Session.SetDrop2AtCommand}"
                                     Foreground="{StaticResource BrushAccent}"
                                     Background="Transparent"
                                     PlayheadBrush="{StaticResource BrushText1}"/>
@@ -480,7 +481,8 @@
                                     PanOnBackgroundDrag="True"
                                     PreviewSeekCommand="{Binding PreviewSeekIncomingCommand}"
                                     AddCueAtCommand="{Binding AddCueToIncomingInCueForgeCommand}"
-                                    SetDropAtCommand="{Binding IncomingEditor.Session.SetDropAtCommand}"
+                                    SetDrop1AtCommand="{Binding IncomingEditor.Session.SetDrop1AtCommand}"
+                                    SetDrop2AtCommand="{Binding IncomingEditor.Session.SetDrop2AtCommand}"
                                     Foreground="{StaticResource BrushInfo}"
                                     Background="Transparent"
                                     PlayheadBrush="{StaticResource BrushText1}"/>

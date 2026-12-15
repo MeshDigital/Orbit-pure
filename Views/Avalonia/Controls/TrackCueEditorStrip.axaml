@@ -87,9 +87,14 @@
 
             <!-- Toolbar: place · snap · history · save, the rest in "…" -->
             <WrapPanel>
-                <Button Classes="primary small" Command="{Binding Session.SetDropAtPlayheadCommand}"
-                        ToolTip.Tip="Drop where you're listening (click the waveform, listen, press this or D). Snapped to the bar; the build-in cues, pads (A–C Drop 1, D–F Drop 2), [OUT] on G and numbering are done for you, and the auto cues are removed. Keys 1 / 2 force Drop 1 / Drop 2. Right-click the waveform: Drop here."
-                        Content="Drop here"/>
+                <Button Classes="primary small" Command="{Binding Session.SetNumberedDropAtPlayheadCommand}" Content="Drop 1"
+                        ToolTip.Tip="Set Drop 1 where you're listening (key 1). Drop 2 stays where it is. The cues around the drop follow the drop rules.">
+                    <Button.CommandParameter><x:Int32>1</x:Int32></Button.CommandParameter>
+                </Button>
+                <Button Classes="secondary small" Command="{Binding Session.SetNumberedDropAtPlayheadCommand}" Content="Drop 2"
+                        ToolTip.Tip="Set Drop 2 where you're listening (key 2). Drop 1 stays where it is. D picks the right one for you while one is still free.">
+                    <Button.CommandParameter><x:Int32>2</x:Int32></Button.CommandParameter>
+                </Button>
                 <Button Classes="secondary small" Command="{Binding Session.AddCueAtPlayheadCommand}"
                         ToolTip.Tip="Add a cue where you're listening, snapped when Snap is on. Takes the next free pad. Right-click the waveform adds one at that spot. Placing your own cue removes the auto-generated ones.">
                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -156,13 +161,16 @@
                                 <TextBlock Classes="section" Text="DROP CUE TEMPLATE"/>
                                 <ComboBox ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}" SelectedItem="{Binding Session.DropCountdownMode}"
                                           HorizontalAlignment="Stretch"
-                                          ToolTip.Tip="Build-in cues placed before every drop: DnB / Bass −16 −8, Long Blend / House −32 −16, Quick Mix / Hip-Hop −8 −4, Custom, or Auto (picked from the genre)."/>
+                                          ToolTip.Tip="Which cues go around a drop. Auto: every genre has its own rule. The others use one rule for every genre."/>
+                                <ComboBox ItemsSource="{Binding Session.RuleGenreOptions}" SelectedItem="{Binding Session.SelectedRuleGenre}"
+                                          IsVisible="{Binding Session.IsGenreRule}" HorizontalAlignment="Stretch"
+                                          ToolTip.Tip="Whose rule to use. Track follows each track's genre; pick a genre to use its rule for every track in the set you're cueing."/>
                                 <TextBox Text="{Binding Session.CustomCountdownBars}" IsVisible="{Binding Session.IsCustomTemplate}"
                                          FontFamily="{StaticResource FontMono}" Watermark="Bars before the drop, e.g. 32,16,8"/>
                                 <CheckBox IsChecked="{Binding Session.CountdownsAsMemoryCues}" Content="Countdowns as memory cues"
                                           ToolTip.Tip="Countdown cues ([IN -16], [IN2 -8] …) become memory cues, leaving pads A B D E free; CDJs show a bar countdown to the next memory cue. The drops stay on C and F. Applies to drops you place or generate from now on."/>
-                                <TextBlock Classes="caption" Text="{Binding Session.TemplateHint}"/>
-                                <TextBlock Classes="caption" TextWrapping="Wrap" Text="App-wide: shared with Cue Forge and cue generation."/>
+                                <TextBlock Classes="caption" Text="{Binding Session.DropRulesSummary}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" TextWrapping="Wrap" Text="Change a genre's rule in Cue Forge, under the waveform."/>
                                 <Border Classes="divider" Margin="0,4"/>
                                 <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                         Command="{Binding Session.RevertCommand}" Content="Revert to saved cues"
@@ -233,7 +241,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Classes="caption" Text="No cues yet. Right-click the waveform, press Drop here, or click an empty pad."
+            <TextBlock Classes="caption" Text="No cues yet. Right-click the waveform, press Drop 1, or click an empty pad."
                        IsVisible="{Binding !Session.HasCues}" Margin="0,0,0,4"/>
 
             <!-- Inspector for the selected cue -->

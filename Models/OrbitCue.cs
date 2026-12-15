@@ -132,7 +132,7 @@ public class OrbitCue : INotifyPropertyChanged
 
     /// <summary>Compact label for cue-list confidence column.</summary>
     public string ConfidenceLabel => !IsAuto
-        ? "You"
+        ? IsDetectedDrop ? "Guess" : "You"
         : _aiAgreed == true
             ? "✓ AI"
             : _aiAgreed == false
@@ -185,6 +185,16 @@ public class OrbitCue : INotifyPropertyChanged
     /// sits, which a waveform's own playhead/progress marker already shows.
     /// </summary>
     public bool IsSuggested { get; set; }
+
+    /// <summary>A drop ORBIT picked itself while you placed the other one, or an automatic drop that stayed
+    /// next to yours. Placing your next drop replaces it; drops you placed or moved are never replaced that way.
+    /// Only kept while the track is open.</summary>
+    public bool IsDetectedDrop
+    {
+        get => _isDetectedDrop;
+        set { if (Set(ref _isDetectedDrop, value)) Raise(nameof(ConfidenceLabel)); }
+    }
+    private bool _isDetectedDrop;
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

@@ -125,7 +125,10 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
 
         SetDropAtPlayheadCommand = ReactiveCommand.Create(() => SetDropAt(_audition.PositionSeconds, null), canAct);
         SetNumberedDropAtPlayheadCommand = ReactiveCommand.Create<int>(n => SetDropAt(_audition.PositionSeconds, n), canAct);
+        ResetGenreRuleCommand = ReactiveCommand.Create(ResetGenreRule);
         SetDropAtCommand = ReactiveCommand.Create<double>(t => SetDropAt(t, null), canAct);
+        SetDrop1AtCommand = ReactiveCommand.Create<double>(t => SetNumberedDropAt(t, 1), canAct);
+        SetDrop2AtCommand = ReactiveCommand.Create<double>(t => SetNumberedDropAt(t, 2), canAct);
         ToggleCountdownBarCommand = ReactiveCommand.Create<object>(param =>
         {
             if (param is int i) ToggleCountdownBar(i);
@@ -277,13 +280,11 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(Bpm));
         this.RaisePropertyChanged(nameof(GridOffset));
         this.RaisePropertyChanged(nameof(Duration));
-        this.RaisePropertyChanged(nameof(TemplateHint));
-        this.RaisePropertyChanged(nameof(HasBar64));
-        this.RaisePropertyChanged(nameof(HasBar32));
-        this.RaisePropertyChanged(nameof(HasBar16));
-        this.RaisePropertyChanged(nameof(HasBar8));
-        this.RaisePropertyChanged(nameof(HasBar4));
-        this.RaisePropertyChanged(nameof(DropRulesSummary));
+        // A new track can fall under another genre's rules.
+        _ruleGenreOptions = null;
+        this.RaisePropertyChanged(nameof(Genre));
+        this.RaisePropertyChanged(nameof(RuleGenreOptions));
+        OnTemplateChanged();
         this.RaisePropertyChanged(nameof(SelectedCuePositionDisplay));
         RefreshSections();
     }
@@ -667,7 +668,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     private bool _customOutSelected;
 
     /// <summary>Bars after the last drop where [OUT] is placed (default 32).</summary>
-    public int OutBarsAfterLastDrop => _registry.Templates.OutBarsAfterLastDrop;
+    public int OutBarsAfterLastDrop => _registry.Templates.ResolveOutBars(RuleGenre);
 
     /// <summary>Selected [OUT] offset preset in the DROP RULES bar.</summary>
     public string SelectedOutBarsPreset
@@ -729,25 +730,26 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     /// <summary>Optional comma-separated bar offsets after each drop placed as memory cues (e.g. "16,32").</summary>
     public string PostDropBars
     {
-        get => _registry.Templates.PostDropBars;
+        get => _registry.Templates.ResolvePostDropText(RuleGenre);
         set
         {
             string normalized = (value ?? "").Trim();
-            if (normalized == _registry.Templates.PostDropBars) return;
+            if (normalized == PostDropBars) return;
             double? outBefore = OutBefore();
-            _registry.Templates.SetPostDropBars(normalized);
+            if (IsGenreRule) EditGenreRule(rule => rule with { After = GenreDropRules.Bars(normalized) ?? GenreDropRules.None });
+            else _registry.Templates.SetPostDropBars(normalized);
             RefreshOpenDropsForRuleChange(outBefore);
         }
     }
 
-    private IReadOnlyList<int> PostDropBarsList => _registry.Templates.ResolvePostDropBars();
+    private IReadOnlyList<int> PostDropBarsList => _registry.Templates.ResolvePostDropBars(RuleGenre);
 
     private void ApplyOutBarsChange(int bars)
     {
         double? outBefore = OutBefore();
         bool changed = bars != OutBarsAfterLastDrop;
-        if (changed)
-            _registry.Templates.SetOutBarsAfterLastDrop(bars);
+        if (changed && IsGenreRule) EditGenreRule(rule => rule with { OutBars = bars });
+        else if (changed) _registry.Templates.SetOutBarsAfterLastDrop(bars);
         this.RaisePropertyChanged(nameof(OutBarsAfterLastDrop));
         this.RaisePropertyChanged(nameof(SelectedOutBarsPreset));
         this.RaisePropertyChanged(nameof(IsCustomOutBars));
@@ -772,20 +774,58 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         }
     }
 
-    /// <summary>What the template does for this track, e.g. "Auto → DnB / Bass".</summary>
-    public string TemplateHint
+    private IReadOnlyList<int> CountdownBars => _registry.Templates.ResolveBars(RuleGenre, Bpm);
+
+    // ── Drop rules per genre ───────────────────────────────────────────────
+
+    /// <summary>The open track's genre, as the drop rules see it; null when unknown.</summary>
+    public string? Genre => _genre;
+
+    /// <summary>The genre whose drop rule applies: the one picked for this set, else the track's own.</summary>
+    private string? RuleGenre => PickedRuleGenre ?? _genre;
+    private string RuleGenreKey => GenreDropRules.KeyFor(RuleGenre);
+
+    /// <summary>True on Auto: changing the rules changes them for this genre only.</summary>
+    public bool IsGenreRule => _registry.Templates.IsAuto;
+
+    /// <summary>True when you changed the rule of the genre in use; "Reset" puts the built-in one back.</summary>
+    public bool HasOwnGenreRule => IsGenreRule && !_registry.Templates.GenreRule(RuleGenreKey).IsEmpty;
+
+    /// <summary>First the track's own genre, then every genre that can have its own rule.</summary>
+    public IReadOnlyList<string> RuleGenreOptions =>
+        _ruleGenreOptions ??= new[] { TrackGenreOption }.Concat(GenreDropRules.Genres).ToList();
+    private IReadOnlyList<string>? _ruleGenreOptions;
+
+    private string TrackGenreOption => $"Track: {(string.IsNullOrWhiteSpace(_genre) ? "unknown" : GenreDropRules.KeyFor(_genre))}";
+
+    /// <summary>Whose rules to use. A genre picked here stays picked for the next tracks too.</summary>
+    public string SelectedRuleGenre
     {
-        get
+        get => _registry.Templates.SetGenre ?? TrackGenreOption;
+        set
         {
-            var bars = CountdownBars;
-            string what = bars.Count == 0 ? "no build-in cues" : string.Join(" ", bars.Select(b => $"−{b}")) + " bars";
-            return DropCountdownMode == DropCountdownCues.Auto && TrackHash != null
-                ? $"Auto → {DropCountdownCues.AutoTemplate(_genre, Bpm)}"
-                : what;
+            if (string.IsNullOrEmpty(value) || value == SelectedRuleGenre) return; // a list being rebuilt clears its choice
+            double? outBefore = OutBefore();
+            _registry.Templates.SetGenre = GenreDropRules.Genres.Contains(value) ? value : null;
+            RefreshOpenDropsForRuleChange(outBefore);
         }
     }
 
-    private IReadOnlyList<int> CountdownBars => _registry.Templates.ResolveBars(_genre, Bpm);
+    /// <summary>The genre picked for this set, also for automatic generation; null follows the track.</summary>
+    internal string? PickedRuleGenre => IsGenreRule ? _registry.Templates.SetGenre : null;
+
+    public ReactiveCommand<Unit, Unit> ResetGenreRuleCommand { get; }
+
+    private void ResetGenreRule()
+    {
+        if (!HasOwnGenreRule) return;
+        double? outBefore = OutBefore();
+        _registry.Templates.SetGenreRule(RuleGenreKey, new GenreDropRule());
+        RefreshOpenDropsForRuleChange(outBefore);
+    }
+
+    private void EditGenreRule(Func<GenreDropRule, GenreDropRule> edit) =>
+        _registry.Templates.SetGenreRule(RuleGenreKey, edit(_registry.Templates.GenreRule(RuleGenreKey)));
 
     /// <summary>True when the active drop-countdown template includes this bar offset before a drop.</summary>
     public bool HasBar64 => CountdownBars.Contains(64);
@@ -802,9 +842,10 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             var bars = CountdownBars;
             var post = PostDropBarsList;
             string where = CountdownsAsMemoryCues ? "memory" : "pads";
+            string who = IsGenreRule && TrackHash != null ? RuleGenreKey : "Every genre";
             string core = bars.Count == 0
-                ? "On D: [DROP]"
-                : $"On D: {string.Join(" ", bars.Select(b => $"−{b}"))} ({where}) → [DROP]";
+                ? $"{who}: [DROP]"
+                : $"{who}: {string.Join(" ", bars.Select(b => $"−{b}"))} ({where}) → [DROP]";
             if (post.Count > 0)
                 core += $" → {string.Join(" ", post.Select(b => $"+{b}"))} (memory)";
             return $"{core} · [OUT] +{OutBarsAfterLastDrop}";
@@ -819,7 +860,11 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         var current = CountdownBars.ToHashSet();
         if (!current.Add(bar)) current.Remove(bar);
 
-        if (current.Count == 0)
+        if (IsGenreRule)
+        {
+            EditGenreRule(rule => rule with { Before = current.Count == 0 ? GenreDropRules.None : string.Join(",", current.OrderByDescending(x => x)) });
+        }
+        else if (current.Count == 0)
         {
             _registry.Templates.SetMode(DropCountdownCues.Off);
         }
@@ -851,7 +896,9 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(IsCustomOutBars));
         this.RaisePropertyChanged(nameof(CustomOutBars));
         this.RaisePropertyChanged(nameof(PostDropBars));
-        this.RaisePropertyChanged(nameof(TemplateHint));
+        this.RaisePropertyChanged(nameof(IsGenreRule));
+        this.RaisePropertyChanged(nameof(HasOwnGenreRule));
+        this.RaisePropertyChanged(nameof(SelectedRuleGenre));
         this.RaisePropertyChanged(nameof(HasBar64));
         this.RaisePropertyChanged(nameof(HasBar32));
         this.RaisePropertyChanged(nameof(HasBar16));
@@ -894,8 +941,14 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> SetDropAtPlayheadCommand { get; }
     /// <summary>Drop 1 / Drop 2 at the playhead.</summary>
     public ReactiveCommand<int, Unit> SetNumberedDropAtPlayheadCommand { get; }
-    /// <summary>Waveform right-click "Drop here" (seconds).</summary>
+    /// <summary>A drop at that second; ORBIT picks which of the two it is.</summary>
     public ReactiveCommand<double, Unit> SetDropAtCommand { get; }
+
+    /// <summary>Waveform right-click "Set Drop 1 here" / "Set Drop 2 here" (seconds). The other drop stays.</summary>
+    public ReactiveCommand<double, Unit> SetDrop1AtCommand { get; }
+    public ReactiveCommand<double, Unit> SetDrop2AtCommand { get; }
+    /// <summary>Sets Drop 1 or Drop 2 at a time; the other one stays where it is.</summary>
+    public void SetNumberedDropAt(double seconds, int number) => SetDropAt(seconds, number);
     /// <summary>"Intro end here" / "Outro here" at the playhead (snapped to the bar).</summary>
     public ReactiveCommand<Unit, Unit> SetIntroEndAtPlayheadCommand { get; }
     public ReactiveCommand<Unit, Unit> SetOutroStartAtPlayheadCommand { get; }
@@ -1029,6 +1082,11 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     private void SetDropAt(double seconds, int? number)
     {
         if (TrackHash is null) return;
+        if (number is null && DropCountdownCues.BothDropsAreYours(Cues, seconds, Bpm))
+        {
+            SetStatus("You set both drops already, so nothing moved. Use Drop 1 or Drop 2 (Shift+1 / Shift+2) to move one here.");
+            return;
+        }
         PushSnapshot();
         // Follow the Snap setting like every other placement. Forcing the nearest bar used to move
         // the drop up to half a bar (0.7 s at 174 BPM) away from the cursor, onto the wrong side of
@@ -1052,6 +1110,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             {
                 list = DropCountdownCues.PlaceDrop(list, d2, number: 2, CountdownBars, Bpm, GridOffset, Duration,
                     out autoSecondDrop, MemoryCountdowns, OutBarsAfterLastDrop, PostDropBarsList);
+                autoSecondDrop.IsDetectedDrop = true; // a guess: your next drop replaces it, never yours
             }
         }
 
@@ -1059,7 +1118,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         ReplaceCues(list);
         SelectedCue = drop;
         string secondNote = autoSecondDrop != null
-            ? $" · detected {autoSecondDrop.Name} at {CueForgeGrid.FormatTime(autoSecondDrop.Timestamp)}"
+            ? $" · guessed {autoSecondDrop.Name} at {CueForgeGrid.FormatTime(autoSecondDrop.Timestamp)}; your next drop replaces it"
             : "";
         string offBarNote = offBar ? " · not on a bar line: press B here to line the grid up with this drop" : "";
         Changed($"{drop.Name} at {CueForgeGrid.FormatTime(drop.Timestamp)}{secondNote}{offBarNote}" + AutoClearedNote(cleared));
@@ -1074,6 +1133,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     {
         int cleared = wasAuto ? ClearAutoCues(cue) : 0;
         if (cue.Role != CueRole.Drop) return cleared;
+        cue.IsDetectedDrop = false; // you put it here now
         double? outBefore = OutBefore(cue, from);
         var list = DropCountdownCues.Rebuild(Cues, cue, CountdownBars, Bpm, previousDropTime: from,
             countdownsAsMemoryCues: MemoryCountdowns, postDropBars: PostDropBarsList, duration: Duration);

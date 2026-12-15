@@ -251,13 +251,22 @@ namespace SLSKDONET.Views.Avalonia.Controls
         /// this command (takes the clicked time in seconds) — null/unbound everywhere this
         /// control is used except the Mix Transition Editor, so no context menu appears
         /// elsewhere.</summary>
-        /// <summary>Right-click "◆ Drop here" (seconds) — the cue editors' one-click drop.</summary>
-        public static readonly StyledProperty<System.Windows.Input.ICommand?> SetDropAtCommandProperty =
-            AvaloniaProperty.Register<WaveformControl, System.Windows.Input.ICommand?>(nameof(SetDropAtCommand));
-        public System.Windows.Input.ICommand? SetDropAtCommand
+        /// <summary>Right-click "Set Drop 2 here" (seconds).</summary>
+        public static readonly StyledProperty<System.Windows.Input.ICommand?> SetDrop2AtCommandProperty =
+            AvaloniaProperty.Register<WaveformControl, System.Windows.Input.ICommand?>(nameof(SetDrop2AtCommand));
+        public System.Windows.Input.ICommand? SetDrop2AtCommand
         {
-            get => GetValue(SetDropAtCommandProperty);
-            set => SetValue(SetDropAtCommandProperty, value);
+            get => GetValue(SetDrop2AtCommandProperty);
+            set => SetValue(SetDrop2AtCommandProperty, value);
+        }
+
+        /// <summary>Right-click "Set Drop 1 here" (seconds).</summary>
+        public static readonly StyledProperty<System.Windows.Input.ICommand?> SetDrop1AtCommandProperty =
+            AvaloniaProperty.Register<WaveformControl, System.Windows.Input.ICommand?>(nameof(SetDrop1AtCommand));
+        public System.Windows.Input.ICommand? SetDrop1AtCommand
+        {
+            get => GetValue(SetDrop1AtCommandProperty);
+            set => SetValue(SetDrop1AtCommandProperty, value);
         }
 
         public static readonly StyledProperty<System.Windows.Input.ICommand?> AddCueAtCommandProperty =
@@ -667,7 +676,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
             // null/unbound everywhere else, so nothing shows).
             if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
             {
-                if ((AddCueAtCommand != null || SetDropAtCommand != null || TriggerPointMovedCommand != null || EditCueCommand != null)
+                if ((AddCueAtCommand != null || SetDrop1AtCommand != null || TriggerPointMovedCommand != null || EditCueCommand != null)
                     && data != null && data.DurationSeconds > 0)
                 {
                     double clickedSeconds = XToFraction(point.X, Bounds.Width) * data.DurationSeconds;
@@ -812,8 +821,9 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
                 AddItem(menu, $"{what} here ({span:mm\\:ss}, on the beat)", TriggerPointMovedCommand, seconds);
                 AddItem(menu, $"Play from here ({span:mm\\:ss})", PreviewSeekCommand, seconds);
-                if (menu.Items.Count > 0 && (SetDropAtCommand != null || AddCueAtCommand != null)) menu.Items.Add(new Separator());
-                AddItem(menu, $"Drop here ({span:mm\\:ss})", SetDropAtCommand, seconds);
+                if (menu.Items.Count > 0 && (SetDrop1AtCommand != null || AddCueAtCommand != null)) menu.Items.Add(new Separator());
+                AddItem(menu, $"Set Drop 1 here ({span:mm\\:ss})", SetDrop1AtCommand, seconds);
+                AddItem(menu, $"Set Drop 2 here ({span:mm\\:ss})", SetDrop2AtCommand, seconds);
                 AddItem(menu, $"Add cue here ({span:mm\\:ss})", AddCueAtCommand, seconds);
             }
             if (menu.Items.Count == 0) return;

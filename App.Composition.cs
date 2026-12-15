@@ -584,12 +584,14 @@ public partial class App
             generator.CountdownBars = (genre, bpm) =>
             {
                 var config = configManager.GetCurrent();
-                var bars = SLSKDONET.Engine.Cueing.DropCountdownCues.ResolveBars(config.DropCountdownMode, genre, bpm, config.CustomCountdownBars);
-                return bars.Count > 0 ? bars : new[] { 16, 8 }; // "Off" only affects manual editing
+                // "Off" only affects manual editing
+                return config.DropCountdownMode == SLSKDONET.Engine.Cueing.DropCountdownCues.Off
+                    ? new[] { 16, 8 }
+                    : SLSKDONET.Engine.Cueing.GenreDropRules.BarsBefore(config, genre, bpm);
             };
             generator.CountdownsAsMemoryCues = () => configManager.GetCurrent().CountdownsAsMemoryCues;
-            generator.OutBarsAfterLastDrop = () => configManager.GetCurrent().DropOutBarsAfterLastDrop;
-            generator.PostDropBars = () => SLSKDONET.Engine.Cueing.DropCountdownCues.ParsePostDropBars(configManager.GetCurrent().DropPostBars);
+            generator.OutBarsAfterLastDrop = genre => SLSKDONET.Engine.Cueing.GenreDropRules.OutBars(configManager.GetCurrent(), genre);
+            generator.PostDropBars = genre => SLSKDONET.Engine.Cueing.GenreDropRules.BarsAfter(configManager.GetCurrent(), genre);
             return generator;
         });
         services.AddSingleton<Services.AnalysisQueueService>();

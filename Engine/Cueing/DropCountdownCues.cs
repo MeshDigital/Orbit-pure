@@ -274,10 +274,13 @@ public static class DropCountdownCues
     /// <summary>
     /// The one-click drop: puts a drop at <paramref name="time"/> and does the rest.
     /// <list type="bullet">
-    /// <item>Which drop: <paramref name="number"/> when given (keys 1 / 2), otherwise an existing drop
-    /// within 8 bars moves here, else a new drop is added (with two drops already, the nearer one moves).</item>
+    /// <item>With a <paramref name="number"/> (Drop 1 / Drop 2 buttons, keys 1 / 2), that drop is set here.</item>
+    /// <item>Without one, a drop within 8 bars moves here; otherwise a second drop is added. With two drops
+    /// already, only one ORBIT guessed (<see cref="OrbitCue.IsDetectedDrop"/> or an auto cue) gives way. When you
+    /// set both yourself, nothing changes: ask which one first (<see cref="BothDropsAreYours"/>).</item>
+    /// <item>The other drop always stays where it is.</item>
     /// <item>A cue already on that beat becomes the drop instead of a duplicate.</item>
-    /// <item>The analysis' auto cues are removed — your cues take over the track.</item>
+    /// <item>The analysis' other auto cues are removed — your cues take over the track.</item>
     /// <item>Drops are numbered by position (earliest = Drop 1) unless a number was given, and each
     /// gets its name, colour, pad and countdowns from <paramref name="bars"/>.</item>
     /// <item>[OUT] (pad G) follows the last drop, unless you moved or renamed it yourself.</item>
@@ -293,11 +296,24 @@ public static class DropCountdownCues
         double bar = bpm > 0 ? 240.0 / bpm : 1;
         double? outBefore = CurrentOutTime(list, bpm, downbeat, duration, outBarsAfterLastDrop);
         var drops = Drops(list);
+        var numbers = drops.ToDictionary(d => d, d => DropNumber(d.Name) ?? drops.IndexOf(d) + 1);
+        var nearestFirst = drops.OrderBy(d => Math.Abs(d.Timestamp - time)).ToList();
 
-        OrbitCue? target = number is { } n
-            ? drops.FirstOrDefault(d => DropNumber(d.Name) == n)
-            : drops.FirstOrDefault(d => Math.Abs(d.Timestamp - time) <= 8 * bar)
-              ?? (drops.Count >= 2 ? drops.OrderBy(d => Math.Abs(d.Timestamp - time)).First() : null);
+        OrbitCue? target;
+        if (number is { } n)
+        {
+            target = drops.FirstOrDefault(d => numbers[d] == n)
+                     ?? nearestFirst.FirstOrDefault(d => Math.Abs(d.Timestamp - time) <= bar / 8);
+        }
+        else
+        {
+            target = nearestFirst.FirstOrDefault(d => Math.Abs(d.Timestamp - time) <= 8 * bar);
+            if (target == null && drops.Count >= 2)
+            {
+                target = nearestFirst.FirstOrDefault(IsGuess);
+                if (target == null) { drop = nearestFirst[0]; return list; }
+            }
+        }
 
         if (target != null)
         {
@@ -316,21 +332,28 @@ public static class DropCountdownCues
         }
         target.Role = CueRole.Drop;
         target.Source = CueSource.User;
+        target.IsDetectedDrop = false;
         target.IsLoop = false;
         drop = target;
 
-        // Your drop replaces the analysis' guesses.
+        // The other drop stays: when it was the analysis' own, as a guess your next drop may replace.
+        foreach (var other in drops.Where(d => d != target && d.Source == CueSource.Auto))
+        {
+            other.IsDetectedDrop = true;
+            other.Source = CueSource.User;
+        }
         list = WithoutAutoCues(list, target);
 
-        // A forced number takes that slot from whichever drop had it; otherwise number by position.
         if (number is { } forced)
         {
-            foreach (var other in Drops(list).Where(d => d != target && DropNumber(d.Name) == forced).ToList())
-            {
-                list = RemoveFor(list, other.Timestamp, bpm);
+            // The drop that had this number already moved here; one on the same beat can't have it as well.
+            foreach (var other in Drops(list).Where(d => d != target && Math.Abs(d.Timestamp - time) <= bar / 8).ToList())
                 list.Remove(other);
+            foreach (var d in Drops(list))
+            {
+                int own = d == target ? forced : numbers[d];
+                if (own <= 2 || d == target) list = Relabel(list, d, own, bars, bpm, countdownsAsMemoryCues, postDropBars, duration);
             }
-            list = Relabel(list, target, forced, bars, bpm, countdownsAsMemoryCues, postDropBars, duration);
         }
         else
         {
@@ -339,6 +362,18 @@ public static class DropCountdownCues
         }
 
         return UpdateOut(list, outBefore, bpm, downbeat, duration, outBarsAfterLastDrop);
+    }
+
+    /// <summary>A drop you didn't place yourself.</summary>
+    private static bool IsGuess(OrbitCue drop) => drop.IsDetectedDrop || drop.Source == CueSource.Auto;
+
+    /// <summary>True when the track has two drops you set yourself and <paramref name="time"/> is near neither:
+    /// placing a drop there without saying which one would cost you one of them.</summary>
+    public static bool BothDropsAreYours(IEnumerable<OrbitCue> cues, double time, double bpm)
+    {
+        var drops = Drops(cues);
+        double bar = bpm > 0 ? 240.0 / bpm : 1;
+        return drops.Count >= 2 && !drops.Any(IsGuess) && drops.All(d => Math.Abs(d.Timestamp - time) > 8 * bar);
     }
 
     /// <summary>After a drop was moved or deleted (or rules changed): rebuilds the build-in and

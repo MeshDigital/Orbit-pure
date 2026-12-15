@@ -104,10 +104,10 @@ public sealed class CueGenerationService
     public Func<bool> CountdownsAsMemoryCues { get; set; } = () => false;
 
     /// <summary>Bars after the last drop where [OUT] is placed (read at generation time, default 32).</summary>
-    public Func<int> OutBarsAfterLastDrop { get; set; } = () => DropCountdownCues.OutBarsAfterLastDrop;
+    public Func<string?, int> OutBarsAfterLastDrop { get; set; } = _ => DropCountdownCues.OutBarsAfterLastDrop;
 
     /// <summary>Optional bar offsets after each drop placed as memory cues (read at generation time).</summary>
-    public Func<IReadOnlyList<int>> PostDropBars { get; set; } = () => Array.Empty<int>();
+    public Func<string?, IReadOnlyList<int>> PostDropBars { get; set; } = _ => Array.Empty<int>();
 
     /// <param name="skipIfManualDrops">Background analysis passes true: once the DJ has placed drops
     /// by hand, their cues own the track and no auto cues are added back on re-analysis. The explicit
@@ -247,7 +247,7 @@ public sealed class CueGenerationService
             var forcedSegments = SanitizeSegments(analysis.PhraseSegments, bpm);
             return Done(GenerateCuesFromPhraseSegments(
                 trackHash, forcedSegments, duration, bpm, downbeatAnchor,
-                analysis.SubBassReturnTimestamps, analysis.Genre, profile.UseDspRescue, analysis.MusicStartSeconds),
+                analysis.SubBassReturnTimestamps, analysis.Genre, profile.UseDspRescue, analysis.MusicStartSeconds, analysis.DropRuleGenre),
                 CueGenerationPath.PhraseSegments);
         }
 
@@ -303,7 +303,7 @@ public sealed class CueGenerationService
             {
                 return Done(GenerateCuesFromPhraseSegments(
                     trackHash, sanitized, duration, bpm, downbeatAnchor, analysis.SubBassReturnTimestamps, analysis.Genre,
-                    musicStartSeconds: analysis.MusicStartSeconds),
+                    musicStartSeconds: analysis.MusicStartSeconds, dropRuleGenre: analysis.DropRuleGenre),
                     CueGenerationPath.PhraseSegments);
             }
 
@@ -333,7 +333,8 @@ public sealed class CueGenerationService
         IReadOnlyList<double>? dspReturns = null,
         string? genre = null,
         bool useDspRescue = true,
-        double? musicStartSeconds = null)
+        double? musicStartSeconds = null,
+        string? dropRuleGenre = null)
     {
         // Callers pass already-sanitized segments (GenerateCues runs SanitizeSegments once up
         // front to decide between this path and the DSP path) — re-sanitizing here would be
@@ -505,7 +506,7 @@ public sealed class CueGenerationService
         return BuildDropApproachCueSet(
             trackHash, bpm, introTime,
             drop1Time, drop1Confidence, drop2Time, drop2Confidence,
-            outroTime, outroConfidence, outroFound, genre, downbeatAnchor, duration);
+            outroTime, outroConfidence, outroFound, dropRuleGenre ?? genre, downbeatAnchor, duration);
     }
 
     /// <summary>
@@ -530,8 +531,8 @@ public sealed class CueGenerationService
         double beat = 60.0 / bpm, bar = 4 * beat;
         var bars = CountdownBars(genre, bpm);
         bool memoryCountdowns = CountdownsAsMemoryCues();
-        int outBars = OutBarsAfterLastDrop();
-        var postBars = PostDropBars();
+        int outBars = OutBarsAfterLastDrop(genre);
+        var postBars = PostDropBars(genre);
         var cues = new List<CuePointEntity>(10);
 
         cues.Add(Make(trackHash, introTime, CuePointType.Intro, "Intro", 1.0f));
@@ -740,7 +741,7 @@ public sealed class CueGenerationService
             trackHash, bpm, introTime,
             drop1Time, drop1.Time > 0 ? 0.93f : 0.70f,
             drop2Time, drop2.Time > 0 ? 0.90f : 0.65f,
-            outroTime, outroFound ? 0.92f : 0.6f, outroFound, analysis.Genre, downbeatAnchor, duration);
+            outroTime, outroFound ? 0.92f : 0.6f, outroFound, analysis.DropRuleGenre ?? analysis.Genre, downbeatAnchor, duration);
     }
 
     /// <summary>
