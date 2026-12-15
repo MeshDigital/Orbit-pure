@@ -31,6 +31,11 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="2,0,0,0"/>
         </Style>
+        <!-- Fluent reserves 36px for the expand arrow; the pane is narrow, so give that to the names.
+             (":not" because a plain style loses to the margin set inside the template.) -->
+        <Style Selector="TreeView#PlaylistTreeView TreeViewItem:not(.wide-indent) /template/ Panel#PART_ExpandCollapseChevronContainer">
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
             <Setter Property="Background" Value="{StaticResource BrushHover}"/>
         </Style>
@@ -230,13 +235,13 @@
                     <StackPanel Spacing="4" Margin="0,0,0,12">
                         <!-- Quick navigation -->
                         <StackPanel Spacing="2" Margin="4,0">
-                            <Button Classes="nav" Command="{Binding Projects.LoadAllTracksCommand}" ToolTip.Tip="Every track in the library">
+                            <Button Classes="nav" Classes.selected="{Binding IsAllTracksView}" Command="{Binding ShowAllTracksCommand}" ToolTip.Tip="Every track in the library">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <PathIcon Data="{StaticResource icon_library}"/>
                                     <TextBlock Text="All tracks"/>
                                 </StackPanel>
                             </Button>
-                            <Button Classes="nav" Command="{Binding Projects.ImportLikedSongsCommand}" ToolTip.Tip="Tracks you liked">
+                            <Button Classes="nav" Classes.selected="{Binding IsLikedView}" Command="{Binding ShowLikedTracksCommand}" ToolTip.Tip="Every track you gave a heart">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <PathIcon Data="{StaticResource icon_heart}"/>
                                     <TextBlock Text="Liked songs"/>
@@ -642,7 +647,7 @@
                         <TextBlock Text="{Binding HeaderTitle}" Classes="h2" TextTrimming="CharacterEllipsis" MaxLines="1"
                                    ToolTip.Tip="{Binding HeaderTitle}"/>
                         <!-- Runs on one line: whitespace between them would render as extra spaces. -->
-                        <TextBlock Classes="mono" TextTrimming="CharacterEllipsis" MaxLines="1"><Run Text="{Binding HeaderTotalTracks, StringFormat='{}{0} tracks'}"/><Run Text=" · " Foreground="{StaticResource BrushText2}"/><Run Text="{Binding HeaderDownloadedCount, StringFormat='{}{0} downloaded'}" Foreground="{StaticResource BrushSuccess}"/><Run Text="{Binding SelectedProject.FailedCountSuffix}" Foreground="{StaticResource BrushError}"/></TextBlock>
+                        <TextBlock Classes="mono" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="Tracks on disk"><Run Text="{Binding HeaderCountsText, Mode=OneWay}"/><Run Text="{Binding SelectedProject.FailedCountSuffix}" Foreground="{StaticResource BrushError}"/></TextBlock>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <!-- Mix readiness badge (#526): "Ready 42/45" with clickable list of unready tracks & Prep for Mix -->

@@ -21,7 +21,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly System.Reactive.Disposables.CompositeDisposable _disposables = new();
     private bool _isDisposed;
-    private readonly EventHandler<bool> _authChangedHandler;
 
     private readonly ILogger<ProjectListViewModel> _logger;
     private readonly ILibraryService _libraryService;
@@ -164,6 +163,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                     _selectedProjectCard = cardForSelection;
                     OnPropertyChanged(nameof(SelectedProjectCard));
                 }
+                SyncSelectedTreeNodeFromCard(cardForSelection);
 
                 if (ReferenceEquals(value, _allTracksJob)) _ = RefreshAllTracksCountsAsync();
 
@@ -209,7 +209,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     public System.Windows.Input.ICommand AddPlaylistCommand { get; }
     public System.Windows.Input.ICommand RefreshLibraryCommand { get; }
     public System.Windows.Input.ICommand LoadAllTracksCommand { get; }
-    public System.Windows.Input.ICommand ImportLikedSongsCommand { get; }
     public System.Windows.Input.ICommand SyncProjectCommand { get; }
     public System.Windows.Input.ICommand OpenSourceUrlCommand { get; }
     public System.Windows.Input.ICommand GenerateCuesCommand { get; }
@@ -226,23 +225,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     // Services
     private readonly ImportOrchestrator _importOrchestrator;
     private readonly IEnumerable<IImportProvider> _importProviders;
-    private readonly Services.ImportProviders.SpotifyLikedSongsImportProvider _spotifyLikedSongsProvider;
     private readonly IDialogService _dialogService;
-    private readonly SpotifyAuthService _spotifyAuthService;
-
-    private bool _isSpotifyAuthenticated;
-    public bool IsSpotifyAuthenticated
-    {
-        get => _isSpotifyAuthenticated;
-        set
-        {
-            if (_isSpotifyAuthenticated != value)
-            {
-                _isSpotifyAuthenticated = value;
-                OnPropertyChanged();
-            }
-        }
-    }
 
     public ProjectListViewModel(
         ILogger<ProjectListViewModel> logger,
@@ -250,8 +233,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         DownloadManager downloadManager,
         ImportOrchestrator importOrchestrator,
         IEnumerable<IImportProvider> importProviders,
-        Services.ImportProviders.SpotifyLikedSongsImportProvider spotifyLikedSongsProvider,
-        SpotifyAuthService spotifyAuthService,
         IDialogService dialogService,
         IEventBus eventBus,
         INotificationService notificationService,
@@ -264,8 +245,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         _downloadManager = downloadManager;
         _importOrchestrator = importOrchestrator;
         _importProviders = importProviders;
-        _spotifyLikedSongsProvider = spotifyLikedSongsProvider;
-        _spotifyAuthService = spotifyAuthService;
         _dialogService = dialogService;
         _notificationService = notificationService;
         _artworkCacheService = artworkCacheService;
@@ -279,7 +258,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         AddPlaylistCommand = new AsyncRelayCommand(ExecuteAddPlaylistAsync);
         RefreshLibraryCommand = new AsyncRelayCommand(ExecuteRefreshAsync);
         LoadAllTracksCommand = new RelayCommand(() => SelectedProject = _allTracksJob);
-        ImportLikedSongsCommand = new AsyncRelayCommand(ExecuteImportLikedSongsAsync, () => IsSpotifyAuthenticated);
         SyncProjectCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteSyncProjectAsync);
         OpenSourceUrlCommand = new RelayCommand<PlaylistJob>(ExecuteOpenSourceUrl);
         GenerateCuesCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteGenerateCuesAsync);
@@ -295,30 +273,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         FilteredProjectCards.CollectionChanged += (_, _) => ScheduleRebuildTree();
         SelectedTreeNodes.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMultiplePlaylistsSelected));
         AllFolders.CollectionChanged += (_, _) => ScheduleRebuildTree();
-
-        // Subscribe to auth changes
-        _authChangedHandler = (s, authenticated) =>
-        {
-             IsSpotifyAuthenticated = authenticated;
-             ((AsyncRelayCommand)ImportLikedSongsCommand).RaiseCanExecuteChanged();
-        };
-        _spotifyAuthService.AuthenticationChanged += _authChangedHandler;
-
-
-        // Initial auth check
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                IsSpotifyAuthenticated = await _spotifyAuthService.IsAuthenticatedAsync();
-            }
-            catch (Exception ex)
-            {
-                // Unobserved otherwise — a failure here would silently leave
-                // ImportLikedSongsCommand's enabled state stuck at its default with no diagnostic.
-                _logger.LogWarning(ex, "Initial Spotify authentication check failed");
-            }
-        });
 
         // Subscribe to events
         _disposables.Add(eventBus.GetEvent<ProjectAddedEvent>().Subscribe(async evt =>
@@ -389,11 +343,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         if (disposing)
         {
             _disposables.Dispose();
-            if (_spotifyAuthService != null)
-            {
-                _spotifyAuthService.AuthenticationChanged -= _authChangedHandler;
-            }
-
             foreach (var card in FilteredProjectCards) card.Dispose();
         }
 
@@ -432,15 +381,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 _logger.LogWarning(ex, "Race condition avoided in RefreshActiveDownloadStats for project {Id}", projectId);
             }
         });
-    }
-
-    private async Task ExecuteImportLikedSongsAsync()
-    {
-        _logger.LogInformation("Starting 'Liked Songs' import from Spotify...");
-
-        // Use the unified orchestrator path.
-        // The orchestrator handles finding existing jobs and showing the preview.
-        await _importOrchestrator.StartImportWithPreviewAsync(_spotifyLikedSongsProvider, "spotify:liked");
     }
 
     /// <summary>
@@ -485,6 +425,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 // Manual order is global across folders; creation time keeps legacy rows stable
                 // until the user explicitly arranges them for the first time.
                 var sortedJobs = jobs
+                    .Where(j => !IsEmptyBuiltInLikedPlaylist(j))
                     .OrderBy(j => j.ManualSortOrder)
                     .ThenByDescending(j => j.CreatedAt)
                     .ToList();
@@ -510,6 +451,14 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             _logger.LogError(ex, "Failed to load projects");
         }
     }
+
+    /// <summary>
+    /// The "Liked Songs" playlist ORBIT makes for itself has no tracks of its own, so it always opened
+    /// empty. The sidebar's "Liked songs" entry shows the real ones.
+    /// </summary>
+    internal static bool IsEmptyBuiltInLikedPlaylist(PlaylistJob job) =>
+        job.IsSmartPlaylist && job.TotalTracks == 0
+        && string.Equals(job.SourceType, "Smart:Liked", StringComparison.OrdinalIgnoreCase);
 
     internal static PlaylistJob? FindRestoredSelection(
         IEnumerable<PlaylistJob> projects,

@@ -595,6 +595,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             if (SelectedPlaylist == null || _allPlaylistTracks.Count == 0) return "";
             int idx = _allPlaylistTracks.FindIndex(t => string.Equals(t.GlobalId, TrackHash, StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrEmpty(TrackHash)) return $"{Utils.CountFormat.N(_allPlaylistTracks.Count)} tracks";
             return idx < 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{_allPlaylistTracks.Count} tracks · the open track isn't in this playlist")
                 : string.Create(CultureInfo.InvariantCulture, $"Track {idx + 1} of {_allPlaylistTracks.Count}");

@@ -644,7 +644,7 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
         List<PlaylistTrack> tracks;
         var inMemory = _library.Tracks.CurrentProjectTracks;
         var project = _library.SelectedProject;
-        var source = ResolveOverviewSource(project, inMemory.Count);
+        var source = ResolveOverviewSource(project, inMemory.Count, _library.IsLikedView);
         try
         {
             // Task.Run: this is usually called on the UI thread (playlist selection), and Sqlite's
@@ -683,9 +683,10 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
     /// smart playlist with no PlaylistTracks rows; both used to fall through to an empty list.
     /// Smart crates fill CurrentProjectTracks in memory; every other playlist reads its rows.
     /// </summary>
-    public static OverviewSource ResolveOverviewSource(PlaylistJob? project, int inMemoryCount)
+    public static OverviewSource ResolveOverviewSource(PlaylistJob? project, int inMemoryCount, bool likedOnly = false)
     {
         if (inMemoryCount > 0) return OverviewSource.InMemory;
+        if (likedOnly) return OverviewSource.Liked;
         if (project == null) return OverviewSource.None;
         if (project.Id == Guid.Empty) return OverviewSource.AllLibrary;
         if (string.Equals(project.SourceType, "Smart:Liked", StringComparison.OrdinalIgnoreCase)) return OverviewSource.Liked;

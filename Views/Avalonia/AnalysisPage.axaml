@@ -170,7 +170,8 @@
                                 <TextBlock Classes="stat-value" Text="{Binding DesiredDownloadCount}"/>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Classes="caption" Text="{Binding LibraryCountDifferentiationSummary}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="caption" Text="{Binding LibraryCountNotes}" TextWrapping="Wrap"
+                                   IsVisible="{Binding LibraryCountNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     </StackPanel>
                 </Border>
 

@@ -616,7 +616,7 @@ public partial class SettingsViewModel
         // Source of True Truth
         SpotifyState = isAuthenticated ? SpotifyAuthStatus.Connected : SpotifyAuthStatus.Disconnected;
 
-        SpotifyDisplayName = isAuthenticated ? "Connected" : "Not Connected";
+        SpotifyDisplayName = isAuthenticated ? "Connected" : "Not connected";
 
         if (isAuthenticated)
         {

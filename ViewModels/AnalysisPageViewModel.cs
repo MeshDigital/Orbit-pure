@@ -283,8 +283,17 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public string IncompleteAnalysisSummary => IncompleteAnalysisTrackCount == 0
         ? "All tracks have sufficient analysis coverage."
         : $"{IncompleteAnalysisTrackCount} track(s) have incomplete or insufficient analysis data.";
-    public string LibraryCountDifferentiationSummary =>
-        $"Wanted downloads: {DesiredDownloadCount} • Ingestion backlog: {IngestionBacklogCount} • Physical on-disk indexed: {OnDiskIndexedTrackCount} • Stale indexed rows: {StaleIndexedCount}";
+    /// <summary>What the counters above leave out, in plain words; empty (and hidden) when there is nothing to say.</summary>
+    public string LibraryCountNotes => DescribeLibraryCounts(IngestionBacklogCount, StaleIndexedCount);
+
+    internal static string DescribeLibraryCounts(int waitingToBeAdded, int missingFiles)
+    {
+        static string Files(int n) => n == 1 ? "1 file" : $"{CountFormat.N(n)} files";
+        var notes = new List<string>(2);
+        if (waitingToBeAdded > 0) notes.Add($"{Files(waitingToBeAdded)} downloaded but not in the library yet");
+        if (missingFiles > 0) notes.Add($"{Files(missingFiles)} in the library can't be found on disk");
+        return string.Join(" · ", notes);
+    }
     public string CompletionRateDisplay => TotalTrackCount == 0 ? "0%" : $"{(AnalyzedTrackCount * 100.0 / TotalTrackCount):F0}%";
 
     // ── Commands ─────────────────────────────────────────────────────────────

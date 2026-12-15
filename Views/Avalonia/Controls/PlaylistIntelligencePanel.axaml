@@ -74,21 +74,21 @@
         <Border Grid.Row="2" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1" Padding="8">
             <Border Classes="segmented" HorizontalAlignment="Stretch">
                 <UniformGrid Columns="5">
-                    <ToggleButton Classes="chip" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceOverviewActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="Overview" Content="Overview"/>
-                    <ToggleButton Classes="chip" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceSmartInsertActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="SmartInsert" Content="Insert"
                                   ToolTip.Tip="Smart Insert"/>
-                    <ToggleButton Classes="chip" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceSuggestNextActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="SuggestNext" Content="Next"
                                   ToolTip.Tip="Suggest next"/>
-                    <ToggleButton Classes="chip" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceUpgradeActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="Upgrade" Content="Upgrade"/>
-                    <ToggleButton Classes="chip" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceAutomixActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="Automix" Content="Automix"/>
                 </UniformGrid>

@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Logging;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using Microsoft.Extensions.DependencyInjection;
+using Serilog;
+using SLSKDONET.Configuration;
+using SLSKDONET.Data;
+using SLSKDONET.Data.Entities;
+using SLSKDONET.Models;
+using SLSKDONET.Models.Musical;
+using SLSKDONET.Services;
+using SLSKDONET.Services.AudioAnalysis;
+using SLSKDONET.ViewModels;
+using SLSKDONET.Views;
+using SLSKDONET.Views.Avalonia;
+
+/// <summary>
+/// ORBIT's real main window, services and navigation on a throwaway profile with a library of 72
+/// made-up tracks, opening each page the way the sidebar does. Nothing is played or sent online, and
+/// the background services the app starts after its window are left alone.
+/// Prints warnings and binding errors per page. Opt-in: SNAP_ONLY=app (SNAP_PAGES=Library,Home to pick).
+/// </summary>
+static class AppSnapshots
+{
+    private const double Duration = 300;
+
+    public static void Run(string output, string temp, int width, int height, Action<Window, string> save, Action pump)
+    {
+        var profile = Path.Combine(temp, "app-profile");
+        Directory.CreateDirectory(profile);
+        Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", profile);
+        Environment.SetEnvironmentVariable("ORBIT_DB_PATH", Path.Combine(profile, "library.db"));
+
+        var problems = new Problems();
+        Logger.Sink = problems;
+        Log.Logger = new LoggerConfiguration().MinimumLevel.Warning().WriteTo.Sink(problems).CreateLogger();
+
+        var services = new ServiceCollection();
+        SLSKDONET.App.ConfigureSharedServices(services);
+        var provider = services.BuildServiceProvider();
+        typeof(SLSKDONET.App).GetProperty(nameof(SLSKDONET.App.Services))!.SetValue(Application.Current, provider);
+
+        Wait(Task.Run(() => provider.GetRequiredService<DatabaseService>().InitAsync()), pump);
+        var playlist = Seed(profile);
+
+        var config = provider.GetRequiredService<AppConfig>();
+        config.LabsEnabled = true;
+        var main = provider.GetRequiredService<MainViewModel>();
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        window.Width = width;
+        window.Height = height;
+        main.IsInitializing = false;
+        main.StatusText = "Ready";
+        WorkstationSnapshots.Settle(pump, 500);
+        main.ConnectionViewModel.IsLoginOverlayVisible = false; // "Maybe later"
+        WorkstationSnapshots.Settle(pump, 2500);
+        problems.Report("start");
+
+        var pages = (Environment.GetEnvironmentVariable("SNAP_PAGES")
+            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings").Split(',');
+        var navigation = provider.GetRequiredService<INavigationService>();
+        var n = 0;
+        void Shoot(string name)
+        {
+            WorkstationSnapshots.Settle(pump, 2500);
+            save(window, Path.Combine(output, $"app-{++n:00}-{name.ToLowerInvariant()}.png"));
+            problems.Report(name);
+            foreach (var text in ClippedText.Find(window, pump)) Console.WriteLine($"TEXT {name} {text}");
+        }
+
+        provider.GetRequiredService<MissionControlService>().Start(); // feeds the dashboard's figures
+        foreach (var page in pages)
+        {
+            navigation.NavigateTo(page);
+            Shoot(page);
+            foreach (var (name, open) in Deeper(page, provider, window, playlist))
+            {
+                open();
+                Shoot($"{page}-{name}");
+            }
+        }
+        window.Close();
+    }
+
+    /// <summary>What a user opens next on a page.</summary>
+    private static IEnumerable<(string Name, Action Open)> Deeper(string page, IServiceProvider provider, Window window, Guid playlist)
+    {
+        var library = provider.GetRequiredService<LibraryViewModel>();
+        switch (page)
+        {
+            case "Library":
+                yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
+                yield return ("track", () => Select(1));
+                yield return ("tracks", () => Select(3));
+                yield return ("all", () => library.Projects.LoadAllTracksCommand.Execute(null));
+                yield return ("liked", () => library.ShowLikedTracksCommand.Execute(null));
+                yield return ("folders", () => library.OpenSourcesCommand.Execute(null));
+                void Select(int count)
+                {
+                    library.Tracks.SelectedTracks.Clear();
+                    for (int i = 0; i < count; i++) library.Tracks.SelectedTracks.Add((PlaylistTrackViewModel)library.Tracks.FilteredTracks[i]!);
+                }
+                break;
+            case "CueForge":
+                yield return ("loaded", () => _ = provider.GetRequiredService<CueForgeViewModel>().LoadTrackAsync("t0", "Solar System", "Sub Focus", autoMeasureVocals: false));
+                break;
+            case "FlowBuilder":
+                var mix = provider.GetRequiredService<FlowBuilderViewModel>();
+                yield return ("playlist", () => mix.PickedPlaylist = mix.Playlists.First(p => p.Id == playlist));
+                yield return ("editor", () => mix.OpenFirstTransitionCommand.Execute().Subscribe());
+                break;
+            case "Settings":
+                var tabs = window.GetVisualDescendants().OfType<SettingsPage>().First().GetVisualDescendants().OfType<TabControl>().First();
+                for (int i = 1; i < tabs.ItemCount; i++)
+                {
+                    var index = i;
+                    yield return ($"tab{index}", () => tabs.SelectedIndex = index);
+                }
+                break;
+        }
+    }
+
+    private static void Wait(Task task, Action pump)
+    {
+        while (!task.IsCompleted) pump();
+        task.GetAwaiter().GetResult();
+    }
+
+    private static readonly (string Artist, string Title, string Album, double Bpm, string Key, string Genre, int Energy)[] Music =
+    {
+        ("Sub Focus", "Solar System", "Evolve", 174, "8A", "Drum & Bass", 8),
+        ("Netsky", "Rio", "Second Nature", 174, "9A", "Liquid Drum & Bass", 7),
+        ("Wilkinson", "Afterglow", "Lazers Not Included", 174, "10A", "Drum & Bass", 7),
+        ("Camo & Krooked", "Ember", "Mosaik", 172, "9A", "Neurofunk", 8),
+        ("Chase & Status", "Baddadan", "2 Ruff", 174, "5A", "Drum & Bass", 9),
+        ("Bicep", "Glue", "Bicep", 130, "4A", "Breaks", 6),
+        ("Overmono", "So U Kno", "Good Lies", 136, "2B", "UK Garage", 7),
+        ("Four Tet", "Baby", "Sixteen Oceans", 124, "11B", "House", 5),
+        ("Fred again.. & Swedish House Mafia", "Turn On The Lights again.. (feat. Future) [Extended Mix]", "USB", 128, "6A", "House", 8),
+        ("Amelie Lens", "Hypnotized", "Hypnotized EP", 138, "1A", "Techno", 9),
+        ("Boards of Canada", "Roygbiv", "Music Has the Right to Children", 84, "7B", "Ambient", 3),
+        ("Röyksopp", "What Else Is There?", "The Understanding", 120, "3A", "Electronica", 5),
+    };
+
+    private static Guid Seed(string profile)
+    {
+        var colors = new[] { Colors.SteelBlue, Colors.IndianRed, Colors.DarkSeaGreen, Colors.SlateBlue, Colors.Peru, Colors.CadetBlue, Colors.DarkOrchid };
+        var covers = colors.Select((c, i) => DownloadsSnapshots.Cover(Path.Combine(profile, $"cover-{i}.png"), c)).ToArray();
+        var folder = Directory.CreateDirectory(Path.Combine(profile, "Music")).FullName;
+        var versions = new[] { "", " (Extended Mix)", " (VIP)", " (Live)", " (Dub)", " (Remix)" };
+
+        using var db = new AppDbContext();
+        db.LibraryFolders.Add(new LibraryFolderEntity { FolderPath = folder });
+        var lists = new[] { ("Friday DnB warm-up", 18), ("Summer Set 2026", 32), ("Late night", 9), ("Wishlist", 24) }
+            .Select(l => new PlaylistJobEntity { Id = Guid.NewGuid(), SourceTitle = l.Item1, SourceType = "Manual", TotalTracks = l.Item2, CreatedAt = DateTime.UtcNow.AddDays(-9), AlbumArtUrl = null }).ToList();
+        db.Projects.AddRange(lists);
+
+        for (int i = 0; i < Music.Length * versions.Length; i++)
+        {
+            var (artist, baseTitle, album, bpm, key, genre, energy) = Music[i % Music.Length];
+            var title = baseTitle + versions[i / Music.Length];
+            var flac = i % 4 != 2;
+            var path = Path.Combine(folder, $"{i:00}.{(flac ? "flac" : "mp3")}");
+            File.WriteAllBytes(path, new byte[4096]);
+            var analysed = i % 9 != 8;
+            db.LibraryEntries.Add(new LibraryEntryEntity
+            {
+                UniqueHash = $"t{i}", Artist = artist, Title = title, Album = album, FilePath = path, Format = flac ? "flac" : "mp3", Bitrate = flac ? 987 : 320,
+                DurationSeconds = (int)Duration - i * 3 % 90, CanonicalDuration = ((int)Duration - i * 3 % 90) * 1000, BPM = analysed ? bpm : null, MusicalKey = analysed ? key : null,
+                Energy = analysed ? energy / 10.0 : null, PrimaryGenre = genre, Genres = genre, DetectedSubGenre = analysed ? genre : null, AlbumArtUrl = i % 8 == 7 ? null : covers[i % covers.Length],
+                AvailabilityState = analysed ? TrackAvailabilityState.Ready : TrackAvailabilityState.LocalUnanalyzed, AnalysisStatus = analysed ? AnalysisStatus.Completed : AnalysisStatus.None,
+                IsPrepared = analysed, Rating = i % 6, IsLiked = i % 7 == 0, PlayCount = i % 5 * 3, LastPlayedAt = i % 5 == 0 ? null : DateTime.UtcNow.AddDays(-i),
+                AddedAt = DateTime.UtcNow.AddHours(-i * 11), Integrity = i % 13 == 4 ? IntegrityLevel.Suspicious : flac ? IntegrityLevel.Gold : IntegrityLevel.Verified,
+                CuePointCount = analysed ? 4 : 0, ReleaseDate = new DateTime(2012 + i % 14, 5, 1),
+            });
+            if (!analysed) continue;
+            db.AudioFeatures.Add(Features($"t{i}", bpm, key, genre, energy));
+            var bar = 4 * 60 / bpm;
+            foreach (var (bars, type, label, slot) in new[] { (0, CuePointType.Intro, "Intro", 0), (32, CuePointType.Build, "Build", 1), (48, CuePointType.Drop, "Drop 1", 2), (112, CuePointType.Outro, "Outro", 3) })
+                if (bars * bar < Duration) db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"t{i}", TimestampInSeconds = bars * bar, Type = type, Label = label, SlotIndex = slot, IsAutoGenerated = true });
+        }
+
+        var offset = 0;
+        foreach (var list in lists)
+        {
+            for (int i = 0; i < list.TotalTracks; i++)
+            {
+                var missing = list.SourceTitle == "Wishlist" ? i > 3 : i % 7 == 6;
+                var index = (offset + i) % 72;
+                var (artist, title, album, bpm, key, genre, energy) = Music[index % Music.Length];
+                db.PlaylistTracks.Add(new PlaylistTrackEntity
+                {
+                    Id = Guid.NewGuid(), PlaylistId = list.Id, TrackUniqueHash = missing ? $"{list.SourceTitle}-{i}" : $"t{index}", Artist = artist,
+                    Title = missing ? $"{title} (Edit {i})" : title + versions[index / Music.Length], Album = album, SortOrder = i, BPM = missing ? null : bpm, MusicalKey = missing ? null : key,
+                    Energy = missing ? null : energy / 10.0, PrimaryGenre = genre, ResolvedFilePath = missing ? "" : Path.Combine(folder, $"{index:00}.{(index % 4 != 2 ? "flac" : "mp3")}"),
+                    Format = index % 4 != 2 ? "flac" : "mp3", Bitrate = index % 4 != 2 ? 987 : 320, Status = missing ? TrackStatus.Missing : TrackStatus.Downloaded,
+                    AvailabilityState = missing ? TrackAvailabilityState.Ghost : TrackAvailabilityState.Ready, AlbumArtUrl = covers[index % covers.Length],
+                    CanonicalDuration = (int)Duration * 1000, AddedAt = DateTime.UtcNow.AddDays(-3), CompletedAt = missing ? null : DateTime.UtcNow.AddDays(-2), CuePointCount = missing ? 0 : 4,
+                });
+            }
+            list.SuccessfulCount = db.PlaylistTracks.Local.Count(t => t.PlaylistId == list.Id && t.Status == TrackStatus.Downloaded);
+            list.MissingCount = list.TotalTracks - list.SuccessfulCount;
+            offset += 13;
+        }
+        db.SaveChanges();
+        return lists[0].Id;
+    }
+
+    /// <summary>What analysis stores: a waveform with intro, build, drop, break, drop and outro, and the grid and energy that go with it.</summary>
+    private static AudioFeaturesEntity Features(string hash, double bpm, string key, string genre, int energyScore)
+    {
+        const int n = 1800;
+        var bar = 4 * 60 / bpm;
+        var blob = new byte[n * 3];
+        var rng = new Random(hash.GetHashCode(StringComparison.Ordinal));
+        var energy = new List<float>();
+        for (int i = 0; i < n; i++)
+        {
+            var b = i * Duration / n / bar;
+            double level = b < 16 ? 0.35 : b < 32 ? 0.5 : b < 48 ? 0.5 + (b - 32) / 64 : b < 80 ? 0.95 : b < 96 ? 0.35 : b < 112 ? 0.95 : 0.45;
+            var jitter = 0.8 + rng.NextDouble() * 0.2;
+            blob[i] = (byte)(255 * level * jitter * (b is >= 80 and < 96 ? 0.3 : 1));
+            blob[n + i] = (byte)(255 * level * 0.7 * jitter);
+            blob[2 * n + i] = (byte)(255 * level * 0.45 * jitter);
+            if (i % 18 == 0) energy.Add((float)level);
+        }
+        var beats = new List<float>();
+        for (double t = 0.1; t < Duration; t += 60 / bpm) beats.Add((float)t);
+        return new AudioFeaturesEntity
+        {
+            TrackUniqueHash = hash, TrackDuration = Duration, Bpm = (float)bpm, BpmConfidence = 0.94f, CamelotKey = key, Key = key, KeyConfidence = 0.81f,
+            Energy = energyScore / 10f, EnergyScore = energyScore, Danceability = 0.78f, LoudnessLUFS = -8.2f, DetectedSubGenre = genre, ElectronicSubgenre = genre,
+            ElectronicSubgenreConfidence = 0.83f, SubGenreConfidence = 0.83f, MoodTag = "Energetic", MoodConfidence = 0.7f, MoodParty = 0.7f, MoodAggressive = 0.4f, MoodHappy = 0.3f,
+            GenreDistributionJson = JsonSerializer.Serialize(new Dictionary<string, float> { [genre] = 0.83f, ["Electronic"] = 0.11f }),
+            WaveformBlob = blob, WaveformBlobSampleCount = n, AnalysisVersion = WaveformExtractionService.CurrentWaveformVersion, AnalyzedAt = DateTime.UtcNow.AddDays(-1),
+            EnergyCurveJson = JsonSerializer.Serialize(energy), BeatGridJson = JsonSerializer.Serialize(beats), DownbeatOffsetSeconds = 0.1, GridConfidence = 0.9f,
+            DropTimeSeconds = (float)(48 * bar), DetectedVocalType = VocalType.HookOnly, VocalSectionsJson = "[[30.0,75.0],[120.0,165.0]]",
+        };
+    }
+
+    /// <summary>Collects what goes wrong while a page is open: Avalonia binding errors and ORBIT's own warnings.</summary>
+    private sealed class Problems : ILogSink, Serilog.Core.ILogEventSink
+    {
+        private readonly ConcurrentDictionary<string, int> _seen = new();
+
+        public bool IsEnabled(LogEventLevel level, string area) => level >= LogEventLevel.Warning;
+        public void Log(LogEventLevel level, string area, object? source, string messageTemplate) => Log(level, area, source, messageTemplate, Array.Empty<object?>());
+        public void Log(LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues)
+        {
+            var i = 0;
+            var text = System.Text.RegularExpressions.Regex.Replace(messageTemplate, @"\{[^}]+\}", _ => i < propertyValues.Length ? propertyValues[i++]?.ToString() ?? "null" : "?");
+            Add($"[{area}] {source?.GetType().Name}: {text}");
+        }
+
+        public void Emit(Serilog.Events.LogEvent e) => Add($"[{e.Level}] {e.RenderMessage()} {e.Exception?.GetType().Name}: {e.Exception?.Message}");
+
+        // A value that is null until something is selected is normal; Avalonia then uses the fallback.
+        private void Add(string text)
+        {
+            if (!text.EndsWith("Value is null.", StringComparison.Ordinal)) Count(text);
+        }
+
+        private void Count(string text) => _seen.AddOrUpdate(text.ReplaceLineEndings(" "), 1, (_, n) => n + 1);
+
+        public void Report(string page)
+        {
+            foreach (var (text, count) in _seen.ToArray().OrderByDescending(p => p.Value))
+                Console.WriteLine($"PROBLEM {page} x{count} {text[..Math.Min(text.Length, 400)]}");
+            _seen.Clear();
+        }
+    }
+}

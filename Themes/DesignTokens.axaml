@@ -89,7 +89,7 @@
       <Color x:Key="ColorText1">#A8ADB5</Color>   <!-- secondary -->
       <Color x:Key="ColorText2">#7A808A</Color>   <!-- tertiary / muted / section labels -->
       <Color x:Key="ColorText3">#5C626B</Color>   <!-- hint / placeholder / empty-state icon -->
-      <Color x:Key="ColorTextDisabled">#4A4E55</Color>
+      <Color x:Key="ColorTextDisabled">#6A7079</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
 
       <!-- ================================================================
            2. SEMANTIC BRUSHES (use these in views)
@@ -278,6 +278,7 @@
       <SolidColorBrush x:Key="ButtonBorderBrushPressed"        Color="{StaticResource ColorBorder2}"/>
       <SolidColorBrush x:Key="ButtonBorderBrushDisabled"       Color="{StaticResource ColorBorder0}"/>
 
+      <SolidColorBrush x:Key="ToggleButtonForegroundDisabled"           Color="{StaticResource ColorTextDisabled}"/>
       <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver"        Color="{StaticResource ColorBase4}"/>
       <SolidColorBrush x:Key="ToggleButtonBackgroundPressed"            Color="{StaticResource ColorBase5}"/>
       <SolidColorBrush x:Key="ToggleButtonForegroundPointerOver"        Color="{StaticResource ColorText0}"/>
@@ -291,6 +292,23 @@
       <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked"           Color="{StaticResource ColorAccentBorder}"/>
       <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="{StaticResource ColorAccent}"/>
       <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed"    Color="{StaticResource ColorAccent}"/>
+
+      <!-- Expander: a quiet row on the card it sits in (Fluent's default is near-black) -->
+      <SolidColorBrush x:Key="ExpanderHeaderBackground"             Color="{StaticResource ColorBase3}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver"  Color="{StaticResource ColorBase4}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed"      Color="{StaticResource ColorBase5}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderForeground"             Color="{StaticResource ColorText0}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderForegroundPointerOver"  Color="{StaticResource ColorText0}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderForegroundPressed"      Color="{StaticResource ColorText0}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderBorderBrush"            Color="{StaticResource ColorBorder1}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="{StaticResource ColorBorder2}"/>
+      <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed"     Color="{StaticResource ColorBorder2}"/>
+      <SolidColorBrush x:Key="ExpanderChevronForeground"            Color="{StaticResource ColorText1}"/>
+      <SolidColorBrush x:Key="ExpanderContentBackground"            Color="{StaticResource ColorBase1}"/>
+      <SolidColorBrush x:Key="ExpanderContentBorderBrush"           Color="{StaticResource ColorBorder1}"/>
+      <x:Double x:Key="ExpanderMinHeight">36</x:Double>
+      <Thickness x:Key="ExpanderHeaderPadding">12,0,0,0</Thickness>
+      <Thickness x:Key="ExpanderContentPadding">12</Thickness>
 
       <SolidColorBrush x:Key="AccentButtonForeground"            Color="{StaticResource ColorOnAccent}"/>
       <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{StaticResource ColorOnAccent}"/>

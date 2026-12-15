@@ -36,17 +36,17 @@ public class PlaylistCardViewModel : ReactiveObject
         private set => this.RaiseAndSetIfChanged(ref _coverBitmap, value);
     }
 
-    // Calculated match percentage from database context usually,
-    // but we'll allow it to be passed or updated.
-    private double _matchPercentage;
-    public double MatchPercentage
-    {
-        get => _matchPercentage;
-        set => this.RaiseAndSetIfChanged(ref _matchPercentage, value);
-    }
+    /// <summary>How much of the playlist is on disk, 0–100.</summary>
+    public double DownloadedPercent => TrackCount > 0 ? (double)_playlist.SuccessfulCount / TrackCount * 100 : 0;
+
+    public bool IsIncomplete => _playlist.SuccessfulCount < TrackCount;
 
     public string TrackCountText => $"{TrackCount} track{(TrackCount != 1 ? "s" : "")}";
-    public string MatchText => $"{MatchPercentage:0}% Match";
+
+    /// <summary>"24 tracks" when everything is on disk, otherwise "16 of 24 tracks".</summary>
+    public string DownloadedText => IsIncomplete
+        ? $"{SLSKDONET.Utils.CountFormat.N(_playlist.SuccessfulCount)} of {SLSKDONET.Utils.CountFormat.N(TrackCount)} tracks"
+        : TrackCountText;
 
     private bool _isHovered;
     public bool IsHovered
@@ -60,12 +60,6 @@ public class PlaylistCardViewModel : ReactiveObject
         _playlist = playlist ?? throw new ArgumentNullException(nameof(playlist));
         _artworkCacheService = artworkCacheService;
         _mosaicService = mosaicService;
-
-        // Initial match percentage calculation (if not already set in model)
-        // Note: Models don't have MatchPercentage yet, we'll calculate it in DashboardService
-        _matchPercentage = _playlist.TotalTracks > 0
-            ? (double)_playlist.SuccessfulCount / _playlist.TotalTracks * 100
-            : 0;
 
         _ = LoadCoverBitmapAsync();
     }

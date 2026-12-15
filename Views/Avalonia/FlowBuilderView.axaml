@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
              x:Class="SLSKDONET.Views.Avalonia.FlowBuilderView"
              x:Name="FlowRoot"
              x:DataType="vm:FlowBuilderViewModel"
@@ -66,7 +67,13 @@
                               PlaceholderText="Choose a playlist"
                               IsEnabled="{Binding IsNotLoading}"
                               IsVisible="{Binding !#FlowRoot.IsEmbedded}"
-                              ToolTip.Tip="Playlist to design transitions for"/>
+                              ToolTip.Tip="Playlist to design transitions for">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:PlaylistJob">
+                                <TextBlock Text="{Binding SourceTitle}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <Button Classes="secondary small" Content="Suggest order"
                             Command="{Binding SuggestFlowCommand}"
                             IsVisible="{Binding #FlowRoot.IsEmbedded}"

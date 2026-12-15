@@ -218,6 +218,13 @@
                     <PathIcon Data="{StaticResource icon_close}" Width="10" Height="10"/>
                 </StackPanel>
             </Button>
+                    <Button Classes="secondary small" Command="{Binding ClearLikedFilterCommand}"
+                            IsVisible="{Binding IsFilterLiked}" ToolTip.Tip="Show tracks you haven't liked too">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="Liked"/>
+                            <PathIcon Data="{StaticResource icon_close}" Width="10" Height="10"/>
+                        </StackPanel>
+                    </Button>
                     <Button Classes="secondary small" Command="{Binding ClearVocalFilterCommand}"
                             IsVisible="{Binding HasVocalFilter}" ToolTip.Tip="Remove the vocals filter">
                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -609,7 +616,7 @@
                                         VerticalAlignment="Center"
                                         ToolTip.Tip="{Binding KeyDisplay}">
                                     <TextBlock Text="{Binding CamelotDisplay}" Classes="mono" FontSize="{StaticResource TextSizeCaption}" FontWeight="SemiBold"
-                                               Foreground="{StaticResource BrushText0}" HorizontalAlignment="Center"/>
+                                               Foreground="{Binding KeyTextBrush}" HorizontalAlignment="Center"/>
                                 </Border>
                             </StackPanel>
 

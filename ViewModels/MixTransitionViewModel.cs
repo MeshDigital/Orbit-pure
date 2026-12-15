@@ -1668,7 +1668,18 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     }
 
     private double _previewLengthSeconds;
-    public double PreviewLengthSeconds { get => _previewLengthSeconds; private set => this.RaiseAndSetIfChanged(ref _previewLengthSeconds, value); }
+    public double PreviewLengthSeconds
+    {
+        get => _previewLengthSeconds;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _previewLengthSeconds, value);
+            this.RaisePropertyChanged(nameof(PreviewSliderMaximum));
+        }
+    }
+
+    /// <summary>Never 0: a 0–0 slider draws its thumb at the far end, as if the preview had finished.</summary>
+    public double PreviewSliderMaximum => PreviewLengthSeconds > 0 ? PreviewLengthSeconds : 1;
 
     public string PreviewTimeDisplay => IsPlaying && _previewPositionSeconds.HasValue
         ? $"{FormatTimestamp(PreviewPositionSeconds)} / {FormatTimestamp(PreviewLengthSeconds)}"

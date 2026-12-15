@@ -28,7 +28,7 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
 
     public KeyboardBinding? Binding { get; set; }
 
-    public string BindingLabel => Binding?.ToString() ?? "(not assigned)";
+    public string BindingLabel => Binding?.KeyLabel ?? "Not set";
 
     public bool HasConflict
     {
@@ -40,7 +40,7 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
     private void OnPropertyChanged([CallerMemberName] string? p = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
 
-    private static string FormatAction(KeyboardAction action) =>
+    internal static string FormatAction(KeyboardAction action) =>
         action switch
         {
             KeyboardAction.PlayPause         => "Play / Pause",
@@ -103,7 +103,7 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
             KeyboardAction.NavigateSearch    => "Go to Search",
             KeyboardAction.NavigateSettings  => "Go to Settings",
             KeyboardAction.OpenSettings      => "Open Settings",
-            KeyboardAction.ShowKeyboardOverlay => "Show Keyboard Overlay (Ctrl+F1)",
+            KeyboardAction.ShowKeyboardOverlay => "Show Keyboard Overlay",
             _                                => action.ToString()
         };
 }
@@ -232,25 +232,7 @@ public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
     public void UpdateLiveCapture(Key key, KeyModifiers modifiers)
     {
         if (!IsCapturingKey) return;
-        LiveKeyCombo = FormatKeyCombo(key, modifiers);
-    }
-
-    private static string FormatKeyCombo(Key key, KeyModifiers modifiers)
-    {
-        if (key == Key.None && modifiers == KeyModifiers.None) return string.Empty;
-        var parts = new System.Collections.Generic.List<string>();
-        if (modifiers.HasFlag(KeyModifiers.Control)) parts.Add("Ctrl");
-        if (modifiers.HasFlag(KeyModifiers.Shift))   parts.Add("Shift");
-        if (modifiers.HasFlag(KeyModifiers.Alt))     parts.Add("Alt");
-        if (modifiers.HasFlag(KeyModifiers.Meta))    parts.Add("Win");
-        // Only include the key itself if it is not a standalone modifier key
-        bool isModifierKey = key is Key.LeftCtrl or Key.RightCtrl
-            or Key.LeftShift or Key.RightShift
-            or Key.LeftAlt or Key.RightAlt
-            or Key.LWin or Key.RWin;
-        if (!isModifierKey && key != Key.None)
-            parts.Add(key.ToString());
-        return parts.Count > 0 ? string.Join(" + ", parts) : string.Empty;
+        LiveKeyCombo = KeyboardBinding.Format(key, modifiers, " + ");
     }
 
     /// <summary>
@@ -391,7 +373,7 @@ public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
         Conflicts.Clear();
 
         foreach (var conflict in conflictPairs)
-            Conflicts.Add($"Conflict: {conflict.a} ↔ {conflict.b}");
+            Conflicts.Add($"{conflict.a.KeyLabel} does two things: {BindingRowViewModel.FormatAction(conflict.a.Action)} and {BindingRowViewModel.FormatAction(conflict.b.Action)}");
 
         foreach (var action in KeyboardActionInfo.All)
         {

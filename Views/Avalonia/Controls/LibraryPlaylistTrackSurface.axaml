@@ -249,7 +249,7 @@
                                                 VerticalAlignment="Center"
                                                 ToolTip.Tip="{Binding KeyDisplay}">
                                             <TextBlock Text="{Binding CamelotDisplay}" Classes="mono" FontSize="{StaticResource TextSizeCaption}" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource BrushText0}" HorizontalAlignment="Center"/>
+                                                       Foreground="{Binding KeyTextBrush}" HorizontalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
 

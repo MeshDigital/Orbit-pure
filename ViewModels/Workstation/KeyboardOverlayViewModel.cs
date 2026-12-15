@@ -111,41 +111,7 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
 
     // ─── Formatting ──────────────────────────────────────────────────────────
 
-    internal static string FormatKey(Key key, KeyModifiers mods)
-    {
-        var parts = new List<string>(4);
-        if (mods.HasFlag(KeyModifiers.Control)) parts.Add("Ctrl");
-        if (mods.HasFlag(KeyModifiers.Alt))     parts.Add("Alt");
-        if (mods.HasFlag(KeyModifiers.Shift))   parts.Add("Shift");
-        if (mods.HasFlag(KeyModifiers.Meta))    parts.Add("Win");
-
-        string keyStr = key switch
-        {
-            Key.Space            => "Space",
-            Key.Return           => "Enter",
-            Key.Back             => "Backspace",
-            Key.Tab              => "Tab",
-            Key.Escape           => "Esc",
-            Key.Up               => "↑",
-            Key.Down             => "↓",
-            Key.Left             => "←",
-            Key.Right            => "→",
-            Key.OemPeriod        => ".",
-            Key.OemComma        => ",",
-            Key.OemMinus         => "-",
-            Key.OemPlus          => "=",
-            Key.OemOpenBrackets  => "[",
-            Key.OemCloseBrackets => "]",
-            Key.OemSemicolon     => ";",
-            Key.OemQuotes        => "'",
-            Key.OemQuestion      => "/",
-            Key.OemPipe          => "\\",
-            Key.OemTilde         => "`",
-            _ => key.ToString()
-        };
-        parts.Add(keyStr);
-        return string.Join("+", parts);
-    }
+    internal static string FormatKey(Key key, KeyModifiers mods) => KeyboardBinding.Format(key, mods);
 
     internal static string FormatAction(KeyboardAction action) => action switch
     {

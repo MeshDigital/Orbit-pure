@@ -51,7 +51,7 @@ public partial class SettingsViewModel
             {
                 // Update display based on new auth state
                 SpotifyState = _spotifyAuthService.IsAuthenticated ? SpotifyAuthStatus.Connected : SpotifyAuthStatus.Disconnected;
-                SpotifyDisplayName = IsSpotifyConnected ? "Connected" : "Not Connected";
+                SpotifyDisplayName = IsSpotifyConnected ? "Connected" : "Not connected";
                 LastSpotifyConnectOutcome = IsSpotifyConnected
                     ? SLSKDONET.Services.Setup.SpotifyConnectOutcome.Connected
                     : SLSKDONET.Services.Setup.SpotifyConnectOutcome.Failed;
@@ -108,7 +108,7 @@ public partial class SettingsViewModel
     {
         await _spotifyAuthService.SignOutAsync();
         SpotifyState = SpotifyAuthStatus.Disconnected;
-        SpotifyDisplayName = "Not Connected";
+        SpotifyDisplayName = "Not connected";
         SpotifyUseApi = false; // Optional: Auto-disable? Maybe let user decide.
     }
 
@@ -123,7 +123,7 @@ public partial class SettingsViewModel
             var stillAuthenticated = _spotifyAuthService.IsAuthenticated;
 
             SpotifyState = stillAuthenticated ? SpotifyAuthStatus.Connected : SpotifyAuthStatus.Disconnected;
-            SpotifyDisplayName = stillAuthenticated ? "Connected" : "Not Connected";
+            SpotifyDisplayName = stillAuthenticated ? "Connected" : "Not connected";
 
             if (!stillAuthenticated)
             {
@@ -667,7 +667,7 @@ public partial class SettingsViewModel
 
             await _spotifyAuthService.ClearCachedCredentialsAsync();
             SpotifyState = SpotifyAuthStatus.Disconnected;
-            SpotifyDisplayName = "Not Connected";
+            SpotifyDisplayName = "Not connected";
 
             _logger.LogInformation("Credentials cleared. Starting fresh authentication...");
 
@@ -678,7 +678,7 @@ public partial class SettingsViewModel
             {
                 // Update display based on new auth state
                 SpotifyState = _spotifyAuthService.IsAuthenticated ? SpotifyAuthStatus.Connected : SpotifyAuthStatus.Disconnected;
-                SpotifyDisplayName = IsSpotifyConnected ? "Connected" : "Not Connected";
+                SpotifyDisplayName = IsSpotifyConnected ? "Connected" : "Not connected";
                 SpotifyUseApi = true;
                 _configManager.Save(_config);
                 _logger.LogInformation("✓ Revoke & Re-auth completed successfully");

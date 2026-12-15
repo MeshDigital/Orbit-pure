@@ -747,7 +747,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
                     var selected = ChooseInitialPlaylist(Playlists, _appConfig.FlowBuilderSelectedPlaylistId, SelectedPlaylist);
                     SelectedPlaylist = selected;
 
-                    StatusText = $"Loaded {Playlists.Count} playlists.";
+                    StatusText = string.Empty; // the picker already shows what loaded
 
                     if (_appConfig.FlowBuilderRestoreContentOnStartup &&
                         selected != null &&
@@ -834,7 +834,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
                 var needsAnalysis = Tracks.Count(t => t.NeedsAnalysis);
                 var unavailable = needsAttention - needsAnalysis;
                 var notes = new List<string>();
-                if (unavailable > 0) notes.Add($"{unavailable} unavailable — repair in Prep Tracks");
+                if (unavailable > 0) notes.Add($"{unavailable} without a file (find or download them in the Library)");
                 if (needsAnalysis > 0) notes.Add($"{needsAnalysis} need analysis");
                 StatusText = Tracks.Count == 0
                     ? "This playlist is empty. Add tracks before designing its in-app MIX transitions."
@@ -1106,7 +1106,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
         if (Tracks.Any(card => !IsPlayable(card.Model)))
         {
-            StatusText = "Repair unavailable tracks in Prep Tracks before suggesting an order; no tracks will be hidden or dropped.";
+            StatusText = "Some tracks have no file. Find or download them in the Library before suggesting an order; no tracks will be hidden or dropped.";
             return;
         }
 
@@ -1422,7 +1422,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         if (!IsPlayable(currentCard.Model) || !IsPlayable(nextCard.Model))
         {
             var unavailable = !IsPlayable(currentCard.Model) ? currentCard : nextCard;
-            StatusText = $"Cannot open this pair: {unavailable.Artist} — {unavailable.Title} is unavailable. Repair it in Prep Tracks; it remains in the playlist order.";
+            StatusText = $"Cannot open this pair: {unavailable.Artist} — {unavailable.Title} has no file. Find or download it in the Library; it stays in the playlist order.";
             return;
         }
 

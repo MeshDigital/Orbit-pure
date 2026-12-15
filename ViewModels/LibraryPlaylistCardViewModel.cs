@@ -67,6 +67,15 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
 
     public string SecondaryBadgeText => $"{DownloadedCount}/{TrackCount} downloaded";
 
+    /// <summary>"24 tracks" when everything is on disk, otherwise "16 of 24 tracks".</summary>
+    public string StatsText => DownloadedCount < TrackCount
+        ? $"{SLSKDONET.Utils.CountFormat.N(DownloadedCount)} of {SLSKDONET.Utils.CountFormat.N(TrackCount)} tracks"
+        : TrackCountText;
+
+    public string FailedSuffix => HasFailures ? $" · {SLSKDONET.Utils.CountFormat.N(FailedCount)} failed" : string.Empty;
+
+    public string StatsTip => $"{_playlist.SourceType} · {SecondaryBadgeText}{FailedSuffix}";
+
     public bool HasFailures => _playlist.FailedCount > 0;
     public int FailedCount => _playlist.FailedCount;
 
@@ -230,6 +239,9 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(ForensicFlyoutText));
         this.RaisePropertyChanged(nameof(HasFailures));
         this.RaisePropertyChanged(nameof(FailedCount));
+        this.RaisePropertyChanged(nameof(StatsText));
+        this.RaisePropertyChanged(nameof(FailedSuffix));
+        this.RaisePropertyChanged(nameof(StatsTip));
 
         // Only reload cover art when the properties that affect it actually change,
         // to avoid redundant mosaic generation when other model fields update.

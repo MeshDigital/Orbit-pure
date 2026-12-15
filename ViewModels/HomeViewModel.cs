@@ -141,6 +141,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// owner's machine), not failures.
     /// </summary>
     public int FailedDownloadCount => _downloadCenter?.TotalFailedCount ?? 0;
+    public bool HasFailedDownloads => FailedDownloadCount > 0;
     public ICommand NavigateLibraryCommand { get; }
     public ICommand ViewPlaylistCommand { get; }
     public ICommand RunMissionCommand { get; }
@@ -334,7 +335,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(PurityPercent));
                 OnPropertyChanged(nameof(PurityStatus));
                 OnPropertyChanged(nameof(CurrentCpuLoad));
-                OnPropertyChanged(nameof(HealthColor));
+                OnPropertyChanged(nameof(IsHealthWarning));
+                OnPropertyChanged(nameof(IsHealthCritical));
                 OnPropertyChanged(nameof(EngineStatusText));
                 OnPropertyChanged(nameof(LibraryFooterText));
                 // DownloadSpeed was computed but never bound anywhere in the XAML, and had no
@@ -342,6 +344,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 // of this snapshot-driven block now that it's actually displayed.
                 OnPropertyChanged(nameof(DownloadSpeed));
                 OnPropertyChanged(nameof(FailedDownloadCount));
+                OnPropertyChanged(nameof(HasFailedDownloads));
             });
         });
 
@@ -405,15 +408,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
 
     public double CurrentCpuLoad => CurrentSnapshot.CurrentCpuLoad;
 
-    public string HealthColor => CurrentSnapshot.SystemHealth switch
-    {
-        SystemHealth.Excellent => "#00FF00",
-        SystemHealth.Good => "#4CAF50",
-        SystemHealth.Warning => "#FFCA28",
-        SystemHealth.Critical => "#FF5252",
-        _ => "#808080"
-    };
-
     /// <summary>
     /// Combines two real, already-computed values that were never shown anywhere on the
     /// dashboard: LibraryHealth.HealthStatus (from crash-journal data — "Requires Attention",
@@ -433,11 +427,13 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public string EngineStatusText => CurrentSnapshot.SystemHealth switch
     {
-        SystemHealth.Excellent or SystemHealth.Good => "OPTIMAL",
-        SystemHealth.Warning => "ATTENTION",
-        SystemHealth.Critical => "CRITICAL",
-        _ => "OPTIMAL"
+        SystemHealth.Warning => "Needs attention",
+        SystemHealth.Critical => "Critical",
+        _ => "All good"
     };
+
+    public bool IsHealthWarning => CurrentSnapshot.SystemHealth == SystemHealth.Warning;
+    public bool IsHealthCritical => CurrentSnapshot.SystemHealth == SystemHealth.Critical;
 
     private async Task LoadDownloadTrendAsync()
     {
@@ -687,7 +683,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// track, which on a cold boot (OS file cache not yet warm, library spread across drives)
     /// measured ~60s — and since SQLite/File I/O here is synchronous, it used to also stall every
     /// other dashboard loader behind it, leaving the whole page on "Loading dashboard..." for a
-    /// minute. It only feeds the "Reanalyze Incomplete Tracks" hint, so it fills in on its own.
+    /// minute. It only feeds the "Finish incomplete analysis" hint, so it fills in on its own.
     /// </summary>
     private async Task LoadIncompleteAnalysisCountAsync()
     {
@@ -855,7 +851,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 break;
 
             case Models.OperationType.Analysis:
-                // "Reanalyze Incomplete Tracks" — navigate, then trigger the real batch-reanalyze
+                // "Finish incomplete analysis" — navigate, then trigger the real batch-reanalyze
                 // command Analysis already has, same navigate-then-trigger pattern as quick search.
                 _navigationService.NavigateTo("Analysis");
                 mission.IsRunning = true;
@@ -929,7 +925,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
             ActiveMissions.Add(new MissionOperation
             {
                 Icon = "🧪",
-                Name = "Reanalyze Incomplete Tracks",
+                Name = "Finish incomplete analysis",
                 StatusText = $"{IncompleteAnalysisCount} tracks missing analysis fields",
                 Type = Models.OperationType.Analysis
             });
