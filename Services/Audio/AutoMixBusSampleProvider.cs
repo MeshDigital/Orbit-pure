@@ -214,9 +214,12 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         int totalFramesRequested = count / Channels;
         if (totalFramesRequested <= 0) return 0;
 
+        // Silence goes through AsSpan, never Array.Clear: the output device passes a byte[] typed as
+        // float[] (SampleToWaveProvider), and Array.Clear then clears only a quarter of it, so the
+        // last block looped as a robot sound for as long as a seek kept the bus paused.
         if (_isPaused)
         {
-            Array.Clear(buffer, offset, totalFramesRequested * Channels);
+            buffer.AsSpan(offset, totalFramesRequested * Channels).Clear();
             return totalFramesRequested * Channels;
         }
 
@@ -236,7 +239,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
             {
                 if (_active == null)
                 {
-                    Array.Clear(buffer, writeOffset, blockFrames * Channels);
+                    buffer.AsSpan(writeOffset, blockFrames * Channels).Clear();
                     framesWritten += blockFrames;
                     continue;
                 }
@@ -289,7 +292,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
 
                         int outRead = _active.Source.Read(buffer, writeOffset, samplesToRead);
                         if (outRead < samplesToRead)
-                            Array.Clear(buffer, writeOffset + outRead, samplesToRead - outRead);
+                            buffer.AsSpan(writeOffset + outRead, samplesToRead - outRead).Clear();
 
                         int inRead = _scheduled.Incoming.Source.Read(_mixScratch, 0, samplesToRead);
                         for (int i = 0; i < inRead; i++)
@@ -319,7 +322,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                     int read = _active.Source.Read(buffer, writeOffset, samplesToRead);
                     if (read < samplesToRead)
                     {
-                        Array.Clear(buffer, writeOffset + read, samplesToRead - read);
+                        buffer.AsSpan(writeOffset + read, samplesToRead - read).Clear();
                         _activeRenderedFrames += read / Channels;
                         framesWritten += blockFrames;
                         endedEvent = _active;

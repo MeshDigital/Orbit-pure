@@ -61,6 +61,29 @@ public sealed class EditPreviewTests : IDisposable
     private static int[] Clicks(float[] stereo, float threshold) =>
         Enumerable.Range(0, stereo.Length / 2).Where(i => stereo[i * 2] > threshold).ToArray();
 
+    /// <summary>Devices read through NAudio's SampleToWaveProvider, whose float[] is really a byte[].</summary>
+    [Fact]
+    public void Stream_PlaysAndFallsSilent_ThroughTheOutputDeviceBuffer()
+    {
+        using var stream = new EditPreviewStream(44100);
+        stream.Start(ClickPlan(1), 0, loop: null);
+        var device = new NAudio.Wave.SampleProviders.SampleToWaveProvider(stream);
+        var block = new byte[1024 * 2 * sizeof(float)];
+
+        float peak = 0;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (stream.FramesDelivered < 88200 && DateTime.UtcNow < deadline)
+        {
+            device.Read(block, 0, block.Length);
+            peak = Math.Max(peak, System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(block).ToArray().Max());
+        }
+        Assert.Equal(1f, peak);
+
+        Array.Fill(block, (byte)1);
+        device.Read(block, 0, block.Length); // past the end
+        Assert.All(block, b => Assert.Equal(0, b));
+    }
+
     [Fact]
     public void Stream_PlaysTheSameAudioAsTheOfflineRender()
     {
