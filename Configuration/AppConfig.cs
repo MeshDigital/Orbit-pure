@@ -115,6 +115,10 @@ public class AppConfig
     public bool PlaybackCrossfadeEnabled { get; set; } = false;
     public double PlaybackCrossfadeSeconds { get; set; } = 3.0;
     public double PlaybackPitch { get; set; } = 1.0;
+    public bool ListeningEqEnabled { get; set; }
+    public double ListeningEqLowDb { get; set; }
+    public double ListeningEqMidDb { get; set; }
+    public double ListeningEqHighDb { get; set; }
 
     /// <summary>One of WaveOut / WasapiShared / WasapiExclusive / Asio — see <see cref="Services.Audio.AudioOutputMode"/>. Stored as a string so Configuration doesn't need a compile-time dependency on the Services.Audio enum.</summary>
     public string AudioOutputMode { get; set; } = "WasapiShared";
