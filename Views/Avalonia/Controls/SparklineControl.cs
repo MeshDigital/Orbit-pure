@@ -55,6 +55,16 @@ public sealed class SparklineControl : Control, global::Avalonia.Rendering.ICust
     public static readonly StyledProperty<IBrush?> FillBrushProperty =
         AvaloniaProperty.Register<SparklineControl, IBrush?>(nameof(FillBrush), null);
 
+    /// <summary>Value at the bottom edge. Unset (NaN): the series' own minimum. Set 0 for quantities like speed, where a steady value must not look like nothing.</summary>
+    public static readonly StyledProperty<double> MinimumProperty =
+        AvaloniaProperty.Register<SparklineControl, double>(nameof(Minimum), double.NaN);
+
+    public double Minimum
+    {
+        get => GetValue(MinimumProperty);
+        set => SetValue(MinimumProperty, value);
+    }
+
     public IReadOnlyList<double>? Values
     {
         get => GetValue(ValuesProperty);
@@ -87,7 +97,7 @@ public sealed class SparklineControl : Control, global::Avalonia.Rendering.ICust
 
     static SparklineControl()
     {
-        AffectsRender<SparklineControl>(ValuesProperty, PointsProperty, LineBrushProperty, FillBrushProperty, LineThicknessProperty);
+        AffectsRender<SparklineControl>(ValuesProperty, PointsProperty, LineBrushProperty, FillBrushProperty, LineThicknessProperty, MinimumProperty);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -95,6 +105,8 @@ public sealed class SparklineControl : Control, global::Avalonia.Rendering.ICust
         base.OnPropertyChanged(change);
         if (change.Property == LineBrushProperty || change.Property == LineThicknessProperty)
             _pen = null;
+        if (change.Property == MinimumProperty)
+            _lineGeometry = null;
     }
 
     public override void Render(DrawingContext ctx)
@@ -155,7 +167,7 @@ public sealed class SparklineControl : Control, global::Avalonia.Rendering.ICust
         // invisible but was still stroked every frame.
         var sampled = Downsample(values, Math.Max(2, (int)Math.Ceiling(w)));
 
-        double min = sampled.Min();
+        double min = double.IsNaN(Minimum) ? sampled.Min() : Math.Min(Minimum, sampled.Min());
         double max = sampled.Max();
         double range = max - min;
         if (range < 1e-9) range = 1.0;

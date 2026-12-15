@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ReactiveUI;
@@ -34,12 +37,15 @@ public enum DownloadRowStatus
 public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowDisplay
 {
     private readonly Func<DownloadRowViewModel, Task>? _onRemove;
+    private readonly bool _underItsPlaylist;
 
     public DownloadRowViewModel(
         UnifiedTrackViewModel track,
         Action<DownloadRowViewModel>? onSelect = null,
-        Func<DownloadRowViewModel, Task>? onRemove = null)
+        Func<DownloadRowViewModel, Task>? onRemove = null,
+        bool underItsPlaylist = false)
     {
+        _underItsPlaylist = underItsPlaylist;
         Track = track ?? throw new ArgumentNullException(nameof(track));
         _onRemove = onRemove;
 
@@ -149,7 +155,108 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
 
     private bool _isInspected;
     /// <summary>True while this row is open in the details panel (drives the selected-row highlight).</summary>
-    public bool IsInspected { get => _isInspected; set => this.RaiseAndSetIfChanged(ref _isInspected, value); }
+    public bool IsInspected
+    {
+        get => _isInspected;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isInspected, value);
+            RefreshDetails();
+        }
+    }
+
+    // ── What the row says (see DownloadRowInfo) ──
+    private string _subtitle = string.Empty;
+    /// <summary>"Artist · Album"</summary>
+    public string Subtitle { get => _subtitle; private set => this.RaiseAndSetIfChanged(ref _subtitle, value); }
+
+    private string _activity = string.Empty;
+    /// <summary>The line under the status: bytes and time left, offers so far, why it failed, when it finished.</summary>
+    public string Activity { get => _activity; private set => this.RaiseAndSetIfChanged(ref _activity, value); }
+
+    /// <summary>In the details panel a failure has its own box, and a finished file its own lines.</summary>
+    public bool IsActivityInDetails => !IsToneError && Status != DownloadRowStatus.Completed;
+
+    private string _headline = string.Empty;
+    /// <summary>First line of the status cell: the status, or while a bar shows that, how far it is.</summary>
+    public string Headline { get => _headline; private set => this.RaiseAndSetIfChanged(ref _headline, value); }
+
+    private string _failureExtra = string.Empty;
+    public string FailureExtra { get => _failureExtra; private set => this.RaiseAndSetIfChanged(ref _failureExtra, value); }
+
+    private string _percent = string.Empty;
+    public string Percent { get => _percent; private set => this.RaiseAndSetIfChanged(ref _percent, value); }
+
+    private string _quality = string.Empty;
+    /// <summary>"FLAC 16/44.1", "MP3 320"</summary>
+    public string Quality { get => _quality; private set { this.RaiseAndSetIfChanged(ref _quality, value); this.RaisePropertyChanged(nameof(HasQuality)); } }
+    public bool HasQuality => Quality.Length > 0;
+
+    private bool _isQualityDoubtful;
+    /// <summary>The spectral check says this "lossless" file was made from a lossy one.</summary>
+    public bool IsQualityDoubtful { get => _isQualityDoubtful; private set => this.RaiseAndSetIfChanged(ref _isQualityDoubtful, value); }
+
+    private bool _isQualityConfirmed;
+    public bool IsQualityConfirmed { get => _isQualityConfirmed; private set => this.RaiseAndSetIfChanged(ref _isQualityConfirmed, value); }
+
+    public bool HasBpm => Track.Model.BPM is > 0;
+    public string BpmText => Utils.NumFormat.Bpm(Track.Model.BPM);
+    public bool HasKey => !string.IsNullOrWhiteSpace(Track.Model.MusicalKey);
+    public string KeyText => Track.CamelotDisplay;
+    public bool HasDuration => Track.Model.CanonicalDuration is > 0;
+    public string DurationText => Track.Model.CanonicalDuration is { } ms ? Utils.NumFormat.Duration(ms / 1000.0) : string.Empty;
+
+    /// <summary>Who sends or sent it.</summary>
+    private string _source = string.Empty;
+    public string Source { get => _source; private set => this.RaiseAndSetIfChanged(ref _source, value); }
+
+    // ── Details panel only: kept up to date while the row is open there ──
+    public ObservableCollection<DownloadFactViewModel> Facts { get; } = new();
+    private IReadOnlyList<RejectionReason> _rejections = Array.Empty<RejectionReason>();
+    public IReadOnlyList<RejectionReason> Rejections { get => _rejections; private set { this.RaiseAndSetIfChanged(ref _rejections, value); this.RaisePropertyChanged(nameof(HasRejections)); } }
+    public bool HasRejections => Rejections.Count > 0;
+
+    private void RefreshInfo()
+    {
+        Subtitle = DownloadRowInfo.Subtitle(Track.Model);
+        Activity = DownloadRowInfo.Activity(Track, Status, DateTime.Now, _underItsPlaylist);
+        this.RaisePropertyChanged(nameof(IsActivityInDetails));
+        Headline = IsProgressVisible ? Activity : StatusLabel;
+        FailureExtra = IsToneError ? DownloadRowInfo.FailureExtra(Track) : string.Empty;
+        Percent = IsProgressVisible ? Utils.NumFormat.Percent(Progress) : string.Empty;
+        Quality = DownloadRowInfo.Quality(Track, Status);
+        IsQualityDoubtful = Status == DownloadRowStatus.Completed && Track.Model.Integrity == Data.IntegrityLevel.Suspicious;
+        IsQualityConfirmed = Status == DownloadRowStatus.Completed && Track.Model.Integrity == Data.IntegrityLevel.Gold;
+        Source = Track.PeerName ?? Track.LastPeerName ?? string.Empty;
+        RefreshDetails();
+    }
+
+    private void RefreshMusicFacts()
+    {
+        this.RaisePropertyChanged(nameof(HasBpm));
+        this.RaisePropertyChanged(nameof(BpmText));
+        this.RaisePropertyChanged(nameof(HasKey));
+        this.RaisePropertyChanged(nameof(KeyText));
+    }
+
+    private void RefreshDetails()
+    {
+        if (!IsInspected) return;
+
+        var facts = DownloadRowInfo.Facts(Track, Status, SizeDisplay, DateTime.Now);
+        if (facts.Select(f => f.Label).SequenceEqual(Facts.Select(f => f.Label)))
+        {
+            for (var i = 0; i < facts.Count; i++) Facts[i].Value = facts[i].Value;
+        }
+        else
+        {
+            Facts.Clear();
+            foreach (var (label, value) in facts) Facts.Add(new DownloadFactViewModel(label, value));
+        }
+
+        var rejections = DownloadRowInfo.Rejections(Track);
+        if (!rejections.SequenceEqual(Rejections)) Rejections = rejections;
+    }
 
     // ── Which actions apply right now (drive context-menu item visibility) ──
     private bool _canPause, _canResume, _canStartNow, _canRetry, _canReveal, _canCancel, _canForceDownload;
@@ -177,6 +284,17 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
             case nameof(UnifiedTrackViewModel.Progress):
                 Progress = NormalizeProgress(Track.Progress);
                 break;
+            case nameof(UnifiedTrackViewModel.CurrentSpeedBytes):   // a progress update, or the speed dropped to nothing
+            case nameof(UnifiedTrackViewModel.SearchDurationDisplay): // every second while searching
+            case nameof(UnifiedTrackViewModel.SearchKnowledgeSummary): // a new search result
+            case nameof(UnifiedTrackViewModel.AlbumName):
+            case nameof(UnifiedTrackViewModel.HasSpectralVerdict):
+                RefreshInfo();
+                break;
+            case nameof(UnifiedTrackViewModel.BpmDisplay):
+            case nameof(UnifiedTrackViewModel.CamelotDisplay):
+                RefreshMusicFacts();
+                break;
             case nameof(UnifiedTrackViewModel.StatusText):
                 StatusText = Track.StatusText;
                 RefreshStatusLabel();
@@ -193,6 +311,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
                 break;
             case nameof(UnifiedTrackViewModel.PeerName):
                 PeerSummary = BuildPeerSummary(Track);
+                RefreshInfo();
                 break;
             case nameof(UnifiedTrackViewModel.SearchAttemptCount):
                 RetrySummary = BuildRetrySummary(Track);
@@ -207,6 +326,9 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
     private void RefreshFromTrack()
     {
         Title = BuildTitle(Track);
+        // Rows restored at startup: sorted by when they ended, not by when this object was made.
+        if (Track.Model.CompletedAt is { } ended && MapStatus(Track.State) is DownloadRowStatus.Completed or DownloadRowStatus.Failed or DownloadRowStatus.Cancelled)
+            LastUpdatedUtc = DateTime.SpecifyKind(ended, DateTimeKind.Utc);
         ApplyStatus(MapStatus(Track.State));
         Progress = NormalizeProgress(Track.Progress);
         StatusText = Track.StatusText;
@@ -243,6 +365,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         this.RaisePropertyChanged(nameof(SizeDisplay));
 
         RefreshStatusLabel();
+        RefreshMusicFacts();
     }
 
     private void RefreshStatusLabel()
@@ -251,6 +374,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         StatusLabel = label;
         StatusDetail = detail;
         Tone = tone;
+        RefreshInfo();
     }
 
     /// <summary>Short label + tooltip detail + dot tone for a row. Pure, so it is unit-tested directly.</summary>

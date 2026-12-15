@@ -8,6 +8,7 @@ using DynamicData.Binding;
 using ReactiveUI;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.Utils;
 using SLSKDONET.Views;
 
 namespace SLSKDONET.ViewModels.Downloads;
@@ -38,6 +39,28 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
     }
     public string Subtitle { get; }
     public string? ArtworkUrl { get; }
+
+    private ArtworkProxy? _artwork;
+    /// <summary>Cover of the first waiting track that has one.</summary>
+    public ArtworkProxy? Artwork { get => _artwork; private set => this.RaiseAndSetIfChanged(ref _artwork, value); }
+
+    private int _playlistHave, _playlistTotal;
+    /// <summary>"23 of 32 tracks": the whole playlist, not just the part that is still waiting.</summary>
+    public string ProgressText => _playlistTotal > 0 ? $"{CountFormat.N(_playlistHave)} of {CountFormat.N(_playlistTotal)} tracks" : CountFormat.Of(Tracks.Count, "track");
+
+    /// <summary>
+    /// What the library has of this playlist. Finished tracks leave this group, so without these
+    /// counts the bar fell back every time a track finished.
+    /// </summary>
+    public void SetPlaylistCounts(int have, int total)
+    {
+        if (have == _playlistHave && total == _playlistTotal) return;
+        _playlistHave = have;
+        _playlistTotal = total;
+        RecalculateAggregates();
+    }
+
+    public string SpeedText => TotalSpeed >= 1024 ? NumFormat.Speed(TotalSpeed) : string.Empty;
     public ReadOnlyObservableCollection<UnifiedTrackViewModel> Tracks { get; }
 
     /// <summary>
@@ -191,7 +214,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
         Tracks = tracks;
 
         var rowsLoader = group.Cache.Connect()
-            .Transform(x => new DownloadRowViewModel(x, onSelectRow, onRemoveRow))
+            .Transform(x => new DownloadRowViewModel(x, onSelectRow, onRemoveRow, underItsPlaylist: true))
             .DisposeMany()
             .Bind(out var rows)
             .Subscribe();
@@ -416,11 +439,15 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             return;
         }
 
-        // Simple Average Progress
-        TotalProgress = Tracks.Average(t => t.Progress);
+        TotalProgress = _playlistTotal > 0
+            ? Math.Min(100, (_playlistHave * 100.0 + Tracks.Where(t => !t.IsCompleted).Sum(t => t.Progress)) / _playlistTotal)
+            : Tracks.Average(t => t.Progress);
+        Artwork = Tracks.FirstOrDefault(t => !string.IsNullOrEmpty(t.AlbumArtUrl))?.Artwork;
+        this.RaisePropertyChanged(nameof(ProgressText));
         
         // Sum Speed
         TotalSpeed = Tracks.Sum(t => t.CurrentSpeedBytes);
+        this.RaisePropertyChanged(nameof(SpeedText));
 
         this.RaisePropertyChanged(nameof(IsActive));
         this.RaisePropertyChanged(nameof(IsWaitingInQueue));
@@ -439,12 +466,12 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             var parts = new System.Collections.Generic.List<string>();
             if (searching > 0) parts.Add($"{searching} searching");
             if (downloading > 0) parts.Add($"{downloading} downloading");
-            if (queued > 0) parts.Add($"{queued} on deck");
+            if (queued > 0) parts.Add($"{queued} waiting");
             StatusText = string.Join(", ", parts);
         }
         else if (queued > 0)
         {
-            StatusText = $"{queued} on deck";
+            StatusText = $"{queued} waiting";
         }
         else if (HasFailures)
         {

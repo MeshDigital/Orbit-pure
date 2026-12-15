@@ -254,7 +254,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _totalFailedCount, value);
     }
 
-    private string _globalSpeed = "0 MB/s";
+    /// <summary>The figures above the list. Hidden while there is nothing to count.</summary>
+    public DownloadOverviewViewModel Overview { get; } = new();
+    public bool IsOverviewVisible => _hubRows.Count > 0 || Overview.Session.CompletedCount > 0 || (IsFilterActive && _downloadsSource.Count > 0);
+
+    private string _globalSpeed = "0 KB/s";
     public string GlobalSpeed
     {
         get => _globalSpeed;
@@ -375,7 +379,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
 
     private static readonly string[] ViewStateProperties =
     {
-        nameof(AllFilterCount), nameof(IsFilterActive),
+        nameof(AllFilterCount), nameof(IsFilterActive), nameof(IsOverviewVisible),
         nameof(IsActiveSectionVisible), nameof(IsQueuedSectionVisible), nameof(IsGroupsSectionVisible),
         nameof(IsAttentionSectionVisible), nameof(IsCompletedSectionVisible), nameof(IsMissingSectionVisible),
         nameof(IsPeerLanesAvailable), nameof(IsPeerLanesVisible), nameof(IsEmptyStateVisible), nameof(IsFilterEmptyStateVisible),
@@ -1269,6 +1273,9 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         _ = RefreshMissingPlaylistsAsync();
         _ = RefreshUnfindableTracksAsync();
         _hubCompletedRows.ToObservableChangeSet()
+            .Select(_ => System.Reactive.Unit.Default)
+            // A playlist that joins the list needs its "23 of 32" too.
+            .Merge(_activeGroups.ToObservableChangeSet().Where(c => c.Adds > 0).Select(_ => System.Reactive.Unit.Default))
             .Throttle(TimeSpan.FromSeconds(3))
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(changes =>
@@ -1344,7 +1351,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            List<(Guid PlaylistId, int Missing, int Total)> counts;
+            List<(Guid PlaylistId, int Missing, int Have, int Total)> counts;
             await using (var db = await _dbFactory.CreateDbContextAsync())
             {
                 counts = (await db.PlaylistTracks
@@ -1354,11 +1361,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                         {
                             PlaylistId = g.Key,
                             Missing = g.Count(t => t.Status == TrackStatus.Missing),
+                            Have = g.Count(t => t.Status == TrackStatus.Downloaded),
                             Total = g.Count(),
                         })
-                        .Where(x => x.Missing > 0)
                         .ToListAsync())
-                    .Select(x => (x.PlaylistId, x.Missing, x.Total))
+                    .Select(x => (x.PlaylistId, x.Missing, x.Have, x.Total))
                     .ToList();
             }
 
@@ -1372,7 +1379,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                 .ToHashSet();
 
             var summaries = counts
-                .Where(c => titleById.ContainsKey(c.PlaylistId))
+                .Where(c => c.Missing > 0 && titleById.ContainsKey(c.PlaylistId))
                 .OrderByDescending(c => c.Missing)
                 .Select(c =>
                 {
@@ -1394,6 +1401,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                 {
                     MissingPlaylists.Add(summary);
                 }
+
+                var countsById = counts.ToDictionary(c => c.PlaylistId);
+                foreach (var group in _activeGroups)
+                    if (group.GroupKey is { } id && countsById.TryGetValue(id, out var c))
+                        group.SetPlaylistCounts(c.Have, c.Total);
             });
         }
         catch (Exception ex)
@@ -1822,6 +1834,12 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                 .Sum(d => d.CurrentSpeedBytes);
 
             GlobalSpeed = NumFormat.Speed(totalSpeedBytes);
+            Overview.Tick(totalSpeedBytes);
+            Overview.Update(DownloadingCount, MaxConcurrentDownloads, SearchingCount, RemoteQueuedCount,
+                Math.Max(0, QueuedCount - RemoteQueuedCount), IsEngineHealthy, DateTime.UtcNow);
+
+            foreach (var lane in _byPeerGroups)
+                lane.Share = totalSpeedBytes <= 0 ? 0 : Math.Clamp(lane.TotalSpeed / totalSpeedBytes, 0, 1);
         }
         catch (Exception ex)
         {
@@ -1848,6 +1866,8 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             title = trackVm.TrackTitle;
         }
         
+        Dispatcher.UIThread.Post(() => RecordInSession(e, trackVm));
+
         string level = "INFO";
         string stage = "ENGINE";
         string message = "";
@@ -1903,6 +1923,23 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                 this.RaisePropertyChanged(nameof(EngineLogCount));
             }
         });
+    }
+
+    private void RecordInSession(TrackStateChangedEvent e, UnifiedTrackViewModel? track)
+    {
+        switch (e.State)
+        {
+            // "Already in the library, reused" is not a download.
+            case PlaylistTrackState.Completed when !e.WasAlreadyPresent:
+                Overview.Session.Completed(e.TrackGlobalId, track?.TotalBytes ?? 0, DateTime.UtcNow);
+                break;
+            case PlaylistTrackState.Failed:
+                Overview.Session.Failed(e.TrackGlobalId);
+                break;
+            case PlaylistTrackState.Pending or PlaylistTrackState.Searching:
+                Overview.Session.Restarted(e.TrackGlobalId);
+                break;
+        }
     }
 
     private void ExecuteCancelAllActive()
