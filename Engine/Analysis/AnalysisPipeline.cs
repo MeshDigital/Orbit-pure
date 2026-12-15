@@ -70,6 +70,13 @@ public sealed class AnalysisPipelineResult
     /// </summary>
     public IReadOnlyList<PhraseSegment> PhraseSegments { get; set; } = Array.Empty<PhraseSegment>();
 
+    /// <summary>The stored tri-band waveform (low | mid | high, one byte each), when it is current. Cue
+    /// generation looks for the bass returns in it (<see cref="Cueing.WaveformDropFinder"/>).</summary>
+    public byte[]? Waveform { get; set; }
+
+    /// <summary>Samples per band in <see cref="Waveform"/>.</summary>
+    public int WaveformSampleCount { get; set; }
+
     /// <summary>
     /// Detected first-drop timestamp reported by the analysis (the value shown as "Time till drop"),
     /// when one is stored. It is a consensus of the analysis rather than a single raw DSP candidate,

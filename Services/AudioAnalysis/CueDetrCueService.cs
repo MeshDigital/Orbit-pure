@@ -94,7 +94,10 @@ public sealed class CueDetrCueService
         var genreContext = await _database.GetTrackGenreContextAsync(trackHash, ct).ConfigureAwait(false);
         var genre = Engine.Analysis.GenreFusion.TrackGenreResolver.Resolve(
             genreContext, Engine.Analysis.GenreFusion.AudioGenreOpinion.FromFeatures(features));
-        var analysis = Engine.Analysis.AnalysisPipelineResultBuilder.Build(features, genre: genre);
+        // The same phrases as well (yours, then Rekordbox's, then ORBIT's own).
+        var phrases = Engine.Analysis.PhraseSourceResolver.Resolve(
+            await _database.GetPhrasesByHashAsync(trackHash).ConfigureAwait(false), features.TrackDuration);
+        var analysis = Engine.Analysis.AnalysisPipelineResultBuilder.Build(features, phrases, genre);
         double anchor = features.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0.0;
         var orbit = _generator.GenerateCues(trackHash, analysis, anchor,
             features.VocalStartSeconds, features.VocalEndSeconds,

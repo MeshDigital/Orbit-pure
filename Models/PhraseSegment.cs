@@ -14,5 +14,7 @@ namespace SLSKDONET.Models
         public int Beats { get; set; }
         public float Confidence { get; set; }
         public string Color { get; set; } = string.Empty;
+        /// <summary>Where the phrase came from: "User", "RekordboxPSSI" or "Heuristic"; empty when unknown.</summary>
+        public string Source { get; set; } = string.Empty;
     }
 }

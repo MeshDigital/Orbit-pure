@@ -44,6 +44,30 @@ This is Rekordbox's automatic analysis, not a DJ's hand placement. But it's inde
 and industry-standard, which makes it a good large-scale check. Use the hand-cue reference for
 "what this DJ actually does".
 
+### Every genre, without the circular tracks
+
+`--without-rekordbox` pretends Rekordbox never analysed the tracks: its phrases, and the drop times
+that can come from them, are hidden from ORBIT. Every matched track can then be scored, about 2,500
+instead of 65, and the "Drops by genre" table covers every genre with at least 20 drops. Use this for
+changes to ORBIT's own drop detection, and `--rekordbox-analysis` for what the app does today. The beat
+grid still comes from Rekordbox on many of these tracks, so the bar line is better here than on a track
+Rekordbox never saw.
+
+Drops within one bar of Rekordbox's, 2026-12-15, before and after `WaveformDropFinder`:
+
+| Tracks | Drop 1 | Drop 2 |
+|---|---|---|
+| Rekordbox hidden (2,511) | 27 % → 65 % | 30 % → 54 % |
+| As the app runs (65) | 23 % → 68 % | 39 % → 63 % |
+| `--user-drops`, placed by hand (18) | 22 % → 56 % | (1 track) |
+
+`WaveformDropFinder`'s constants were chosen on half of the tracks (split by a hash of the filename)
+and checked on the other half: 63 % and 42 % there, against 24 % and 19 % before (measured without the
+fill-in for a missing Drop 2).
+
+The genre is resolved as in the app, from your library genre first.
+`ORBIT_BENCH_METADATA_GENRE=0` uses only the audio model's label.
+
 Experiment switch: `ORBIT_BENCH_PHRASE_SOURCES=RekordboxPSSI` limits which stored phrase
 sources may drive the phrase path. Leaving out `Heuristic` forces those tracks through the DSP path,
 which makes it a test bed for DSP changes.
