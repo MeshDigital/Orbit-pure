@@ -390,7 +390,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             this.WhenAnyValue(x => x.IsFailed));
             
         // Subscribe to Events with Rx Scheduler for Thread Safety
+        // Filtered before ObserveOn: every row sees every event, so without it each state change
+        // queued one UI-thread job per row in the list.
         _eventBus.GetEvent<TrackStateChangedEvent>()
+            .Where(e => IsSameTrackId(e.TrackGlobalId))
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(OnStateChanged)
             .DisposeWith(_disposables);
@@ -403,6 +406,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             .DisposeWith(_disposables);
 
         _eventBus.GetEvent<TrackMetadataUpdatedEvent>()
+            .Where(e => IsSameTrackId(e.TrackGlobalId))
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(OnMetadataUpdated)
             .DisposeWith(_disposables);
@@ -462,9 +466,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
          _lastProgressTime = DateTime.MinValue;
 
          // Initialize Ghost Stall Timer (active UI polling for inactive downloads)
-         // Checks every second if an active download has stalled
-         _ghostStallTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, GhostStallCheck_Tick);
-         _ghostStallTimer.Start();
+         // Checks every second if an active download has stalled. Runs only while this row is
+         // downloading (see State): a list of a few thousand finished rows must not tick at all.
+         _ghostStallTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+         _ghostStallTimer.Tick += GhostStallCheck_Tick;
+         if (_state == PlaylistTrackState.Downloading) _ghostStallTimer.Start();
          Disposable.Create(() => _ghostStallTimer.Stop()).DisposeWith(_disposables);
 
          // Phase 0: Load artwork via Proxy
@@ -639,6 +645,18 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             {
                 var previousState = _state;
                 this.RaiseAndSetIfChanged(ref _state, value);
+
+                if (value == PlaylistTrackState.Downloading)
+                {
+                    // The silence that counts as a stall starts now, not when the row was created.
+                    LastActivity = DateTime.UtcNow;
+                    _ghostStallTimer.Start();
+                }
+                else if (previousState == PlaylistTrackState.Downloading)
+                {
+                    _ghostStallTimer.Stop();
+                    ResetSpeed();
+                }
 
                 if (value == PlaylistTrackState.Searching)
                 {
@@ -1623,9 +1641,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     public DateTime LastActivity { get; private set; } = DateTime.UtcNow;
 
     // Speed history ring-buffer: last 30 samples for sparkline display
-    private readonly double[] _speedHistory = new double[30];
-    private int _speedHistoryIndex;
-    /// <summary>Most-recent speed samples, oldest-first, 30 slots at ~1-2s intervals.</summary>
+    private const int SpeedHistoryLength = 30;
+    private readonly Queue<double> _speedSamples = new(SpeedHistoryLength);
+    private IReadOnlyList<double> _speedHistory = Array.Empty<double>();
+    /// <summary>The last 30 speed samples, oldest first. A new list per sample, so a bound chart redraws.</summary>
     public IReadOnlyList<double> SpeedHistory => _speedHistory;
 
     public double CurrentSpeedBytes => _currentSpeed;
@@ -1651,6 +1670,14 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     }
     
     private readonly DispatcherTimer _ghostStallTimer;
+
+    private void ResetSpeed()
+    {
+        _currentSpeed = 0;
+        DownloadSpeed = 0;
+        this.RaisePropertyChanged(nameof(SpeedDisplay));
+        this.RaisePropertyChanged(nameof(CurrentSpeedBytes));
+    }
 
     private void GhostStallCheck_Tick(object? sender, EventArgs e)
     {
@@ -1682,7 +1709,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 var secondsSince = (DateTime.UtcNow - LastActivity).TotalSeconds;
                 if (secondsSince > 5)
                 {
-                    DownloadSpeed = 0; // Decay speed display
+                    ResetSpeed();
                     // Next tick will catch the stall counter if it persists
                 }
             }
@@ -1738,7 +1765,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         if (e.State == PlaylistTrackState.Completed)
         {
             Progress = 100;
-            _currentSpeed = 0;
             this.RaisePropertyChanged(nameof(StatusText));
             this.RaisePropertyChanged(nameof(SpeedDisplay));
             this.RaisePropertyChanged(nameof(TechnicalSummary));
@@ -1791,9 +1817,18 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     private void OnDetailedStatus(TrackDetailedStatusEvent e)
     {
         // Already filtered by TrackHash in the Rx subscription (Where clause)
+        if (e.Message.Contains("Transfer progress", StringComparison.OrdinalIgnoreCase))
+        {
+            // Every 3 s per download. The row shows bytes and speed itself; logging these pushed the
+            // search results out of the search log.
+            return;
+        }
+
         var parsed = ParseIncomingResult(e);
 
-        EnsureSearchStarted();
+        // Only a running search has a clock. Messages also arrive during the transfer and after it
+        // (analysis), and each one used to restart the clock, which then ticked for good.
+        if (State == PlaylistTrackState.Searching) EnsureSearchStarted();
         UpdateSearchTelemetry(parsed, e.Message);
 
         var staleNoResultsAfterWinner =
@@ -2144,10 +2179,8 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             return true;
         }
 
-        var idN = Model.Id.ToString("N");
-        var idD = Model.Id.ToString("D");
-        return string.Equals(candidate, idN, StringComparison.OrdinalIgnoreCase)
-               || string.Equals(candidate, idD, StringComparison.OrdinalIgnoreCase);
+        // No strings built here: this runs for every row on every download event.
+        return candidate.Length is 32 or 36 && Guid.TryParse(candidate, out var id) && id == Model.Id;
     }
 
     private string? _detailedSearchStatus;
@@ -2172,6 +2205,8 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     private void OnProgressChanged(TrackProgressChangedEvent e)
     {
         if (!IsSameTrackId(e.TrackGlobalId)) return;
+        // Progress is sampled, so the last sample can arrive after the end.
+        if (IsCompleted || IsFailed || IsPaused) return;
         
         // Auto-heal ghost stall if improved
         if (State == PlaylistTrackState.Stalled)
@@ -2198,8 +2233,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                      var instantSpeed = bytesDiff / seconds;
                      _currentSpeed = (_currentSpeed * 0.7) + (instantSpeed * 0.3);
                      // Push into sparkline ring-buffer
-                     _speedHistory[_speedHistoryIndex % 30] = _currentSpeed;
-                     _speedHistoryIndex++;
+                     if (_speedSamples.Count == SpeedHistoryLength) _speedSamples.Dequeue();
+                     _speedSamples.Enqueue(_currentSpeed);
+                     _speedHistory = _speedSamples.ToArray();
+                     DownloadSpeed = (long)_currentSpeed;
                  }
              }
          }

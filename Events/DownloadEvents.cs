@@ -33,6 +33,8 @@ public record TrackStateChangedEvent(string TrackGlobalId, Guid ProjectId, Playl
 public record TrackProgressChangedEvent(string TrackGlobalId, double Progress, long BytesReceived, long TotalBytes, string? CorrelationId = null);
 public record TrackMetadataUpdatedEvent(string TrackGlobalId);
 public record ForceStartRequestEvent(string TrackGlobalId);
+/// <summary>The order of waiting downloads changed (moved to top, playlist priority, playlists dragged).</summary>
+public record DownloadQueueReorderedEvent;
 public record TrackQueuePositionUpdatedEvent(string TrackGlobalId, int Position, string PeerUsername);
 
 // Transfer lifecycle events

@@ -972,11 +972,7 @@ public partial class DownloadManager
 
         _ = activeByPriority;
         return eligibleTracks
-            .OrderByDescending(t => t.Model.AddedAt == PinnedToTop) // 0. Pinned by "first in line" / Bump to top
-            .ThenBy(t => t.Model.JobPriority)          // 1. Playlist tier (0=Critical … 3=Low)
-            .ThenBy(t => t.Model.JobManualSortOrder)   // 2. User drag-drop order within tier
-            .ThenBy(t => t.Model.Priority)             // 3. Track-level priority (0=VIP, 1=Std, 10=BG)
-            .ThenBy(t => t.Model.AddedAt)              // 4. FIFO tiebreaker
+            .OrderBy(t => t.Model, DownloadQueueOrder.Instance)
             .FirstOrDefault();
     }
 
@@ -993,6 +989,7 @@ public partial class DownloadManager
         {
             ctx.Model.Priority = 0;
             ctx.Model.AddedAt = PinnedToTop; // absolute top, across playlists
+            _eventBus.Publish(new DownloadQueueReorderedEvent());
 
             if (ctx.State == PlaylistTrackState.Pending || ctx.State == PlaylistTrackState.Stalled || ctx.State == PlaylistTrackState.Paused)
             {
@@ -1024,6 +1021,7 @@ public partial class DownloadManager
                 updatedCount++;
             }
         }
+        _eventBus.Publish(new DownloadQueueReorderedEvent());
 
         _logger.LogInformation("âœ… Prioritized {Count} tracks from project {PlaylistId} (database + in-memory)",
             updatedCount, playlistId);

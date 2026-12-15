@@ -166,6 +166,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         switch (e.PropertyName)
         {
             case nameof(UnifiedTrackViewModel.State):
+                RetrySummary = BuildRetrySummary(Track);
                 var newStatus = MapStatus(Track.State);
                 if (newStatus != Status)
                 {
@@ -294,7 +295,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         => string.IsNullOrWhiteSpace(track.PeerName) ? string.Empty : track.PeerName;
 
     private static string BuildRetrySummary(UnifiedTrackViewModel track)
-        => track.SearchAttemptCount <= 0 ? "No retries yet" : $"{track.SearchAttemptCount} attempt(s)";
+        => track.Model.SearchRetryCount <= 0 ? "No retries yet" : SLSKDONET.Utils.CountFormat.Of(track.Model.SearchRetryCount, "retry", "retries");
 
     private static string BuildDiagnosticsSummary(UnifiedTrackViewModel track)
         => string.IsNullOrWhiteSpace(track.DetailedSearchStatus) ? track.TechnicalSummary : track.DetailedSearchStatus;

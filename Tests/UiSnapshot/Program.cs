@@ -45,6 +45,7 @@ try
     if (only == "transitions") TransitionsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "vocals") VocalsSnapshots.Run(temp);
     if (only == "lyrics") LyricsSnapshots.Run(output, temp, width, height, Save, Pump);
+    if (only == "downloads") DownloadsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only is null or "cueforge")
     {
         CueForgeSnapshots.Render(output, width, height, (c, t, p, w, h, a, p2) => Snap(c, t, p, w, h, a, p2));
