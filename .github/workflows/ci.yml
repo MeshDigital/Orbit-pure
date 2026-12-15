@@ -112,10 +112,13 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: dotnet format analyzers SLSKDONET.csproj --verify-no-changes --severity error --no-restore
 
-      - name: Test (with coverage)
-        run: dotnet test Tests/SLSKDONET.Tests/SLSKDONET.Tests.csproj -c Release -nologo --filter "Category!=Perf" --blame-hang-timeout 5m --logger "console;verbosity=minimal" --collect:"XPlat Code Coverage" --results-directory ./TestResults
+      # Not on macOS: working out the coverage happens after the last test and takes minutes there, long
+      # enough for the hang timeout to fail a run in which every test passed.
+      - name: Test
+        run: dotnet test Tests/SLSKDONET.Tests/SLSKDONET.Tests.csproj -c Release -nologo --filter "Category!=Perf" --blame-hang-timeout 5m --logger "console;verbosity=minimal" ${{ matrix.os != 'macos-latest' && '--collect:"XPlat Code Coverage"' || '' }} --results-directory ./TestResults
 
       - name: Upload coverage
+        if: matrix.os != 'macos-latest'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-${{ matrix.os }}
