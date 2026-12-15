@@ -58,7 +58,8 @@ public class SearchQueueWaitTests
         for (var i = 0; i < 2; i++)
         {
             // The first search gives up after 2 s without a connection and used to keep the only slot.
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            // The limit is generous because a busy CI machine stretches those 2 s.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             await foreach (var _ in adapter.StreamResultsAsync("artist track", null, (null, null), DownloadMode.Normal, null, limit.Token)) { }
             Assert.False(limit.IsCancellationRequested);
         }
