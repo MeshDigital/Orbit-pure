@@ -125,6 +125,56 @@ public class ClapAudioEmbeddingExtractorTests
     }
 
     [Fact]
+    public void MoodGenreScorer_PicksUpLabelsInstalledWhileRunning()
+    {
+        // The model loads without a restart; labels read only at startup left tracks with an
+        // embedding but no mood or genre, which still count as analysed.
+        var dir = System.IO.Directory.CreateTempSubdirectory("orbit-clap-labels").FullName;
+        try
+        {
+            var path = System.IO.Path.Combine(dir, "clap_text_prototypes.json");
+            var scorer = ClapMoodGenreScorer.LoadWhenInstalled(() => (path, null));
+            Assert.False(scorer.HasMoodPrototypes);
+            Assert.Empty(scorer.ScoreMoods(MakeBasis(0)));
+
+            System.IO.File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                moods = new { aggressive = MakeBasis(0), chill = MakeBasis(1) },
+                genres = new { House = MakeBasis(0), Techno = MakeBasis(1) },
+            }));
+
+            Assert.True(scorer.HasMoodPrototypes);
+            Assert.True(scorer.HasGenrePrototypes);
+            Assert.True(scorer.ScoreMoods(MakeBasis(0))["aggressive"] > 0.99f);
+            Assert.True(scorer.ScoreGenres(MakeBasis(0))["House"] > 0.99f);
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MoodGenreScorer_DamagedLabels_AreReportedOnce_AndDoNotThrow()
+    {
+        var path = System.IO.Path.GetTempFileName();
+        try
+        {
+            System.IO.File.WriteAllText(path, "{ not json");
+            var errors = new List<Exception>();
+            var scorer = ClapMoodGenreScorer.LoadWhenInstalled(() => (path, null), errors.Add);
+
+            Assert.False(scorer.HasMoodPrototypes);
+            Assert.False(scorer.HasGenrePrototypes);
+            Assert.Single(errors);
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void ResampleTo48k_ReturnsIdentityAt48kAndScalesLengthFrom44100()
     {
         var input48k = new float[1000];
