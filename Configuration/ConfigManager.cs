@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using SLSKDONET.Services;
@@ -194,6 +195,10 @@ public class ConfigManager
                 PlaybackCrossfadeEnabled = bool.TryParse(config["Playback:CrossfadeEnabled"], out var pce) && pce,
                 PlaybackCrossfadeSeconds = double.TryParse(config["Playback:CrossfadeSeconds"], out var pcs) ? pcs : 3.0,
                 PlaybackPitch = double.TryParse(config["Playback:Pitch"], out var pp) ? pp : 1.0,
+                ListeningEqEnabled = bool.TryParse(config["Playback:EqEnabled"], out var eqOn) && eqOn,
+                ListeningEqLowDb = double.TryParse(config["Playback:EqLowDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqLow) ? eqLow : 0,
+                ListeningEqMidDb = double.TryParse(config["Playback:EqMidDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqMid) ? eqMid : 0,
+                ListeningEqHighDb = double.TryParse(config["Playback:EqHighDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqHigh) ? eqHigh : 0,
                 // WasapiExclusive is no longer offered (it locked the device and broke mixing) — heal it to Shared.
                 AudioOutputMode = config["Playback:AudioOutputMode"] is { Length: > 0 } outMode && outMode != "WasapiExclusive" ? outMode : "WasapiShared",
                 AudioOutputDeviceName = string.IsNullOrEmpty(config["Playback:AudioOutputDeviceName"]) ? null : config["Playback:AudioOutputDeviceName"],
@@ -448,6 +453,10 @@ public class ConfigManager
         iniContent.AppendLine($"CrossfadeEnabled = {config.PlaybackCrossfadeEnabled}");
         iniContent.AppendLine($"CrossfadeSeconds = {config.PlaybackCrossfadeSeconds}");
         iniContent.AppendLine($"Pitch = {config.PlaybackPitch}");
+        iniContent.AppendLine($"EqEnabled = {config.ListeningEqEnabled}");
+        iniContent.AppendLine(FormattableString.Invariant($"EqLowDb = {config.ListeningEqLowDb}"));
+        iniContent.AppendLine(FormattableString.Invariant($"EqMidDb = {config.ListeningEqMidDb}"));
+        iniContent.AppendLine(FormattableString.Invariant($"EqHighDb = {config.ListeningEqHighDb}"));
         iniContent.AppendLine($"AudioOutputMode = {config.AudioOutputMode}");
         iniContent.AppendLine($"AudioOutputDeviceName = {config.AudioOutputDeviceName}");
         iniContent.AppendLine($"LoudnessNormalizationEnabled = {config.LoudnessNormalizationEnabled}");

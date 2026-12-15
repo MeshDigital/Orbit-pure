@@ -969,8 +969,29 @@ namespace SLSKDONET.ViewModels
         public string ListeningEqHighDisplay => Utils.NumFormat.Db(_listeningEqHighDb, signed: true);
         public ICommand ResetListeningEqCommand { get; }
 
-        private void ApplyListeningEq() =>
+        private void ApplyListeningEq()
+        {
             _playerService.SetListeningEq(_isListeningEqEnabled, (float)_listeningEqLowDb, (float)_listeningEqMidDb, (float)_listeningEqHighDb);
+            if (_config == null) return;
+            _config.ListeningEqEnabled = _isListeningEqEnabled;
+            _config.ListeningEqLowDb = _listeningEqLowDb;
+            _config.ListeningEqMidDb = _listeningEqMidDb;
+            _config.ListeningEqHighDb = _listeningEqHighDb;
+            _ = SaveListeningEqAsync();
+        }
+
+        private int _listeningEqSaveVersion;
+
+        /// <summary>Saves once the slider has been still for a moment, not for every step of a drag.</summary>
+        private async Task SaveListeningEqAsync()
+        {
+            var version = ++_listeningEqSaveVersion;
+            await Task.Delay(ListeningEqSaveDelay);
+            if (version == _listeningEqSaveVersion)
+                PersistPlaybackSettings(_ => { });
+        }
+
+        private static readonly TimeSpan ListeningEqSaveDelay = TimeSpan.FromMilliseconds(500);
 
         private void ResetListeningEq()
         {
@@ -1112,6 +1133,11 @@ namespace SLSKDONET.ViewModels
                 _playerService.CrossfadeSeconds = _config.PlaybackCrossfadeSeconds;
                 _pitch = _config.PlaybackPitch;
                 _playerService.Pitch = _config.PlaybackPitch;
+                _isListeningEqEnabled = _config.ListeningEqEnabled;
+                _listeningEqLowDb = Math.Clamp(_config.ListeningEqLowDb, -12.0, 12.0);
+                _listeningEqMidDb = Math.Clamp(_config.ListeningEqMidDb, -12.0, 12.0);
+                _listeningEqHighDb = Math.Clamp(_config.ListeningEqHighDb, -12.0, 12.0);
+                _playerService.SetListeningEq(_isListeningEqEnabled, (float)_listeningEqLowDb, (float)_listeningEqMidDb, (float)_listeningEqHighDb);
             }
 
             // Waveform appearance — read-only pass-through to AppConfig, same convention as every

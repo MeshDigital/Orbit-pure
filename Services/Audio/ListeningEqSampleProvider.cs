@@ -12,7 +12,8 @@ namespace SLSKDONET.Services.Audio;
 ///
 /// Zero-overhead passthrough when disabled or flat (all bands within ±0.05 dB).
 /// Filter coefficients are rebuilt lazily on the audio thread when dirty so UI slider
-/// drags never contend on a lock during <see cref="Read"/>.
+/// drags never contend on a lock during <see cref="Read"/>; each change fades in over one buffer.
+/// While active, a limiter after the filters keeps boosted peaks under the mix bus ceiling.
 /// </summary>
 public sealed class ListeningEqSampleProvider : ISampleProvider
 {
@@ -34,14 +35,17 @@ public sealed class ListeningEqSampleProvider : ISampleProvider
     private volatile float _highDb;
     private volatile bool _dirty = true;
 
-    private BiQuadFilter? _lowL, _lowR;
-    private BiQuadFilter? _midL, _midR;
-    private BiQuadFilter? _highL, _highR;
+    // Audio thread only. Bands per channel, or null while the EQ is bypassed.
+    private BiQuadFilter[][]? _chain;
+
+    // The EQ sits after the mix bus limiter, so a boost can push peaks over full scale again.
+    private readonly Limiter _limiter;
 
     public ListeningEqSampleProvider(ISampleProvider source)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _channels = source.WaveFormat.Channels;
+        _limiter = new Limiter(AutoMixBusSampleProvider.LimiterCeilingDb, sampleRate: source.WaveFormat.SampleRate);
     }
 
     public WaveFormat WaveFormat => _source.WaveFormat;
@@ -67,49 +71,68 @@ public sealed class ListeningEqSampleProvider : ISampleProvider
     public int Read(float[] buffer, int offset, int count)
     {
         int read = _source.Read(buffer, offset, count);
-        if (read <= 0 || !IsActive)
+        if (read <= 0)
             return read;
 
         if (_dirty)
-            RebuildFilters();
-
-        if (_channels == 2 && _lowL is not null && _lowR is not null
-            && _midL is not null && _midR is not null
-            && _highL is not null && _highR is not null)
         {
-            for (int i = 0; i + 1 < read; i += 2)
+            _dirty = false; // first, so a change arriving during the rebuild isn't lost
+            var next = IsActive ? BuildChain() : null;
+            if (next is not null || _chain is not null)
             {
-                float l = _highL.Transform(_midL.Transform(_lowL.Transform(buffer[offset + i])));
-                float r = _highR.Transform(_midR.Transform(_lowR.Transform(buffer[offset + i + 1])));
-                buffer[offset + i] = Math.Clamp(l, -1f, 1f);
-                buffer[offset + i + 1] = Math.Clamp(r, -1f, 1f);
-            }
-        }
-        else if (_lowL is not null && _midL is not null && _highL is not null)
-        {
-            for (int i = 0; i < read; i++)
-            {
-                float s = _highL.Transform(_midL.Transform(_lowL.Transform(buffer[offset + i])));
-                buffer[offset + i] = Math.Clamp(s, -1f, 1f);
+                if (_chain is null) _limiter.Reset();
+                CrossfadeTo(next, buffer, offset, read);
+                _limiter.Process(buffer, offset, read);
+                _chain = next;
+                return read;
             }
         }
 
+        if (_chain is not { } chain)
+            return read;
+
+        for (int i = 0; i < read; i++)
+            buffer[offset + i] = Apply(chain[i % _channels], buffer[offset + i]);
+        _limiter.Process(buffer, offset, read);
         return read;
     }
 
-    private void RebuildFilters()
+    /// <summary>
+    /// New coefficients start with empty filter memory, which clicks. Blend from the old sound to the
+    /// new one over this buffer instead; null is the unfiltered signal.
+    /// </summary>
+    private void CrossfadeTo(BiQuadFilter[][]? next, float[] buffer, int offset, int read)
+    {
+        for (int i = 0; i < read; i++)
+        {
+            int channel = i % _channels;
+            float dry = buffer[offset + i];
+            float from = _chain is null ? dry : Apply(_chain[channel], dry);
+            float to = next is null ? dry : Apply(next[channel], dry);
+            float mix = (i / _channels + 1) / (float)(read / _channels + 1);
+            buffer[offset + i] = from + (to - from) * mix;
+        }
+    }
+
+    private static float Apply(BiQuadFilter[] bands, float sample)
+    {
+        foreach (var band in bands) sample = band.Transform(sample);
+        return sample;
+    }
+
+    private BiQuadFilter[][] BuildChain()
     {
         int sr = Math.Max(8000, WaveFormat.SampleRate);
-        _lowL = BiQuadFilter.LowShelf(sr, LowShelfHz, ShelfSlope, _lowDb);
-        _midL = BiQuadFilter.PeakingEQ(sr, MidPeakHz, MidQ, _midDb);
-        _highL = BiQuadFilter.HighShelf(sr, HighShelfHz, ShelfSlope, _highDb);
-
-        if (_channels >= 2)
+        var chain = new BiQuadFilter[_channels][];
+        for (int c = 0; c < _channels; c++)
         {
-            _lowR = BiQuadFilter.LowShelf(sr, LowShelfHz, ShelfSlope, _lowDb);
-            _midR = BiQuadFilter.PeakingEQ(sr, MidPeakHz, MidQ, _midDb);
-            _highR = BiQuadFilter.HighShelf(sr, HighShelfHz, ShelfSlope, _highDb);
+            chain[c] = new[]
+            {
+                BiQuadFilter.LowShelf(sr, LowShelfHz, ShelfSlope, _lowDb),
+                BiQuadFilter.PeakingEQ(sr, MidPeakHz, MidQ, _midDb),
+                BiQuadFilter.HighShelf(sr, HighShelfHz, ShelfSlope, _highDb),
+            };
         }
-        _dirty = false;
+        return chain;
     }
 }

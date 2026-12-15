@@ -98,4 +98,60 @@ public sealed class ListeningEqSampleProviderTests
         double highBoosted = MeasureRms(highEq);
         Assert.True(highBoosted > highFlat * 2.0, $"Expected strong high shelf boost on 12 kHz (flat={highFlat:F4}, boosted={highBoosted:F4})");
     }
+
+    [Fact]
+    public void BoostingLoudMusic_IsLimitedCleanly_NotClipped()
+    {
+        // The mix bus already limits to −1 dBFS; +12 dB on top used to be cut off flat at full scale.
+        const int sampleRate = 44100;
+        var ceiling = MathF.Pow(10f, AutoMixBusSampleProvider.LimiterCeilingDb / 20f);
+        var eq = new ListeningEqSampleProvider(new SineProvider(sampleRate, 60f, amp: ceiling));
+        eq.Configure(enabled: true, lowDb: 12f, midDb: 0f, highDb: 0f);
+
+        var buf = new float[sampleRate * 2];
+        eq.Read(buf, 0, buf.Length);
+        eq.Read(buf, 0, buf.Length);
+
+        double sin = 0, cos = 0, total = 0, peak = 0;
+        for (int i = 0; i < sampleRate; i++)
+        {
+            double s = buf[i * 2], w = 2 * Math.PI * 60 * i / sampleRate;
+            sin += s * Math.Sin(w); cos += s * Math.Cos(w); total += s * s;
+            peak = Math.Max(peak, Math.Abs(s));
+        }
+        // Whatever isn't the 60 Hz tone is distortion.
+        double tone = 2 * (sin * sin + cos * cos) / sampleRate;
+        double distortion = Math.Sqrt(Math.Max(0, total - tone) / total);
+
+        Assert.True(peak <= ceiling + 1e-4, $"peak {peak:F3} over the ceiling {ceiling:F3}");
+        Assert.True(distortion < 0.01, $"distortion {distortion:P1}");
+    }
+
+    [Fact]
+    public void MovingASlider_DoesNotClick()
+    {
+        // Largest jump between neighbouring samples while a bass tone plays and the gain steps up
+        // and back to flat: a click is a jump far beyond what the tone itself does.
+        const int block = 882;
+        var eq = new ListeningEqSampleProvider(new SineProvider(44100, 50f, amp: 0.2f));
+        var buf = new float[block * 2];
+        float last = 0;
+        double worst = 0;
+        foreach (var gain in new[] { 0f, 4f, 5f, 6f, 5f, 4f, 0f, 0f })
+        {
+            eq.Configure(enabled: true, lowDb: gain, midDb: 0f, highDb: gain);
+            for (int n = 0; n < 5; n++)
+            {
+                eq.Read(buf, 0, buf.Length);
+                for (int i = 0; i < block; i++)
+                {
+                    worst = Math.Max(worst, Math.Abs(buf[i * 2] - last));
+                    last = buf[i * 2];
+                }
+            }
+        }
+
+        double toneStep = 2 * Math.PI * 50 / 44100 * 0.2 * 2; // the tone at +6 dB
+        Assert.True(worst < toneStep * 1.5, $"jump of {worst:F4}; the tone itself moves {toneStep:F4}");
+    }
 }
