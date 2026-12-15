@@ -57,6 +57,15 @@ public static class AnalysisPipelineResultBuilder
             result.PhraseSegments = PhraseSourceResolver.Sanitize(phraseSegments, f.TrackDuration);
         }
 
+        // Waveforms from before the tri-band rewrite skipped audio and were stretched to fit, so their
+        // times are wrong.
+        if (f.WaveformBlob is { Length: > 0 } && f.WaveformBlobSampleCount > 0 &&
+            string.Equals(f.AnalysisVersion, Services.AudioAnalysis.WaveformExtractionService.CurrentWaveformVersion, StringComparison.Ordinal))
+        {
+            result.Waveform = f.WaveformBlob;
+            result.WaveformSampleCount = f.WaveformBlobSampleCount;
+        }
+
         // Detected first-drop timestamp (the value behind the header's "Time till drop"). It is a
         // reported consensus of the analysis rather than a single DSP candidate, so the generator
         // may use it to corroborate a drop candidate — see CueGenerationService's candidate merge.

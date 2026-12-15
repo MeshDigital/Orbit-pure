@@ -167,11 +167,17 @@ var features = db.AudioFeatures.AsNoTracking()
     .GroupBy(f => f.TrackUniqueHash)
     .ToDictionary(g => g.Key, g => g.First());
 
+var phrasesByHash = db.TrackPhrases.AsNoTracking()
+    .Where(p => candidateHashes.Contains(p.TrackUniqueHash)).ToList().ToLookup(p => p.TrackUniqueHash);
+// --without-rekordbox: pretend Rekordbox never analysed these tracks, so its phrases can be the answer.
+bool hideRekordbox = opts.WithoutRekordbox;
+
 // Same construction as the app's DI registrations (App.axaml.cs).
 var generator = new CueGenerationService(
     new NoDbContextFactory(),
     new BreakbeatAnalysisStrategy(new DnBTransientDetectionService(NullLogger<DnBTransientDetectionService>.Instance)),
-    new FourOnTheFloorAnalysisStrategy());
+    new FourOnTheFloorAnalysisStrategy(),
+    bassMusicStrategy: new BassMusicAnalysisStrategy());
 
 var rawTicksByHash = new Dictionary<string, double[]>();
 Dictionary<string, IReadOnlyList<RekordboxBeat>>? rekordboxGrids = null;
@@ -198,7 +204,7 @@ foreach (var refTrack in reference)
     if (refTimes[^1] > f.TrackDuration + 5) { Skip("reference cue past track end (different file version)"); continue; }
     // Rekordbox-analysis reference: tracks whose ORBIT cues are themselves built from Rekordbox's
     // phrases would be scored against their own input.
-    if (refTrack.Drops is not null && f.PhraseSegmentsSource == "RekordboxPSSI") { Skip("ORBIT already uses Rekordbox phrases as input (circular)"); continue; }
+    if (!hideRekordbox && refTrack.Drops is not null && f.PhraseSegmentsSource == "RekordboxPSSI") { Skip("ORBIT already uses Rekordbox phrases as input (circular)"); continue; }
 
     // --refit: apply BeatGridFitter to the stored ticks in memory (nothing is written), to measure a
     // grid change before re-analysing or recomputing the real library.
@@ -219,13 +225,20 @@ foreach (var refTrack in reference)
     // Experiment switch: ORBIT_BENCH_PHRASE_SOURCES=RekordboxPSSI limits which stored phrase
     // sources may drive Path 1 (default: all, as the app does).
     var allowedSources = Environment.GetEnvironmentVariable("ORBIT_BENCH_PHRASE_SOURCES");
-    if (!string.IsNullOrEmpty(allowedSources) && !allowedSources.Split(',').Contains(f.PhraseSegmentsSource))
-        f.PhraseSegmentsSource = "";
+    var rows = phrasesByHash[f.TrackUniqueHash].Where(p =>
+        (!hideRekordbox || p.Source != "RekordboxPSSI") &&
+        (string.IsNullOrEmpty(allowedSources) || allowedSources.Split(',').Contains(p.Source ?? "")));
+    if (hideRekordbox && f.PhraseSegmentsSource == "RekordboxPSSI")
+    {
+        // These can come from Rekordbox's phrases as well.
+        f.TimeTillDropSeconds = null;
+        f.DropTimeSeconds = null;
+    }
 
-    // Experiment switch: ORBIT_BENCH_METADATA_GENRE=1 resolves the genre metadata-first from the
-    // copy's library genre + provenance (GA8 #253), as the app now does; default is the audio label.
+    // The genre is resolved metadata-first from the copy's library genre + provenance (GA8 #253), as
+    // the app does. ORBIT_BENCH_METADATA_GENRE=0 uses the audio label only.
     SLSKDONET.Engine.Analysis.GenreFusion.ResolvedGenre? resolvedGenre = null;
-    if (Environment.GetEnvironmentVariable("ORBIT_BENCH_METADATA_GENRE") == "1")
+    if (Environment.GetEnvironmentVariable("ORBIT_BENCH_METADATA_GENRE") != "0")
     {
         var genreContext = SLSKDONET.Services.AudioAnalysis.TrackGenreContextQuery.LoadAsync(db, f.TrackUniqueHash).GetAwaiter().GetResult();
         resolvedGenre = SLSKDONET.Engine.Analysis.GenreFusion.TrackGenreResolver.Resolve(
@@ -234,7 +247,8 @@ foreach (var refTrack in reference)
             or SLSKDONET.Engine.Analysis.GenreFusion.GenreDecision.None))
             Skip($"(info) genre {resolvedGenre.Decision}");
     }
-    var analysis = AnalysisPipelineResultBuilder.Build(f, genre: resolvedGenre);
+    var phrases = PhraseSourceResolver.Resolve(rows, f.TrackDuration);
+    var analysis = AnalysisPipelineResultBuilder.Build(f, phrases, resolvedGenre);
     double anchor = f.DownbeatOffsetSeconds > 0 ? f.DownbeatOffsetSeconds : 0.0;
     var (cues, path) = generator.GenerateCuesWithPath(f.TrackUniqueHash, analysis, anchor);
     if (cues.Count == 0) { Skip("generator produced no cues"); continue; }
@@ -278,14 +292,14 @@ return 0;
 
 sealed record Options(
     string DbPath, string? ReferenceJson, string? DumpReference, string? CsvOut,
-    string? SummaryOut, string? CompareTo, int MinCues, int Worst, string? Trace, bool Refit, bool RefitDownbeat, bool RekordboxAnalysis, bool RekordboxGrid, bool UserDrops,
+    string? SummaryOut, string? CompareTo, int MinCues, int Worst, string? Trace, bool Refit, bool RefitDownbeat, bool RekordboxAnalysis, bool RekordboxGrid, bool UserDrops, bool WithoutRekordbox,
     string? CueDetrCache = null, int CueDetrLimit = int.MaxValue)
 {
     public static Options? Parse(string[] args)
     {
         string? db = null, refJson = null, dump = null, csv = null, summary = null, compare = null, trace = null, cueDetr = null;
         int cueDetrLimit = int.MaxValue;
-        bool refit = false, refitDownbeat = false, rbAnalysis = false, rbGrid = false, userDrops = false;
+        bool refit = false, refitDownbeat = false, rbAnalysis = false, rbGrid = false, userDrops = false, withoutRb = false;
         int minCues = 3, worst = 15;
         for (int i = 0; i < args.Length; i++)
         {
@@ -309,13 +323,14 @@ sealed record Options(
                 case "--rekordbox-analysis": rbAnalysis = true; break;
                 case "--rekordbox-grid": rbGrid = true; break;
                 case "--user-drops": userDrops = true; break;
+                case "--without-rekordbox": rbAnalysis = true; withoutRb = true; break;
                 case "--cue-detr": cueDetr = Next(); break;
                 case "--cue-detr-limit": cueDetrLimit = int.Parse(Next()); break;
                 case "--refit-downbeat": refit = true; refitDownbeat = true; break;
                 default: return null;
             }
         }
-        return db is null ? null : new Options(db, refJson, dump, csv, summary, compare, minCues, worst, trace, refit, refitDownbeat, rbAnalysis, rbGrid, userDrops, cueDetr, cueDetrLimit);
+        return db is null ? null : new Options(db, refJson, dump, csv, summary, compare, minCues, worst, trace, refit, refitDownbeat, rbAnalysis, rbGrid, userDrops, withoutRb, cueDetr, cueDetrLimit);
     }
 
     public static void PrintUsage() => Console.WriteLine("""
@@ -334,6 +349,7 @@ sealed record Options(
           --energy-sections <n>    Section energies (#697) vs Rekordbox phrase labels, old vs fixed scale, on n tracks
           --energy <cache.json>    Energy score (#697): spread, calm vs intense genres, hand-set energy; --energy-per-group <n>
           --rekordbox-analysis     Reference = Rekordbox's own beat grid + phrase analysis from its local ANLZ cache
+          --without-rekordbox      As above, on every matched track, with the Rekordbox phrases ORBIT imported hidden from it
           --rekordbox-grid         Adopt Rekordbox's grid where it matches the audio (as the app does); use with hand cues
           --user-drops             Reference = Drop cues you placed/edited in ORBIT (use with --min-cues 1)
           --cue-detr <cache.json>  Also score CUE-DETR's cue points (ONNX, ~10 s/track; cached and resumable in the json)
@@ -535,7 +551,8 @@ sealed record TrackResult(
     double[] PhrasePhaseErrors,    // per reference cue: offset from ORBIT's nearest 8-bar phrase line, in bars (±4)
     double[] EarlyBeatPhase,       // beat phase of cues in the first 90s
     double[] LateBeatPhase,        // beat phase of cues after 180s — worse than early means tempo drift
-    double? CueImpliedBpm);        // BPM implied by whole-bar spacing between hand cues (the DJ's Rekordbox grid)
+    double? CueImpliedBpm,
+    double[] RealDrops, double[] GeneratedDrops, double Anchor); //       // BPM implied by whole-bar spacing between hand cues (the DJ's Rekordbox grid)
 
 static class Metrics
 {
@@ -596,7 +613,8 @@ static class Metrics
             GridPhase(refTimes, f, 1), GridPhase(refTimes, f, 4), GridPhase(refTimes, f, 32).Select(b => b / 4).ToArray(),
             GridPhase(refTimes.Where(t => t <= 90).ToList(), f, 1),
             GridPhase(refTimes.Where(t => t >= 180).ToList(), f, 1),
-            refTrack.Bpm ?? ImpliedBpm(refTimes, bpm));
+            refTrack.Bpm ?? ImpliedBpm(refTimes, bpm),
+            realDrops.ToArray(), genDrops.ToArray(), f.DownbeatOffsetSeconds);
     }
 
     /// <summary>
@@ -676,6 +694,7 @@ sealed class Summary
     public Bucketed CountdownCues { get; set; } = null!;
     public Dictionary<string, Bucketed> DropsByPath { get; set; } = new();
     public Dictionary<string, Bucketed> DropsByFamily { get; set; } = new();
+    public Dictionary<string, Bucketed> DropsByGenre { get; set; } = new();
     public GridAlignment Grid { get; set; } = null!;
 }
 
@@ -745,8 +764,16 @@ sealed class Report
             CountdownCues = Bucketed.From(results.SelectMany(r => r.ApproachErrors.Select(e => (e, r.Bpm)))),
             DropsByPath = results.GroupBy(r => r.Path.ToString()).ToDictionary(g => g.Key, g => Bucketed.From(Drops(g))),
             DropsByFamily = results.GroupBy(r => r.Family.ToString()).ToDictionary(g => g.Key, g => Bucketed.From(Drops(g))),
+            DropsByGenre = results.GroupBy(r => Report.GenreName(r.Genre)).ToDictionary(g => g.Key, g => Bucketed.From(Drops(g))),
             Grid = GridAlignment.From(results),
         }, results);
+
+    static string GenreName(string? genre)
+    {
+        if (string.IsNullOrWhiteSpace(genre)) return "(none)";
+        var mapped = SLSKDONET.Engine.Analysis.GenreTaxonomy.MapFreeText(genre);
+        return SLSKDONET.Engine.Analysis.GenreTaxonomy.CanonicalDisplay(mapped.Bucket, mapped.Subgenre);
+    }
 
     public void Print(int worst)
     {
@@ -775,6 +802,9 @@ sealed class Report
         Console.WriteLine("\nDrops by genre family:");
         foreach (var (k, v) in s.DropsByFamily.OrderByDescending(x => x.Value.N)) Row("  " + k, v);
 
+        Console.WriteLine("\nDrops by genre (at least 20 drops):");
+        foreach (var (k, v) in s.DropsByGenre.Where(x => x.Value.N >= 20).OrderByDescending(x => x.Value.N)) Row("  " + Truncate(k, 20), v);
+
         var worstTracks = _results
             .Select(r => (r, err: r.DropErrors.Where(e => e.HasValue).Select(e => Math.Abs(e!.Value)).DefaultIfEmpty(-1).Max()))
             .Where(x => x.err >= 0).OrderByDescending(x => x.err).Take(worst).ToList();
@@ -800,11 +830,13 @@ sealed class Report
         Delta("Drop 2", before.Drop2, after.Drop2);
         Delta("Countdown cues", before.CountdownCues, after.CountdownCues);
         Delta("All reference cues", before.CueCoverage, after.CueCoverage);
+        foreach (var (k, b) in after.DropsByGenre.Where(x => x.Value.N >= 20).OrderByDescending(x => x.Value.N))
+            if (before.DropsByGenre.TryGetValue(k, out var a)) Delta("  " + Truncate(k, 20), a, b);
     }
 
     public static void WriteCsv(List<TrackResult> results, string path)
     {
-        var sb = new StringBuilder("file,hash,genre,family,path,bpm,cue_implied_bpm,beat_phase_median,bar_phase_median,ref_cues,inferred_drops,drop1_err_s,drop2_err_s,coverage_median_abs_s\n");
+        var sb = new StringBuilder("file,hash,genre,family,path,bpm,cue_implied_bpm,beat_phase_median,bar_phase_median,ref_cues,inferred_drops,drop1_err_s,drop2_err_s,coverage_median_abs_s,anchor_s,real_drops,generated_drops\n");
         foreach (var r in results)
         {
             string D(int i) => i < r.DropErrors.Length && r.DropErrors[i].HasValue ? r.DropErrors[i]!.Value.ToString("F3") : "";
@@ -813,7 +845,8 @@ sealed class Report
             static string Med(double[] xs) => xs.Length == 0 ? "" : xs.OrderBy(x => x).ElementAt(xs.Length / 2).ToString("F2");
             sb.AppendLine(string.Join(",", Csv(r.FileName), Csv(r.Hash), Csv(r.Genre), r.Family, r.Path, r.Bpm.ToString("F2"),
                 r.CueImpliedBpm?.ToString("F2") ?? "", Med(r.BeatPhaseErrors), Med(r.BarPhaseErrors),
-                r.ReferenceCueCount, r.InferredDropCount, D(0), D(1), covMed));
+                r.ReferenceCueCount, r.InferredDropCount, D(0), D(1), covMed, r.Anchor.ToString("F3"),
+                string.Join(" ", r.RealDrops.Select(d => d.ToString("F3"))), string.Join(" ", r.GeneratedDrops.Select(d => d.ToString("F3")))));
         }
         File.WriteAllText(path, sb.ToString());
     }

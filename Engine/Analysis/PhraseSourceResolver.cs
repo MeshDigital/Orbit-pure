@@ -125,6 +125,7 @@ public static class PhraseSourceResolver
                 Start = (float)p.StartTimeSeconds,
                 Duration = (float)Math.Max(0, p.EndTimeSeconds - p.StartTimeSeconds),
                 Confidence = p.Confidence,
+                Source = string.IsNullOrWhiteSpace(p.Source) ? "Heuristic" : p.Source,
             })
             .ToList();
     }
@@ -159,6 +160,7 @@ public static class PhraseSourceResolver
                 Beats = s.Beats,
                 Confidence = s.Confidence,
                 Color = s.Color,
+                Source = s.Source,
             });
         }
         return result;

@@ -33,7 +33,9 @@ public enum CueGenerationPath
 ///
 /// Priority system:
 ///   1. Phrase segments (Rekordbox's own analysis, or heuristic sections) — best accuracy
-///   2. Sub-bass return + spectral flux novelty signatures             — DSP-grade
+///      (heuristic sections only when the waveform shows no bass returns)
+///   2. Bass returns in the waveform (WaveformDropFinder), then sub-bass
+///      returns + spectral flux novelty signatures                    — DSP-grade
 ///   3. Heuristic transient clustering with IntentClassifier           — fallback
 ///
 /// Slot map (always 8 cues):
@@ -220,7 +222,8 @@ public sealed class CueGenerationService
         double bpm = analysis.Bpm;
         if (duration <= 0 || bpm <= 0) return (new List<CuePointEntity>(), CueGenerationPath.None);
 
-        bool dspSignalsAvailable = analysis.SubBassReturnTimestamps.Count >= 1 || analysis.NoveltyDropSignatures.Count >= 1;
+        var waveformDrops = WaveformDropFinder.Find(analysis.Waveform, analysis.WaveformSampleCount, duration, bpm, downbeatAnchor);
+        bool dspSignalsAvailable = waveformDrops.Count >= 1 || analysis.SubBassReturnTimestamps.Count >= 1 || analysis.NoveltyDropSignatures.Count >= 1;
 
         (List<CuePointEntity> Cues, CueGenerationPath Path) Done(List<CuePointEntity> cues, CueGenerationPath path)
         {
@@ -237,7 +240,7 @@ public sealed class CueGenerationService
         }
         if (profile.Strategy == CueGenerationStrategy.Dsp)
         {
-            return Done(GenerateCuesDsp(trackHash, analysis, downbeatAnchor, duration, bpm), CueGenerationPath.Dsp);
+            return Done(GenerateCuesDsp(trackHash, analysis, downbeatAnchor, duration, bpm, waveformDrops), CueGenerationPath.Dsp);
         }
         if (profile.Strategy == CueGenerationStrategy.Phrase && analysis.PhraseSegments is { Count: >= 2 })
         {
@@ -291,7 +294,12 @@ public sealed class CueGenerationService
             double phraseCoverageEnd = sanitized.Count > 0 ? sanitized.Max(s => s.Start + s.Duration) : 0;
             bool phraseCoverageIncomplete = phraseCoverageEnd < duration * MinPhraseCoverageRatio;
 
-            if ((realDropCount >= 2 && !phraseCoverageIncomplete) || !dspSignalsAvailable)
+            // ORBIT's own rule-based sections place drops far less accurately than the bass returns in
+            // the waveform; your own phrases and Rekordbox's stay in charge.
+            bool waveformKnowsBetter = waveformDrops.Count >= 1 &&
+                analysis.PhraseSegments.All(s => string.Equals(s.Source, "Heuristic", StringComparison.OrdinalIgnoreCase));
+
+            if ((realDropCount >= 2 && !phraseCoverageIncomplete && !waveformKnowsBetter) || !dspSignalsAvailable)
             {
                 return Done(GenerateCuesFromPhraseSegments(
                     trackHash, sanitized, duration, bpm, downbeatAnchor, analysis.SubBassReturnTimestamps, analysis.Genre,
@@ -299,13 +307,13 @@ public sealed class CueGenerationService
                     CueGenerationPath.PhraseSegments);
             }
 
-            return Done(GenerateCuesDsp(trackHash, analysis, downbeatAnchor, duration, bpm), CueGenerationPath.DspPhraseRejected);
+            return Done(GenerateCuesDsp(trackHash, analysis, downbeatAnchor, duration, bpm, waveformDrops), CueGenerationPath.DspPhraseRejected);
         }
 
         // ── Path 2: Sub-bass DSP (no AI needed — uses computed energy signals)
         if (dspSignalsAvailable)
         {
-            return Done(GenerateCuesDsp(trackHash, analysis, downbeatAnchor, duration, bpm), CueGenerationPath.Dsp);
+            return Done(GenerateCuesDsp(trackHash, analysis, downbeatAnchor, duration, bpm, waveformDrops), CueGenerationPath.Dsp);
         }
 
         // ── Path 3: Heuristic fallback (transient clustering + IntentClassifier)
@@ -584,7 +592,8 @@ public sealed class CueGenerationService
         AnalysisPipelineResult analysis,
         double downbeatAnchor,
         double duration,
-        double bpm)
+        double bpm,
+        IReadOnlyList<WaveformDrop> waveformDrops)
     {
         double bar = 60.0 / bpm * 4;
 
@@ -657,19 +666,23 @@ public sealed class CueGenerationService
         var drop1 = dropCandidates
             .Where(d => d.Time < duration * 0.5 && d.Time > duration * 0.1)
             .OrderByDescending(d => d.Score).FirstOrDefault();
+        // The bass returns in the waveform decide whenever there are any: they find twice as many real
+        // drops as the votes above, in every genre. The votes then only fill in a missing Drop 2.
+        if (waveformDrops.Count > 0) drop1 = (waveformDrops[0].Time, 1f);
         var drop2 = SelectSecondDrop(dropCandidates, drop1.Time > 0 ? drop1.Time : duration * 0.32,
             analysis.SubBassDropoutTimestamps, bar, duration);
+        if (waveformDrops.Count > 1) drop2 = (waveformDrops[1].Time, 1f);
 
         // Fallback positions when signals are missing. Drops are the anchor every other cue in
         // this method is offset from, so a raw DSP timestamp is pulled onto the phrase grid — but
         // never by more than three quarters of a bar: the 8-bar grid is anchored on the detected
         // downbeat, and when that bar phase is wrong (a known failure mode of the strongest-beat
         // heuristic), an unbounded snap could drag a correctly detected drop over a bar away.
-        double drop1Time = drop1.Time > 0
-            ? SnapDropToGrid(drop1.Time, bpm, downbeatAnchor)
+        double drop1Time = waveformDrops.Count > 0 ? drop1.Time // on a beat already
+            : drop1.Time > 0 ? SnapDropToGrid(drop1.Time, bpm, downbeatAnchor)
             : SnapToPhrase(duration * 0.32, bpm, downbeatAnchor);
-        double drop2Time = drop2.Time > 0
-            ? SnapDropToGrid(drop2.Time, bpm, downbeatAnchor)
+        double drop2Time = waveformDrops.Count > 1 ? drop2.Time
+            : drop2.Time > 0 ? SnapDropToGrid(drop2.Time, bpm, downbeatAnchor)
             : SnapToPhrase(drop1Time + bar * 32, bpm, downbeatAnchor);
 
         // ── 3. Intro — first downbeat, adjusted for long DJ intros ────────
