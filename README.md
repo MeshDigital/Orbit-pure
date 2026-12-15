@@ -12,10 +12,10 @@ ORBIT is free, and all the analysis runs on your own machine — no cloud, no pe
 
 ## Download
 
-**Early stable — ORBIT 0.2.3** for Windows x64: **[download the installer](https://github.com/MeshDigital/Orbit-pure/releases/latest)** ·
-[what changed](DOCS/RELEASE_NOTES_0.2.3.md)
+**ORBIT 0.5.2** for Windows x64, with macOS and Linux builds on the same page: **[download the installer](https://github.com/MeshDigital/Orbit-pure/releases/tag/v0.5.2)** ·
+[what changed](DOCS/releases/v0.5.2.md)
 
-The same release carries a portable zip (no installer) and a build manifest. Install is per-user with no
+On Windows there is also a portable zip (no installer). Install is per-user with no
 admin prompt; updating over an older build is in place, and neither install nor uninstall touches
 `%APPDATA%\ORBIT` — your library, config, cues and analysis stay put.
 
