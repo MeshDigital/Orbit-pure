@@ -61,10 +61,11 @@ public sealed class LibraryGenreIndex : IDisposable
     private readonly object _gate = new();
 
     private Dictionary<string, GenreKey> _trackToKey = new(StringComparer.Ordinal);
+    private Task? _build;
     private bool _disposed;
 
     public bool IsReady { get; private set; }
-    public bool IsBuilding { get; private set; }
+    public bool IsBuilding => _build is { IsCompleted: false };
     public string? LastError { get; private set; }
 
     public event EventHandler? Changed;
@@ -97,10 +98,22 @@ public sealed class LibraryGenreIndex : IDisposable
         }
     }
 
-    public async Task BuildAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Builds the index on a pool thread (it reads the whole library). A call made during a build
+    /// waits for that build, so the index is filled when the returned task completes.
+    /// <paramref name="ct"/> only stops the waiting.
+    /// </summary>
+    public Task BuildAsync(CancellationToken ct = default)
     {
-        if (IsBuilding) return;
-        IsBuilding = true;
+        lock (_gate)
+        {
+            if (!IsBuilding) _build = Task.Run(() => BuildCoreAsync(CancellationToken.None), CancellationToken.None);
+            return _build!.WaitAsync(ct);
+        }
+    }
+
+    private async Task BuildCoreAsync(CancellationToken ct)
+    {
         LastError = null;
         try
         {
@@ -206,18 +219,10 @@ public sealed class LibraryGenreIndex : IDisposable
             IsReady = true;
             Changed?.Invoke(this, EventArgs.Empty);
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             LastError = ex.Message;
             _logger.LogWarning(ex, "LibraryGenreIndex.BuildAsync failed.");
-        }
-        finally
-        {
-            IsBuilding = false;
         }
     }
 

@@ -22,7 +22,11 @@ public partial class DatabaseService
 {
     // ===== PlaylistJob Methods =====
 
-    public async Task<List<PlaylistJobEntity>> LoadAllPlaylistJobsAsync()
+    /// <remarks>
+    /// Runs on a pool thread: SQLite's async calls block their caller, and most pages load every
+    /// playlist with all its tracks while ORBIT starts (~0.4 s each on a 10,000-track library).
+    /// </remarks>
+    public Task<List<PlaylistJobEntity>> LoadAllPlaylistJobsAsync() => Task.Run(async () =>
     {
         using var context = new AppDbContext();
         return await context.Projects
@@ -30,8 +34,9 @@ public partial class DatabaseService
             .Where(j => !j.IsDeleted)
             .Include(j => j.Tracks)
             .OrderByDescending(j => j.CreatedAt)
-            .ToListAsync();
-    }
+            .ToListAsync()
+            .ConfigureAwait(false);
+    });
 
     public async Task<PlaylistJobEntity?> LoadPlaylistJobAsync(Guid jobId)
     {
@@ -1201,6 +1206,15 @@ public partial class DatabaseService
         using var context = new AppDbContext();
         context.ActivityLogs.Add(log);
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>Writes several log entries in one transaction.</summary>
+    public async Task LogActivitiesAsync(IReadOnlyCollection<PlaylistActivityLogEntity> logs)
+    {
+        if (logs.Count == 0) return;
+        using var context = new AppDbContext();
+        context.ActivityLogs.AddRange(logs);
+        await context.SaveChangesAsync().ConfigureAwait(false);
     }
 
     public async Task<PlaylistActivityLogEntity?> GetLastPlaylistActivityAsync(Guid playlistId, string action)
