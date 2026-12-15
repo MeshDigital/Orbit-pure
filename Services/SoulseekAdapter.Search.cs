@@ -35,9 +35,6 @@ public partial class SoulseekAdapter
         CancellationToken ct,
         Soulseek.SearchScope? scope = null)
     {
-        using var searchLifetimeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var effectiveCt = searchLifetimeCts.Token;
-
         if (string.IsNullOrWhiteSpace(query))
         {
             _logger.LogDebug("Search skipped because query was empty.");
@@ -45,19 +42,33 @@ public partial class SoulseekAdapter
         }
 
         // Correctness-first: serialize outbound searches until per-query callback isolation exists.
-        var maxOutboundSearches = 1;
-        while (true)
+        // Every exit must release the slot: leaving early when the client wasn't ready used to keep it,
+        // which blocked all later searches.
+        await _outboundSearchSlot.WaitAsync(executionProfile?.Interactive == true, ct);
+        try
         {
-            effectiveCt.ThrowIfCancellationRequested();
-            var currentInFlight = Volatile.Read(ref _outboundSearchInFlight);
-            if (currentInFlight < maxOutboundSearches
-                && Interlocked.CompareExchange(ref _outboundSearchInFlight, currentInFlight + 1, currentInFlight) == currentInFlight)
-            {
-                break;
-            }
-
-            await Task.Delay(25, effectiveCt);
+            return await SearchInSlotAsync(query, formatFilter, bitrateFilter, mode, onTracksFound,
+                executionProfile, onLimitExceeded, ct, scope);
         }
+        finally
+        {
+            _outboundSearchSlot.Release();
+        }
+    }
+
+    private async Task<int> SearchInSlotAsync(
+        string query,
+        IEnumerable<string>? formatFilter,
+        (int? Min, int? Max) bitrateFilter,
+        DownloadMode mode,
+        Action<IEnumerable<Track>> onTracksFound,
+        SearchExecutionProfile? executionProfile,
+        Action<SearchLimitExceededException>? onLimitExceeded,
+        CancellationToken ct,
+        Soulseek.SearchScope? scope)
+    {
+        using var searchLifetimeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var effectiveCt = searchLifetimeCts.Token;
 
         var client = await WaitForReadyClientAsync(effectiveCt);
         if (client == null)
@@ -131,6 +142,7 @@ public partial class SoulseekAdapter
                 await Task.Delay(waitMs, effectiveCt);
             }
 
+            executionProfile?.Dispatched?.Invoke();
             _logger.LogInformation("Search started for query {SearchQuery} with mode {SearchMode}, format filter {FormatFilter}, bitrate range {MinBitrate}-{MaxBitrate}",
                 query, mode, formatFilter == null ? "NONE" : string.Join(", ", formatFilter), minBitrateStr, maxBitrateStr);
 
@@ -454,10 +466,6 @@ public partial class SoulseekAdapter
              // But let's stick to previous logic: throw if it's a real error.
              throw; 
         }
-        finally
-        {
-            Interlocked.Decrement(ref _outboundSearchInFlight);
-        }
     }
 
     private async Task<SoulseekClient?> WaitForReadyClientAsync(CancellationToken ct)
@@ -609,8 +617,7 @@ public partial class SoulseekAdapter
             return results;
         }
 
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(500, timeoutMs)));
+        using var budget = new SearchTimeBudget(TimeSpan.FromMilliseconds(Math.Max(500, timeoutMs)), ct);
 
         try
         {
@@ -620,9 +627,9 @@ public partial class SoulseekAdapter
                 bitrateFilter,
                 DownloadMode.Normal,
                 onTracksFound: tracks => results.AddRange(tracks),
-                executionProfile: null,
+                executionProfile: SearchLoadSheddingPolicy.Compute(_config, activeSearchCount: 0) with { Dispatched = budget.Resume },
                 onLimitExceeded: null,
-                timeoutCts.Token,
+                budget.Token,
                 scope: Soulseek.SearchScope.User(new[] { username }));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

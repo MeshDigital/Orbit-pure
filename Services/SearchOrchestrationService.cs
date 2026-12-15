@@ -133,6 +133,7 @@ public class SearchOrchestrationService
         bool isAlbumSearch,
         bool fastClearance = false,
         int maxResultsPerLane = 5,
+        SearchTimeBudget? timeBudget = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var searchPlan = _searchNormalization.BuildSearchPlan(target, query);
@@ -146,7 +147,8 @@ public class SearchOrchestrationService
             fastClearance,
             maxResultsPerLane,
             progressiveYield: false,
-            cancellationToken))
+            cancellationToken,
+            timeBudget))
         {
             yield return track;
         }
@@ -162,7 +164,8 @@ public class SearchOrchestrationService
         bool fastClearance,
         int maxResultsPerLane,
         bool progressiveYield,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        SearchTimeBudget? timeBudget = null)
     {
         var banRemaining = _searchBanUntilUtc - DateTime.UtcNow;
         if (banRemaining > TimeSpan.Zero)
@@ -174,7 +177,7 @@ public class SearchOrchestrationService
         }
 
         var activeNow = Math.Max(1, Volatile.Read(ref _activeSearchCount) + 1);
-        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow);
+        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield };
 
         var generatedLanes = searchPlan.EnumerateLanes().ToList();
 
@@ -268,6 +271,7 @@ public class SearchOrchestrationService
                     executionProfile,
                     maxResultsPerLane,
                     progressiveYield,
+                    timeBudget,
                     cancellationToken))
                 {
                     if (seenHashes.Add(track.UniqueHash))
@@ -394,6 +398,7 @@ public class SearchOrchestrationService
         SearchExecutionProfile executionProfile,
         int maxResultsToYield,
         bool progressiveYield,
+        SearchTimeBudget? timeBudget,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Brain buffer: desperate lanes get the full accumulator window.
@@ -482,8 +487,17 @@ public class SearchOrchestrationService
         }
 
         var bufferedTracks = new List<Track>();
-        using var brainBufferCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        brainBufferCts.CancelAfter(TimeSpan.FromSeconds(brainBufferSeconds));
+        using var brainBuffer = new SearchTimeBudget(TimeSpan.FromSeconds(brainBufferSeconds), cancellationToken);
+        var sent = 0;
+        executionProfile = executionProfile with
+        {
+            Dispatched = () =>
+            {
+                Interlocked.Exchange(ref sent, 1);
+                brainBuffer.Resume();
+                timeBudget?.Resume();
+            }
+        };
 
         try
         {
@@ -497,7 +511,7 @@ public class SearchOrchestrationService
                     minBitrate,
                     maxBitrate,
                     executionProfile,
-                    brainBufferCts.Token);
+                    brainBuffer.Token);
             }
             else
             {
@@ -508,7 +522,7 @@ public class SearchOrchestrationService
                     (minBitrate, maxBitrate),
                     DownloadMode.Normal,
                     executionProfile,
-                    brainBufferCts.Token))
+                    brainBuffer.Token))
                 {
                     _safetyFilter.EvaluateSafety(track, normalizedQuery, allowLossy, _config?.SearchPolicy);
                     bufferedTracks.Add(track);
@@ -524,12 +538,16 @@ public class SearchOrchestrationService
                 }
             }
         }
-        catch (OperationCanceledException) when (brainBufferCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (brainBuffer.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             _logger.LogDebug("Brain buffer window elapsed for {Lane} query '{Query}'. Ranking {Count} buffered candidates.",
                 lane,
                 normalizedQuery,
                 bufferedTracks.Count);
+        }
+        finally
+        {
+            if (Interlocked.Exchange(ref sent, 0) == 1) timeBudget?.Pause();
         }
 
         if (bufferedTracks.Count == 0)

@@ -149,9 +149,9 @@ public class DownloadDiscoveryService
         // room for all 3 tiers to each get a fair search window; confirmed live via a same-day
         // failure scan that several "Aggressive" tier searches were being cut off by this cap
         // before they'd had time to hear back from the network at all.
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(90));
-        var timedCt = timeoutCts.Token;
+        // Only time on the network counts, not the wait for a search slot (SearchTimeBudget).
+        using var timeBudget = new SearchTimeBudget(TimeSpan.FromSeconds(90), ct);
+        var timedCt = timeBudget.Token;
 
         var tiers = _autoCleaner.Clean($"{track.Artist} - {track.Title}");
         var log = new SearchAttemptLog { CorrelationId = operationCorrelationId };
@@ -192,7 +192,7 @@ public class DownloadDiscoveryService
                     var hardenedHedgeQuery = _hardeningService.NormalizeSearchQuery(hedgeRawQuery);
 
                     using var hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(timedCt);
-                    var flacTask = PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, flacLog, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer);
+                    var flacTask = PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, flacLog, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
                     var hedgeTask = Task.Run(async () =>
                     {
                         try
@@ -206,15 +206,18 @@ public class DownloadDiscoveryService
                                 return new DiscoveryResult(null, hedgeLog);
                             }
                             _logger.LogInformation("[TIER MP3-Hedge] MP3 search: '{Query}' for {Title}", hardenedHedgeQuery, track.Title);
-                            return await PerformSearchTierAsync(track, hardenedHedgeQuery, "MP3-Hedge", hedgeCts.Token, blacklistedUsers, hedgeLog, operationCorrelationId, globalSeenCandidates, forceMp3: true, knownGoodPeer: knownGoodPeer);
+                            return await PerformSearchTierAsync(track, hardenedHedgeQuery, "MP3-Hedge", hedgeCts.Token, blacklistedUsers, hedgeLog, operationCorrelationId, globalSeenCandidates, forceMp3: true, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
                         }
                         catch (OperationCanceledException)
                         {
                             return new DiscoveryResult(null, hedgeLog);
                         }
-                    }, hedgeCts.Token);
+                    });
 
                     var flacResult = await flacTask;
+                    // A lossless match always beats the MP3 one, so don't spend a rationed search on it.
+                    if (flacResult.BestMatch != null && IsLosslessFormat(flacResult.BestMatch.Format))
+                        hedgeCts.Cancel();
                     var hedgeResult = await hedgeTask;
 
                     MergeAttemptLog(log, flacLog);
@@ -232,7 +235,7 @@ public class DownloadDiscoveryService
                 }
 
                 _logger.LogInformation("Discovery Tier {Tier} (Lossless) for: {Query}", tierNames[i], hardenedQuery);
-                var result = await PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer);
+                var result = await PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
 
                 if (result.BestMatch != null)
                 {
@@ -265,7 +268,7 @@ public class DownloadDiscoveryService
                 else
                 {
                     _logger.LogInformation("[TIER MP3-Fallback] MP3 search: '{Query}' for {Title}", hardenedFallbackQuery, track.Title);
-                    var fallbackResult = await PerformSearchTierAsync(track, hardenedFallbackQuery, "MP3-Fallback", timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: true, knownGoodPeer: knownGoodPeer);
+                    var fallbackResult = await PerformSearchTierAsync(track, hardenedFallbackQuery, "MP3-Fallback", timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: true, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
                     if (fallbackResult.BestMatch != null)
                     {
                         _logger.LogInformation("✅ MP3 Fallback SUCCESS for {Title}.", track.Title);
@@ -284,7 +287,7 @@ public class DownloadDiscoveryService
         {
             throw;
         }
-        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (timedCt.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             _logger.LogWarning("⏱️ Discovery TIMEOUT for {Title}.", track.Title);
             _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "⏱️ Search timed out.", false, operationCorrelationId));
@@ -467,7 +470,7 @@ public class DownloadDiscoveryService
         return "Network degraded; tuning lanes conservatively";
     }
 
-    private async Task<DiscoveryResult> PerformSearchTierAsync(PlaylistTrack track, string query, string tierName, CancellationToken ct, HashSet<string>? blacklistedUsers, SearchAttemptLog log, string correlationId, ConcurrentDictionary<string, byte> globalSeenCandidates, bool forceMp3 = false, string? knownGoodPeer = null)
+    private async Task<DiscoveryResult> PerformSearchTierAsync(PlaylistTrack track, string query, string tierName, CancellationToken ct, HashSet<string>? blacklistedUsers, SearchAttemptLog log, string correlationId, ConcurrentDictionary<string, byte> globalSeenCandidates, bool forceMp3 = false, string? knownGoodPeer = null, SearchTimeBudget? timeBudget = null)
     {
         void PublishStatus(string message, bool isError = false)
             => _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, message, isError, correlationId));
@@ -788,6 +791,7 @@ public class DownloadDiscoveryService
                 maxBitrate,
                 isAlbumSearch: false,
                 fastClearance: useFastLane,
+                timeBudget: timeBudget,
                 cancellationToken: tierCts.Token))  // Beta 2026: use tierCts so golden hit cancels stream
             {
                 log.ResultsCount++;

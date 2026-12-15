@@ -339,10 +339,12 @@ public partial class AnalysisPageViewModel
             {
                 try
                 {
-                    var entry = await _libraryService.FindLibraryEntryAsync(evt.TrackGlobalId).ConfigureAwait(true);
+                    // Off the UI thread: the query runs synchronously on its caller and the mapping
+                    // parses the track's curves, for every track that finishes.
+                    var entry = await Task.Run(() => _libraryService.FindLibraryEntryAsync(evt.TrackGlobalId));
                     if (entry is not null)
                     {
-                        refreshedTrack = MapLibraryEntryToTrack(entry);
+                        refreshedTrack = await Task.Run(() => MapLibraryEntryToTrack(entry));
                         refreshedTrack.IsInPlaylist = track.IsInPlaylist;
                     }
                 }
