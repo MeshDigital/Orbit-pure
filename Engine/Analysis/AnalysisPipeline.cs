@@ -98,6 +98,10 @@ public sealed class AnalysisPipelineResult
     /// </summary>
     public string? Genre { get; set; }
 
+    /// <summary>The genre whose drop rules (bars before and after the drop, [OUT]) to use when you picked one
+    /// for the set you're cueing; null follows <see cref="Genre"/>.</summary>
+    public string? DropRuleGenre { get; set; }
+
     /// <summary>
     /// Confidence of <see cref="Genre"/> (0–1), copied from the stored analysis. A low-confidence
     /// genre label must not override a strong BPM bracket — e.g. a 175 BPM DnB track tagged

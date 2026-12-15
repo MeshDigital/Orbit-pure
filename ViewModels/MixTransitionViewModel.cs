@@ -1519,7 +1519,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             {
                 bpm = f.Bpm;
                 downbeat = f.DownbeatOffsetSeconds;
-                genre = !string.IsNullOrWhiteSpace(f.DetectedSubGenre) ? f.DetectedSubGenre : f.ElectronicSubgenre;
+                genre = await CueForgeViewModel.ResolveGenreTextAsync(_libraryService, track.TrackUniqueHash, f);
                 // The single TrackPhrases store (#225): the user's own map first, then Rekordbox's, then the heuristic.
                 var resolved = Engine.Analysis.PhraseSourceResolver.Resolve(
                     await _libraryService.GetPhrasesByHashAsync(track.TrackUniqueHash), f.TrackDuration);

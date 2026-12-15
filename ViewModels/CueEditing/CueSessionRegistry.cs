@@ -37,8 +37,8 @@ public interface ICueAudition
 
 /// <summary>
 /// The drop cue template (build-in countdown cues placed before every drop; see
-/// <see cref="DropCountdownCues"/>). One app-wide setting, stored in <see cref="AppConfig"/> and
-/// shared by every cue editor and by automatic cue generation.
+/// <see cref="DropCountdownCues"/>). Stored in <see cref="AppConfig"/> and shared by every cue editor and
+/// by automatic cue generation. On Auto, each genre can have its own rule (<see cref="GenreDropRules"/>).
 /// </summary>
 public sealed class CueTemplateSettings
 {
@@ -106,11 +106,42 @@ public sealed class CueTemplateSettings
         Persist("post-drop cue rules");
     }
 
-    public IReadOnlyList<int> ResolvePostDropBars() =>
-        DropCountdownCues.ParsePostDropBars(PostDropBars);
+    // ── Per genre (Auto) ──
 
-    public IReadOnlyList<int> ResolveBars(string? genre, double bpm) =>
-        DropCountdownCues.ResolveBars(Mode, genre, bpm, CustomBars);
+    public bool IsAuto => Mode == DropCountdownCues.Auto;
+
+    public IReadOnlyList<int> ResolveBars(string? genre, double bpm) => GenreDropRules.BarsBefore(_config, genre, bpm);
+    public int ResolveOutBars(string? genre) => GenreDropRules.OutBars(_config, genre);
+    public string ResolvePostDropText(string? genre) => GenreDropRules.AfterText(_config, genre);
+    public IReadOnlyList<int> ResolvePostDropBars(string? genre) => GenreDropRules.BarsAfter(_config, genre);
+
+    /// <summary>The rule you set for a genre (a <see cref="GenreDropRules.Genres"/> name); empty when you didn't.</summary>
+    public GenreDropRule GenreRule(string key) =>
+        GenreDropRules.Parse(_config.GenreDropRules).TryGetValue(key, out var rule) ? rule : new GenreDropRule();
+
+    public void SetGenreRule(string key, GenreDropRule rule)
+    {
+        var rules = GenreDropRules.Parse(_config.GenreDropRules);
+        rules[key] = rule;
+        string text = GenreDropRules.Format(rules);
+        if (text == (_config.GenreDropRules ?? "")) return;
+        _config.GenreDropRules = text;
+        Persist("drop rule for this genre");
+    }
+
+    private string? _setGenre;
+    /// <summary>The genre whose rules apply to every track you open ("I'm cueing a House set"); null follows
+    /// each track's own genre. Until ORBIT closes: it is about the set at hand.</summary>
+    public string? SetGenre
+    {
+        get => _setGenre;
+        set
+        {
+            if (_setGenre == value) return;
+            _setGenre = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     private void Persist(string what)
     {

@@ -232,6 +232,10 @@ public class AppConfig
     /// (e.g. "16,32" → [D1 +16], [D1 +32]). Empty = off. [Cues] DropPostBars.</summary>
     public string DropPostBars { get; set; } = "";
 
+    /// <summary>Your drop rules per genre, used while <see cref="DropCountdownMode"/> is Auto; see
+    /// Engine.Cueing.GenreDropRules for the format. [Cues] GenreDropRules.</summary>
+    public string GenreDropRules { get; set; } = "";
+
     /// <summary>Playlist Discover panel sources (public Beatport pages / Deezer API).</summary>
     public bool DiscoverUseBeatport { get; set; } = true;
 

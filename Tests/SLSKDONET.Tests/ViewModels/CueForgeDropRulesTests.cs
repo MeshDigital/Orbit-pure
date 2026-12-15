@@ -21,6 +21,8 @@ public sealed class CueForgeDropRulesTests
             new CueTrackInfo("h-drop", "Test DnB", null, Bpm: 120, Downbeat: 0, Duration: 240, Genre: "Drum & Bass"),
             Array.Empty<CuePointEntity>());
 
+        // A fixed template (not Auto) is one rule for every genre; on Auto only the genre's own rule changes.
+        session.DropCountdownMode = DropCountdownCues.DnB;
         session.SetDropAtCommand.Execute(80.0).Subscribe();
 
         // DnB default is -16 and -8.

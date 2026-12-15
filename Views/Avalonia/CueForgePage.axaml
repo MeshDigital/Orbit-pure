@@ -159,13 +159,25 @@
                             IsVisible="{Binding HasTrackLoaded}">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="section" Text="BPM"/>
-                        <TextBlock Classes="mono" Text="{Binding BpmDisplay}"/>
-                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
-                            <Button Classes="small" Command="{Binding HalveBpmCommand}" Content="÷2" ToolTip.Tip="Halve the tempo (fix a double-counted BPM)"/>
-                            <Button Classes="small" Command="{Binding DoubleBpmCommand}" Content="×2" ToolTip.Tip="Double the tempo (fix a half-counted BPM)"/>
-                            <TextBox Width="46" Text="{Binding ManualBpmInput}" Watermark="BPM" VerticalAlignment="Center"/>
-                            <Button Classes="small" Command="{Binding ApplyManualBpmCommand}" Content="Set" ToolTip.Tip="Set a manual BPM"/>
-                        </StackPanel>
+                        <Button Classes="ghost small" Padding="4,0" Margin="-4,0" ToolTip.Tip="Tempo wrong? Halve it, double it or type it">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Classes="mono" Text="{Binding BpmDisplay}"/>
+                                <PathIcon Data="{StaticResource icon_chevron_down}" Width="8" Height="8" Foreground="{StaticResource BrushText2}"/>
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Classes="section" Text="CORRECT THE TEMPO"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <Button Classes="small" Command="{Binding HalveBpmCommand}" Content="÷2" ToolTip.Tip="Halve the tempo (fix a double-counted BPM)"/>
+                                            <Button Classes="small" Command="{Binding DoubleBpmCommand}" Content="×2" ToolTip.Tip="Double the tempo (fix a half-counted BPM)"/>
+                                            <TextBox Width="64" Text="{Binding ManualBpmInput}" Watermark="BPM" VerticalAlignment="Center"/>
+                                            <Button Classes="small" Command="{Binding ApplyManualBpmCommand}" Content="Set" ToolTip.Tip="Set a manual BPM"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
                     </StackPanel>
                     <StackPanel Spacing="2" ToolTip.Tip="{Binding CompatibleCamelotKeys}">
                         <TextBlock Classes="section" Text="KEY"/>
@@ -183,6 +195,11 @@
                             <ProgressBar Classes="meter" Width="48" Minimum="0" Maximum="10" Value="{Binding TrackEnergyScore}" VerticalAlignment="Center"/>
                             <TextBlock Classes="mono" Text="{Binding TrackEnergyScore}"/>
                         </StackPanel>
+                    </StackPanel>
+                    <StackPanel Spacing="2" IsVisible="{Binding Session.Genre, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                ToolTip.Tip="{Binding Session.Genre, StringFormat='{}{0}. Decides the drop rules below on Auto. Change it in the Library (edit tags).'}">
+                        <TextBlock Classes="section" Text="GENRE"/>
+                        <TextBlock Classes="body-sm" Text="{Binding Session.Genre}" MaxWidth="160" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </StackPanel>
                 </WrapPanel>
@@ -265,7 +282,7 @@
                     </StackPanel>
                 </StackPanel>
 
-                <Border Grid.Column="1" Classes="divider vertical" Height="20" Margin="12,0"/>
+                <Border Grid.Column="1" Classes="divider vertical" Height="20" Margin="8,0"/>
 
                 <!-- Place -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -276,35 +293,25 @@
                             <TextBlock Text="Cue"/>
                         </StackPanel>
                     </Button>
-                    <Button Classes="ghost small" Command="{Binding Session.SetDropAtPlayheadCommand}"
-                            ToolTip.Tip="Mark a drop at the playhead (D; Shift+1 / Shift+2 force Drop 1 / Drop 2). Snapped to the bar; build-in cues, pads and [OUT] are placed for you and the auto cues are removed.">
+                    <Button Classes="ghost small" Command="{Binding Session.SetNumberedDropAtPlayheadCommand}"
+                            ToolTip.Tip="Set Drop 1 at the playhead (Shift+1). Drop 2 stays where it is. The cues around the drop follow the drop rules below.">
+                        <Button.CommandParameter><x:Int32>1</x:Int32></Button.CommandParameter>
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <PathIcon Data="{StaticResource icon_target}" Width="12" Height="12"/>
-                            <TextBlock Text="Drop"/>
+                            <TextBlock Text="Drop 1"/>
                         </StackPanel>
                     </Button>
-                    <Button Classes="ghost small"
-                            ToolTip.Tip="Optional Auto-Mix boundary overrides (Shift+I / Shift+O). Auto-Mix already uses your normal Intro, Drop, and Outro cues — only set these to manually override where a track's intro ends or outro begins.">
+                    <Button Classes="ghost small" Command="{Binding Session.SetNumberedDropAtPlayheadCommand}"
+                            ToolTip.Tip="Set Drop 2 at the playhead (Shift+2). Drop 1 stays where it is. D picks the right one for you while one is still free.">
+                        <Button.CommandParameter><x:Int32>2</x:Int32></Button.CommandParameter>
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <PathIcon Data="{StaticResource icon_sections}" Width="12" Height="12"/>
-                            <TextBlock Text="Mix bounds"/>
-                            <PathIcon Data="{StaticResource icon_chevron_down}" Width="12" Height="12"/>
+                            <PathIcon Data="{StaticResource icon_target}" Width="12" Height="12"/>
+                            <TextBlock Text="Drop 2"/>
                         </StackPanel>
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuItem Header="Override intro end here (Shift+I)" Command="{Binding Session.SetIntroEndAtPlayheadCommand}"
-                                          ToolTip.Tip="Optional — Auto-Mix already uses your Intro/Drop/Outro cues."/>
-                                <MenuItem Header="Override outro start here (Shift+O)" Command="{Binding Session.SetOutroStartAtPlayheadCommand}"
-                                          ToolTip.Tip="Optional — Auto-Mix already uses your Intro/Drop/Outro cues."/>
-                                <Separator/>
-                                <MenuItem Header="Use suggested boundaries" Command="{Binding Session.UseSectionSuggestionCommand}"
-                                          ToolTip.Tip="{Binding Session.SectionSuggestionText}"/>
-                            </MenuFlyout>
-                        </Button.Flyout>
                     </Button>
                 </StackPanel>
 
-                <Border Grid.Column="3" Classes="divider vertical" Height="20" Margin="12,0"/>
+                <Border Grid.Column="3" Classes="divider vertical" Height="20" Margin="8,0"/>
 
                 <!-- Grid + view -->
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -436,7 +443,7 @@
                                         <ComboBox ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}" SelectedItem="{Binding Session.DropCountdownMode}" HorizontalAlignment="Stretch"/>
                                         <TextBox Text="{Binding Session.CustomCountdownBars}" IsVisible="{Binding Session.IsCustomTemplate}" Watermark="Bars before the drop, e.g. 32,16,8"/>
                                         <CheckBox IsChecked="{Binding Session.CountdownsAsMemoryCues}" Content="Countdowns as memory cues"/>
-                                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="App-wide: also used by Flow Builder's cue editor and auto-generate."/>
+                                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="On Auto every genre has its own rule; change it under the waveform. Also used by Flow Builder's cue editor and Generate."/>
                                         <Border Classes="divider" Margin="0,4"/>
                                         <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsVisible="{Binding CanImportRekordbox}"
                                                 Command="{Binding ImportRekordboxCuesCommand}" Content="Load cues from Rekordbox"
@@ -482,10 +489,17 @@
                                         </StackPanel>
                                         <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SetMusicStartAtPlayheadCommand}" Content="Music starts here" ToolTip.Tip="Mark the playhead as the first audible sound (never trims the audio)"/>
                                         <Border Classes="divider" Margin="0,4"/>
+                                        <TextBlock Classes="section" Text="MIX BOUNDS"/>
+                                        <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="Optional. Auto-Mix already uses your Intro, Drop and Outro cues."/>
+                                        <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Intro ends at the playhead (Shift+I)" Command="{Binding Session.SetIntroEndAtPlayheadCommand}"/>
+                                        <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Outro starts at the playhead (Shift+O)" Command="{Binding Session.SetOutroStartAtPlayheadCommand}"/>
+                                        <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Use the suggested bounds" Command="{Binding Session.UseSectionSuggestionCommand}"
+                                                ToolTip.Tip="{Binding Session.SectionSuggestionText}"/>
+                                        <Border Classes="divider" Margin="0,4"/>
                                         <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding Session.RevertCommand}" Content="Revert to saved cues…"/>
                                         <Border Classes="divider" Margin="0,4"/>
                                         <TextBlock Classes="section" Text="SHORTCUTS"/>
-                                        <TextBlock Classes="caption" TextWrapping="Wrap" LineHeight="18" Text="Space play · [ / ] beat jump · C cue · A add cue · D drop · Shift+I intro end · Shift+O outro · 1–8 pads · Up/Down previous/next cue · Left/Right nudge (Shift bar, Ctrl 10 ms) · Enter audition · Delete remove · F2 rename · I / O loop in/out · +/− zoom · F follow · Ctrl+S save · Ctrl+Z / Ctrl+Y undo/redo · B Bar 1 here · Shift+[ / Shift+] slip grid 1 ms · M metronome · T tap tempo"/>
+                                        <TextBlock Classes="caption" TextWrapping="Wrap" LineHeight="18" Text="Space play · [ / ] beat jump · C cue · A add cue · D drop · Shift+1 / Shift+2 Drop 1 / Drop 2 · Shift+I intro end · Shift+O outro · 1–8 pads · Up/Down previous/next cue · Left/Right nudge (Shift bar, Ctrl 10 ms) · Enter audition · Delete remove · F2 rename · I / O loop in/out · +/− zoom · F follow · Ctrl+S save · Ctrl+Z / Ctrl+Y undo/redo · B Bar 1 here · Shift+[ / Shift+] slip grid 1 ms · M metronome · T tap tempo"/>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Flyout>
@@ -684,10 +698,15 @@
                     <StackPanel Spacing="4">
                         <WrapPanel Orientation="Horizontal">
                             <TextBlock Classes="section" Text="DROP RULES" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox Classes="small" MinWidth="156" Margin="0,0,8,0"
+                            <ComboBox Classes="small" Width="112" Margin="0,0,8,0"
                                       ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}"
                                       SelectedItem="{Binding Session.DropCountdownMode}"
-                                      ToolTip.Tip="Drop countdown preset (Auto picks by genre, or click any bar chip to customize)."/>
+                                      ToolTip.Tip="Which cues go around a drop. Auto: every genre has its own rule. The others use one rule for every genre."/>
+                            <ComboBox Classes="small" MinWidth="160" Margin="0,0,8,0"
+                                      ItemsSource="{Binding Session.RuleGenreOptions}"
+                                      SelectedItem="{Binding Session.SelectedRuleGenre}"
+                                      IsVisible="{Binding Session.IsGenreRule}"
+                                      ToolTip.Tip="Whose rule to use and change. &quot;Track&quot; follows each track's genre; pick a genre to use its rule for every track in the set you're cueing."/>
                             <ToggleButton Classes="chip small" Content="−64" Margin="0,0,4,0"
                                           IsChecked="{Binding Session.HasBar64, Mode=OneWay}"
                                           Command="{Binding Session.ToggleCountdownBarCommand}"
@@ -723,10 +742,9 @@
                                      IsVisible="{Binding Session.IsCustomTemplate}"
                                      Watermark="e.g. 32,16,8"
                                      ToolTip.Tip="Or type any custom bar offsets before each drop (comma-separated)."/>
-                            <CheckBox Margin="0,0,8,0" VerticalAlignment="Center"
-                                      IsChecked="{Binding Session.CountdownsAsMemoryCues}"
-                                      Content="Memory cues"
-                                      ToolTip.Tip="Place drop countdowns as memory cues so hot-cue pads stay free; drops stay on pads C and F."/>
+                            <Button Classes="ghost small" Content="Reset" Margin="0,0,4,0"
+                                    Command="{Binding Session.ResetGenreRuleCommand}" IsVisible="{Binding Session.HasOwnGenreRule}"
+                                    ToolTip.Tip="Back to the built-in rule for this genre"/>
                             <Border Classes="divider vertical" Height="16" Margin="4,0,8,0"/>
                             <TextBlock Classes="section" Text="AFTER DROP" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox Classes="small" MinWidth="92" Margin="0,0,4,0"
@@ -743,20 +761,9 @@
                                      Watermark="+bars (e.g. 16)"
                                      ToolTip.Tip="Optional comma-separated bar offsets after each drop placed as memory cues (e.g. 16,32 → [D1 +16], [D1 +32]). Leave empty for none."/>
                             <Border Classes="divider vertical" Height="16" Margin="4,0,8,0"/>
-                            <TextBlock Classes="section" Text="AUTO-CUE" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox Classes="small" MinWidth="126" Margin="0,0,8,0"
-                                      ItemsSource="{Binding AvailableCueGenerationProfiles}"
-                                      SelectedItem="{Binding SelectedCueGenerationProfile}"
-                                      ToolTip.Tip="Auto-cue detection profile (sticky across tracks).">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="cueing:CueGenerationProfile">
-                                        <TextBlock Text="{Binding Name}"/>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
                             <Button Classes="secondary small" Margin="0,0,4,0"
                                     Command="{Binding AutoGenerateCuesCommand}"
-                                    ToolTip.Tip="Auto-generate cues with the selected profile and drop bar rules. Your own cues are kept; Ctrl+Z undoes.">
+                                    ToolTip.Tip="Find the drops and place the cues around them by these rules. Your own cues are kept; Ctrl+Z undoes. Detection profiles are under Preparation.">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <PathIcon Data="{StaticResource sparkles_regular}" Width="12" Height="12"/>
                                     <TextBlock Text="Generate" IsVisible="{Binding !IsGenerating}"/>

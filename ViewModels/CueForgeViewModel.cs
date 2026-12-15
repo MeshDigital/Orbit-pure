@@ -1777,7 +1777,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 _gridSuggestionSource = suggestion?.Source ?? "";
                 this.RaisePropertyChanged(nameof(HasGridSuggestion));
                 this.RaisePropertyChanged(nameof(GridSuggestionDisplay));
-                genre = !string.IsNullOrWhiteSpace(features.DetectedSubGenre) ? features.DetectedSubGenre : features.ElectronicSubgenre;
+                // Your library's genre first, as Generate uses it; the audio model's label when that's all there is.
+                genre = await ResolveGenreTextAsync(_libraryService!, trackHash, features);
+                if (version != _loadVersion) return;
                 _durationKnown = features.TrackDuration > 0;
                 TrackDuration = features.TrackDuration > 0 ? features.TrackDuration : 300.0;
                 TrackEnergyScore = features.EnergyScore;
@@ -2760,6 +2762,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             }
 
             var analysis = BuildAnalysisResultFromFeatures(features, _resolvedPhrases, await ResolveGenreAsync(features));
+            analysis.DropRuleGenre = Session.PickedRuleGenre;
             double downbeat = features.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0.0;
             var rows = new List<string>();
 
@@ -2827,6 +2830,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             }
 
             var analysis = BuildAnalysisResultFromFeatures(features, _resolvedPhrases, await ResolveGenreAsync(features));
+            analysis.DropRuleGenre = Session.PickedRuleGenre;
             double downbeat = features.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0.0;
 
             var generatedEntities = _engineCueService.GenerateCues(
@@ -2905,6 +2909,15 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         AudioFeaturesEntity f, IReadOnlyList<PhraseSegment>? phrases = null,
         Engine.Analysis.GenreFusion.ResolvedGenre? genre = null) =>
         Engine.Analysis.AnalysisPipelineResultBuilder.Build(f, phrases, genre);
+
+    /// <summary>The genre the drop rules go by in every cue editor.</summary>
+    internal static async Task<string?> ResolveGenreTextAsync(ILibraryService library, string hash, AudioFeaturesEntity features)
+    {
+        var resolved = Engine.Analysis.GenreFusion.TrackGenreResolver.Resolve(
+            await library.GetTrackGenreContextAsync(hash), Engine.Analysis.GenreFusion.AudioGenreOpinion.FromFeatures(features));
+        if (resolved.Decision != Engine.Analysis.GenreFusion.GenreDecision.None) return resolved.DisplayText;
+        return !string.IsNullOrWhiteSpace(features.DetectedSubGenre) ? features.DetectedSubGenre : features.ElectronicSubgenre;
+    }
 
     /// <summary>The metadata-first genre (GA8 #253): the library genre is read on every Auto-generate,
     /// so a genre the user just edited is used straight away.</summary>
