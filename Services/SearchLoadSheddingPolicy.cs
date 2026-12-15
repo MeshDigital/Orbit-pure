@@ -17,7 +17,14 @@ public sealed record SearchExecutionProfile(
     int EffectiveVariationCap,
     int AdditionalThrottleDelayMs,
     int TokenBucketCapacity,
-    int TokenRefillIntervalMs);
+    int TokenRefillIntervalMs)
+{
+    /// <summary>Called when this search's turn comes and it is sent, so time limits can exclude the wait.</summary>
+    public Action? Dispatched { get; init; }
+
+    /// <summary>The user is watching this search, so it goes ahead of queued automatic ones.</summary>
+    public bool Interactive { get; init; }
+}
 
 public static class SearchLoadSheddingPolicy
 {

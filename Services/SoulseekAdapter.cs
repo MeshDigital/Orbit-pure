@@ -86,7 +86,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     private RuntimeNetworkConfigSnapshot? _lastAppliedRuntimeNetworkConfig;
     private string? _pendingDisconnectReason;
     private string? _lastDiagnosticMessage;
-    private int _outboundSearchInFlight;
+    private readonly SearchSlot _outboundSearchSlot = new();
     private static readonly string[] ClientEventNamesToClear =
     {
         "StateChanged",
