@@ -54,7 +54,8 @@ public partial class AnalysisPageViewModel
             ScanIssues = result.Issues;
             IntegrityScanProgress   = 100;
             IntegrityScanStatusText =
-                $"Scan complete — {result.Clean} clean, {result.Warned} warnings, {result.Fatal - result.Missing} corrupt, {result.Missing} missing";
+                $"Scan complete — {result.Clean} clean, {result.Warned} with glitches, {CorruptIssueCount} corrupt, {result.Missing} missing" +
+                (result.Unchecked > 0 ? $", {result.Unchecked} not checked (FFmpeg isn't installed)" : string.Empty);
             AutomixStatusMessage = IntegrityScanStatusText;
 
             // Fatal issues are never remediated automatically: deletion is irreversible and the
@@ -65,6 +66,7 @@ public partial class AnalysisPageViewModel
             if (fatalIssues.Count > 0)
             {
                 await ConfirmAndRemediateAsync(fatalIssues).ConfigureAwait(true);
+                IntegrityScanStatusText = $"{IntegrityScanStatusText} — {RemediationStatusText}";
             }
         }
         catch (OperationCanceledException)
@@ -95,29 +97,31 @@ public partial class AnalysisPageViewModel
         CorruptionStatus.Fatal,
         track.AnalysisError ?? "Corrupt file detected during analysis");
 
+    /// <summary>The only way to <see cref="RemediateCoreAsync"/>: no file leaves the library without a yes.</summary>
     private async Task ConfirmAndRemediateAsync(IReadOnlyList<CorruptFileScanEntry> fatalIssues)
     {
-        var corruptCount = fatalIssues.Count(e => !e.IsMissing);
+        if (fatalIssues.Count == 0) return;
+        var damagedCount = fatalIssues.Count(e => !e.IsMissing);
         var missingCount = fatalIssues.Count(e => e.IsMissing);
         var items = fatalIssues.Select(e => $"{e.StatusBadge} — {e.FilePath}").ToList();
         var message =
-            $"{corruptCount} corrupt and {missingCount} missing file(s) will be deleted from disk " +
-            "and re-queued for download. The full list stays available in the File Integrity panel.";
+            (damagedCount > 0 ? $"{damagedCount} damaged file(s) will be moved to the Recycle Bin and downloaded again. " : string.Empty) +
+            (missingCount > 0 ? $"{missingCount} missing file(s) will be downloaded again. " : string.Empty) +
+            "Until a new copy arrives these tracks are not in your library, and their analysis starts over.";
 
         // Fail safe: without a dialog service (tests / headless) we can't get an explicit
         // confirmation, so we must not delete anything.
         var confirmed = _dialogService is not null
             && await _dialogService.ConfirmListAsync(
-                "Scan library integrity",
+                "Download again",
                 message,
                 items,
-                confirmLabel: "Delete & re-download",
+                confirmLabel: "Download again",
                 cancelLabel: "Keep files").ConfigureAwait(true);
 
         if (!confirmed)
         {
-            IntegrityScanStatusText = $"{IntegrityScanStatusText} — {fatalIssues.Count} file(s) kept";
-            AutomixStatusMessage = IntegrityScanStatusText;
+            RemediationStatusText = $"{fatalIssues.Count} file(s) kept";
             _eventBus.Publish(new ToastRequestedEvent(
                 "Files kept",
                 $"{fatalIssues.Count} file(s) left unchanged.",
@@ -127,9 +131,6 @@ public partial class AnalysisPageViewModel
         }
 
         var result = await RemediateCoreAsync(fatalIssues).ConfigureAwait(true);
-        IntegrityScanStatusText = $"{IntegrityScanStatusText} — {RemediationStatusText}";
-        AutomixStatusMessage = IntegrityScanStatusText;
-
         if (result is null)
         {
             // RemediationStatusText already reports the cancel/failure; don't emit a success toast.
@@ -140,7 +141,7 @@ public partial class AnalysisPageViewModel
         {
             _eventBus.Publish(new ToastRequestedEvent(
                 "Integrity remediation",
-                $"{result.Processed - result.Errors.Count} of {result.Processed} fixed — {result.Errors.Count} failed.",
+                result.Summary,
                 NotificationType.Error,
                 TimeSpan.FromSeconds(8)));
         }
@@ -148,15 +149,28 @@ public partial class AnalysisPageViewModel
         {
             _eventBus.Publish(new ToastRequestedEvent(
                 "Integrity remediation",
-                $"{result.FilesDeleted} file(s) deleted and re-queued for download.",
+                result.Summary,
                 NotificationType.Success,
                 TimeSpan.FromSeconds(6)));
         }
     }
 
-    private async Task RemediateAsync(IReadOnlyList<CorruptFileScanEntry> entries)
+    /// <summary>Fills the integrity list with what earlier scans and analysis runs found.</summary>
+    private async Task LoadKnownIssuesAsync()
     {
-        await RemediateCoreAsync(entries).ConfigureAwait(true);
+        if (_corruptionScanService is null || _isIntegrityScanRunning || _isRemediating) return;
+        try
+        {
+            ScanIssues = await _corruptionScanService.LoadKnownIssuesAsync(_cts.Token) ?? Array.Empty<CorruptFileScanEntry>();
+        }
+        catch (OperationCanceledException)
+        {
+            // The page is closing.
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "AnalysisPage: loading known damaged files failed");
+        }
     }
 
     private async Task<RemediationResult?> RemediateCoreAsync(IReadOnlyList<CorruptFileScanEntry> entries)

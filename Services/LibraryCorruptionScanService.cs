@@ -18,6 +18,9 @@ public interface ILibraryCorruptionScanService
     Task<LibraryCorruptionScanResult> ScanLibraryAsync(
         IProgress<(int Done, int Total, string CurrentFile)>? progress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Damaged files found by earlier scans and analysis runs that are still in the library.</summary>
+    Task<IReadOnlyList<CorruptFileScanEntry>> LoadKnownIssuesAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -64,7 +67,7 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
 
         _logger.LogInformation("[LibraryScan] Starting corruption scan — {Count} tracks", targets.Count);
 
-        int done = 0, clean = 0, warned = 0, fatal = 0, missing = 0;
+        int done = 0, clean = 0, warned = 0, fatal = 0, missing = 0, unchecked_ = 0;
         var issues = new ConcurrentBag<CorruptFileScanEntry>();
 
         // Bounded parallelism: each scan spawns an external FFmpeg process and does its own DB
@@ -112,6 +115,7 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
                     case CorruptionStatus.Clean:   Interlocked.Increment(ref clean);   break;
                     case CorruptionStatus.Warning: Interlocked.Increment(ref warned);  break;
                     case CorruptionStatus.Fatal:   Interlocked.Increment(ref fatal);   break;
+                    default:                       Interlocked.Increment(ref unchecked_); break;
                 }
 
                 if (status != CorruptionStatus.Clean)
@@ -119,7 +123,8 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
                         status, Path.GetFileName(filePath), details);
             }
 
-            if (status != CorruptionStatus.Clean)
+            // Unknown means it couldn't be checked (no FFmpeg): not an issue the user should fix.
+            if (status is CorruptionStatus.Warning or CorruptionStatus.Fatal)
                 issues.Add(new CorruptFileScanEntry(hash, filePath, artist, title, status, details));
 
             await PersistAsync(hash, status, details, ct).ConfigureAwait(false);
@@ -138,7 +143,8 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
             Issues:      issues.OrderBy(i => i.Artist, StringComparer.OrdinalIgnoreCase)
                                 .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
                                 .ToList(),
-            CompletedAt: DateTime.UtcNow);
+            CompletedAt: DateTime.UtcNow,
+            Unchecked:   unchecked_);
 
         _logger.LogInformation(
             "[LibraryScan] Done — Clean:{C} Warning:{W} Fatal:{F} Missing:{M} / {T}",
@@ -147,7 +153,30 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
         return result;
     }
 
-    private async Task PersistAsync(
+    public Task<IReadOnlyList<CorruptFileScanEntry>> LoadKnownIssuesAsync(CancellationToken cancellationToken = default) =>
+        Task.Run<IReadOnlyList<CorruptFileScanEntry>>(async () =>
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            var rows = await (
+                from a in db.AudioAnalysis.AsNoTracking()
+                join e in db.LibraryEntries.AsNoTracking() on a.TrackUniqueHash equals e.UniqueHash
+                where a.CorruptionStatus == CorruptionStatus.Warning || a.CorruptionStatus == CorruptionStatus.Fatal
+                select new { e.UniqueHash, e.FilePath, e.Artist, e.Title, a.CorruptionStatus, a.CorruptionDetails })
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            return rows
+                .Select(r => new CorruptFileScanEntry(r.UniqueHash, r.FilePath, r.Artist, r.Title, r.CorruptionStatus, r.CorruptionDetails))
+                .Where(e => !e.IsMissing && File.Exists(e.FilePath)) // may be back, or gone, since
+                .OrderBy(e => e.Artist, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }, cancellationToken);
+
+    private Task PersistAsync(string trackHash, CorruptionStatus status, string? details, CancellationToken ct) =>
+        SaveResultAsync(_dbFactory, _logger, trackHash, status, details, ct);
+
+    internal static async Task SaveResultAsync(
+        IDbContextFactory<AppDbContext> dbFactory,
+        ILogger logger,
         string trackHash,
         CorruptionStatus status,
         string? details,
@@ -155,7 +184,7 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
     {
         try
         {
-            await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
             var entity = await db.AudioAnalysis
                 .FirstOrDefaultAsync(a => a.TrackUniqueHash == trackHash, cancellationToken).ConfigureAwait(false);
@@ -174,7 +203,7 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "[LibraryScan] Failed to persist result for {Hash}", trackHash);
+            logger.LogWarning(ex, "[LibraryScan] Failed to persist result for {Hash}", trackHash);
         }
     }
 }
@@ -192,7 +221,7 @@ public record CorruptFileScanEntry(
     public bool IsCorrupt  => Status == CorruptionStatus.Fatal && !IsMissing;
     public bool IsWarning  => Status == CorruptionStatus.Warning;
     public string DisplayLabel => $"{Artist} — {Title}";
-    public string StatusBadge  => IsMissing ? "Missing" : IsCorrupt ? "Corrupt" : "Warning";
+    public string StatusBadge  => IsMissing ? "Missing" : IsCorrupt ? "Corrupt" : "Glitch";
 }
 
 public record LibraryCorruptionScanResult(
@@ -202,4 +231,5 @@ public record LibraryCorruptionScanResult(
     int Fatal,
     int Missing,
     IReadOnlyList<CorruptFileScanEntry> Issues,
-    DateTime CompletedAt);
+    DateTime CompletedAt,
+    int Unchecked = 0);

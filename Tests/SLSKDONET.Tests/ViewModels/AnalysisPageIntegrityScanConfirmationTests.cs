@@ -138,4 +138,44 @@ public class AnalysisPageIntegrityScanConfirmationTests : IDisposable
         Assert.Single(vm.ScanIssues);
         vm.Dispose();
     }
+
+    [Fact]
+    public async Task FixButtons_AskFirst_AndNeverIncludePlayableFiles()
+    {
+        // The buttons used to delete straight away, and counted files with a small glitch as corrupt.
+        var corrupt = FatalIssue();
+        var glitch = new CorruptFileScanEntry("h2", @"C:\music\ok.flac", "Artist", "Plays", CorruptionStatus.Warning, "FFmpeg: one bad frame");
+        var asked = new List<IReadOnlyList<string>>();
+        var answer = false;
+        _dialog.Setup(d => d.ConfirmListAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string _, string _, IReadOnlyList<string> items, string _, string _) => { asked.Add(items); return answer; });
+        var remediated = new List<CorruptFileScanEntry>();
+        _remediation.Setup(r => r.RemediateAsync(
+                It.IsAny<IReadOnlyList<CorruptFileScanEntry>>(), It.IsAny<IProgress<(int, int, string)>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<CorruptFileScanEntry> e, IProgress<(int, int, string)> _, CancellationToken _) =>
+            {
+                remediated.AddRange(e);
+                return new RemediationResult(e.Count, e.Count, 0, 0, 0, Array.Empty<string>(), e.Count);
+            });
+        SetupScan(new[] { corrupt, glitch });
+        await _vm.ScanLibraryIntegrityCommand.Execute().ToTask();
+        Assert.Equal((1, 1), (_vm.CorruptIssueCount, _vm.GlitchIssueCount));
+        asked.Clear();
+
+        await _vm.FixCorruptCommand.Execute().ToTask();
+        await _vm.FixAllIssuesCommand.Execute().ToTask();
+        Assert.Equal(2, asked.Count);
+        Assert.All(asked, items => Assert.Single(items));
+        Assert.Empty(remediated); // declined
+
+        answer = true;
+        await _vm.FixAllIssuesCommand.Execute().ToTask();
+        Assert.Equal(new[] { corrupt }, remediated);
+        Assert.Equal(new[] { glitch }, _vm.ScanIssues);
+
+        await _vm.RedownloadIssueCommand.Execute(glitch).ToTask(); // one by one is fine
+        Assert.Equal(new[] { corrupt, glitch }, remediated);
+    }
 }

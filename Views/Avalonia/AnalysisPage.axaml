@@ -298,7 +298,7 @@
                                 <Button Classes="danger small" Content="Fix corrupt files"
                                         IsVisible="{Binding HasIncompleteCorruptTracks}"
                                         Command="{Binding RemediateAllIncompleteCorruptCommand}"
-                                        ToolTip.Tip="Delete every corrupt file listed here and reset it to Missing so the download queue fetches a clean copy"/>
+                                        ToolTip.Tip="Move every corrupt file listed here to the Recycle Bin and download it again. Asks first."/>
                                 <Button Classes="secondary small" Content="Re-analyse incomplete"
                                         Command="{Binding ReanalyzeAllIncompleteCommand}"
                                         ToolTip.Tip="Clear stale analysis payloads and queue all incomplete tracks again"/>
@@ -321,7 +321,7 @@
                                                         IsVisible="{Binding IsLikelyCorruptFile}"
                                                         Command="{ReflectionBinding $parent[UserControl].DataContext.RemediateTrackCommand}"
                                                         CommandParameter="{Binding}"
-                                                        ToolTip.Tip="Delete this corrupt file and reset it to Missing so the download queue fetches a clean copy">
+                                                        ToolTip.Tip="Move this corrupt file to the Recycle Bin and download it again. Asks first.">
                                                     <PathIcon Data="{StaticResource icon_delete}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
                                                 </Button>
                                             </Grid>
@@ -442,11 +442,16 @@
                                         IsVisible="{Binding MissingIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}">
                                     <TextBlock Text="{Binding MissingIssueCount, StringFormat='{}{0} missing'}"/>
                                 </Border>
+                                <Border Classes="fact" Margin="0,0,16,0"
+                                        IsVisible="{Binding GlitchIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
+                                        ToolTip.Tip="These play, but have a few damaged spots. Replace them one by one below.">
+                                    <TextBlock Text="{Binding GlitchIssueCount, StringFormat='{}{0} with glitches'}"/>
+                                </Border>
                                 <Button Classes="secondary small" Margin="0,0,8,0"
                                         Command="{Binding FixCorruptCommand}"
                                         IsEnabled="{Binding CanRemediate}"
                                         IsVisible="{Binding CorruptIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
-                                        ToolTip.Tip="Delete corrupt files from disk and queue them for download again">
+                                        ToolTip.Tip="Move corrupt files to the Recycle Bin and download them again. Asks first.">
                                     <TextBlock Text="{Binding CorruptIssueCount, StringFormat='Fix corrupt ({0})'}"/>
                                 </Button>
                                 <Button Classes="secondary small" Margin="0,0,8,0"
@@ -459,16 +464,22 @@
                                 <Button Classes="danger small"
                                         Command="{Binding FixAllIssuesCommand}"
                                         IsEnabled="{Binding CanRemediate}"
-                                        ToolTip.Tip="Fix every corrupt and missing file: deletes from disk and queues for download again">
-                                    <TextBlock Text="{Binding ScanIssues.Count, StringFormat='Fix all ({0})'}"/>
+                                        IsVisible="{Binding HasCorruptAndMissing}"
+                                        ToolTip.Tip="Download every corrupt and missing file again. Corrupt files go to the Recycle Bin; files with glitches are left alone. Asks first.">
+                                    <TextBlock Text="Fix both"/>
                                 </Button>
                             </WrapPanel>
-                            <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding ScanIssues}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <VirtualizingStackPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="svc:CorruptFileScanEntry">
-                                            <Grid ColumnDefinitions="72,*,Auto" MinHeight="24">
-                                                <Border Grid.Column="0" Classes="fact" Classes.warning="{Binding IsMissing}" Classes.error="{Binding !IsMissing}"
+                                            <Grid ColumnDefinitions="72,*,Auto,Auto" MinHeight="32">
+                                                <Border Grid.Column="0" Classes="fact" Classes.warning="{Binding IsMissing}" Classes.error="{Binding IsCorrupt}"
                                                         HorizontalAlignment="Left">
                                                     <TextBlock Text="{Binding StatusBadge}"/>
                                                 </Border>
@@ -478,6 +489,12 @@
                                                 <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding Details}"
                                                            TextTrimming="CharacterEllipsis" MaxWidth="200" Margin="8,0,0,0"
                                                            VerticalAlignment="Center" ToolTip.Tip="{Binding Details}"/>
+                                                <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0"
+                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RedownloadIssueCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip.Tip="Download this track again. Asks first.">
+                                                    <PathIcon Data="{StaticResource icon_download}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                </Button>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
