@@ -100,7 +100,18 @@ public partial class App
         services.AddSingleton<PostDownloadDurationCaptureService>(); // TagLib duration probe for every completed download (any format)
         services.AddSingleton<AudioCorruptionScannerService>();   // Fast per-file corruption probe (FFmpeg + NAudio)
         services.AddSingleton<ILibraryCorruptionScanService, LibraryCorruptionScanService>();    // Batch library-wide corruption scan
-        services.AddSingleton<ICorruptFileRemediationService, CorruptFileRemediationService>();   // Disk delete + DB reset + re-queue for corrupt/missing files
+        // Trash + DB reset + re-queue for corrupt/missing files. The download manager is resolved lazily.
+        services.AddSingleton<ICorruptFileRemediationService>(sp => new CorruptFileRemediationService(
+            sp.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<Data.AppDbContext>>(),
+            sp.GetRequiredService<IEventBus>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CorruptFileRemediationService>>(),
+            sp.GetRequiredService<Services.Library.Maintenance.IFileRecycler>(),
+            sp.GetRequiredService<Configuration.AppConfig>(),
+            entries =>
+            {
+                sp.GetRequiredService<LibraryCacheService>().InvalidateGlobalLibrary(); // still lists the removed files
+                return sp.GetRequiredService<DownloadManager>().RedownloadAsync(entries);
+            }));
         services.AddSingleton<UnidentifiedTrackCleanupService>(); // Full removal of "ID" placeholder tracks (no identity to redownload against)
         services.AddSingleton<DuplicateTrackCleanupService>(); // Merges duplicate LibraryEntries + removes duplicate in-playlist track rows
         services.AddSingleton<EngineDiagnosticsService>(); // Structured import/search audit trail — "Engine Diagnostics"

@@ -8,7 +8,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
+using SLSKDONET.Configuration;
 using SLSKDONET.Models;
+using SLSKDONET.Services.Library.Files;
+using SLSKDONET.Services.Library.Maintenance;
 
 namespace SLSKDONET.Services;
 
@@ -24,13 +27,14 @@ public interface ICorruptFileRemediationService
 /// <summary>
 /// Applies remediation actions to corrupt or missing library files.
 /// For each affected track:
-///   - Deletes the file from disk (if it exists and is corrupt)
+///   - Moves the file to the Recycle Bin (ORBIT's trash folder where there is none)
 ///   - Removes the LibraryEntryEntity row
 ///   - Resets PlaylistTrackEntity → Missing so the download queue re-acquires it
 ///   - Clears LocalFilePath on TrackEntity
 ///   - Deletes AudioAnalysisEntity + AudioFeaturesEntity — this also wipes the waveform blob,
 ///     energy curve, beatgrid, and every other cached analysis artifact stored on that row
 ///     (re-generated after re-download), so a stale waveform/BPM/cue display can't linger
+///   - Queues the track for download again
 ///   - Publishes LibraryEntryDeletedEvent per track so any open view (Analysis page, Cue Forge,
 ///     Workstation) still holding that track's data in memory can react and clear it too, instead
 ///     of silently continuing to show a waveform/analysis that no longer matches what's in the DB
@@ -40,15 +44,35 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IEventBus _eventBus;
     private readonly ILogger<CorruptFileRemediationService> _logger;
+    private readonly IFileRecycler _recycler;
+    private readonly AppConfig _config;
+    private readonly Func<IReadOnlyList<CorruptFileScanEntry>, Task<int>> _redownload;
 
+    /// <param name="redownload">Queues the fixed tracks for download; returns how many were queued.</param>
     public CorruptFileRemediationService(
         IDbContextFactory<AppDbContext> dbFactory,
         IEventBus eventBus,
-        ILogger<CorruptFileRemediationService> logger)
+        ILogger<CorruptFileRemediationService> logger,
+        IFileRecycler recycler,
+        AppConfig config,
+        Func<IReadOnlyList<CorruptFileScanEntry>, Task<int>> redownload)
     {
         _dbFactory = dbFactory;
         _eventBus = eventBus;
         _logger = logger;
+        _recycler = recycler;
+        _config = config;
+        _redownload = redownload;
+    }
+
+    private void MoveToTrash(string path)
+    {
+        if (_recycler.IsAvailable)
+            _recycler.MoveToRecycleBin(path);
+        else
+            OrbitTrash.TrashFile(path, string.IsNullOrWhiteSpace(_config.DownloadDirectory)
+                ? Path.GetDirectoryName(path)!
+                : _config.DownloadDirectory);
     }
 
     /// <summary>
@@ -61,6 +85,7 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
     {
         int filesDeleted = 0, libEntriesRemoved = 0, playlistTracksReset = 0, analysisCleaned = 0;
         var errors = new List<string>();
+        var @fixed = new List<CorruptFileScanEntry>();
 
         // Hop off the calling thread immediately — this method is invoked both from UI-bound
         // ReactiveCommands and, since today, automatically right after an integrity scan finds
@@ -78,12 +103,16 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
 
             try
             {
-                // 1 — Delete file from disk (only if it actually exists)
+                // A file nobody could check isn't known to be damaged.
+                if (entry.Status is CorruptionStatus.Unknown or CorruptionStatus.Clean)
+                    throw new InvalidOperationException("not known to be damaged; the file was kept.");
+
+                // 1 — Move the file to the Recycle Bin (only if it actually exists)
                 if (!entry.IsMissing && File.Exists(entry.FilePath))
                 {
-                    File.Delete(entry.FilePath);
+                    MoveToTrash(entry.FilePath);
                     filesDeleted++;
-                    _logger.LogInformation("[Remediation] Deleted corrupt file: {File}", entry.FilePath);
+                    _logger.LogInformation("[Remediation] Moved damaged file to the trash: {File}", entry.FilePath);
                 }
 
                 await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -144,6 +173,7 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
                 // Workstation) to drop it, so a stale waveform/BPM/cue display can't linger on
                 // screen after the underlying row is gone.
                 _eventBus.Publish(new LibraryEntryDeletedEvent(entry.Hash));
+                @fixed.Add(entry);
             }
             catch (OperationCanceledException)
             {
@@ -157,6 +187,20 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
             }
         }
 
+        int queued = 0;
+        if (@fixed.Count > 0)
+        {
+            try
+            {
+                queued = await _redownload(@fixed).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[Remediation] Could not queue {Count} track(s) for download", @fixed.Count);
+                errors.Add($"Could not queue the downloads: {ex.Message}");
+            }
+        }
+
         _logger.LogInformation(
             "[Remediation] Complete — FilesDeleted:{FD} LibEntriesRemoved:{LE} PlaylistTracksReset:{PT} AnalysisCleaned:{AC}",
             filesDeleted, libEntriesRemoved, playlistTracksReset, analysisCleaned);
@@ -167,7 +211,8 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
             LibEntriesRemoved:    libEntriesRemoved,
             PlaylistTracksReset:  playlistTracksReset,
             AnalysisCleaned:      analysisCleaned,
-            Errors:               errors);
+            Errors:               errors,
+            Queued:               queued);
     }
 }
 
@@ -177,11 +222,11 @@ public record RemediationResult(
     int LibEntriesRemoved,
     int PlaylistTracksReset,
     int AnalysisCleaned,
-    IReadOnlyList<string> Errors)
+    IReadOnlyList<string> Errors,
+    int Queued = 0)
 {
     public bool HasErrors => Errors.Count > 0;
     public string Summary =>
-        $"Fixed {Processed - Errors.Count}/{Processed}: " +
-        $"{FilesDeleted} files deleted, {PlaylistTracksReset} tracks re-queued for download" +
-        (HasErrors ? $", {Errors.Count} errors" : string.Empty);
+        $"{FilesDeleted} damaged file(s) moved to the trash, {Queued} track(s) queued for download" +
+        (HasErrors ? $" · {Errors.Count} problem(s): {Errors[0]}" : string.Empty);
 }

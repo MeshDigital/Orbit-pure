@@ -99,6 +99,56 @@ public partial class DownloadManager
         });
     }
 
+    /// <summary>
+    /// Queues a fresh copy for tracks whose damaged or missing file was just taken out of the
+    /// library. Tracks that are in a playlist reuse that row; the rest get a project of their own,
+    /// because only project tracks can be downloaded.
+    /// </summary>
+    public async Task<int> RedownloadAsync(IReadOnlyList<CorruptFileScanEntry> entries)
+    {
+        var wanted = entries.Select(e => e.Hash).ToHashSet(StringComparer.Ordinal);
+        var rows = (await _libraryService.GetAllPlaylistTracksAsync())
+            .Where(t => t.TrackUniqueHash is { } hash && wanted.Contains(hash))
+            .GroupBy(t => t.TrackUniqueHash, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .ToList();
+
+        if (rows.Count > 0)
+        {
+            foreach (var row in rows)
+            {
+                CancelTrack(row.TrackUniqueHash); // a finished download of this session would be skipped
+                row.Priority = 0;
+                row.Status = TrackStatus.Missing;
+                row.ResolvedFilePath = string.Empty;
+                row.IsClearedFromDownloadCenter = false;
+            }
+            await _libraryService.SavePlaylistTracksAsync(rows);
+            await Task.Delay(100); // let the cancellations land, as Force Redownload does
+            await QueueTracksAsync(rows);
+        }
+
+        var inPlaylist = rows.Select(r => r.TrackUniqueHash).ToHashSet(StringComparer.Ordinal);
+        var libraryOnly = entries
+            .Where(e => !inPlaylist.Contains(e.Hash) && !string.IsNullOrWhiteSpace(e.Artist) && !string.IsNullOrWhiteSpace(e.Title))
+            .ToList();
+        if (libraryOnly.Count == 0) return rows.Count;
+
+        var job = new PlaylistJob
+        {
+            Id = Guid.NewGuid(),
+            SourceTitle = $"Replacements {DateTime.Now:yyyy-MM-dd HH:mm}",
+            SourceType = "Replacement",
+            DestinationFolder = string.Empty,
+            CreatedAt = DateTime.UtcNow,
+            DateUpdated = DateTime.UtcNow,
+        };
+        foreach (var e in libraryOnly)
+            job.OriginalTracks.Add(new Track { Artist = e.Artist, Title = e.Title });
+        var result = await QueueProject(job, userInitiated: true);
+        return rows.Count + result.QueuedForDownload;
+    }
+
     private void OnUpgradeAvailable(UpgradeAvailableEvent e)
     {
         // For now just log, could trigger a notification in future

@@ -410,6 +410,9 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     /// </summary>
     public ReactiveCommand<AnalysisTrackItem, Unit> RemediateTrackCommand { get; private set; } = null!;
 
+    /// <summary>Replaces one file from the integrity list, including playable ones with glitches.</summary>
+    public ReactiveCommand<CorruptFileScanEntry, Unit> RedownloadIssueCommand { get; private set; } = null!;
+
     /// <summary>Same as <see cref="RemediateTrackCommand"/>, applied to every currently-flagged corrupt track at once.</summary>
     public ReactiveCommand<Unit, Unit> RemediateAllIncompleteCorruptCommand { get; private set; } = null!;
 
@@ -445,12 +448,17 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             this.RaisePropertyChanged(nameof(ShowIntegrityPanel));
             this.RaisePropertyChanged(nameof(CorruptIssueCount));
             this.RaisePropertyChanged(nameof(MissingIssueCount));
+            this.RaisePropertyChanged(nameof(GlitchIssueCount));
+            this.RaisePropertyChanged(nameof(HasCorruptAndMissing));
             this.RaisePropertyChanged(nameof(CanRemediate));
         }
     }
 
     public bool HasScanIssues   => _scanIssues.Count > 0;
-    public int  CorruptIssueCount  => _scanIssues.Count(e => !e.IsMissing);
+    public int  CorruptIssueCount  => _scanIssues.Count(e => e.IsCorrupt);
+    /// <summary>Playable files with a few bad frames. Only replaced one by one, never by a "fix all".</summary>
+    public int  GlitchIssueCount   => _scanIssues.Count(e => e.IsWarning);
+    public bool HasCorruptAndMissing => CorruptIssueCount > 0 && MissingIssueCount > 0;
     public int  MissingIssueCount  => _scanIssues.Count(e => e.IsMissing);
     public bool CanRemediate    => HasScanIssues && !_isRemediating && _remediationService is not null;
 
@@ -566,17 +574,19 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
 
         var canRemediate = this.WhenAnyValue(x => x.CanRemediate);
         FixAllIssuesCommand = ReactiveCommand.CreateFromTask(
-            () => RemediateAsync(_scanIssues), canRemediate);
+            () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsCorrupt || e.IsMissing).ToList()), canRemediate);
         FixCorruptCommand = ReactiveCommand.CreateFromTask(
-            () => RemediateAsync(_scanIssues.Where(e => !e.IsMissing).ToList()), canRemediate);
+            () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsCorrupt).ToList()), canRemediate);
         FixMissingCommand = ReactiveCommand.CreateFromTask(
-            () => RemediateAsync(_scanIssues.Where(e => e.IsMissing).ToList()), canRemediate);
+            () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsMissing).ToList()), canRemediate);
+        RedownloadIssueCommand = ReactiveCommand.CreateFromTask<CorruptFileScanEntry>(
+            entry => ConfirmAndRemediateAsync(new[] { entry }), canRemediate);
 
         var canRemediateFlaggedTrack = this.WhenAnyValue(x => x.CanRemediateFlaggedTrack);
         RemediateTrackCommand = ReactiveCommand.CreateFromTask<AnalysisTrackItem>(
-            track => RemediateAsync(new[] { BuildScanEntry(track) }), canRemediateFlaggedTrack);
+            track => ConfirmAndRemediateAsync(new[] { BuildScanEntry(track) }), canRemediateFlaggedTrack);
         RemediateAllIncompleteCorruptCommand = ReactiveCommand.CreateFromTask(
-            () => RemediateAsync(IncompleteAnalysisTracks.Where(t => t.IsLikelyCorruptFile).Select(BuildScanEntry).ToList()),
+            () => ConfirmAndRemediateAsync(IncompleteAnalysisTracks.Where(t => t.IsLikelyCorruptFile).Select(BuildScanEntry).ToList()),
             canRemediateFlaggedTrack);
 
         // Keep all computed dashboard metrics in sync as the collections change.

@@ -700,6 +700,7 @@ public partial class AnalysisPageViewModel
             LibraryLoadErrorMessage = null;
             ApplyFilter();
             RefreshComputedState();
+            if (ScanIssues.Count == 0) _ = LoadKnownIssuesAsync();
         }
         catch (Exception ex)
         {

@@ -313,11 +313,13 @@ public class AnalysisQueueService : IDisposable
 
             // Corruption pre-check: fast FFmpeg probe + TagLib + NAudio frame scan.
             // Fatal = block analysis entirely. Warning = log and continue.
+            var (fileStatus, fileDetails) = (Data.Entities.CorruptionStatus.Unknown, (string?)null);
             if (_corruptionScanner is not null)
             {
                 PublishProgress(evt.TrackGlobalId, "Checking file integrity…", 5);
                 var (corruptionStatus, corruptionDetails) = await _corruptionScanner
                     .ScanAsync(filePath, CancellationToken.None).ConfigureAwait(false);
+                (fileStatus, fileDetails) = (corruptionStatus, corruptionDetails);
 
                 if (corruptionStatus == Data.Entities.CorruptionStatus.Fatal)
                 {
@@ -328,6 +330,7 @@ public class AnalysisQueueService : IDisposable
                     var msg = $"Corrupt file detected during analysis: {corruptionDetails}";
                     _logger.LogWarning("[AnalysisQueue] {Hash} — {Msg}", evt.TrackGlobalId, msg);
                     PublishProgress(evt.TrackGlobalId, "File corrupt", 100);
+                    await SaveFileStatusAsync(evt.TrackGlobalId, fileStatus, fileDetails).ConfigureAwait(false);
                     await UpdateTrackAnalysisStatusAsync(evt.TrackGlobalId, AnalysisStatus.Failed, msg).ConfigureAwait(false);
                     _eventBus.Publish(new TrackAnalysisFailedEvent(evt.TrackGlobalId, msg));
                     _eventBus.Publish(new TrackAnalysisCompletedEvent(evt.TrackGlobalId, false, msg));
@@ -387,6 +390,8 @@ public class AnalysisQueueService : IDisposable
                     throw new InvalidOperationException(
                         "Cue generation produced no cue points. Ensure BPM, duration and structure are available, then retry.");
             }
+            // After the analysis, which writes the same row.
+            await SaveFileStatusAsync(evt.TrackGlobalId, fileStatus, fileDetails).ConfigureAwait(false);
             await UpdateTrackAnalysisStatusAsync(evt.TrackGlobalId, AnalysisStatus.Completed, null).ConfigureAwait(false);
             _eventBus.Publish(new TrackAnalysisUpdatedEvent(evt.TrackGlobalId, DateTime.UtcNow, analysis.Id));
 
@@ -424,6 +429,12 @@ public class AnalysisQueueService : IDisposable
             PublishStatus(_isStealthMode ? "Stealth (Low CPU)" : "Standard");
         }
     }
+
+    /// <summary>Remembers the integrity check, so the Analysis page can list damaged files without a separate scan.</summary>
+    private Task SaveFileStatusAsync(string trackGlobalId, Data.Entities.CorruptionStatus status, string? details) =>
+        status == Data.Entities.CorruptionStatus.Unknown
+            ? Task.CompletedTask
+            : LibraryCorruptionScanService.SaveResultAsync(_dbFactory, _logger, trackGlobalId, status, details, CancellationToken.None);
 
     private async Task UpdateTrackAnalysisStatusAsync(string trackGlobalId, AnalysisStatus status, string? error)
     {
