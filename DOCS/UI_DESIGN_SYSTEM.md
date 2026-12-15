@@ -217,6 +217,9 @@ back to an emoji.
 - **Panels:** a side pane is `Border.panel` with a `panel-header`. Dividers are `BrushBorder0`
   hairlines, never solid #333 lines.
 - **Density:** body text 13, metadata 11–12. Nothing below 10px except numeric badges.
+- **Two-line rows (40px):** `body` title with a `caption` line under it, 32px cover left, figures in fixed
+  columns on the right. Details that don't fit a narrow list are hidden per column, never squeezed
+  (`narrow` class in `DownloadsPage.axaml`). Row actions replace the figures on hover.
 - **Lists:** row hover is `BrushHover` and the selected row is `BrushSelected`. Use the theme
   `ListBoxItem` states and don't reinvent them.
 

@@ -49,6 +49,7 @@ public sealed class UnfindableTrackViewModel : ReactiveObject, IHubRowDisplay
     string IHubRowDisplay.Title => DisplayName;
     public string StatusLabel => "On hold";
     public string StatusDetail => $"Background search gave up after {SearchRetryCount} attempt(s). Retry puts it back in the queue.";
+    public string RowActivity => $"Searched {SearchRetryCount} times · for {PlaylistTitle}";
     public string StatusText => $"{SearchRetryCount} attempt(s) — background search gave up in {PlaylistTitle}";
     public bool IsToneWarning => true;
     public bool IsToneError => false;

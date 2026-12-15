@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels.Downloads"
              xmlns:m="clr-namespace:SLSKDONET.Models"
+             xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="SLSKDONET.Views.Avalonia.DownloadsPage"
              x:DataType="vm:DownloadCenterViewModel"
@@ -12,14 +13,16 @@
              Foreground="{StaticResource BrushText0}">
 
     <!-- Download Center. Layout contract (DOCS/UI_DESIGN_SYSTEM.md):
-         header (title + engine status left; live stats, engine toggle, settings, overflow right)
+         header (title + engine status left; engine toggle, settings, overflow right)
+         → four figures (speed, downloading, waiting, this session)
          → one toolbar (search, status segments with counts, conditional Clear, Tracks|Playlists)
          → one scrolling ledger grouped by status (Active, Queued, Playlists, Missing, Needs attention, Completed)
          → optional details panel on the right. -->
 
     <UserControl.Styles>
-        <!-- Track rows: 40px, hover tint, selected (open in details) tint. Actions and the
-             selection checkbox appear on hover so a resting list reads as plain data. -->
+        <!-- Track rows: 40px with two lines, hover tint, selected (open in details) tint. The
+             selection checkbox appears on hover; the actions then take the place of the figures on
+             the right, so they cost no width in a resting list. -->
         <Style Selector="Border.dl-row">
             <Setter Property="Height" Value="40"/>
             <Setter Property="Padding" Value="4,0,8,0"/>
@@ -35,8 +38,25 @@
         <Style Selector="Border.dl-row StackPanel.row-actions, Border.dl-group StackPanel.row-actions">
             <Setter Property="Opacity" Value="0"/>
         </Style>
-        <Style Selector="Border.dl-row:pointerover StackPanel.row-actions, Border.dl-row.inspected StackPanel.row-actions, Border.dl-group:pointerover StackPanel.row-actions">
+        <Style Selector="Border.dl-row:pointerover StackPanel.row-actions, Border.dl-group:pointerover StackPanel.row-actions">
             <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="Border.dl-row:pointerover StackPanel.row-meta, Border.dl-group:pointerover StackPanel.row-meta">
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <!-- Not enough width for everything (small window, details panel open): the quality, BPM and
+             key badges go first. They are in the details panel too. -->
+        <Style Selector="Panel.narrow Grid.row-facts">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="Border.art">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}"/>
+            <Setter Property="Background" Value="{StaticResource BrushBg3}"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style Selector="CheckBox.row-select">
             <Setter Property="MinWidth" Value="0"/>
@@ -116,10 +136,9 @@
         </Style>
         <Style Selector="TextBlock.stat-value">
             <Setter Property="FontFamily" Value="{StaticResource FontMono}"/>
-            <Setter Property="FontSize" Value="{StaticResource TextSizeH3}"/>
+            <Setter Property="FontSize" Value="{StaticResource TextSizeValue}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{StaticResource BrushText0}"/>
-            <Setter Property="HorizontalAlignment" Value="Right"/>
         </Style>
         <Style Selector="TextBlock.seg-count">
             <Setter Property="FontFamily" Value="{StaticResource FontMono}"/>
@@ -131,7 +150,8 @@
 
     <UserControl.Resources>
         <!-- ── Track row (DownloadRowViewModel) ───────────────────────────────────────────
-             [select] [dot] title · status label (tooltip = full reason) · progress · speed/size · peer · [primary] […]
+             [select] [cover] title / artist · album | speed graph or key, BPM, quality | status, progress, what is
+             happening | speed or size, peer (on hover: actions)
              Everything else lives in the context menu (right-click or …). -->
         <DataTemplate x:Key="TrackRowTemplate" x:DataType="vm:DownloadRowViewModel">
             <Border Classes="dl-row" Classes.inspected="{Binding IsInspected}" Tapped="OnRowTapped">
@@ -145,6 +165,7 @@
                         <MenuItem Header="Resume" Command="{Binding Track.ResumeCommand}" IsVisible="{Binding CanResume}"/>
                         <MenuItem Header="Retry" Command="{Binding Track.RetryCommand}" IsVisible="{Binding CanRetry}"/>
                         <MenuItem Header="Force download (ignore quality rules)" Command="{Binding Track.ForceDownloadIgnoreGuardsCommand}" IsVisible="{Binding CanForceDownload}"/>
+                        <MenuItem Header="Play" Command="{Binding Track.PlayCommand}" IsVisible="{Binding CanReveal}"/>
                         <MenuItem Header="Reveal in Explorer" Command="{Binding Track.RevealFileCommand}" IsVisible="{Binding CanReveal}"/>
                         <Separator/>
                         <MenuItem Header="Copy rejection log" Command="{Binding Track.CopyLogCommand}" IsVisible="{Binding Track.HasRejectionDetails}"/>
@@ -154,27 +175,62 @@
                         <MenuItem Header="Remove from list" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"/>
                     </ContextMenu>
                 </Border.ContextMenu>
-                <Grid ColumnDefinitions="24,16,*,140,96,80,120,Auto">
+                <Grid ColumnDefinitions="24,40,*,Auto,224,136">
                     <CheckBox Grid.Column="0" Classes="row-select" IsChecked="{Binding Track.IsSelected}" ToolTip.Tip="Select for bulk actions"/>
-                    <Ellipse Grid.Column="1" Classes="status-dot"
-                             Classes.accent="{Binding IsToneAccent}" Classes.info="{Binding IsToneInfo}"
-                             Classes.success="{Binding IsToneSuccess}" Classes.warning="{Binding IsToneWarning}"
-                             Classes.error="{Binding IsToneError}"/>
-                    <TextBlock Grid.Column="2" Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" Margin="0,0,12,0" ToolTip.Tip="{Binding Title}"/>
-                    <TextBlock Grid.Column="3" Classes="caption" Classes.error="{Binding IsToneError}"
-                               Text="{Binding StatusLabel}" ToolTip.Tip="{Binding StatusDetail}"
-                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <ProgressBar Grid.Column="4" Classes="meter" Value="{Binding Progress}" Maximum="1"
-                                 IsVisible="{Binding IsProgressVisible}" Margin="0,0,12,0"/>
-                    <Panel Grid.Column="5">
+                    <Border Classes="art" Grid.Column="1">
+                        <Panel>
+                            <PathIcon Data="{StaticResource icon_music}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                      Foreground="{StaticResource BrushText3}"/>
+                            <Image Source="{Binding Track.Artwork.Image}" Stretch="UniformToFill"/>
+                        </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip.Tip="{Binding Title}">
+                        <TextBlock Classes="body" Text="{Binding Track.TrackTitle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Classes="caption" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <!-- Speed graph while it arrives, then length, key, tempo and quality, in columns -->
+                    <Grid Grid.Column="3" Classes="row-facts" ColumnDefinitions="72,48,40,56,104" Margin="0,0,16,0" VerticalAlignment="Center">
+                        <controls:SparklineControl Width="64" Height="20" Minimum="0" HorizontalAlignment="Left"
+                                                   Values="{Binding Track.SpeedHistory}" IsVisible="{Binding IsSpeedVisible}"
+                                                   LineBrush="{StaticResource BrushAccent}" FillBrush="{StaticResource BrushAccentSubtle}"
+                                                   ToolTip.Tip="Speed of this download"/>
+                        <TextBlock Grid.Column="1" Classes="num" Text="{Binding DurationText}" HorizontalAlignment="Right" ToolTip.Tip="Length"/>
+                        <TextBlock Grid.Column="2" Classes="num" Text="{Binding KeyText}" IsVisible="{Binding HasKey}" HorizontalAlignment="Right" ToolTip.Tip="Key"/>
+                        <TextBlock Grid.Column="3" Classes="num" Text="{Binding BpmText}" IsVisible="{Binding HasBpm}" HorizontalAlignment="Right" ToolTip.Tip="BPM"/>
+                        <Border Grid.Column="4" Classes="fact" Classes.warning="{Binding IsQualityDoubtful}" IsVisible="{Binding HasQuality}" HorizontalAlignment="Right"
+                                ToolTip.Tip="Format, and bit depth / sample rate or bitrate"><TextBlock Text="{Binding Quality}"/></Border>
+                    </Grid>
+
+                    <!-- What is happening -->
+                    <Grid Grid.Column="4" RowDefinitions="Auto,Auto" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <Grid ColumnDefinitions="16,*,Auto">
+                            <Ellipse Classes="status-dot" HorizontalAlignment="Left" ToolTip.Tip="{Binding StatusLabel}"
+                                     Classes.accent="{Binding IsToneAccent}" Classes.info="{Binding IsToneInfo}"
+                                     Classes.success="{Binding IsToneSuccess}" Classes.warning="{Binding IsToneWarning}"
+                                     Classes.error="{Binding IsToneError}"/>
+                            <TextBlock Grid.Column="1" Classes="body-sm" Classes.error="{Binding IsToneError}" Text="{Binding Headline}"
+                                       ToolTip.Tip="{Binding StatusDetail}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Column="2" Classes="num" Margin="8,0,0,0" Text="{Binding Percent}"/>
+                        </Grid>
+                        <ProgressBar Grid.Row="1" Classes="meter" Value="{Binding Progress}" Maximum="1" IsVisible="{Binding IsProgressVisible}" Margin="16,4,0,0"/>
+                        <TextBlock Grid.Row="1" Classes="caption" Classes.warning="{Binding IsQualityDoubtful}" Text="{Binding Activity}"
+                                   IsVisible="{Binding !IsProgressVisible}" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" ToolTip.Tip="{Binding Activity}"/>
+                    </Grid>
+
+                    <!-- How fast or how big, and from whom. On hover: the actions -->
+                    <StackPanel Grid.Column="5" Classes="row-meta" VerticalAlignment="Center">
                         <TextBlock Classes="num" Text="{Binding SpeedSummary}" IsVisible="{Binding IsSpeedVisible}" HorizontalAlignment="Right"/>
-                        <TextBlock Classes="num" Text="{Binding SizeDisplay}" HorizontalAlignment="Right"/>
-                    </Panel>
-                    <TextBlock Grid.Column="6" Classes="num" Text="{Binding PeerSummary}" Foreground="{StaticResource BrushText2}"
-                               TextTrimming="CharacterEllipsis" Margin="12,0,0,0" ToolTip.Tip="{Binding PeerSummary}"/>
-                    <StackPanel Grid.Column="7" Classes="row-actions" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" VerticalAlignment="Center">
-                        <Button Classes="ghost small" Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryAction}" MinWidth="64"/>
+                        <TextBlock Classes="num" Text="{Binding SizeDisplay}" HorizontalAlignment="Right"
+                                   IsVisible="{Binding SizeDisplay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        <TextBlock Classes="caption" Text="{Binding Source}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding Source, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="5" Classes="row-actions" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Button Classes="icon small" Command="{Binding Track.PlayCommand}" IsVisible="{Binding CanReveal}" ToolTip.Tip="Play">
+                            <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                        </Button>
+                        <Button Classes="ghost small" Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryAction}"/>
                         <Button Classes="icon small" Click="OnOpenContextMenuClick" ToolTip.Tip="More actions">
                             <PathIcon Data="{StaticResource icon_more}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
                         </Button>
@@ -186,16 +242,23 @@
         <!-- ── On-hold row (UnfindableTrackViewModel): persisted, so no live track behind it ── -->
         <DataTemplate x:Key="OnHoldRowTemplate" x:DataType="vm:UnfindableTrackViewModel">
             <Border Classes="dl-row">
-                <Grid ColumnDefinitions="24,16,*,140,200,Auto">
-                    <Ellipse Grid.Column="1" Classes="status-dot warning"/>
-                    <TextBlock Grid.Column="2" Classes="body" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" Margin="0,0,12,0" ToolTip.Tip="{Binding DisplayName}"/>
-                    <TextBlock Grid.Column="3" Classes="caption" Text="{Binding StatusLabel}" ToolTip.Tip="{Binding StatusDetail}"
-                               VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock Grid.Column="4" Classes="caption muted" Text="{Binding PlaylistTitle}" TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" ToolTip.Tip="{Binding PlaylistTitle}"/>
-                    <Button Grid.Column="5" Classes="ghost small" Content="{Binding PrimaryActionLabel}" Command="{Binding RetryCommand}"
-                            MinWidth="64" Margin="8,0,0,0" ToolTip.Tip="Put it back in the download queue"/>
+                <Grid ColumnDefinitions="24,40,*,224,136">
+                    <Border Grid.Column="1" Classes="art">
+                        <PathIcon Data="{StaticResource icon_history}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                  Foreground="{StaticResource BrushText3}"/>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip.Tip="{Binding DisplayName}">
+                        <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Classes="caption" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <Grid Grid.Column="3" ColumnDefinitions="16,*" RowDefinitions="Auto,Auto" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <Ellipse Classes="status-dot warning" HorizontalAlignment="Left"/>
+                        <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding StatusLabel}" ToolTip.Tip="{Binding StatusDetail}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="{Binding RowActivity}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding RowActivity}"/>
+                    </Grid>
+                    <Button Grid.Column="4" Classes="ghost small" Content="{Binding PrimaryActionLabel}" Command="{Binding RetryCommand}"
+                            HorizontalAlignment="Right" ToolTip.Tip="Put it back in the download queue"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -225,8 +288,8 @@
                             <MenuItem Header="Cancel playlist downloads" Command="{Binding CancelCommand}"/>
                         </ContextMenu>
                     </Border.ContextMenu>
-                    <Grid ColumnDefinitions="24,28,*,Auto,180,120,44,Auto">
-                        <Border Grid.Column="0" Background="Transparent" Cursor="SizeAll" ToolTip.Tip="Drag to reorder"
+                    <Grid ColumnDefinitions="24,28,40,*,Auto,224,136">
+                        <Border Grid.Column="0" Background="Transparent" Cursor="SizeAll" ToolTip.Tip="Drag to change what downloads first"
                                 PointerPressed="OnGroupDragHandlePointerPressed">
                             <PathIcon Data="{StaticResource icon_drag}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                       Foreground="{StaticResource BrushText3}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -234,12 +297,18 @@
                         <ToggleButton Grid.Column="1" Classes="disclosure" IsChecked="{Binding IsExpanded}" ToolTip.Tip="Show tracks">
                             <PathIcon Data="{StaticResource icon_chevron_down}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
                         </ToggleButton>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,12,0">
-                            <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
-                                       MaxWidth="360" ToolTip.Tip="{Binding Title}"/>
-                            <TextBlock Classes="caption" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+                        <Border Classes="art" Grid.Column="2">
+                            <Panel>
+                                <PathIcon Data="{StaticResource icon_music}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                          Foreground="{StaticResource BrushText3}"/>
+                                <Image Source="{Binding Artwork.Image}" Stretch="UniformToFill"/>
+                            </Panel>
+                        </Border>
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                            <TextBlock Classes="caption" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0"
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,16,0"
                                     IsVisible="{Binding IsPriorityBadgeVisible}">
                             <PathIcon Data="{StaticResource icon_target}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
                                       Foreground="{StaticResource BrushAccent}" IsVisible="{Binding IsFocused}"
@@ -248,11 +317,16 @@
                                        Classes.error="{Binding IsCritical}" Classes.warning="{Binding IsHighPriority}"
                                        Classes.muted="{Binding IsLowPriority}" ToolTip.Tip="Playlist priority (change it from the … menu)"/>
                         </StackPanel>
-                        <TextBlock Grid.Column="4" Classes="caption" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center" Margin="0,0,12,0" ToolTip.Tip="{Binding StatusText}"/>
-                        <ProgressBar Grid.Column="5" Classes="meter" Value="{Binding TotalProgress}" Maximum="100"/>
-                        <TextBlock Grid.Column="6" Classes="num" Text="{Binding TotalProgress, StringFormat='{}{0:F0}%'}" HorizontalAlignment="Right"/>
-                        <StackPanel Grid.Column="7" Classes="row-actions" Orientation="Horizontal" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Grid Grid.Column="5" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" VerticalAlignment="Center" Margin="0,0,16,0"
+                              ToolTip.Tip="How much of this playlist is in your library">
+                            <TextBlock Classes="num" Text="{Binding ProgressText}"/>
+                            <TextBlock Grid.Column="1" Classes="num" Text="{Binding TotalProgress, StringFormat='{}{0:F0}%'}"/>
+                            <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="meter" Value="{Binding TotalProgress}" Maximum="100" Margin="0,4,0,0"/>
+                        </Grid>
+                        <StackPanel Grid.Column="6" Classes="row-meta" VerticalAlignment="Center">
+                            <TextBlock Classes="num" Text="{Binding SpeedText}" HorizontalAlignment="Right"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="6" Classes="row-actions" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button Classes="icon small" Command="{Binding ResumeCommand}" ToolTip.Tip="Resume playlist">
                                 <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
                             </Button>
@@ -273,25 +347,33 @@
         <!-- ── Playlist with missing tracks ─────────────────────────────────────────────── -->
         <DataTemplate x:Key="MissingPlaylistTemplate" x:DataType="vm:MissingPlaylistSummaryViewModel">
             <Border Classes="dl-row">
-                <Grid ColumnDefinitions="40,*,Auto,Auto,Auto">
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="420" ToolTip.Tip="{Binding Title}"/>
-                        <TextBlock Classes="num" Text="{Binding CountDisplay}" Foreground="{StaticResource BrushText2}"/>
+                <Grid ColumnDefinitions="24,40,*,Auto,224,Auto,Auto">
+                    <Border Grid.Column="1" Classes="art">
+                        <PathIcon Data="{StaticResource icon_queue}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                  Foreground="{StaticResource BrushText3}"/>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                        <TextBlock Classes="caption" Text="{Binding CountDisplay}"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Classes="caption success" Text="Queued" IsVisible="{Binding IsQueued}"
-                               VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <TextBlock Grid.Column="2" Classes="caption warning" Text="Queueing…" IsVisible="{Binding IsStarting}"
-                               VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Button Grid.Column="3" Classes="ghost small" Content="Priority start" Command="{Binding StartHighPriorityCommand}"
+                    <TextBlock Grid.Column="3" Classes="caption success" Text="Queued" IsVisible="{Binding IsQueued}"
+                               VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Grid.Column="3" Classes="caption warning" Text="Queueing…" IsVisible="{Binding IsStarting}"
+                               VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <Grid Grid.Column="4" ColumnDefinitions="*,44" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip.Tip="How much of this playlist is in your library">
+                        <ProgressBar Classes="meter neutral" Value="{Binding Completeness, Mode=OneWay}" Maximum="1"/>
+                        <TextBlock Grid.Column="1" Classes="num" Text="{Binding CompletenessText}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <Button Grid.Column="5" Classes="ghost small" Content="Priority start" Command="{Binding StartHighPriorityCommand}"
                             IsEnabled="{Binding !IsStarting}" ToolTip.Tip="Queue the missing tracks ahead of everything else"/>
-                    <Button Grid.Column="4" Classes="secondary small" Content="Start" Command="{Binding StartCommand}"
+                    <Button Grid.Column="6" Classes="secondary small" Content="Start" Command="{Binding StartCommand}"
                             IsEnabled="{Binding !IsStarting}" Margin="4,0,0,0" ToolTip.Tip="Queue the missing tracks"/>
                 </Grid>
             </Border>
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
 
         <!-- ═══ Header ═══════════════════════════════════════════════════════════════════ -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,24,12">
@@ -310,26 +392,6 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                <!-- Live engine pulse. Per-status counts live on the filter segments below. -->
-                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                    <StackPanel ToolTip.Tip="Combined download speed">
-                        <TextBlock Classes="stat-value" Text="{Binding GlobalSpeed}"/>
-                        <TextBlock Classes="caption" Text="speed" HorizontalAlignment="Right"/>
-                    </StackPanel>
-                    <StackPanel ToolTip.Tip="Downloads in progress / concurrent download limit">
-                        <TextBlock Classes="stat-value">
-                            <Run Text="{Binding DownloadingCount}"/><Run Text="/" Foreground="{StaticResource BrushText2}"/><Run Text="{Binding MaxConcurrentDownloads}" Foreground="{StaticResource BrushText2}"/>
-                        </TextBlock>
-                        <TextBlock Classes="caption" Text="slots" HorizontalAlignment="Right"/>
-                    </StackPanel>
-                    <StackPanel ToolTip.Tip="Tracks being searched for on Soulseek">
-                        <TextBlock Classes="stat-value" Text="{Binding SearchingCount}"/>
-                        <TextBlock Classes="caption" Text="searching" HorizontalAlignment="Right"/>
-                    </StackPanel>
-                </StackPanel>
-
-                <Border Classes="divider vertical" Height="32"/>
-
                 <!-- One engine toggle: Start (stopped) / Resume (paused) / Pause (running) -->
                 <Panel VerticalAlignment="Center">
                     <Button Classes="primary" Command="{Binding StartEngineCommand}" IsVisible="{Binding IsEngineStopped}"
@@ -433,8 +495,46 @@
             </StackPanel>
         </Grid>
 
+        <!-- ═══ The four figures ═══════════════════════════════════════════════════════════ -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" Margin="20,0,20,8" IsVisible="{Binding IsOverviewVisible}">
+            <Border Classes="card" Margin="4,0" ToolTip.Tip="Combined download speed over the last two minutes">
+                <Grid ColumnDefinitions="Auto,*">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="SPEED"/>
+                        <TextBlock Classes="stat-value" Text="{Binding Overview.Speed}"/>
+                        <TextBlock Classes="caption" Text="{Binding Overview.Peak}"/>
+                    </StackPanel>
+                    <controls:SparklineControl Grid.Column="1" Margin="16,4,0,0" Minimum="0" Values="{Binding Overview.SpeedHistory}"
+                                               LineBrush="{StaticResource BrushAccent}" FillBrush="{StaticResource BrushAccentSubtle}"/>
+                </Grid>
+            </Border>
+            <Border Grid.Column="1" Classes="card" Margin="4,0" ToolTip.Tip="Downloads in progress, out of how many may run at once (change it under the gear)">
+                <StackPanel>
+                    <TextBlock Classes="section" Text="DOWNLOADING"/>
+                    <TextBlock Classes="stat-value" Text="{Binding Overview.Slots}"/>
+                    <ProgressBar Classes="meter" Value="{Binding Overview.SlotsUsed, Mode=OneWay}" Maximum="1" Margin="0,4"/>
+                    <TextBlock Classes="caption" Text="{Binding Overview.Activity}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="card" Margin="4,0" ToolTip.Tip="Tracks that will start by themselves. Paused ones are not counted.">
+                <StackPanel>
+                    <TextBlock Classes="section" Text="WAITING"/>
+                    <TextBlock Classes="stat-value" Text="{Binding Overview.Waiting}"/>
+                    <TextBlock Classes="caption" Text="{Binding Overview.TimeLeft}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Classes="card" Margin="4,0" ToolTip.Tip="Downloads that ended since ORBIT started">
+                <StackPanel>
+                    <TextBlock Classes="section" Text="THIS SESSION"/>
+                    <TextBlock Classes="stat-value" Text="{Binding Overview.Downloaded}"/>
+                    <ProgressBar Classes="meter success" Value="{Binding Overview.SuccessRate, Mode=OneWay}" Maximum="1" Margin="0,4" IsVisible="{Binding Overview.HasOutcome}"/>
+                    <TextBlock Classes="caption" Text="{Binding Overview.Outcome}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <!-- ═══ Toolbar: search · status segments · Clear · view mode ═══════════════════════ -->
-        <Border Grid.Row="1" Classes="toolbar" Padding="24,6" IsVisible="{Binding !HasSelection}">
+        <Border Grid.Row="2" Classes="toolbar" Padding="24,6" IsVisible="{Binding !HasSelection}">
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
                 <TextBox Grid.Column="0" Classes="search" Width="240" Text="{Binding SearchText, Mode=TwoWay}"
                          Watermark="Filter by artist or title" VerticalAlignment="Center"/>
@@ -490,7 +590,7 @@
         </Border>
 
         <!-- Bulk selection bar replaces the toolbar while rows are ticked -->
-        <Border Grid.Row="1" Classes="toolbar" Padding="24,6" Background="{StaticResource BrushAccentSubtle}" IsVisible="{Binding HasSelection}">
+        <Border Grid.Row="2" Classes="toolbar" Padding="24,6" Background="{StaticResource BrushAccentSubtle}" IsVisible="{Binding HasSelection}">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                 <TextBlock Grid.Column="0" Classes="body" FontWeight="SemiBold" VerticalAlignment="Center"
                            Text="{Binding SelectedItems.Count, StringFormat='{}{0} selected'}"/>
@@ -516,7 +616,7 @@
         </Border>
 
         <!-- ═══ Status banner (info / error) ════════════════════════════════════════════════ -->
-        <Border Grid.Row="2" Classes="status-banner" Classes.error="{Binding IsGlobalStatusError}"
+        <Border Grid.Row="3" Classes="status-banner" Classes.error="{Binding IsGlobalStatusError}"
                 Margin="24,8,24,0" IsVisible="{Binding IsGlobalStatusBannerVisible}">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <PathIcon Grid.Column="0" Data="{StaticResource icon_info}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
@@ -532,8 +632,8 @@
         </Border>
 
         <!-- ═══ Ledger + details panel ══════════════════════════════════════════════════════ -->
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
-            <Panel Grid.Column="0">
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
+            <Panel Grid.Column="0" SizeChanged="OnLedgerSizeChanged">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="24" Margin="24,12,24,24">
 
@@ -554,10 +654,11 @@
                                 <ItemsRepeater ItemsSource="{Binding ByPeerGroups}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PeerLaneViewModel">
-                                            <Grid ColumnDefinitions="*,80,80" Height="28" Margin="4,0">
+                                            <Grid ColumnDefinitions="200,240,88,88,*" Height="28" Margin="4,0">
                                                 <TextBlock Classes="num" Text="{Binding PeerName}" Foreground="{StaticResource BrushText0}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="1" Classes="caption" Text="{Binding TrackCountDisplay}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-                                                <TextBlock Grid.Column="2" Classes="num" Text="{Binding SpeedDisplay}" HorizontalAlignment="Right"/>
+                                                <ProgressBar Grid.Column="1" Classes="meter" Value="{Binding Share, Mode=OneWay}" Maximum="1" ToolTip.Tip="Part of your total speed"/>
+                                                <TextBlock Grid.Column="2" Classes="caption" Text="{Binding TrackCountDisplay}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                                <TextBlock Grid.Column="3" Classes="num" Text="{Binding SpeedDisplay}" HorizontalAlignment="Right"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
@@ -571,6 +672,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="8" Margin="4,0">
                                 <TextBlock Classes="section" Text="QUEUED"/>
                                 <TextBlock Classes="seg-count" Text="{Binding HubQueuedRows.Count}"/>
+                                <TextBlock Classes="caption muted" Text="Next to start first"/>
                             </StackPanel>
                             <ItemsRepeater ItemsSource="{Binding HubQueuedRows}" ItemTemplate="{StaticResource TrackRowTemplate}"/>
                         </StackPanel>
@@ -580,7 +682,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="8" Margin="4,0">
                                 <TextBlock Classes="section" Text="PLAYLISTS"/>
                                 <TextBlock Classes="seg-count" Text="{Binding ActiveGroups.Count}"/>
-                                <TextBlock Classes="caption muted" Text="Drag to reorder. Right-click for priority."/>
+                                <TextBlock Classes="caption muted" Text="Downloads start from the top. Drag to change the order, right-click for priority."/>
                             </StackPanel>
                             <ItemsRepeater ItemsSource="{Binding ActiveGroups}" ItemTemplate="{StaticResource GroupTemplate}"/>
                         </StackPanel>
@@ -691,7 +793,7 @@
             </Panel>
 
             <!-- Details panel for the row last clicked -->
-            <Border Grid.Column="1" Classes="panel" Width="300" BorderThickness="1,0,0,0"
+            <Border Grid.Column="1" Classes="panel" Width="320" BorderThickness="1,0,0,0"
                     IsVisible="{Binding SelectedHubRow, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <Grid RowDefinitions="Auto,*">
                     <Border Grid.Row="0" Classes="panel-header">
@@ -706,25 +808,68 @@
                     <Grid Grid.Row="1" RowDefinitions="*,Auto" x:DataType="vm:DownloadRowViewModel" DataContext="{Binding SelectedHubRow}">
                         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="16" Margin="16,12">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <Border Classes="art" Width="72" Height="72" VerticalAlignment="Top" Margin="0,0,12,0">
+                                        <Panel>
+                                            <PathIcon Data="{StaticResource icon_music}" Width="{StaticResource IconSizeXl}" Height="{StaticResource IconSizeXl}"
+                                                      Foreground="{StaticResource BrushText3}"/>
+                                            <Image Source="{Binding Track.Artwork.Image}" Stretch="UniformToFill"/>
+                                        </Panel>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Classes="h3" Text="{Binding Track.TrackTitle}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Classes="caption" Text="{Binding Subtitle}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <WrapPanel>
+                                    <Border Classes="fact" Classes.warning="{Binding IsQualityDoubtful}" IsVisible="{Binding HasQuality}" Margin="0,0,4,0"><TextBlock Text="{Binding Quality}"/></Border>
+                                    <Border Classes="fact" IsVisible="{Binding HasBpm}" Margin="0,0,4,0"><TextBlock Text="{Binding BpmText}"/></Border>
+                                    <Border Classes="fact" IsVisible="{Binding HasKey}" Margin="0,0,4,0"><TextBlock Text="{Binding KeyText}"/></Border>
+                                    <Border Classes="fact" IsVisible="{Binding HasDuration}"><TextBlock Text="{Binding DurationText}"/></Border>
+                                </WrapPanel>
+
                                 <StackPanel Spacing="4">
-                                    <TextBlock Classes="h3" Text="{Binding Title}" TextWrapping="Wrap"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Ellipse Classes="status-dot"
+                                    <Grid ColumnDefinitions="16,*,Auto">
+                                        <Ellipse Classes="status-dot" HorizontalAlignment="Left"
                                                  Classes.accent="{Binding IsToneAccent}" Classes.info="{Binding IsToneInfo}"
                                                  Classes.success="{Binding IsToneSuccess}" Classes.warning="{Binding IsToneWarning}"
                                                  Classes.error="{Binding IsToneError}"/>
-                                        <TextBlock Classes="body-sm" Text="{Binding StatusLabel}"/>
-                                    </StackPanel>
-                                    <ProgressBar Classes="meter" Value="{Binding Progress}" Maximum="1" IsVisible="{Binding IsProgressVisible}" Margin="0,4,0,0"/>
+                                        <TextBlock Grid.Column="1" Classes="body" FontWeight="SemiBold" Text="{Binding StatusLabel}"/>
+                                        <TextBlock Grid.Column="2" Classes="num" Text="{Binding Percent}"/>
+                                    </Grid>
+                                    <ProgressBar Classes="meter thick" Value="{Binding Progress}" Maximum="1" IsVisible="{Binding IsProgressVisible}"/>
+                                    <TextBlock Classes="caption" Text="{Binding Activity}" TextWrapping="Wrap" IsVisible="{Binding IsActivityInDetails}"/>
+                                    <Border Classes="inset" Padding="0,4,0,0" Margin="0,4,0,0" IsVisible="{Binding IsSpeedVisible}">
+                                        <controls:SparklineControl Height="48" Minimum="0" Values="{Binding Track.SpeedHistory}"
+                                                                   LineBrush="{StaticResource BrushAccent}" FillBrush="{StaticResource BrushAccentSubtle}"/>
+                                    </Border>
                                 </StackPanel>
+
+                                <!-- The spectral check: is this "lossless" file the real thing? -->
+                                <Border Classes="callout" IsVisible="{Binding IsQualityConfirmed}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <PathIcon Data="{StaticResource icon_check}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" Foreground="{StaticResource BrushSuccess}"/>
+                                        <TextBlock Grid.Column="1" Classes="body-sm" Text="Lossless confirmed" VerticalAlignment="Center" Margin="8,0"/>
+                                        <Button Grid.Column="2" Classes="ghost small" Content="Report" Command="{Binding Track.ShowSpectralReportCommand}"/>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="callout warning" IsVisible="{Binding IsQualityDoubtful}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <PathIcon Data="{StaticResource icon_alert}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" Foreground="{StaticResource BrushWarning}"/>
+                                        <TextBlock Grid.Column="1" Classes="body-sm" Text="Probably made from a lossy file" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0"/>
+                                        <Button Grid.Column="2" Classes="ghost small" Content="Report" Command="{Binding Track.ShowSpectralReportCommand}"/>
+                                    </Grid>
+                                </Border>
 
                                 <!-- Why it failed, and what to do -->
                                 <Border Classes="status-banner error" Padding="12,8" IsVisible="{Binding IsToneError}">
                                     <StackPanel Spacing="4">
                                         <TextBlock Classes="body-sm" FontWeight="SemiBold" Text="{Binding Track.FailureDisplayMessage}" TextWrapping="Wrap"/>
-                                        <TextBlock Classes="caption" Text="{Binding Track.FailureActionSuggestion}" TextWrapping="Wrap"/>
-                                        <TextBlock Classes="mono" Foreground="{StaticResource BrushText1}" Text="{Binding Track.FailureReason}"
-                                                   TextWrapping="Wrap" IsVisible="{Binding Track.HasFailureReason}"/>
+                                        <TextBlock Classes="caption" Text="{Binding Track.FailureActionSuggestion}" TextWrapping="Wrap"
+                                                   IsVisible="{Binding Track.FailureActionSuggestion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                        <TextBlock Classes="mono" Foreground="{StaticResource BrushText1}" Text="{Binding FailureExtra}"
+                                                   TextWrapping="Wrap" IsVisible="{Binding FailureExtra, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                     </StackPanel>
                                 </Border>
 
@@ -736,31 +881,37 @@
                                             HorizontalAlignment="Left"/>
                                 </StackPanel>
 
-                                <StackPanel Spacing="4">
-                                    <TextBlock Classes="section" Text="STATUS"/>
-                                    <TextBlock Classes="body-sm" Text="{Binding StatusText}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Classes="section" Text="PEER"/>
-                                    <TextBlock Classes="mono" Text="{Binding PeerSummary}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Classes="section" Text="ATTEMPTS"/>
-                                    <TextBlock Classes="mono" Text="{Binding RetrySummary}"/>
-                                </StackPanel>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Classes="section" Text="DIAGNOSTICS"/>
-                                    <TextBlock Classes="body-sm" Text="{Binding DiagnosticsSummary}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Classes="section" Text="FILE"/>
-                                    <TextBlock Classes="mono" Foreground="{StaticResource BrushText1}" Text="{Binding FilePathSummary}" TextWrapping="Wrap"/>
+                                <ItemsControl ItemsSource="{Binding Facts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DownloadFactViewModel">
+                                            <Grid ColumnDefinitions="128,*" Margin="0,0,0,4">
+                                                <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Value}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"
+                                                           ToolTip.Tip="{Binding Value}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- What was wrong with the files peers offered -->
+                                <StackPanel Spacing="8" IsVisible="{Binding HasRejections}">
+                                    <TextBlock Classes="section" Text="WHY OFFERS WERE REJECTED"/>
+                                    <ItemsControl ItemsSource="{Binding Rejections}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RejectionReason">
+                                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,8">
+                                                    <TextBlock Classes="body-sm" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="1" Classes="num" Text="{Binding CountText}"/>
+                                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="meter neutral" Value="{Binding Share, Mode=OneWay}" Maximum="1" Margin="0,4,0,0"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
 
-                                <!-- Spectral forensics -->
-                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Track.HasSpectralVerdict}">
-                                    <TextBlock Classes="caption" Text="{Binding Track.SpectralVerdictBadgeText}" VerticalAlignment="Center"/>
-                                    <Button Classes="ghost small" Content="Spectral report" Command="{Binding Track.ShowSpectralReportCommand}"/>
+                                <StackPanel Spacing="4" IsVisible="{Binding CanReveal}">
+                                    <TextBlock Classes="section" Text="FILE"/>
+                                    <TextBlock Classes="mono" Foreground="{StaticResource BrushText1}" Text="{Binding FilePathSummary}" TextWrapping="Wrap"/>
                                 </StackPanel>
 
                                 <!-- Search log: every peer result seen, with a per-candidate force download -->
@@ -777,7 +928,9 @@
                                                                        TextTrimming="CharacterEllipsis" MaxWidth="120"/>
                                                             <TextBlock Classes="caption" Text="{Binding StateLabel}"/>
                                                         </StackPanel>
-                                                        <TextBlock Classes="caption" Text="{Binding Detail}" TextWrapping="Wrap"/>
+                                                        <TextBlock Classes="caption" Text="{Binding DetailText}" TextWrapping="Wrap"/>
+                                                        <TextBlock Classes="caption muted" Text="{Binding FileText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Filename}"
+                                                                   IsVisible="{Binding FileText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                                     </StackPanel>
                                                     <Button Grid.Column="1" Classes="icon small" VerticalAlignment="Top"
                                                             Command="{ReflectionBinding $parent[ItemsControl].DataContext.Track.ForceDownloadCandidateCommand}"
@@ -797,6 +950,7 @@
                         <!-- Actions that apply to this row right now -->
                         <Border Grid.Row="1" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" Padding="16,12">
                             <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="secondary small" Content="Play" Command="{Binding Track.PlayCommand}" IsVisible="{Binding CanReveal}"/>
                                 <Button Classes="secondary small" Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryAction}"/>
                                 <Button Classes="ghost small" Content="Force download" Command="{Binding Track.ForceDownloadIgnoreGuardsCommand}"
                                         IsVisible="{Binding CanForceDownload}" ToolTip.Tip="Download the best result, ignoring your quality rules"/>

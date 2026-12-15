@@ -2,6 +2,7 @@ using System;
 using System.Windows.Input;
 using ReactiveUI;
 using SLSKDONET.Models;
+using SLSKDONET.Utils;
 
 namespace SLSKDONET.ViewModels.Downloads;
 
@@ -33,7 +34,11 @@ public sealed class MissingPlaylistSummaryViewModel : ReactiveObject
     public int MissingCount { get; }
     public int TotalCount { get; }
 
-    public string CountDisplay => $"{MissingCount} of {TotalCount} missing";
+    public string CountDisplay => $"{CountFormat.N(MissingCount)} of {CountFormat.N(TotalCount)} missing";
+
+    /// <summary>How complete the playlist is, 0–1.</summary>
+    public double Completeness => TotalCount <= 0 ? 0 : Math.Clamp(1 - (double)MissingCount / TotalCount, 0, 1);
+    public string CompletenessText => NumFormat.Percent(Completeness);
 
     private bool _isQueued;
     /// <summary>True when this playlist already has tracks in the active download queue.</summary>

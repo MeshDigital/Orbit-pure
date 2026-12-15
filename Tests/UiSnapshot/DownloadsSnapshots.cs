@@ -118,15 +118,15 @@ static class DownloadsSnapshots
         pump();
         foreach (var (h, user) in new[] { ("d1", "vinyl_vault"), ("d2", "nordic_crates"), ("d3", "vinyl_vault") })
         {
-            Say(h, "Rejected lofi_larry: Bitrate 192 below 320", true);
-            Say(h, "Rejected beat_digger: Duration mismatch", true);
+            Say(h, "Rejected lofi_larry: Bitrate Too Low (Lossy Fallback)", true);
+            Say(h, "Rejected beat_digger: High-Risk Duration Mismatch", true);
             Say(h, $"🧠 Selected {user}'s file");
         }
-        Say("s1", "Rejected lofi_larry: Bitrate 192 below 320", true);
-        Say("s1", "Rejected crate_cat: Duration mismatch", true);
-        Say("s1", "Rejected old_files: Bitrate 128 below 320", true);
+        Say("s1", "Rejected lofi_larry: Bitrate Too Low (Lossy Fallback)", true);
+        Say("s1", "Rejected crate_cat: High-Risk Duration Mismatch", true);
+        Say("s1", "Rejected old_files: Bitrate Too Low (Lossy Fallback)", true);
         pump();
-        foreach (var (h, t) in new[] { ("d1", rows[0].Item1), ("d2", rows[1].Item1), ("d3", rows[2].Item1) }) { t.Format = h == "d3" ? "mp3" : "flac"; t.Bitrate = h == "d3" ? 320 : 987; }
+        foreach (var (h, t) in new[] { ("d1", rows[0].Item1), ("d2", rows[1].Item1), ("d3", rows[2].Item1) }) { t.Format = h == "d3" ? "mp3" : "flac"; t.Bitrate = h == "d3" ? 320 : 987; if (h == "d1") t.QualityDetails = "987kbps|16bit|44100Hz"; }
         State("d1", PlaylistTrackState.Downloading, "vinyl_vault");
         State("d2", PlaylistTrackState.Downloading, "nordic_crates");
         State("d3", PlaylistTrackState.Downloading, "vinyl_vault");
@@ -154,6 +154,14 @@ static class DownloadsSnapshots
             Thread.Sleep(250);
             pump();
         }
+        // A few that finished this session, for the session figures and the estimate.
+        foreach (var h in new[] { "c1", "c2", "c3" })
+        {
+            State(h, PlaylistTrackState.Completed);
+            vm.Overview.Session.Completed(h, 31_400_000, DateTime.UtcNow.AddMinutes(h == "c1" ? -9 : -2));
+        }
+        Thread.Sleep(1200);
+        pump();
         save(window, Path.Combine(output, "downloads-1-tracks.png"));
 
         vm.ShowPeerLanes = true;

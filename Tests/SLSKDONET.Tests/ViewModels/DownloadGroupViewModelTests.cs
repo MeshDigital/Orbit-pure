@@ -52,6 +52,19 @@ public class DownloadGroupViewModelTests
         Assert.Equal("https://example.com/project.jpg", group.ArtworkUrl);
     }
 
+    [Fact]
+    public void Progress_CountsTheWholePlaylist_NotOnlyWhatStillWaits()
+    {
+        using var group = CreateGroupedViewModel(CreateTrack("hash", Guid.NewGuid()));
+        Assert.Equal("1 track", group.ProgressText);
+        Assert.Equal(0, group.TotalProgress);
+
+        group.SetPlaylistCounts(have: 3, total: 4);
+
+        Assert.Equal("3 of 4 tracks", group.ProgressText);
+        Assert.Equal(75, group.TotalProgress);
+    }
+
     [Theory]
     [InlineData(PlaylistTrackState.Pending)]
     [InlineData(PlaylistTrackState.Searching)]

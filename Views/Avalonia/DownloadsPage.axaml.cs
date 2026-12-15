@@ -22,6 +22,12 @@ namespace SLSKDONET.Views.Avalonia
             DataContext = viewModel;
         }
 
+        /// <summary>Below this list width the rows drop their badges so titles keep room.</summary>
+        private const double NarrowLedgerWidth = 1040;
+
+        private void OnLedgerSizeChanged(object? sender, SizeChangedEventArgs e)
+            => (sender as Control)?.Classes.Set("narrow", e.NewSize.Width < NarrowLedgerWidth);
+
         // Clicking a track row opens it in the details panel. Clicks that land on the row's own
         // controls (selection checkbox, primary action, … button) are theirs, not the row's.
         private void OnRowTapped(object? sender, TappedEventArgs e)

@@ -32,6 +32,10 @@ public class PeerLaneViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _totalSpeed, value);
     }
 
+    private double _share;
+    /// <summary>This peer's part of the total speed, 0–1. Set by the Download Center, which knows the total.</summary>
+    public double Share { get => _share; set => this.RaiseAndSetIfChanged(ref _share, value); }
+
     public int TrackCount => _tracks.Count;
 
     public string SpeedDisplay => TotalSpeed > 1024 ? NumFormat.Speed(TotalSpeed) : "—";

@@ -650,6 +650,8 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 {
                     // The silence that counts as a stall starts now, not when the row was created.
                     LastActivity = DateTime.UtcNow;
+                    _bytesReceived = 0;
+                    _lastProgressTime = DateTime.MinValue;
                     _ghostStallTimer.Start();
                 }
                 else if (previousState == PlaylistTrackState.Downloading)
@@ -1649,6 +1651,23 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
     public double CurrentSpeedBytes => _currentSpeed;
 
+    /// <summary>Size of the file being sent, 0 while the peer hasn't said.</summary>
+    public long TotalBytes => _totalBytes;
+    public long BytesReceived => _bytesReceived;
+
+    /// <summary>Time left for this transfer at its current speed. Null when that can't be said.</summary>
+    public TimeSpan? TransferTimeLeft => IsDownloading && _currentSpeed >= 1024 && _totalBytes > _bytesReceived
+        ? TimeSpan.FromSeconds((_totalBytes - _bytesReceived) / _currentSpeed)
+        : null;
+
+    /// <summary>Who sent (or last tried to send) the file. Unlike <see cref="PeerName"/> it stays after the transfer.</summary>
+    public string? LastPeerName { get; private set; }
+
+    public int BitDepth => ParsedBitDepth;
+    public int SampleRateHz => ParsedSampleRateHz;
+    public bool UsedMp3Fallback => _searchUsedMp3Fallback;
+    public bool WasSearched => _searchStartedAtUtc.HasValue;
+
     public string SpeedDisplay => NumFormat.Speed(_currentSpeed);
 
 
@@ -1778,6 +1797,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         if (e.State == PlaylistTrackState.Downloading)
         {
             PeerName = e.PeerName; // Assuming TrackStateChangedEvent now has PeerName
+            if (!string.IsNullOrWhiteSpace(e.PeerName)) LastPeerName = e.PeerName;
         }
         else
         {
@@ -2250,6 +2270,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
          this.RaisePropertyChanged(nameof(SpeedDisplay));
          this.RaisePropertyChanged(nameof(CurrentSpeedBytes));
          this.RaisePropertyChanged(nameof(SpeedHistory));
+         this.RaisePropertyChanged(nameof(BytesReceived));
     }
 
     private void OnMetadataUpdated(TrackMetadataUpdatedEvent e)
@@ -2272,7 +2293,12 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 Model.Artist = updatedTrack.Artist;
                 Model.Title = updatedTrack.Title;
                 Model.Album = updatedTrack.Album;
-                Model.AlbumArtUrl = updatedTrack.AlbumArtUrl;
+                if (Model.AlbumArtUrl != updatedTrack.AlbumArtUrl)
+                {
+                    Model.AlbumArtUrl = updatedTrack.AlbumArtUrl;
+                    _artwork = new ArtworkProxy(_artworkCache, Model.AlbumArtUrl);
+                    this.RaisePropertyChanged(nameof(Artwork));
+                }
                 Model.SpotifyAlbumId = updatedTrack.SpotifyAlbumId;
                 Model.SpotifyTrackId = updatedTrack.SpotifyTrackId;
                 Model.SpotifyArtistId = updatedTrack.SpotifyArtistId;
@@ -2462,13 +2488,35 @@ public sealed class TrackPeerResultViewModel
     public int? BitrateKbps { get; }
     public string? Format { get; }
     public string TimeDisplay => Timestamp.ToString("HH:mm:ss");
+
+    /// <summary>The message without the engine's leading emoji.</summary>
+    public string DetailText
+    {
+        get
+        {
+            var start = 0;
+            while (start < Detail.Length && !char.IsLetterOrDigit(Detail[start])) start++;
+            return start == Detail.Length ? Detail : Detail[start..];
+        }
+    }
+
+    /// <summary>"Artist - Title.mp3 · 192 kbps": what "download this one anyway" would fetch.</summary>
+    public string FileText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Filename)) return string.Empty;
+            var name = Filename[(Filename.LastIndexOfAny(new[] { '\\', '/' }) + 1)..];
+            return BitrateKbps is > 0 ? $"{name} · {BitrateKbps} kbps" : name;
+        }
+    }
     public bool CanForceDownload => !string.IsNullOrWhiteSpace(Filename) && !string.Equals(Username, "(system)", StringComparison.OrdinalIgnoreCase);
     public string ForceDownloadTooltip => CanForceDownload
         ? "Force download this exact peer/file (ignores quality guards)"
         : "Force download unavailable for this row";
     public string StateLabel => State switch
     {
-        TrackPeerResultState.Filtered => "Filtered",
+        TrackPeerResultState.Filtered => "Rejected",
         TrackPeerResultState.Queued => "Queued",
         TrackPeerResultState.Matched => "Matched",
         TrackPeerResultState.Error => "Error",
