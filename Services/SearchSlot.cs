@@ -40,7 +40,7 @@ public sealed class SearchSlot
             }
         }
 
-        await using var registration = ct.Register(() =>
+        var registration = ct.Register(() =>
         {
             lock (_gate)
             {
@@ -49,7 +49,10 @@ public sealed class SearchSlot
             }
             node.Value.TrySetCanceled(ct);
         });
-        await node.Value.Task;
+        // Taking the slot must not depend on the caller's thread being free: until it is, the slot
+        // would be taken by a search that isn't running.
+        await using (registration.ConfigureAwait(false))
+            await node.Value.Task.ConfigureAwait(false);
     }
 
     public void Release()
