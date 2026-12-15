@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data;
+using SLSKDONET.Data.Entities;
 using SLSKDONET.Models;
 
 namespace SLSKDONET.Services.AudioAnalysis;
@@ -20,6 +21,10 @@ namespace SLSKDONET.Services.AudioAnalysis;
 ///
 /// Reads only the data the pipeline actually wrote. It never treats a track as analysed because a
 /// row exists — see <see cref="AnalysisCoverageAnalyzer"/> for the per-engine predicates.
+///
+/// All work runs on a pool thread. SQLite's async calls run synchronously on the caller, and the
+/// Analysis page refreshes this after finished tracks: on the UI thread it froze the app for
+/// over half a second at a time (3,500 tracks) while analysing.
 /// </summary>
 public sealed class AnalysisCoverageService
 {
@@ -45,10 +50,16 @@ public sealed class AnalysisCoverageService
     /// Tracks that are still missing are excluded: they cannot be analysed, and counting them
     /// would make a correctly-filled playlist look permanently incomplete.
     /// </summary>
-    public async Task<PlaylistAnalysisCoverage> GetPlaylistCoverageAsync(
+    public Task<PlaylistAnalysisCoverage> GetPlaylistCoverageAsync(
         Guid playlistId,
         string playlistName = "",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => LoadPlaylistCoverageAsync(playlistId, playlistName, cancellationToken), cancellationToken);
+
+    private async Task<PlaylistAnalysisCoverage> LoadPlaylistCoverageAsync(
+        Guid playlistId,
+        string playlistName,
+        CancellationToken cancellationToken)
     {
         await using var db = await _db.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
@@ -74,8 +85,11 @@ public sealed class AnalysisCoverageService
     /// Coverage for the whole library. Used when no playlist is selected, so the page always has
     /// one honest number ("fully analysed in the library") instead of an all-tracks-are-done claim.
     /// </summary>
-    public async Task<PlaylistAnalysisCoverage> GetLibraryCoverageAsync(
-        CancellationToken cancellationToken = default)
+    public Task<PlaylistAnalysisCoverage> GetLibraryCoverageAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => LoadLibraryCoverageAsync(cancellationToken), cancellationToken);
+
+    private async Task<PlaylistAnalysisCoverage> LoadLibraryCoverageAsync(CancellationToken cancellationToken)
     {
         await using var db = await _db.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
@@ -112,9 +126,33 @@ public sealed class AnalysisCoverageService
 
         var hashes = offline.Select(c => c.Hash).Distinct().ToList();
 
+        // Only what AnalysisCoverageAnalyzer looks at. Whole rows carry waveforms, beat grids and
+        // curves: hundreds of MB for a library, read again on every refresh. The predicates only ask
+        // whether the large columns hold anything, so fetch just their start.
         var features = await db.AudioFeatures
             .AsNoTracking()
             .Where(f => hashes.Contains(f.TrackUniqueHash))
+            .Select(f => new AudioFeaturesEntity
+            {
+                TrackUniqueHash = f.TrackUniqueHash,
+                AnalysisVersion = f.AnalysisVersion,
+                WaveformBlob = EF.Functions.Substr(f.WaveformBlob!, 1, 1),
+                LoudnessLUFS = f.LoudnessLUFS,
+                Bpm = f.Bpm,
+                BeatGridJson = f.BeatGridJson.Substring(0, PrefixLength),
+                CamelotKey = f.CamelotKey,
+                Key = f.Key,
+                KeyConfidence = f.KeyConfidence,
+                GenreDistributionJson = f.GenreDistributionJson.Substring(0, PrefixLength),
+                EmbeddingBlob = EF.Functions.Substr(f.EmbeddingBlob!, 1, 1),
+                MoodTag = f.MoodTag,
+                MoodConfidence = f.MoodConfidence,
+                StructuralVersion = f.StructuralVersion,
+                PhraseSegmentsSource = f.PhraseSegmentsSource,
+                DropTimeSeconds = f.DropTimeSeconds,
+                CuePointsJson = f.CuePointsJson!.Substring(0, PrefixLength),
+                Fingerprint = f.Fingerprint.Substring(0, PrefixLength),
+            })
             .ToDictionaryAsync(f => f.TrackUniqueHash, cancellationToken)
             .ConfigureAwait(false);
 
@@ -169,6 +207,9 @@ public sealed class AnalysisCoverageService
             return false;
         }
     }
+
+    /// <summary>Enough of a JSON column to tell "[]", "{}" or "null" from real content.</summary>
+    private const int PrefixLength = 16;
 
     private readonly record struct Candidate(
         string Hash,
@@ -241,9 +282,19 @@ public sealed class PlaylistAnalysisCoverage
                 g.Aggregate(AnalysisEngine.None, (mask, request) => mask | request.Engines)))
             .ToList();
 
+    private Dictionary<string, TrackAnalysisCoverage>? _byHash;
+
     /// <summary>Coverage for one track, or null when the track is not in this selection.</summary>
-    public TrackAnalysisCoverage? ForTrack(string trackHash) =>
-        Tracks.FirstOrDefault(t => string.Equals(t.TrackHash, trackHash, StringComparison.OrdinalIgnoreCase))?.Coverage;
+    public TrackAnalysisCoverage? ForTrack(string trackHash)
+    {
+        if (_byHash is null)
+        {
+            var byHash = new Dictionary<string, TrackAnalysisCoverage>(Tracks.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var track in Tracks) byHash.TryAdd(track.TrackHash, track.Coverage);
+            _byHash = byHash;
+        }
+        return _byHash.GetValueOrDefault(trackHash);
+    }
 }
 
 /// <summary>

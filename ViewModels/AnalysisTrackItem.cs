@@ -238,6 +238,10 @@ public class AnalysisTrackItem : ReactiveObject
         get => _coverage;
         set
         {
+            // A refresh measures every track again; only rows that changed should notify the page.
+            if (_coverage is { } old && value is { } now &&
+                old.Requested == now.Requested && old.Present == now.Present && old.Outdated == now.Outdated)
+                return;
             this.RaiseAndSetIfChanged(ref _coverage, value);
             this.RaisePropertyChanged(nameof(HasCoverage));
             this.RaisePropertyChanged(nameof(IsFullyAnalysed));
