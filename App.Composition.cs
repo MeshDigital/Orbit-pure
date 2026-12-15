@@ -719,9 +719,10 @@ public partial class App
         // no output at all with the binary ORBIT bundles.
         services.AddSingleton<Services.Similarity.DiscogsEffnetEmbeddingExtractor>();
         services.AddSingleton<Services.Similarity.ClapAudioEmbeddingExtractor>();
-        services.AddSingleton(_ => Engine.Analysis.ClapMoodGenreScorer.LoadFromFiles(
-            SLSKDONET.Services.Components.ModelFiles.Find("clap_text_prototypes.json"),
-            SLSKDONET.Services.Components.ModelFiles.Find("clap_genre_head.json")));
+        services.AddSingleton(_ => Engine.Analysis.ClapMoodGenreScorer.LoadWhenInstalled(
+            () => (SLSKDONET.Services.Components.ModelFiles.Find("clap_text_prototypes.json"),
+                SLSKDONET.Services.Components.ModelFiles.Find("clap_genre_head.json")),
+            ex => Log.Error(ex, "The CLAP mood/genre labels can't be read; reinstall the component from Settings → Components")));
         services.AddSingleton<Services.Similarity.EffnetClassifierHeadService>();
         services.AddSingleton<Services.Similarity.IJamendoGenreHead>(sp => sp.GetRequiredService<Services.Similarity.EffnetClassifierHeadService>());
         services.AddSingleton<Services.Similarity.DiscogsStyleLabels>();

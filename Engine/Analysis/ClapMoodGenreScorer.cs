@@ -15,25 +15,75 @@ public sealed class ClapMoodGenreScorer
 {
     public const int EmbeddingDimension = 512;
 
-    private readonly Dictionary<string, float[]> _moodPrototypes;
-    private readonly Dictionary<string, float[]> _genrePrototypes;
-    private readonly ClapLinearGenreHead? _linearHead;
+    private sealed record Labels(
+        Dictionary<string, float[]> Moods,
+        Dictionary<string, float[]> Genres,
+        ClapLinearGenreHead? Head);
 
-    public bool HasMoodPrototypes => _moodPrototypes.Count > 0;
-    public bool HasLinearGenreHead => _linearHead is not null;
-    public bool HasGenrePrototypes => _genrePrototypes.Count > 0;
+    private readonly Func<(string? Prototypes, string? LinearHead)>? _findFiles;
+    private readonly Action<Exception>? _onLoadError;
+    private readonly object _loadGate = new();
+    private volatile Labels _labels;
+    private volatile bool _loaded = true;
+
+    public bool HasMoodPrototypes => Current.Moods.Count > 0;
+    public bool HasLinearGenreHead => Current.Head is not null;
+    public bool HasGenrePrototypes => Current.Genres.Count > 0;
 
     public ClapMoodGenreScorer(
         Dictionary<string, float[]>? moodPrototypes = null,
         Dictionary<string, float[]>? genrePrototypes = null,
         ClapLinearGenreHead? linearHead = null)
     {
-        _moodPrototypes = moodPrototypes ?? new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase);
-        _genrePrototypes = genrePrototypes ?? new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase);
-        _linearHead = linearHead;
+        _labels = new Labels(
+            moodPrototypes ?? new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase),
+            genrePrototypes ?? new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase),
+            linearHead);
     }
 
-    public static ClapMoodGenreScorer LoadFromFiles(string? prototypesJsonPath, string? linearHeadJsonPath = null)
+    private ClapMoodGenreScorer(Func<(string?, string?)> findFiles, Action<Exception>? onLoadError) : this()
+    {
+        _findFiles = findFiles;
+        _onLoadError = onLoadError;
+        _loaded = false;
+    }
+
+    /// <summary>
+    /// A scorer that reads its label files on first use, and keeps looking while they are not
+    /// installed. CLAP can be installed while ORBIT runs: with the model but without its labels,
+    /// a track gets an embedding but no mood or genre, and still counts as analysed.
+    /// </summary>
+    /// <param name="findFiles">Finds the files again on every attempt; a download lands in another folder than a bundled file.</param>
+    /// <param name="onLoadError">Called once when an installed file can't be read.</param>
+    public static ClapMoodGenreScorer LoadWhenInstalled(
+        Func<(string? Prototypes, string? LinearHead)> findFiles, Action<Exception>? onLoadError = null) =>
+        new(findFiles, onLoadError);
+
+    private Labels Current
+    {
+        get
+        {
+            if (_loaded || _findFiles is null) return _labels;
+            lock (_loadGate)
+            {
+                if (_loaded) return _labels;
+                var (prototypes, linearHead) = _findFiles();
+                if (!File.Exists(prototypes) && !File.Exists(linearHead)) return _labels;
+                try
+                {
+                    _labels = ReadFiles(prototypes, linearHead);
+                }
+                catch (Exception ex)
+                {
+                    _onLoadError?.Invoke(ex);
+                }
+                _loaded = true;
+                return _labels;
+            }
+        }
+    }
+
+    private static Labels ReadFiles(string? prototypesJsonPath, string? linearHeadJsonPath)
     {
         var moods = new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase);
         var genres = new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase);
@@ -53,7 +103,7 @@ public sealed class ClapMoodGenreScorer
             head = JsonSerializer.Deserialize<ClapLinearGenreHead>(File.ReadAllText(linearHeadJsonPath));
         }
 
-        return new ClapMoodGenreScorer(moods, genres, head);
+        return new Labels(moods, genres, head);
     }
 
     /// <summary>
@@ -63,11 +113,12 @@ public sealed class ClapMoodGenreScorer
     public Dictionary<string, float> ScoreMoods(ReadOnlySpan<float> clapEmbedding512, double logitScale = 14.0)
     {
         var result = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-        if (_moodPrototypes.Count == 0 || clapEmbedding512.Length != EmbeddingDimension)
+        var labels = Current;
+        if (labels.Moods.Count == 0 || clapEmbedding512.Length != EmbeddingDimension)
             return result;
 
-        var logits = new List<(string Key, double Logit)>(_moodPrototypes.Count);
-        foreach (var (key, proto) in _moodPrototypes)
+        var logits = new List<(string Key, double Logit)>(labels.Moods.Count);
+        foreach (var (key, proto) in labels.Moods)
         {
             if (proto.Length != EmbeddingDimension) continue;
             logits.Add((key, Dot(clapEmbedding512, proto) * logitScale));
@@ -95,11 +146,12 @@ public sealed class ClapMoodGenreScorer
     public Dictionary<string, float> ScoreGenres(ReadOnlySpan<float> clapEmbedding512, float bpm = 0f)
     {
         var result = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        var labels = Current;
         if (clapEmbedding512.Length != EmbeddingDimension) return result;
 
-        if (_linearHead is { Buckets.Length: > 0, Weights.Length: > 0 })
+        if (labels.Head is { Buckets.Length: > 0, Weights.Length: > 0 } head)
         {
-            bool useBpm = _linearHead.IncludeBpmFeatures;
+            bool useBpm = head.IncludeBpmFeatures;
             int expectedDim = useBpm ? EmbeddingDimension + 4 : EmbeddingDimension;
             var features = new float[expectedDim];
             clapEmbedding512.CopyTo(features);
@@ -111,12 +163,12 @@ public sealed class ClapMoodGenreScorer
                 features[EmbeddingDimension + 3] = (bpm is >= 115f and < 135f ? 1f : 0f) * 0.25f;
             }
 
-            var scores = new double[_linearHead.Buckets.Length];
-            for (int b = 0; b < _linearHead.Buckets.Length; b++)
+            var scores = new double[head.Buckets.Length];
+            for (int b = 0; b < head.Buckets.Length; b++)
             {
-                float[] w = _linearHead.Weights[b];
+                float[] w = head.Weights[b];
                 if (w.Length != expectedDim) continue;
-                double s = _linearHead.Bias is not null && b < _linearHead.Bias.Length ? _linearHead.Bias[b] : 0.0;
+                double s = head.Bias is not null && b < head.Bias.Length ? head.Bias[b] : 0.0;
                 for (int d = 0; d < expectedDim; d++) s += features[d] * w[d];
                 scores[b] = s;
             }
@@ -124,15 +176,15 @@ public sealed class ClapMoodGenreScorer
             double maxS = scores.Max();
             double sumExp = 0.0;
             for (int b = 0; b < scores.Length; b++) { scores[b] = Math.Exp((scores[b] - maxS) * 4.0); sumExp += scores[b]; }
-            for (int b = 0; b < _linearHead.Buckets.Length; b++)
-                result[_linearHead.Buckets[b]] = (float)(scores[b] / Math.Max(1e-12, sumExp));
+            for (int b = 0; b < head.Buckets.Length; b++)
+                result[head.Buckets[b]] = (float)(scores[b] / Math.Max(1e-12, sumExp));
             return result;
         }
 
         // Zero-shot prototype fallback
-        if (_genrePrototypes.Count == 0) return result;
-        var zsLogits = new List<(string Key, double Logit)>(_genrePrototypes.Count);
-        foreach (var (key, proto) in _genrePrototypes)
+        if (labels.Genres.Count == 0) return result;
+        var zsLogits = new List<(string Key, double Logit)>(labels.Genres.Count);
+        foreach (var (key, proto) in labels.Genres)
         {
             if (proto.Length != EmbeddingDimension) continue;
             zsLogits.Add((key, Dot(clapEmbedding512, proto) * 14.0));
