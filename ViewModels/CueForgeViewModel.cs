@@ -471,6 +471,13 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         set { if (_showLyrics == value) return; this.RaiseAndSetIfChanged(ref _showLyrics, value); SaveWaveformPreferences(); RefreshLyrics(); }
     }
 
+    private bool _showVocals;
+    public bool ShowVocals
+    {
+        get => _showVocals;
+        set { if (_showVocals == value) return; this.RaiseAndSetIfChanged(ref _showVocals, value); SaveWaveformPreferences(); RaiseVocalStatus(); }
+    }
+
     private double _waveformGain = 1.0;
     public double WaveformGain
     {
@@ -494,6 +501,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _config.WaveformShowPhraseSections = ShowPhraseSections;
         _config.WaveformShowBeatGrid = ShowBeatGrid;
         _config.WaveformShowLyrics = ShowLyrics;
+        _config.WaveformShowVocals = ShowVocals;
         _config.WaveformGain = (float)WaveformGain;
         try { _configManager?.Save(_config); }
         catch (Exception ex) { _logger.LogWarning(ex, "CueForge: couldn't save waveform appearance preferences"); }
@@ -1056,12 +1064,44 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         private set { this.RaiseAndSetIfChanged(ref _isMeasuringVocals, value); RaiseVocalStatus(); }
     }
 
-    /// <summary>What the Layers menu says about the open track's vocals.</summary>
+    /// <summary>The same singing as the parts a DJ thinks in: short rests don't split a part.</summary>
+    public IReadOnlyList<Engine.Analysis.VocalSection> VocalParts => _vocalParts;
+    private IReadOnlyList<Engine.Analysis.VocalSection> _vocalParts = Array.Empty<Engine.Analysis.VocalSection>();
+
+    public bool HasVocals => _vocalParts.Count > 0;
+    public bool IsVocalLaneVisible => ShowVocals && HasVocals;
+
+    public ReactiveCommand<Unit, Unit> PreviousVocalCommand { get; }
+    public ReactiveCommand<Unit, Unit> NextVocalCommand { get; }
+    public ReactiveCommand<Unit, Unit> MarkVocalsCommand { get; }
+
+    private void MarkVocals() => Session.MarkVocalParts(_vocalParts);
+
+    private void GoToVocal(bool next)
+    {
+        // "Previous" from just inside a part goes to its own start first, like a CD player's back button.
+        double at = CurrentPlayPosition;
+        var starts = _vocalParts.Select(p => p.Start);
+        double? target = next
+            ? starts.Where(s => s > at + 0.1).Cast<double?>().FirstOrDefault()
+            : starts.Where(s => s < at - 1).Cast<double?>().LastOrDefault();
+        if (target is { } t) SetPlayhead(t);
+        else Session.SetStatus(next ? "No more vocals after the playhead." : "No vocals before the playhead.");
+    }
+
+    /// <summary>What's known about the open track's vocals.</summary>
     public string VocalStatus =>
         IsMeasuringVocals ? "Measuring vocals…"
         : VocalSections is not { } sections ? "Not measured"
         : sections.Count == 0 ? "No vocals found"
-        : $"{sections.Count} vocal {(sections.Count == 1 ? "part" : "parts")}";
+        : $"{_vocalParts.Count} vocal {(_vocalParts.Count == 1 ? "part" : "parts")} · {SungTime(sections)}";
+
+    private string SungTime(IReadOnlyList<Engine.Analysis.VocalSection> sections)
+    {
+        double sung = sections.Sum(s => s.Length);
+        string time = $"{(int)(sung / 60)}:{(int)sung % 60:00}";
+        return TrackDuration > 0 ? $"{time} ({Utils.NumFormat.Percent(Math.Min(1, sung / TrackDuration))})" : time;
+    }
 
     private bool VocalsUnknown => !string.IsNullOrEmpty(TrackHash) && VocalSections == null && !IsMeasuringVocals;
 
@@ -1077,6 +1117,16 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     /// <summary>Re-reads the vocal status; also called when the Layers menu opens (a model may have been downloaded).</summary>
     public void RaiseVocalStatus()
     {
+        var parts = VocalSections is { Count: > 0 } sections
+            ? Engine.Analysis.VocalActivity.Parts(sections, GridBpm)
+            : Array.Empty<Engine.Analysis.VocalSection>();
+        if (!parts.SequenceEqual(_vocalParts))
+        {
+            _vocalParts = parts;
+            this.RaisePropertyChanged(nameof(VocalParts));
+            this.RaisePropertyChanged(nameof(HasVocals));
+        }
+        this.RaisePropertyChanged(nameof(IsVocalLaneVisible));
         this.RaisePropertyChanged(nameof(VocalStatus));
         this.RaisePropertyChanged(nameof(CanMeasureVocals));
         this.RaisePropertyChanged(nameof(NeedsStemModel));
@@ -1143,8 +1193,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public IReadOnlyList<Services.Lyrics.LyricLine>? TimedLyricLines
     {
         get => _timedLyricLines;
-        private set => this.RaiseAndSetIfChanged(ref _timedLyricLines, value);
+        private set { this.RaiseAndSetIfChanged(ref _timedLyricLines, value); this.RaisePropertyChanged(nameof(IsLyricLaneVisible)); }
     }
+
+    /// <summary>The lane shows only when there are timed lines; what's wrong otherwise is said next to the switch.</summary>
+    public bool IsLyricLaneVisible => ShowLyrics && TimedLyricLines is { Count: > 0 };
+
+    /// <summary>Offer "Turn on lyrics": the lane is wanted but looking lyrics up hasn't been agreed to.</summary>
+    public bool IsLyricsOfferVisible => ShowLyrics && NeedsLyricsConsent;
 
     public bool IsLoadingLyrics
     {
@@ -1161,7 +1217,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     /// <summary>True until the user agrees to lyrics lookups on lrclib.net.</summary>
     public bool NeedsLyricsConsent => !_config.LyricsEnabled;
 
-    /// <summary>What the Layers menu and empty lyrics lane say about the open track's lyrics.</summary>
+    /// <summary>What's known about the open track's lyrics.</summary>
     public string LyricsStatus
     {
         get => _lyricsStatus;
@@ -1208,6 +1264,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private void RefreshLyrics()
     {
         this.RaisePropertyChanged(nameof(NeedsLyricsConsent));
+        this.RaisePropertyChanged(nameof(IsLyricsOfferVisible));
+        this.RaisePropertyChanged(nameof(IsLyricLaneVisible));
         if (!ShowLyrics)
         {
             _lyricsCts?.Cancel();
@@ -1217,7 +1275,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         if (NeedsLyricsConsent)
         {
             StopLyricsLookup(clear: true);
-            LyricsStatus = "Lyrics are off — turn them on in Layers or Settings.";
+            LyricsStatus = "Looks lyrics up on lrclib.net (sends artist and title only).";
             return;
         }
         var hash = TrackHash;
@@ -1356,6 +1414,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _vocalActivity = vocalActivity;
         _lyricsService = lyricsService;
         _componentManager = componentManager;
+        var hasVocals = this.WhenAnyValue(x => x.HasVocals);
+        PreviousVocalCommand = ReactiveCommand.Create(() => GoToVocal(next: false), hasVocals);
+        NextVocalCommand = ReactiveCommand.Create(() => GoToVocal(next: true), hasVocals);
+        MarkVocalsCommand = ReactiveCommand.Create(MarkVocals, hasVocals);
         MeasureVocalsCommand = ReactiveCommand.Create(() => { if (TrackHash is { Length: > 0 } hash) StartVocalMeasurement(hash); });
         GetStemModelCommand = ReactiveCommand.Create(() => _eventBus?.Publish(new NavigateToPageEvent("Settings")));
         DismissOptionalModelsHintCommand = ReactiveCommand.Create(() =>
@@ -1389,6 +1451,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _showPhraseSections = config.WaveformShowPhraseSections;
         _showBeatGrid = config.WaveformShowBeatGrid;
         _showLyrics = config.WaveformShowLyrics;
+        _showVocals = config.WaveformShowVocals;
         WaveformGain = Math.Clamp((double)config.WaveformGain, 1.0, 2.0);
 
         Session = new CueEditorSession(cueService, new SharedPlayerAudition(this),
@@ -1911,6 +1974,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private void RaiseGridChanged()
     {
         this.RaisePropertyChanged(nameof(GridBpm));
+        RaiseVocalStatus(); // what counts as one vocal part depends on the tempo
         this.RaisePropertyChanged(nameof(GridOffset));
         this.RaisePropertyChanged(nameof(GridOffsetDisplay));
         this.RaisePropertyChanged(nameof(BpmDisplay));

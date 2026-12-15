@@ -712,7 +712,7 @@ public class CueForgeViewModelEditingTests
     }
 
     [Fact]
-    public async Task TheLayersMenu_SaysWhatIsKnownAboutTheVocals_AndOffersTheNextStep()
+    public async Task TheVocalsStrip_SaysWhatIsKnown_AndOffersTheNextStep()
     {
         var features = new AudioFeaturesEntity { TrackUniqueHash = Hash, Bpm = 174f, TrackDuration = 240, VocalSectionsJson = "[[12.0,80.0],[120.0,200.0]]" };
         var library = new Mock<ILibraryService>();
@@ -722,7 +722,7 @@ public class CueForgeViewModelEditingTests
             ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
 
         await vm.LoadTrackAsync(Hash, "Title", "Artist");
-        Assert.Equal("2 vocal parts", vm.VocalStatus);
+        Assert.Equal("2 vocal parts · 2:28 (62%)", vm.VocalStatus);
         Assert.False(vm.CanMeasureVocals);
         Assert.False(vm.NeedsStemModel);
 

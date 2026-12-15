@@ -37,7 +37,8 @@ public partial class CueForgePage : UserControl
         Waveform.ScrubbingChanged += (_, scrubbing) => _vm?.SetScrubbing(scrubbing);
         Waveform.ContextRequested += OnWaveformContextRequested;
         WorkspaceGrid.SizeChanged += (_, _) => ApplyResponsiveLayout();
-        LayersButton.Click += (_, _) => { PreparationButton.Flyout?.Hide(); _vm?.RaiseVocalStatus(); _vm?.RaiseLyricsStatus(); };
+        LyricLane.ContextRequested += OnLyricContextRequested;
+        LayersButton.Click += (_, _) => PreparationButton.Flyout?.Hide();
         PreparationButton.Click += (_, _) => LayersButton.Flyout?.Hide();
         PreparationSplitter.DragCompleted += (_, _) =>
         {
@@ -95,6 +96,9 @@ public partial class CueForgePage : UserControl
             _dockSubscription = _vm.WhenAnyValue(x => x.IsPreparationDockOpen)
                 .Subscribe(_ => ApplyDockVisibility());
         }
+        // A stem model may have been downloaded, or lyrics turned on in Settings, since the page was last open.
+        _vm?.RaiseVocalStatus();
+        _vm?.RaiseLyricsStatus();
         ApplyResponsiveLayout();
         // Opening the page shows the playing track; an explicit "open this track" from the Mix panel
         // or the Library keeps its own track for this visit (see KeepLoadedTrackForThisVisit).
@@ -254,6 +258,12 @@ public partial class CueForgePage : UserControl
                 break;
             case Key.C when none:
                 vm.BeginMomentaryCuePreview();
+                break;
+            case Key.V when none:
+                vm.NextVocalCommand.Execute().Subscribe();
+                break;
+            case Key.V when shift:
+                vm.PreviousVocalCommand.Execute().Subscribe();
                 break;
             case Key.A when none:
                 vm.Session.AddCueAtPlayheadCommand.Execute().Subscribe();
@@ -464,6 +474,18 @@ public partial class CueForgePage : UserControl
         menu.Items.Add(Item($"Outro starts here ({CueForgeGrid.FormatTime(vm.Session.SnapSectionTime(t))})", () => vm.Session.SetOutroStartAtCommand.Execute(t).Subscribe()));
         menu.Items.Add(Item("Move playhead here", () => vm.SeekPlayheadCommand.Execute(t).Subscribe()));
         menu.Open(Waveform);
+        e.Handled = true;
+    }
+
+    private void OnLyricContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (_vm is not { } vm || !e.TryGetPosition(LyricLane, out var p) || LyricLane.LineAt(p) is not { } line) return;
+        var menu = new ContextMenu();
+        menu.Items.Add(Item("Add memory cue on this line", () => vm.Session.AddLyricCue(line.Seconds, line.Text)));
+        menu.Items.Add(Item("Set Drop 1 here", () => vm.Session.SetNumberedDropAt(line.Seconds, 1)));
+        menu.Items.Add(Item("Set Drop 2 here", () => vm.Session.SetNumberedDropAt(line.Seconds, 2)));
+        menu.Items.Add(Item("Move playhead here", () => vm.SeekPlayheadCommand.Execute(line.Seconds).Subscribe()));
+        menu.Open(LyricLane);
         e.Handled = true;
     }
 
