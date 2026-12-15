@@ -35,6 +35,8 @@ public partial class LibraryViewModel
     // Commands delegate to child view models or orchestration paths and are assigned in InitializeCommands().
     public ICommand ViewHistoryCommand { get; set; } = null!;
     public ICommand OpenSourcesCommand { get; set; } = null!;
+    public ICommand ShowAllTracksCommand { get; set; } = null!;
+    public ICommand ShowLikedTracksCommand { get; set; } = null!;
     public ICommand RemoveUnidentifiedTracksCommand { get; set; } = null!;
     public ICommand RemoveDuplicateTracksCommand { get; set; } = null!;
     public ICommand FixMissingFileFlagsCommand { get; set; } = null!;
@@ -134,6 +136,8 @@ public partial class LibraryViewModel
     partial void InitializeCommands()
     {
         ViewHistoryCommand = new AsyncRelayCommand(ExecuteViewHistoryAsync);
+        ShowAllTracksCommand = new RelayCommand(ShowAllTracks);
+        ShowLikedTracksCommand = new RelayCommand(ShowLikedTracks);
         OpenSourcesCommand = new RelayCommand<object>(param =>
         {
             if (param?.ToString() == "Close") IsSourcesOpen = false;

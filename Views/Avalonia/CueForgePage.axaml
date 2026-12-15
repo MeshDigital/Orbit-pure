@@ -781,7 +781,7 @@
                                      ToolTip.Tip="Custom number of bars after the last drop for [OUT] (4–128)."/>
                             <TextBox Classes="small" Width="96" Margin="0,0,8,0"
                                      Text="{Binding Session.PostDropBars}"
-                                     Watermark="+bars (e.g. 16)"
+                                     Watermark="e.g. 16, 32"
                                      ToolTip.Tip="Optional comma-separated bar offsets after each drop placed as memory cues (e.g. 16,32 → [D1 +16], [D1 +32]). Leave empty for none."/>
                             <Border Classes="divider vertical" Height="16" Margin="4,0,8,0"/>
                             <Button Classes="secondary small" Margin="0,0,4,0"
@@ -1157,7 +1157,8 @@
                     <TextBlock Classes="caption" Classes.error="{Binding Session.IsStatusError}" Text="{Binding Session.StatusText}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" IsVisible="{Binding HasTrackLoaded}"
-                               Text="Click or drag the bar ruler: place the cursor (pauses) · click waveform: playhead · click marker: play from it · drag marker: move · wheel: zoom · Shift+wheel: scroll · Preparation lists all shortcuts"/>
+                               Text="Ruler: place cursor · waveform: move playhead · marker: play or drag · wheel: zoom · Shift+wheel: scroll"
+                               ToolTip.Tip="Click or drag the bar ruler to place the cursor (pauses). Click the waveform to move the playhead. Click a marker to play from it, drag it to move it. Preparation lists all shortcuts."/>
                 </Grid>
             </Border>
         </StackPanel>

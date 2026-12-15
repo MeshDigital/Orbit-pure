@@ -1003,7 +1003,10 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         }
     }
 
-    private static Avalonia.Media.IBrush GetHarmonicColor(string camelot)
+    /// <summary>Text on the key badge: dark on the light key colours (8A orange, 9A gold), light on the rest.</summary>
+    public Avalonia.Media.IBrush KeyTextBrush => Utils.ReadableText.On(ColorBrush);
+
+    internal static Avalonia.Media.IBrush GetHarmonicColor(string camelot)
     {
         if (string.IsNullOrEmpty(camelot) || camelot.Length < 2) return Avalonia.Media.Brushes.Transparent;
 
@@ -1705,6 +1708,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
              OnPropertyChanged(nameof(MusicalKey));
              OnPropertyChanged(nameof(CamelotDisplay));
              OnPropertyChanged(nameof(ColorBrush));
+             OnPropertyChanged(nameof(KeyTextBrush));
              OnPropertyChanged(nameof(LoudnessDisplay));
              OnPropertyChanged(nameof(Energy));
              OnPropertyChanged(nameof(Danceability));

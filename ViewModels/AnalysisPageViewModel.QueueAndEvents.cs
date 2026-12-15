@@ -1024,7 +1024,7 @@ public partial class AnalysisPageViewModel
         this.RaisePropertyChanged(nameof(ThroughputDisplay));
         this.RaisePropertyChanged(nameof(ElapsedTimeDisplay));
         this.RaisePropertyChanged(nameof(QueueMetricsSummary));
-        this.RaisePropertyChanged(nameof(LibraryCountDifferentiationSummary));
+        this.RaisePropertyChanged(nameof(LibraryCountNotes));
         this.RaisePropertyChanged(nameof(CompletionRateDisplay));
         this.RaisePropertyChanged(nameof(FilterPerformanceDisplay));
         this.RaisePropertyChanged(nameof(InteractionPerformanceDisplay));

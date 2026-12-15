@@ -39,7 +39,12 @@ Use brushes (`Brush*`) in views. `Color*` only where a `Color` is required (grad
 
 **Text.** `BrushText0` #E8EAED primary · `BrushText1` #A8ADB5 secondary · `BrushText2` #7A808A
 muted/section labels · `BrushText3` #5C626B hints, placeholders, empty-state icons ·
-`BrushTextDisabled`.
+`BrushTextDisabled` #6A7079 disabled controls. **Never add `Opacity` to a disabled control:** it is
+already muted, and dimming it twice makes the label unreadable (`ReadabilityTests`).
+
+**Text on a data colour** (key badges): bind to `Utils/ReadableText.On(brush)`, which picks dark or
+light text by contrast. **Icons** inherit the text colour around them; set `Foreground` on a `PathIcon`
+only when it should differ.
 
 **Accent (the only accent).** `BrushAccent` #4EC9B0 · `BrushAccentHover` · `BrushAccentPressed` ·
 `BrushAccentDim` · `BrushAccentSubtle` (tinted bg) · `BrushAccentBorder` (tinted border) ·

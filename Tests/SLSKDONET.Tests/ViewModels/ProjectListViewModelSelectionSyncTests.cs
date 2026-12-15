@@ -45,6 +45,38 @@ public class ProjectListViewModelSelectionSyncTests
         Assert.Same(cardB, sut.SelectedProjectCard);
     }
 
+    /// <summary>
+    /// "All tracks" left the playlist highlighted in the sidebar, and because the tree still counted it
+    /// as selected, clicking that playlist did nothing: you had to open another one first.
+    /// </summary>
+    [Fact]
+    public void LeavingAPlaylist_ClearsItsTreeNode_SoItCanBeClickedAgain()
+    {
+        var sut = CreateUninitializedVm();
+        var playlist = CreatePlaylist("Friday");
+        var card = new LibraryPlaylistCardViewModel(playlist);
+        var node = new PlaylistTreeCardNodeViewModel(card);
+        sut.FilteredProjectCards.Add(card);
+        sut.RootTreeNodes.Add(node);
+
+        sut.SelectedTreeNode = node;
+        Assert.Same(playlist, sut.SelectedProject);
+
+        sut.SelectedProject = new PlaylistJob { Id = Guid.Empty, SourceTitle = "All Tracks" };
+        Assert.Null(sut.SelectedTreeNode);
+
+        sut.SelectedTreeNode = node;
+        Assert.Same(playlist, sut.SelectedProject);
+    }
+
+    [Theory]
+    [InlineData("Smart:Liked", true, 0, true)]
+    [InlineData("Smart:Liked", true, 3, false)] // someone's own tracks: never hide those
+    [InlineData("Manual", false, 0, false)]
+    public void TheBuiltInEmptyLikedPlaylist_IsNotListed(string sourceType, bool smart, int tracks, bool hidden)
+        => Assert.Equal(hidden, ProjectListViewModel.IsEmptyBuiltInLikedPlaylist(
+            new PlaylistJob { SourceType = sourceType, IsSmartPlaylist = smart, TotalTracks = tracks }));
+
     [Fact]
     public void SourceGuard_OnPlaylistAdded_InsertsProjectCard()
     {
@@ -68,6 +100,7 @@ public class ProjectListViewModelSelectionSyncTests
 
         SetField(vm, "_logger", NullLogger<ProjectListViewModel>.Instance);
         SetField(vm, "_filteredProjectCards", new ObservableCollection<LibraryPlaylistCardViewModel>());
+        SetField(vm, "<RootTreeNodes>k__BackingField", new ObservableCollection<PlaylistTreeNodeViewModel>());
         SetField(vm, "_filteredProjects", new ObservableCollection<PlaylistJob>());
         SetField(vm, "_allProjects", new ObservableCollection<PlaylistJob>());
 

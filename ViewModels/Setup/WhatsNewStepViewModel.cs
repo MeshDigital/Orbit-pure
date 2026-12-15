@@ -31,6 +31,7 @@ public sealed class WhatsNewStepViewModel : SetupStepViewModel
         new WhatsNewItem("Better keys", "A new key detector: on 150 test tracks it agreed with Rekordbox's key 80 % of the time, the old one 40 %. Tracks analysed from now on get it; right-click → Analyse updates a track you already have."),
         new WhatsNewItem("Cleaner mixes", "When Auto-Mix speeds a track up or down to match tempo, the highs stay clear instead of going dull, and mixes start on the track's real beats. With shuffle on, Auto-Mix picks the next track ahead of time, so it is mixed in instead of cut to."),
         new WhatsNewItem("Faster and steadier", "ORBIT starts faster, no longer freezes while it analyses, and gives every Soulseek search its full time. Clicking in a playing waveform no longer makes a robot sound."),
+        new WhatsNewItem("Easier to read and find", "Numbers are no longer cut off, switched-off buttons and key badges are readable, and Settings → Shortcuts shows the keys as they are on your keyboard. Liked songs in the Library now lists every track you gave a heart."),
         new WhatsNewItem("Replace damaged files", "Analysis → … → Scan library integrity finds damaged files. ORBIT shows the list and asks first, moves them to the Recycle Bin and downloads them again."),
         new WhatsNewItem("Workstation retired", "Its jobs live in Cue Forge, Auto-Mix and Edit Lab. Locate file… moved to the Library's right-click menu."),
     };

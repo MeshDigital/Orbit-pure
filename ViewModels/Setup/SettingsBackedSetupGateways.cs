@@ -42,7 +42,7 @@ public sealed class SettingsSpotifySetupGateway : ISpotifySetupGateway, IDisposa
         {
             SpotifyConnectOutcome.NotAllowlisted => SpotifyConnectResult.NotAllowlisted(),
             SpotifyConnectOutcome.Cancelled => SpotifyConnectResult.Cancelled(),
-            _ => SpotifyConnectResult.Failed(_settings.SpotifyDisplayName is { Length: > 0 } msg && msg != "Not Connected"
+            _ => SpotifyConnectResult.Failed(_settings.SpotifyDisplayName is { Length: > 0 } msg && msg != "Not connected"
                 ? $"Not connected ({msg}). Connect later in Settings → Connection."
                 : "Not connected. Connect later in Settings → Connection.")
         };

@@ -626,7 +626,7 @@
                                 ToolTip.Tip="Save mix-out, mix-in, length and blend for this pair. In-app MIX playback uses it."/>
                     </WrapPanel>
                     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" VerticalAlignment="Center" Margin="0,4,0,0">
-                        <Slider Minimum="0" Maximum="{Binding PreviewLengthSeconds}" Value="{Binding PreviewPositionSeconds}"
+                        <Slider Minimum="0" Maximum="{Binding PreviewSliderMaximum}" Value="{Binding PreviewPositionSeconds}"
                                 IsEnabled="{Binding IsPlaying}" VerticalAlignment="Center" ToolTip.Tip="Scrub the preview"/>
                         <TextBlock Grid.Column="1" Classes="mono muted" Text="{Binding PreviewTimeDisplay}" Margin="12,0,0,0" VerticalAlignment="Center"/>
                     </Grid>

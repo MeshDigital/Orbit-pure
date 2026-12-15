@@ -115,7 +115,7 @@
       <!-- Binding table -->
       <Border Classes="card" Padding="12,4">
         <StackPanel>
-          <Grid ColumnDefinitions="112,*,168,Auto" Height="32">
+          <Grid ColumnDefinitions="112,200,144,72" Height="32">
             <TextBlock Classes="section" Text="CATEGORY" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Classes="section" Text="ACTION" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="2" Classes="section" Text="KEY" VerticalAlignment="Center"/>
@@ -124,7 +124,7 @@
           <ItemsControl ItemsSource="{Binding Bindings}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:BindingRowViewModel">
-                <Grid Classes="binding-row" ColumnDefinitions="112,*,168,Auto">
+                <Grid Classes="binding-row" ColumnDefinitions="112,200,144,72">
                   <TextBlock Classes="caption" Text="{Binding CategoryLabel}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding ActionLabel}"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>

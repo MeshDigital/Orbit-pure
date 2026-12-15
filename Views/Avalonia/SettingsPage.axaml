@@ -361,7 +361,7 @@
                                             <TextBox Classes="mono" Width="232" IsReadOnly="True"
                                                      Text="{Binding DownloadPath, Mode=TwoWay}"
                                                      ToolTip.Tip="{Binding DownloadPath}"/>
-                                            <Button Classes="secondary" Content="Browse…" Width="80"
+                                            <Button Classes="secondary" Content="Browse…" MinWidth="80"
                                                     Command="{Binding BrowseDownloadPathCommand}"/>
                                         </StackPanel>
                                     </Grid>
@@ -380,7 +380,7 @@
                                                     ToolTip.Tip="Use the default (inside the download folder)">
                                                 <PathIcon Data="{StaticResource icon_undo}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
                                             </Button>
-                                            <Button Classes="secondary" Content="Browse…" Width="80"
+                                            <Button Classes="secondary" Content="Browse…" MinWidth="80"
                                                     Command="{Binding BrowseEditLabOutputDirectoryCommand}"/>
                                         </StackPanel>
                                     </Grid>
@@ -939,7 +939,7 @@
                                             <TextBox Classes="mono" Width="232" IsReadOnly="True"
                                                      Text="{Binding SharedFolderPath, Mode=TwoWay}"
                                                      Watermark="None"/>
-                                            <Button Classes="secondary" Content="Browse…" Width="80"
+                                            <Button Classes="secondary" Content="Browse…" MinWidth="80"
                                                     Command="{Binding BrowseSharedFolderCommand}"/>
                                         </StackPanel>
                                     </Grid>

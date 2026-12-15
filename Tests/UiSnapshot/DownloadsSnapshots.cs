@@ -200,7 +200,7 @@ static class DownloadsSnapshots
         window.Close();
     }
 
-    private static string Cover(string path, Color color)
+    internal static string Cover(string path, Color color)
     {
         var bmp = new RenderTargetBitmap(new PixelSize(300, 300));
         using (var ctx = bmp.CreateDrawingContext())

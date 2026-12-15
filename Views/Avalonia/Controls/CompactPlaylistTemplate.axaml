@@ -33,20 +33,9 @@
                        Foreground="{StaticResource BrushText0}" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Name}"/>
 
-            <!-- Idle: source · tracks · done · failed -->
-            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Model.HasActiveDownloads}" ClipToBounds="True">
-                <TextBlock Text="{Binding Model.SourceType}" Classes="caption" TextTrimming="CharacterEllipsis" MaxWidth="72"/>
-                <TextBlock Text="·" Classes="caption"/>
-                <TextBlock Text="{Binding TrackCountText}" Classes="mono" FontSize="{StaticResource TextSizeCaption}"/>
-                <TextBlock Text="·" Classes="caption"/>
-                <TextBlock Text="{Binding DownloadedCount}" Classes="mono" FontSize="{StaticResource TextSizeCaption}"
-                           Foreground="{StaticResource BrushSuccess}" ToolTip.Tip="Downloaded"/>
-                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasFailures}">
-                    <TextBlock Text="·" Classes="caption"/>
-                    <TextBlock Text="{Binding FailedCount, StringFormat='{}{0} failed'}" Classes="mono" FontSize="{StaticResource TextSizeCaption}"
-                               Foreground="{StaticResource BrushError}"/>
-                </StackPanel>
-            </StackPanel>
+            <!-- Idle: tracks on disk · failed. One text block, so it trims instead of being cut off. -->
+            <TextBlock Classes="mono" FontSize="{StaticResource TextSizeCaption}" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding !Model.HasActiveDownloads}" ToolTip.Tip="{Binding StatsTip}"><Run Text="{Binding StatsText, Mode=OneWay}"/><Run Text="{Binding FailedSuffix, Mode=OneWay}" Foreground="{StaticResource BrushError}"/></TextBlock>
 
             <!-- Syncing: progress + current track -->
             <StackPanel Spacing="2" IsVisible="{Binding Model.HasActiveDownloads}">

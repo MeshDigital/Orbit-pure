@@ -52,17 +52,53 @@ public record KeyboardBinding : IDJAction
 
     // ─── Display ──────────────────────────────────────────────────────────────
 
-    public override string ToString()
-    {
-        var parts = new List<string>(4);
-        if ((Modifiers & KeyModifiers.Control) != 0) parts.Add("Ctrl");
-        if ((Modifiers & KeyModifiers.Shift)   != 0) parts.Add("Shift");
-        if ((Modifiers & KeyModifiers.Alt)     != 0) parts.Add("Alt");
-        if ((Modifiers & KeyModifiers.Meta)    != 0) parts.Add("Meta");
-        parts.Add(Key.ToString());
+    /// <summary>What a user reads on a keycap: "Ctrl+2", "[", "Shift+F1"; plus the deck when it isn't global.</summary>
+    [JsonIgnore]
+    public string KeyLabel => Deck == 0 ? Format(Key, Modifiers) : $"{Format(Key, Modifiers)} · Deck {Deck}";
 
-        var combo    = string.Join("+", parts);
-        var deckPart = Deck == 0 ? "Global" : $"Deck {Deck}";
-        return $"{combo} [{deckPart}] → {Action}";
+    /// <summary>The key names printed on a keyboard, not Avalonia's enum names ("D2", "OemOpenBrackets").</summary>
+    public static string Format(Key key, KeyModifiers modifiers, string separator = "+")
+    {
+        var parts = new List<string>(5);
+        if (modifiers.HasFlag(KeyModifiers.Control)) parts.Add("Ctrl");
+        if (modifiers.HasFlag(KeyModifiers.Alt))     parts.Add("Alt");
+        if (modifiers.HasFlag(KeyModifiers.Shift))   parts.Add("Shift");
+        if (modifiers.HasFlag(KeyModifiers.Meta))    parts.Add("Win");
+
+        var isModifierKey = key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+            or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
+        if (key != Key.None && !isModifierKey) parts.Add(KeyName(key));
+        return string.Join(separator, parts);
     }
+
+    private static string KeyName(Key key) => key switch
+    {
+        >= Key.D0 and <= Key.D9           => ((char)('0' + (key - Key.D0))).ToString(),
+        >= Key.NumPad0 and <= Key.NumPad9 => $"Num {key - Key.NumPad0}",
+        Key.Return           => "Enter",
+        Key.Back             => "Backspace",
+        Key.Escape           => "Esc",
+        Key.PageUp           => "Page Up",
+        Key.PageDown         => "Page Down",
+        Key.Up               => "↑",
+        Key.Down             => "↓",
+        Key.Left             => "←",
+        Key.Right            => "→",
+        Key.OemPeriod        => ".",
+        Key.OemComma         => ",",
+        Key.OemMinus         => "-",
+        Key.OemPlus          => "=",
+        Key.OemOpenBrackets  => "[",
+        Key.OemCloseBrackets => "]",
+        Key.OemSemicolon     => ";",
+        Key.OemQuotes        => "'",
+        Key.OemQuestion      => "/",
+        Key.OemPipe          => "\\",
+        Key.OemTilde         => "`",
+        _                    => key.ToString()
+    };
+
+    /// <summary>For logs: the key, the deck and the action.</summary>
+    public override string ToString()
+        => $"{Format(Key, Modifiers)} [{(Deck == 0 ? "Global" : $"Deck {Deck}")}] → {Action}";
 }

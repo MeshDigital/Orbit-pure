@@ -1630,7 +1630,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
 
 
-    private string _spotifyDisplayName = "Not Connected";
+    private string _spotifyDisplayName = "Not connected";
     public string SpotifyDisplayName
     {
         get => _spotifyDisplayName;

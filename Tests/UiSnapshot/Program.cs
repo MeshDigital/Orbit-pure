@@ -45,6 +45,7 @@ try
     if (only == "transitions") TransitionsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "vocals") VocalsSnapshots.Run(temp);
     if (only == "lyrics") LyricsSnapshots.Run(output, temp, width, height, Save, Pump);
+    if (only == "app") AppSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "downloads") DownloadsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only is null or "cueforge")
     {

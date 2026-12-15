@@ -87,6 +87,7 @@ public partial class TrackListViewModel
         }
 
         ApplyViewState(state ?? new LibraryTrackListViewState());
+        if (_isFilterLiked) _ = LoadLikedHashesAndRefreshAsync(); // the view remembers the filter, not the hashes
     }
 
     private void ScheduleViewStateSave()
@@ -176,6 +177,7 @@ public partial class TrackListViewModel
             _isFilterPending = state.IsFilterPending;
             _isFilterNeedsReview = state.IsFilterNeedsReview;
             _isFilterLiked = state.IsFilterLiked;
+            _likedHashes = null;
             _camelotKeyFilter = state.CamelotKeyFilter;
             _qualityTierFilter = state.QualityTierFilter;
             _vocalFilter = state.VocalFilter;

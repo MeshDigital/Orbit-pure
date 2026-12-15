@@ -376,31 +376,48 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     }
 
     private bool _isFilterLiked;
+    private HashSet<string>? _likedHashes;
+    /// <summary>
+    /// Shows only tracks with a heart. DB-backed lists apply it as a hash filter
+    /// (<see cref="SLSKDONET.Services.Library.LikedTracksQuery"/>); in-memory lists use the row predicate.
+    /// </summary>
     public bool IsFilterLiked
     {
         get => _isFilterLiked;
         set
         {
-            if (_updatingFilters) return;
-            _updatingFilters = true;
-            try
+            if (_isFilterLiked == value) return;
+            this.RaiseAndSetIfChanged(ref _isFilterLiked, value);
+            if (!value)
             {
-                this.RaiseAndSetIfChanged(ref _isFilterLiked, value);
-                if (value)
-                {
-                    _isFilterAll = false;
-                    this.RaisePropertyChanged(nameof(IsFilterAll));
-                }
-                else if (!IsFilterDownloaded && !IsFilterPending && !IsFilterNeedsReview)
-                {
-                    // If everything is unselected, force All back on
-                    _isFilterAll = true;
-                    this.RaisePropertyChanged(nameof(IsFilterAll));
-                }
-
+                _likedHashes = null;
                 RefreshFilteredTracks();
+                return;
             }
-            finally { _updatingFilters = false; }
+            _ = LoadLikedHashesAndRefreshAsync();
+        }
+    }
+
+    private async Task LoadLikedHashesAndRefreshAsync()
+    {
+        try
+        {
+            var hashes = await SLSKDONET.Services.Library.LikedTracksQuery.GetHashesAsync();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!_isFilterLiked || _isDisposed) return; // switched off while loading
+                _likedHashes = hashes;
+                RefreshFilteredTracks();
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Liked filter: loading the liked tracks failed");
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                _notificationService?.Show("Liked songs", "Couldn't load your liked tracks. See the log for details.", SLSKDONET.Views.NotificationType.Error);
+                IsFilterLiked = false;
+            });
         }
     }
 
@@ -484,7 +501,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             ? new HashSet<string>(_genreIndex.GetHashes(gf), StringComparer.Ordinal)
             : null;
 
-    /// <summary>The hash filter for DB-backed lists: duplicates, grid review, and/or genre (intersected when combined).</summary>
+    /// <summary>The hash filter for DB-backed lists: duplicates, grid review, liked and/or genre (intersected when combined).</summary>
     private HashSet<string>? EffectiveHashFilter
     {
         get
@@ -494,6 +511,11 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             {
                 if (result == null) result = new HashSet<string>(_gridReviewHashes, StringComparer.Ordinal);
                 else result.IntersectWith(_gridReviewHashes);
+            }
+            if (_isFilterLiked && _likedHashes != null)
+            {
+                if (result == null) result = new HashSet<string>(_likedHashes, StringComparer.Ordinal);
+                else result.IntersectWith(_likedHashes);
             }
             if (GenreHashFilter is { } genreHashes)
             {
@@ -868,6 +890,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
 
     public System.Windows.Input.ICommand ClearCamelotKeyFilterCommand { get; private set; } = null!;
     public System.Windows.Input.ICommand ClearGenreFilterCommand { get; private set; } = null!;
+    public System.Windows.Input.ICommand ClearLikedFilterCommand { get; private set; } = null!;
     public System.Windows.Input.ICommand ClearDuplicateFilterCommand { get; private set; } = null!;
 
     /// <summary>Resets every filter (search, status, quality, key, duplicates, style) in one go.</summary>
@@ -879,7 +902,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         _isFilterNeedsReview = false; this.RaisePropertyChanged(nameof(IsFilterNeedsReview));
         _isFilterDownloaded = false; this.RaisePropertyChanged(nameof(IsFilterDownloaded));
         _isFilterPending = false; this.RaisePropertyChanged(nameof(IsFilterPending));
-        _isFilterLiked = false; this.RaisePropertyChanged(nameof(IsFilterLiked));
+        _isFilterLiked = false; _likedHashes = null; this.RaisePropertyChanged(nameof(IsFilterLiked));
         _isFilterAll = true; this.RaisePropertyChanged(nameof(IsFilterAll));
         _isFilterFlac = _isFilterMp3 = _isFilterWav = _isFilterLossless = false;
         _isFilterQualityGold = _isFilterQualityVerified = _isFilterQualityReview = false;
@@ -1252,6 +1275,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         ToggleQuickVocalScanCommand = ReactiveCommand.Create(ToggleQuickVocalScan);
         StopQuickVocalScanCommand = ReactiveCommand.CreateFromTask(StopQuickVocalScanAsync);
         ClearGenreFilterCommand = ReactiveCommand.Create(() => { GenreFilter = null; });
+        ClearLikedFilterCommand = ReactiveCommand.Create(() => { IsFilterLiked = false; });
         ClearDuplicateFilterCommand = ReactiveCommand.Create(() => { DuplicateHashesFilter = null; RefreshFilteredTracks(); });
 
         // Any filter change re-evaluates HasActiveFilters (Clear button + empty-state wording).
@@ -1760,6 +1784,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             if (track.State != PlaylistTrackState.Completed) return false;
             return genreHashes == null || genreHashes.Contains(track.Model.TrackUniqueHash);
         }
+
+        if (IsFilterLiked && !track.IsLiked) return false;
 
         // Apply state filter first
         if (!IsFilterAll)

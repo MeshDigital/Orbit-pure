@@ -45,6 +45,8 @@ public sealed class PlaylistIntelligenceAllTracksTests : IDisposable
         var allTracks = new PlaylistJob { Id = Guid.Empty, SourceTitle = "All Tracks", SourceType = "Global Library" };
         Assert.Equal(PlaylistIntelligenceViewModel.OverviewSource.AllLibrary, PlaylistIntelligenceViewModel.ResolveOverviewSource(allTracks, 0));
 
+        Assert.Equal(PlaylistIntelligenceViewModel.OverviewSource.Liked, PlaylistIntelligenceViewModel.ResolveOverviewSource(allTracks, 0, likedOnly: true));
+
         var liked = new PlaylistJob { Id = Guid.NewGuid(), SourceTitle = "Liked Songs", SourceType = "Smart:Liked" };
         Assert.Equal(PlaylistIntelligenceViewModel.OverviewSource.Liked, PlaylistIntelligenceViewModel.ResolveOverviewSource(liked, 0));
 

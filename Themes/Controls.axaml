@@ -11,6 +11,26 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+  <Styles.Resources>
+    <!-- Fluent's PathIcon sets its own (white) foreground, so an icon ignored the colour of the button
+         it sat in: white on the accent button, bright in a disabled one. Without that setter it
+         inherits the text colour around it. -->
+    <ControlTheme x:Key="{x:Type PathIcon}" TargetType="PathIcon">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Height" Value="20"/>
+      <Setter Property="Width" Value="20"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}">
+            <Viewbox Height="{TemplateBinding Height}" Width="{TemplateBinding Width}">
+              <Path Fill="{TemplateBinding Foreground}" Data="{TemplateBinding Data}" Stretch="Uniform"/>
+            </Viewbox>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Styles.Resources>
+
   <!-- ================================================================
        WINDOW DEFAULTS
        ================================================================ -->
@@ -58,9 +78,7 @@
     <Setter Property="Padding" Value="{DynamicResource PaddingButtonSm}"/>
     <Setter Property="FontSize" Value="{DynamicResource TextSizeBodySm}"/>
   </Style>
-  <Style Selector="Button.primary:disabled, Button.secondary:disabled, Button.ghost:disabled, Button.danger:disabled, Button.icon:disabled">
-    <Setter Property="Opacity" Value="0.4"/>
-  </Style>
+  <!-- Disabled: BrushTextDisabled on a neutral surface. No opacity: dimming twice made labels unreadable. -->
 
   <!-- primary: solid accent. Max ONE per area. -->
   <Style Selector="Button.primary">
@@ -80,9 +98,9 @@
     <Setter Property="Foreground" Value="{DynamicResource BrushOnAccent}"/>
   </Style>
   <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource BrushAccent}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
-    <Setter Property="Foreground" Value="{DynamicResource BrushOnAccent}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushBg3}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder1}"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushTextDisabled}"/>
   </Style>
 
   <!-- secondary: neutral raised surface (same as the default Button, made explicit) -->
@@ -327,7 +345,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BrushErrorBorder}"/>
   </Style>
   <Style Selector="ToggleButton.chip:disabled, RadioButton.chip:disabled">
-    <Setter Property="Opacity" Value="0.4"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushTextDisabled}"/>
   </Style>
 
   <!-- Segmented control: Border.segmented > StackPanel(Horizontal, Spacing=2) > RadioButton.chip* -->

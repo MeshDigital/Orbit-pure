@@ -137,22 +137,35 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     /// on All Tracks (Epic #561 / #564 GV3), otherwise the selected project's title.
     /// </summary>
     public string HeaderTitle =>
-        Tracks.GenreFilter is { } gf && (SelectedProject == null || SelectedProject.Id == Guid.Empty)
-            ? gf.DisplayName
-            : SelectedProject?.SourceTitle ?? string.Empty;
+        Tracks.GenreFilter is { } gf && IsAllTracksSelected ? gf.DisplayName
+        : IsLikedView ? "Liked songs"
+        : SelectedProject?.SourceTitle ?? string.Empty;
+
+    /// <summary>The sidebar highlights where you are: these two entries, a genre or a playlist.</summary>
+    public bool IsAllTracksView => SelectedProject?.Id == Guid.Empty && !Tracks.HasGenreFilter && !Tracks.IsFilterLiked;
+
+    private bool IsAllTracksSelected => SelectedProject == null || SelectedProject.Id == Guid.Empty;
+
+    /// <summary>All tracks narrowed to the ones with a heart (sidebar → Liked songs).</summary>
+    public bool IsLikedView => Tracks.IsFilterLiked && !Tracks.HasGenreFilter && IsAllTracksSelected;
 
     private int? _filteredHeaderTotalCount;
     private int? _filteredHeaderDownloadedCount;
 
     public int HeaderTotalTracks =>
-        Tracks.HasGenreFilter && _filteredHeaderTotalCount.HasValue
+        (Tracks.HasGenreFilter || IsLikedView) && _filteredHeaderTotalCount.HasValue
             ? _filteredHeaderTotalCount.Value
             : SelectedProject?.TotalTracks ?? 0;
 
     public int HeaderDownloadedCount =>
-        Tracks.HasGenreFilter && _filteredHeaderDownloadedCount.HasValue
+        (Tracks.HasGenreFilter || IsLikedView) && _filteredHeaderDownloadedCount.HasValue
             ? _filteredHeaderDownloadedCount.Value
             : SelectedProject?.SuccessfulCount ?? 0;
+
+    /// <summary>"18 tracks" when everything is on disk, otherwise "16 of 18 tracks", as in the sidebar.</summary>
+    public string HeaderCountsText => HeaderDownloadedCount < HeaderTotalTracks
+        ? $"{Utils.CountFormat.N(HeaderDownloadedCount)} of {Utils.CountFormat.N(HeaderTotalTracks)} tracks"
+        : HeaderTotalTracks == 1 ? "1 track" : $"{Utils.CountFormat.N(HeaderTotalTracks)} tracks";
 
     /// <summary>
     /// Selects All tracks, applies <paramref name="key"/> as the active genre filter,
@@ -172,11 +185,54 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         _ = RefreshGenreHeaderCountsAsync(key);
     }
 
+    /// <summary>Every track, without the genre or liked narrowing of the sidebar's other entries.</summary>
+    public void ShowAllTracks()
+    {
+        // Select first: the filters belong to the selected view, and a playlist keeps its own.
+        Projects.LoadAllTracksCommand.Execute(null);
+        Tracks.GenreFilter = null;
+        Tracks.IsFilterLiked = false;
+    }
+
+    /// <summary>Every track with a heart, wherever it is.</summary>
+    public void ShowLikedTracks()
+    {
+        Projects.LoadAllTracksCommand.Execute(null);
+        Tracks.GenreFilter = null;
+        Tracks.IsFilterLiked = true;
+    }
+
+    private async Task RefreshLikedHeaderCountsAsync()
+    {
+        _filteredHeaderTotalCount = null;
+        _filteredHeaderDownloadedCount = null;
+        RaiseHeaderChanged();
+        if (!IsLikedView) return;
+
+        try
+        {
+            var hashes = await Services.Library.LikedTracksQuery.GetHashesAsync();
+            var total = hashes.Count == 0 ? 0 : await _libraryService.GetTrackCountAsync(Guid.Empty, hashFilter: hashes);
+            var downloaded = hashes.Count == 0 ? 0 : await _libraryService.GetTrackCountAsync(Guid.Empty, downloadedOnly: true, hashFilter: hashes);
+            if (!IsLikedView) return;
+            _filteredHeaderTotalCount = total;
+            _filteredHeaderDownloadedCount = downloaded;
+            RaiseHeaderChanged();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't count the liked tracks for the header");
+        }
+    }
+
     private void RaiseHeaderChanged()
     {
         OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(IsAllTracksView));
+        OnPropertyChanged(nameof(IsLikedView));
         OnPropertyChanged(nameof(HeaderTotalTracks));
         OnPropertyChanged(nameof(HeaderDownloadedCount));
+        OnPropertyChanged(nameof(HeaderCountsText));
     }
 
     private async Task RefreshGenreHeaderCountsAsync(Services.Library.GenreKey? key)
@@ -327,7 +383,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         !_isSmartPlaylistContext && Projects.SelectedProject is { Id: var id } && id != Guid.Empty;
 
     public string LibraryIntelligencePlaylistTitle =>
-        Projects.SelectedProject?.SourceTitle ?? "No playlist selected";
+        IsLikedView ? HeaderTitle : Projects.SelectedProject?.SourceTitle ?? "No playlist selected";
 
     public string SelectedLibraryIntelligenceTab
     {
@@ -772,6 +828,12 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
             {
                 RaiseHeaderChanged();
                 _ = RefreshGenreHeaderCountsAsync(Tracks.GenreFilter);
+            }
+            else if (e.PropertyName == nameof(Tracks.IsFilterLiked))
+            {
+                _ = RefreshLikedHeaderCountsAsync();
+                RaiseLibraryIntelligenceContextStateChanged();
+                _ = Intelligence.RefreshOverviewStatsAsync();
             }
         };
         _playerViewModel.PropertyChanged += OnPlayerViewModelPropertyChanged;

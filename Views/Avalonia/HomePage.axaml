@@ -13,7 +13,6 @@
              x:CompileBindings="True">
 
     <UserControl.Resources>
-        <conv:MatchToColorConverter x:Key="MatchToColorConverter"/>
     </UserControl.Resources>
 
     <UserControl.Styles>
@@ -94,19 +93,19 @@
                                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4">
                                     <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Gold" ToolTip.Tip="Show lossless (FLAC / WAV) tracks">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding CurrentSnapshot.LibraryHealth.GoldCount}"/>
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.GoldCount}"/>
                                             <TextBlock Text="lossless"/>
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Silver" ToolTip.Tip="Show 320 kbps+ lossy tracks">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding CurrentSnapshot.LibraryHealth.SilverCount}"/>
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.SilverCount}"/>
                                             <TextBlock Text="320k"/>
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Bronze" ToolTip.Tip="Show tracks below 320 kbps">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding CurrentSnapshot.LibraryHealth.BronzeCount}"/>
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding LibraryHealth.BronzeCount}"/>
                                             <TextBlock Text="low"/>
                                         </StackPanel>
                                     </Button>
@@ -114,7 +113,7 @@
                                             ToolTip.Tip="Open Analysis to finish incomplete tracks">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding IncompleteAnalysisCount}"/>
-                                            <TextBlock Text="unanalysed"/>
+                                            <TextBlock Text="incomplete"/>
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
@@ -149,7 +148,8 @@
                             <Grid RowDefinitions="Auto,*,Auto">
                                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                                     <TextBlock Grid.Column="0" Classes="section" Text="SYSTEM STATUS"/>
-                                    <TextBlock Grid.Column="1" Classes="caption" FontWeight="SemiBold" Text="{Binding EngineStatusText}" Foreground="{Binding HealthColor}"/>
+                                    <TextBlock Grid.Column="1" Classes="caption success" Classes.warning="{Binding IsHealthWarning}" Classes.error="{Binding IsHealthCritical}"
+                                               FontWeight="SemiBold" Text="{Binding EngineStatusText}"/>
                                 </Grid>
                                 <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,8">
                                     <StackPanel Grid.Row="0" Grid.Column="0">
@@ -174,7 +174,7 @@
                                     </StackPanel>
                                 </Grid>
                                 <Button Grid.Row="2" Classes="secondary small" Content="Show failed downloads" HorizontalAlignment="Left"
-                                        Command="{Binding ShowFailedDownloadsCommand}"
+                                        Command="{Binding ShowFailedDownloadsCommand}" IsVisible="{Binding HasFailedDownloads}"
                                         ToolTip.Tip="Open the Download Center filtered to failed downloads, where you can retry them"/>
                             </Grid>
                         </Border>
@@ -310,11 +310,9 @@
                                                         </Panel>
                                                         <StackPanel Margin="8" Spacing="2">
                                                             <TextBlock Classes="body-sm" FontWeight="SemiBold" Foreground="{StaticResource BrushText0}" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                                <TextBlock Classes="mono" FontSize="{StaticResource TextSizeCaption}" Text="{Binding TrackCountText}"/>
-                                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{Binding MatchPercentage, Converter={StaticResource MatchToColorConverter}}"/>
-                                                                <TextBlock Classes="caption" Text="{Binding MatchText}"/>
-                                                            </StackPanel>
+                                                            <TextBlock Classes="mono" FontSize="{StaticResource TextSizeCaption}" Text="{Binding DownloadedText}"
+                                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="Tracks on disk"/>
+                                                            <ProgressBar Classes="meter" Margin="0,4,0,0" Value="{Binding DownloadedPercent}" Maximum="100"/>
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>

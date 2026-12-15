@@ -558,15 +558,15 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- Utility links: Dashboard & Settings -->
+                        <!-- Utility links: Home & Settings -->
                         <Border Classes="divider" Margin="12,8"/>
                         <StackPanel Spacing="2">
                             <Button Classes="nav" Command="{Binding NavigateHomeCommand}"
-                                    ToolTip.Tip="Dashboard (Ctrl+1)"
+                                    ToolTip.Tip="Home (Ctrl+1)"
                                     Classes.selected="{Binding IsHomeOverlayActive}">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <PathIcon Data="{StaticResource icon_home}"/>
-                                    <TextBlock Text="Dashboard" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Home" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
