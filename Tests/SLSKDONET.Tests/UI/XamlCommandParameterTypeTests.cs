@@ -29,10 +29,10 @@ public class XamlCommandParameterTypeTests
         var path = FindRepoFile(Path.Combine("Views", "Avalonia", "Controls", "TrackCueEditorStrip.axaml"));
         var xaml = File.ReadAllText(path);
 
-        // The strip's loop buttons (1/2/4/8/16 bars) pass typed integers, and no button passes a
+        // The strip's loop buttons (1/2/4/8/16 bars) and Drop 1 / Drop 2 pass typed integers, and no button passes a
         // numeric string literal to any command.
         Assert.DoesNotMatch(new Regex(@"CommandParameter=""-?\d+"""), xaml);
-        Assert.Equal(5, Regex.Matches(xaml, @"<x:Int32>\d+</x:Int32>").Count);
+        Assert.Equal(7, Regex.Matches(xaml, @"<x:Int32>\d+</x:Int32>").Count);
     }
 
     [Fact]
@@ -49,10 +49,10 @@ public class XamlCommandParameterTypeTests
         var path = FindRepoFile(Path.Combine("Views", "Avalonia", "CueForgePage.axaml"));
         var xaml = File.ReadAllText(path);
 
-        // Waveform gain (double), beat jump (int), and quick-loop lengths (int) must never fall
+        // Waveform gain (double), beat jump (int), Drop 1 / Drop 2 (int) and quick-loop lengths (int) must never fall
         // back to XAML string literals: ReactiveCommand's explicit ICommand.Execute rejects them.
         Assert.DoesNotMatch(new Regex(@"CommandParameter=""-?\d+(?:\.\d+)?"""), xaml);
-        Assert.Equal(19, Regex.Matches(xaml, @"<x:Int32>-?\d+</x:Int32>").Count);
+        Assert.Equal(21, Regex.Matches(xaml, @"<x:Int32>-?\d+</x:Int32>").Count);
         Assert.Equal(3, Regex.Matches(xaml, @"<x:Double>\d+(?:\.\d+)?</x:Double>").Count);
     }
 
