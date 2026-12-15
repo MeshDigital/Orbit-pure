@@ -194,7 +194,8 @@ public sealed class EditPreviewStream : ISampleProvider, IDisposable
             }
 
             int take = Math.Min(wanted - written, _current.Frames - _currentOffset);
-            Array.Copy(_current.Samples, _currentOffset * 2, buffer, offset + written * 2, take * 2);
+            // Spans, not Array.Copy/Clear: the device's buffer is a byte[] typed as float[] (SampleToWaveProvider).
+            _current.Samples.AsSpan(_currentOffset * 2, take * 2).CopyTo(buffer.AsSpan(offset + written * 2));
             _currentOffset += take;
             written += take;
             Interlocked.Exchange(ref _position, _current.StartFrame + _currentOffset);
@@ -203,7 +204,7 @@ public sealed class EditPreviewStream : ISampleProvider, IDisposable
         if (written > 0) Interlocked.Add(ref _delivered, written);
         if (written < wanted)
         {
-            Array.Clear(buffer, offset + written * 2, (wanted - written) * 2);
+            buffer.AsSpan(offset + written * 2, (wanted - written) * 2).Clear();
             if (_producerDone && _queue.IsEmpty && (_current == null || _currentOffset >= _current.Frames)
                 && Interlocked.Exchange(ref _endSignalled, 1) == 0)
             {
