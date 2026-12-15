@@ -47,24 +47,29 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
     /// </summary>
     public ReadOnlyObservableCollection<DownloadRowViewModel> Rows { get; }
 
-    public DateTime LastActivity { get; private set; }
+    private DateTime _firstAdded;
+    /// <summary>When this playlist's oldest waiting track was added. Playlists of equal rank start in this order.</summary>
+    public DateTime FirstAdded { get => _firstAdded; private set => this.RaiseAndSetIfChanged(ref _firstAdded, value); }
 
     private int? _manualOrder;
     /// <summary>
-    /// Explicit position set by dragging this group in the "Group by playlist" Active view.
-    /// Null means "not manually placed" — the group sorts by <see cref="LastActivity"/> instead.
-    /// Once any group in the list is dragged, DownloadCenterViewModel.ReorderActiveGroup assigns
-    /// sequential values to every currently-visible group, "freezing" that order; a group that
-    /// disappears and later reappears (all its tracks left and a new batch arrived) starts back
-    /// at null since this is deliberately in-memory/session-scoped state, not persisted — once a
-    /// playlist finishes downloading and drops out of the active list, its manual position no
-    /// longer means anything.
+    /// Position set by dragging this group (negative, see DownloadManager.SetQueueOrder). Null means
+    /// "not placed by hand". Once any group is dragged, DownloadCenterViewModel.ReorderActiveGroup
+    /// assigns a value to every visible group. Session-scoped on purpose: once a playlist has
+    /// finished downloading, its position no longer means anything.
     /// </summary>
     public int? ManualOrder
     {
         get => _manualOrder;
-        set => this.RaiseAndSetIfChanged(ref _manualOrder, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _manualOrder, value);
+            this.RaisePropertyChanged(nameof(QueueOrder));
+        }
     }
+
+    /// <summary>Where this playlist sits among others of its priority tier; the engine's own key.</summary>
+    public int QueueOrder => _manualOrder ?? (Tracks.Count == 0 ? 0 : Tracks.Min(t => t.Model.JobManualSortOrder));
 
     // Aggregate Properties
     public double TotalProgress
@@ -415,7 +420,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
         TotalProgress = Tracks.Average(t => t.Progress);
         
         // Sum Speed
-        TotalSpeed = Tracks.Sum(t => t.DownloadSpeed);
+        TotalSpeed = Tracks.Sum(t => t.CurrentSpeedBytes);
 
         this.RaisePropertyChanged(nameof(IsActive));
         this.RaisePropertyChanged(nameof(IsWaitingInQueue));
@@ -454,7 +459,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             StatusText = $"{Tracks.Count} tracks";
         }
 
-        LastActivity = Tracks.Any() ? Tracks.Max(t => t.Model.AddedAt) : DateTime.MinValue;
+        FirstAdded = Tracks.Min(t => t.Model.AddedAt);
     }
 
     private async System.Threading.Tasks.Task ApplyJobPriorityAsync(PlaylistPriority priority)

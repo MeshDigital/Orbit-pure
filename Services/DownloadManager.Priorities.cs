@@ -85,7 +85,26 @@ public partial class DownloadManager
             foreach (var ctx in _downloads.Where(d => d.Model.PlaylistId == jobId))
                 ctx.Model.JobManualSortOrder = sortOrder;
         }
+        _eventBus.Publish(new DownloadQueueReorderedEvent());
         await _databaseService.SetJobManualSortOrderAsync(jobId, sortOrder);
+    }
+
+    /// <summary>
+    /// Puts the waiting tracks of these playlists in this order (first = next), within their priority
+    /// tier. For this session only: the stored order belongs to the Library's playlist list. The
+    /// values are negative so playlists that join the queue later come after the arranged ones.
+    /// </summary>
+    public void SetQueueOrder(IReadOnlyList<Guid> jobIds)
+    {
+        var rank = new Dictionary<Guid, int>(jobIds.Count);
+        for (var i = 0; i < jobIds.Count; i++) rank[jobIds[i]] = i - jobIds.Count;
+        lock (_collectionLock)
+        {
+            foreach (var ctx in _downloads)
+                if (rank.TryGetValue(ctx.Model.SourcePlaylistId ?? ctx.Model.PlaylistId, out var order))
+                    ctx.Model.JobManualSortOrder = order;
+        }
+        _eventBus.Publish(new DownloadQueueReorderedEvent());
     }
 
     /// <summary>
@@ -116,6 +135,7 @@ public partial class DownloadManager
             foreach (var ctx in _downloads.Where(d => d.Model.PlaylistId == jobId))
                 ctx.Model.JobPriority = effectivePriority;
         }
+        _eventBus.Publish(new DownloadQueueReorderedEvent());
     }
 
     private async Task LoadJobPriorityCacheAsync()
