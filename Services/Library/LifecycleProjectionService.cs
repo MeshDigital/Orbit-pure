@@ -56,7 +56,11 @@ public sealed class LifecycleProjectionService : ILifecycleProjectionService
     public async Task<LifecycleMetrics> ComputeMetricsAsync(CancellationToken cancellationToken = default)
         => (await ComputeSnapshotAsync(cancellationToken).ConfigureAwait(false)).Metrics;
 
-    public async Task<LifecycleSnapshot> ComputeSnapshotAsync(CancellationToken cancellationToken = default)
+    /// <remarks>Runs on a pool thread: it reads the whole library and checks every file.</remarks>
+    public Task<LifecycleSnapshot> ComputeSnapshotAsync(CancellationToken cancellationToken = default)
+        => Task.Run(() => ComputeSnapshotCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<LifecycleSnapshot> ComputeSnapshotCoreAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 

@@ -101,6 +101,7 @@ public partial class App
                 Avalonia.Threading.DispatcherPriority.Render);
             await databaseService.InitAsync().WaitAsync(initCts.Token);
             Serilog.Log.Information("✅ Database initialization completed successfully");
+            SLSKDONET.Services.Diagnostics.StartupTelemetry.MarkOnce("Database ready");
 
             await StepUiAsync(splashScreen, "Checking setup…", 25, () => { });
             var (showSetupWizard, setupMode) = await EvaluateFirstRunAsync(Services);
@@ -112,6 +113,7 @@ public partial class App
                 Avalonia.Threading.DispatcherPriority.Render);
             await Task.Delay(24);
             PrewarmBackendServices(Services);
+            SLSKDONET.Services.Diagnostics.StartupTelemetry.MarkOnce("Core services ready");
 
             await StepUiAsync(splashScreen, "Loading player & library…", 62, () =>
             {
@@ -186,6 +188,7 @@ public partial class App
             Avalonia.Threading.DispatcherPriority.Render);
         await Task.Delay(24);
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(work);
+        SLSKDONET.Services.Diagnostics.StartupTelemetry.MarkOnce(status);
     }
 
     /// <summary>
@@ -219,9 +222,13 @@ public partial class App
 
         foreach (var serviceType in serviceTypes)
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 _ = services.GetService(serviceType);
+                var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                if (elapsed.TotalMilliseconds >= 100)
+                    Serilog.Log.Information("[StartupMark] Slow service: {Service} took {ElapsedMs:F0} ms", serviceType.Name, elapsed.TotalMilliseconds);
             }
             catch (Exception ex)
             {

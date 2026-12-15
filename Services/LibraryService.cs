@@ -83,15 +83,24 @@ public partial class LibraryService : ILibraryService
             return cached;
         }
 
+        // On a pool thread: the query and the file checks below block, and view models start this
+        // from the UI thread.
+        return await Task.Run(LoadAllLibraryEntriesFromDatabaseAsync).ConfigureAwait(false);
+    }
+
+    private async Task<List<LibraryEntry>> LoadAllLibraryEntriesFromDatabaseAsync()
+    {
         _logger.LogDebug("Global Cache MISS (Library Index), loading from DB");
         var entities = await _databaseService.GetAllLibraryEntriesAsync().ConfigureAwait(false);
         var entries = entities.Select(EntityToLibraryEntry).ToList();
 
-        foreach (var staleEntry in entries.Where(e =>
-                     !string.IsNullOrWhiteSpace(e.FilePath) &&
-                     !System.IO.File.Exists(e.FilePath)))
+        var staleEntries = entries.Where(e =>
+            !string.IsNullOrWhiteSpace(e.FilePath) &&
+            !System.IO.File.Exists(e.FilePath)).ToList();
+        var missingLogs = new List<Data.PlaylistActivityLogEntity>(staleEntries.Count);
+        foreach (var staleEntry in staleEntries)
         {
-            await LogIngestionLifecycleAsync(
+            missingLogs.Add(IngestionActivityLogFactory.Create(
                 Guid.Empty,
                 "ingestion_missing_detected",
                 new
@@ -100,7 +109,7 @@ public partial class LibraryService : ILibraryService
                     filePath = staleEntry.FilePath,
                     detectedAtUtc = DateTime.UtcNow,
                     source = "LibraryService.LoadAllLibraryEntriesAsync"
-                });
+                }));
 
             _eventBus.Publish(new FileMissingDetectedEvent(
                 staleEntry.UniqueHash,
@@ -108,7 +117,17 @@ public partial class LibraryService : ILibraryService
                 DateTime.UtcNow,
                 "LibraryService.LoadAllLibraryEntriesAsync"));
         }
-        
+
+        try
+        {
+            // One transaction: with an unplugged music drive this is one entry per library track.
+            await _databaseService.LogActivitiesAsync(missingLogs).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to log {Count} missing library files", missingLogs.Count);
+        }
+
         _cache.CacheGlobalLibrary(entries);
         return entries;
     }
