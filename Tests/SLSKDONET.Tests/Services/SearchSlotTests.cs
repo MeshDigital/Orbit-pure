@@ -31,6 +31,29 @@ public class SearchSlotTests
     }
 
     [Fact]
+    public async Task AWaiterFromABusyUiThread_GetsTheSlot_WithoutThatThread()
+    {
+        var slot = new SearchSlot();
+        await slot.WaitAsync(false, CancellationToken.None);
+
+        Task waiting;
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new BusyThread());
+        try { waiting = slot.WaitAsync(true, CancellationToken.None); }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+
+        slot.Release();
+
+        await waiting.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    /// <summary>A UI thread that never gets round to what is posted to it.</summary>
+    private sealed class BusyThread : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
     public async Task CancelledWaiter_LeavesTheQueue_AndTheSlotStaysUsable()
     {
         var slot = new SearchSlot();
