@@ -213,7 +213,7 @@ public sealed class IntakeCompareTests : IDisposable
         await started.Task;
         vm.Dispose();
 
-        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cancelled.Task.WaitAsync(TestTimeouts.Background);
         await loadTask;
         Assert.False(vm.HasError);
     }

@@ -110,7 +110,8 @@ public class AnalysisQueueTests
         requestStream.OnNext(new TrackAnalysisRequestedEvent("dup-track-hash"));
         requestStream.OnNext(new TrackAnalysisRequestedEvent("dup-track-hash"));
 
-        await Task.Delay(100);
+        await TestTimeouts.Until(() => statusEvents.Count > 0);
+        await Task.Delay(100); // room for the duplicate to show up, if it is queued after all
 
         Assert.NotEmpty(statusEvents);
         Assert.Equal(1, statusEvents.Max(e => e.QueuedCount));

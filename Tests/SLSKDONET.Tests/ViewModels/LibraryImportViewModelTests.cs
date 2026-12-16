@@ -191,7 +191,7 @@ public class LibraryImportViewModelTests : IDisposable
         Assert.Contains(_events.OfType<ToastRequestedEvent>(), t => t.Title == "Import queued");
 
         first.Finish.SetResult(Result(added: 0));
-        await second.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await second.Started.Task.WaitAsync(TestTimeouts.Background);
         Assert.Equal(new[] { queuedFolder }, second.Request!.FolderIds);
         Assert.True(vm.IsRunning);
         second.Finish.SetResult(Result(added: 0));
