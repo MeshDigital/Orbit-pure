@@ -4,6 +4,7 @@ using System.Text.Json;
 using Avalonia.Input;
 using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Services.Input;
+using SLSKDONET.ViewModels.Settings;
 using Xunit;
 
 namespace SLSKDONET.Tests.Services;
@@ -317,5 +318,48 @@ public class KeyboardMappingServiceTests
         svc.Resolve(Key.Q, KeyModifiers.None);
 
         Assert.False(fired);
+    }
+
+    // ─── Legacy profiles & Settings VM live-action filtering ─────────────────
+
+    [Fact]
+    public void LegacyProfileWithDeckActions_DeserializesCleanly_AndSettingsVmShowsOnlyLiveActionsAndIgnoresRetiredConflicts()
+    {
+        const string legacyJson = """
+            {
+              "Name": "Orbit Default (Legacy)",
+              "Version": "1.0",
+              "Description": "Old profile containing retired Workstation deck bindings",
+              "Bindings": [
+                { "Key": "Space", "Modifiers": "None", "Deck": 0, "Action": "PlayPause" },
+                { "Key": "Q", "Modifiers": "None", "Deck": 0, "Action": "Cue" },
+                { "Key": "Q", "Modifiers": "None", "Deck": 0, "Action": "Sync" },
+                { "Key": "F2", "Modifiers": "None", "Deck": 0, "Action": "HotCue2" },
+                { "Key": "OemOpenBrackets", "Modifiers": "None", "Deck": 0, "Action": "LoopIn" },
+                { "Key": "F", "Modifiers": "Control", "Deck": 0, "Action": "SearchFocus" },
+                { "Key": "D1", "Modifiers": "Control", "Deck": 0, "Action": "NavigateWorkstation" },
+                { "Key": "D3", "Modifiers": "Control", "Deck": 0, "Action": "NavigateLibrary" }
+              ]
+            }
+            """;
+
+        var loaded = KeyboardProfile.FromJson(legacyJson);
+        Assert.Equal("Orbit Default (Legacy)", loaded.Name);
+        Assert.Contains(loaded.Bindings, b => b.Action == KeyboardAction.Cue);
+        Assert.Contains(loaded.Bindings, b => b.Action == KeyboardAction.NavigateWorkstation);
+
+        using var svc = CreateService(loaded);
+        using var vm = new KeyboardMappingsViewModel(svc, telemetry: null, NullLogger<KeyboardMappingsViewModel>.Instance);
+
+        Assert.Equal(KeyboardActionInfo.LiveActions.Count, vm.Bindings.Count);
+        Assert.All(vm.Bindings, r => Assert.True(KeyboardActionInfo.IsLive(r.Action)));
+        Assert.DoesNotContain(vm.Bindings, r => r.Action == KeyboardAction.Cue);
+        Assert.DoesNotContain(vm.Bindings, r => r.Action == KeyboardAction.HotCue2);
+        Assert.DoesNotContain(vm.Bindings, r => r.Action == KeyboardAction.LoopIn);
+        Assert.DoesNotContain(vm.Bindings, r => r.Action == KeyboardAction.Sync);
+        Assert.DoesNotContain(vm.Bindings, r => r.Action == KeyboardAction.NavigateWorkstation);
+
+        // Retired actions colliding on Q (Cue vs Sync) must not be flagged as conflicts in Settings.
+        Assert.Empty(vm.Conflicts);
     }
 }
