@@ -52,11 +52,21 @@ public sealed class UseAsGenreService : IDisposable
             if (features?.TopStyle is null)
             {
                 _logger.LogWarning("[UseAsGenre] Track {Hash} has no top style; nothing applied.", e.TrackHash);
+                _eventBus.Publish(new ToastRequestedEvent(
+                    "No AI style yet",
+                    "Analyze this track first to get a style suggestion before setting it as genre.",
+                    NotificationType.Warning,
+                    TimeSpan.FromSeconds(6)));
                 return;
             }
             if (entry is null)
             {
                 _logger.LogWarning("[UseAsGenre] Track {Hash} has no library entry; nothing applied.", e.TrackHash);
+                _eventBus.Publish(new ToastRequestedEvent(
+                    "Track not in library",
+                    "This track isn't in your library yet, so its genre can't be updated.",
+                    NotificationType.Warning,
+                    TimeSpan.FromSeconds(6)));
                 return;
             }
 

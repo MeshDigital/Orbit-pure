@@ -27,6 +27,15 @@ public partial class App
         _ = services.GetRequiredService<Services.NetworkActivityMonitor>();
     }
 
+    internal static void ActivatePostDbEventListeners(IServiceProvider services)
+    {
+        // Post-download & post-analysis event-bus listeners
+        _ = services.GetRequiredService<PostDownloadSpectralScanService>();
+        _ = services.GetRequiredService<PostDownloadDurationCaptureService>();
+        _ = services.GetRequiredService<Services.Library.Files.PostAnalysisRefileService>();
+        _ = services.GetRequiredService<Services.Library.Maintenance.UseAsGenreService>();
+    }
+
     private async Task BootstrapDesktopAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
         if (Services is null) return;
@@ -305,9 +314,7 @@ public partial class App
         services.GetRequiredService<Services.Genre.PersonalGenreHeadService>().Start();
 
         // Post-download & post-analysis event-bus listeners
-        _ = services.GetRequiredService<PostDownloadSpectralScanService>();
-        _ = services.GetRequiredService<PostDownloadDurationCaptureService>();
-        _ = services.GetRequiredService<Services.Library.Files.PostAnalysisRefileService>();
+        ActivatePostDbEventListeners(services);
 
         // Non-blocking startup checks
         _ = services.GetRequiredService<Services.Platform.FfmpegInstallerService>().EnsureInstalledAsync();
