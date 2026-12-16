@@ -2124,12 +2124,15 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (!projects.Any())
             {
-                _logger.LogWarning("No projects found to add tracks to");
+                _logger.LogInformation("No playlists to add tracks to");
+                _eventBus.Publish(new SLSKDONET.Services.ToastRequestedEvent(
+                    "No playlists yet", "Make a playlist in the Library first, then add tracks to it.", SLSKDONET.Views.NotificationType.Information, null));
                 return;
             }
 
             // 2. Show Picker
-            var selectedProject = await _dialogService.ShowProjectPickerAsync(projects);
+            var selectedProject = await _dialogService.ShowProjectPickerAsync(projects,
+                "Add to playlist", $"Choose where {SLSKDONET.Utils.CountFormat.Of(trackList.Count, "track")} will go.", "Add to playlist");
             if (selectedProject != null)
             {
                 _logger.LogInformation("Adding tracks to project: {Title}", selectedProject.SourceTitle);
@@ -2149,6 +2152,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to handle Add to Project request");
+            _eventBus.Publish(new SLSKDONET.Services.ToastRequestedEvent(
+                "Couldn't add to the playlist", ex.Message, SLSKDONET.Views.NotificationType.Error, null));
         }
     }
 }

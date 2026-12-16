@@ -14,7 +14,7 @@
         <StackPanel Spacing="4">
             <TextBlock Classes="h2" Text="Move or copy files"/>
             <TextBlock Classes="body-sm muted" TextWrapping="Wrap"
-                       Text="{Binding TrackCount, StringFormat='Applies to {0} selected track(s). You choose the destination folder next.'}"/>
+                       Text="{Binding Summary}"/>
         </StackPanel>
 
         <StackPanel Spacing="12">

@@ -19,7 +19,7 @@
         <!-- Playlist checklist -->
         <Border Grid.Row="1" Classes="inset" Padding="0" Margin="0,0,0,16">
             <Panel>
-                <ListBox ItemsSource="{Binding Playlists}" Background="Transparent" BorderThickness="0">
+                <ListBox Classes="rows" ItemsSource="{Binding Playlists}" Background="Transparent" BorderThickness="0">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:SelectablePlaylistItem">
                             <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="32">

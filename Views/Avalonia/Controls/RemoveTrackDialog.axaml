@@ -18,7 +18,7 @@
                 <TextBlock Name="TitleText" Classes="h2" Text="Remove track"/>
                 <TextBlock Name="MessageText" Classes="body-sm"
                            TextWrapping="Wrap"
-                           MaxWidth="480"
+                           MaxWidth="480" HorizontalAlignment="Left"
                            Text="What do you want to do with this track?"/>
             </StackPanel>
 

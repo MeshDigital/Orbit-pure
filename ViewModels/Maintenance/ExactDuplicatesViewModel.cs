@@ -129,12 +129,17 @@ public sealed class ExactDuplicatesViewModel : ReactiveObject, IDisposable
     public bool HasGroups => Groups.Count > 0;
     public bool IsEmpty => !IsLoading && !HasError && Groups.Count == 0;
 
-    public string EmptyTitle => "No exact duplicates found";
+    /// <summary>Only once every track has been checked is "none found" an answer.</summary>
+    public bool IsEverythingChecked => UnhashedCount == 0 && !IsHashing;
+
+    public string EmptyTitle => IsHashing ? "Checking your library"
+        : UnhashedCount > 0 ? "Not checked yet"
+        : "No exact duplicates found";
 
     public string EmptyText => UnhashedCount > 0
         ? IsHashing
-            ? "Checking your library. Groups appear here as soon as the check finishes."
-            : "Run the check to compare every track's audio. Tracks that haven't been checked can't be matched yet."
+            ? "Duplicates appear here as soon as the check finishes."
+            : "Choose Check library to compare every track's audio. Nothing is removed until you say so."
         : "Every track in your library has its own audio. Re-tagged or renamed copies of the same file would show up here.";
 
     /// <summary>"3 of 5 groups selected · 4 entries will be removed".</summary>
@@ -326,6 +331,8 @@ public sealed class ExactDuplicatesViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(HasError));
         this.RaisePropertyChanged(nameof(HasGroups));
         this.RaisePropertyChanged(nameof(IsEmpty));
+        this.RaisePropertyChanged(nameof(IsEverythingChecked));
+        this.RaisePropertyChanged(nameof(EmptyTitle));
         this.RaisePropertyChanged(nameof(EmptyText));
         this.RaisePropertyChanged(nameof(HasUnhashed));
         this.RaisePropertyChanged(nameof(UnhashedText));

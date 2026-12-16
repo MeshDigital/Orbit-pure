@@ -26,6 +26,10 @@ public partial class ProjectPickerDialog : Window, INotifyPropertyChanged
         }
     }
 
+    public string Heading { get; } = "Choose a playlist";
+    public string Message { get; } = string.Empty;
+    public string ActionLabel { get; } = "Choose";
+
     public bool CanSave => SelectedProject != null;
 
     public ProjectPickerDialog()
@@ -34,8 +38,11 @@ public partial class ProjectPickerDialog : Window, INotifyPropertyChanged
         DataContext = this;
     }
 
-    public ProjectPickerDialog(IEnumerable<PlaylistJob> projects)
+    public ProjectPickerDialog(IEnumerable<PlaylistJob> projects, string heading, string message, string actionLabel)
     {
+        Heading = heading;
+        Message = message;
+        ActionLabel = actionLabel;
         InitializeComponent();
         foreach (var p in projects) Projects.Add(p);
         DataContext = this;

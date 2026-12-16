@@ -4,7 +4,7 @@
         x:Class="SLSKDONET.Views.Avalonia.Dialogs.BatchTagEditDialog"
         x:DataType="vm:BatchTagEditViewModel"
         x:CompileBindings="True"
-        Title="Edit tags" Width="520" Height="620"
+        Title="Edit tags" Width="520" SizeToContent="Height" MaxHeight="720"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
         Background="{StaticResource BrushBg2}" TransparencyLevelHint="AcrylicBlur"
@@ -25,7 +25,7 @@
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,16">
             <TextBlock Classes="h2" Text="Edit tags"/>
             <TextBlock Classes="body-sm muted" TextWrapping="Wrap"
-                       Text="Blank fields keep their original values. File rename is single-track only."/>
+                       Text="{Binding Summary}"/>
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -93,15 +93,12 @@
                     <TextBox Text="{Binding Comments, Mode=TwoWay}" Watermark="{Binding CommentsWatermark}"/>
                 </StackPanel>
 
-                <Border Classes="divider"/>
+                <Border Classes="divider" IsVisible="{Binding IsSingleTrack}"/>
 
-                <StackPanel Classes="field">
+                <StackPanel Classes="field" IsVisible="{Binding IsSingleTrack}">
                     <TextBlock Classes="caption" Text="File name (without extension)"/>
                     <TextBox Classes="num" Text="{Binding NewFileName, Mode=TwoWay}"
-                             Watermark="{Binding FileNameWatermark}"
-                             IsEnabled="{Binding IsSingleTrack}"/>
-                    <TextBlock Classes="caption" Text="Select a single track to enable file rename."
-                               IsVisible="{Binding !IsSingleTrack}"/>
+                             Watermark="{Binding FileNameWatermark}"/>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

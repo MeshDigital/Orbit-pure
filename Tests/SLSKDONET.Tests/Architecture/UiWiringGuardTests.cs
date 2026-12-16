@@ -48,6 +48,25 @@ public class UiWiringGuardTests
 
     private const string XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
 
+    /// <summary>
+    /// A window that is its own DataContext must create its commands first. A button reads a get-only
+    /// command once, so "DataContext = this" above the assignments leaves every button dead: the error
+    /// window's Open logs, Clear all and Close were (found 2026-12-16).
+    /// </summary>
+    [Fact]
+    public void ViewsThatAreTheirOwnDataContext_CreateTheirCommandsFirst()
+    {
+        var offenders = new List<string>();
+        foreach (var file in RepoGuard.ViewAxamlFiles().Select(f => f + ".cs").Where(File.Exists))
+        {
+            var text = File.ReadAllText(file);
+            foreach (Match m in Regex.Matches(text, @"\bDataContext\s*=\s*this\s*;(?<rest>.*?)\n    \}", RegexOptions.Singleline))
+                if (Regex.Match(m.Groups["rest"].Value, @"^\s*(this\.)?(?<name>\w+Command)\s*=[^=]", RegexOptions.Multiline) is { Success: true } late)
+                    offenders.Add($"{Path.GetFileName(file)}: {late.Groups["name"].Value} is created after DataContext = this");
+        }
+        Assert.True(offenders.Count == 0, string.Join("\n", offenders));
+    }
+
     // ───────────────────────────── Placebo buttons ─────────────────────────────
 
     [Fact]

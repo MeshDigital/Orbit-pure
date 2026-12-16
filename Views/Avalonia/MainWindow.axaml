@@ -1043,7 +1043,7 @@
         <Grid Grid.RowSpan="3" ZIndex="1500" Background="{StaticResource BrushScrim}"
               IsVisible="{Binding Maintenance.IsAnyOpen, FallbackValue=False}">
             <Panel IsVisible="{Binding Maintenance.IsOpen, FallbackValue=False}">
-                <maintenanceViews:LibraryMaintenanceView DataContext="{Binding Maintenance.Wizard}" Margin="16"/>
+                <maintenanceViews:LibraryMaintenanceView DataContext="{Binding Maintenance.Wizard}" Margin="16" VerticalAlignment="Center"/>
             </Panel>
             <Panel IsVisible="{Binding Maintenance.IsDuplicatesOpen, FallbackValue=False}">
                 <maintenanceViews:ExactDuplicatesView DataContext="{Binding Maintenance.Duplicates}"

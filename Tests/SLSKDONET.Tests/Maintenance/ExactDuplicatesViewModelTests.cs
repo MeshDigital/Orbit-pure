@@ -88,6 +88,28 @@ public sealed class ExactDuplicatesViewModelTests : IDisposable
             Assert.False(await db.LibraryEntries.AnyAsync(e => e.UniqueHash == duplicate));
     }
 
+    [Fact]
+    public async Task UncheckedTracks_AreNotReportedAsNoDuplicates()
+    {
+        var hash = "vm-unchecked-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(_dir, "unchecked.mp3");
+        await File.WriteAllTextAsync(path, "u");
+        await using (var db = new AppDbContext())
+        {
+            db.LibraryEntries.Add(new LibraryEntryEntity { UniqueHash = hash, Artist = "A", Title = "T", FilePath = path, Format = "mp3", Bitrate = 320, AddedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        using var vm = NewViewModel();
+        await vm.LoadAsync();
+
+        Assert.True(vm.UnhashedCount > 0);
+        Assert.False(vm.IsEverythingChecked);
+        Assert.Equal("Not checked yet", vm.EmptyTitle);
+
+        await using (var db = new AppDbContext())
+            await db.LibraryEntries.Where(e => e.UniqueHash == hash).ExecuteDeleteAsync();
+    }
+
     private ExactDuplicatesViewModel NewViewModel()
     {
         var backfill = new LibraryContentHashBackfillService(_factory, new AudioContentHasher(NullLogger<AudioContentHasher>.Instance),

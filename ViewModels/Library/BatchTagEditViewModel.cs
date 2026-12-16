@@ -56,13 +56,21 @@ public sealed class BatchTagEditViewModel : ReactiveObject
     private string _rating = string.Empty;
 
     public bool IsSingleTrack { get; }
+
+    public string Summary => IsSingleTrack
+        ? "A field you leave empty stays as it is."
+        : "Only the fields you fill in change. Fields you leave empty keep each track's own value.";
+
     public string FileNameWatermark { get; }
 
     /// <summary>
     /// Per-field watermark shown when the selection doesn't share one value for that field
     /// (e.g. two tracks with different genres) — the field is left blank rather than guessing.
     /// </summary>
-    private const string MixedValuesHint = "(Multiple values — leave blank to keep each)";
+    private const string MixedValuesHint = "Several values";
+
+    /// <summary>The tracks have nothing here yet (or, without a seed, what they have isn't known).</summary>
+    private const string KeepHint = "Not set";
 
     public string ArtistWatermark { get; }
     public string TitleWatermark { get; }
@@ -81,8 +89,11 @@ public sealed class BatchTagEditViewModel : ReactiveObject
         IsSingleTrack = initialFileName is not null;
         FileNameWatermark = IsSingleTrack
             ? initialFileName!
-            : "(Multiple tracks selected — filename editing not available)";
+            : string.Empty;
         _newFileName = initialFileName ?? string.Empty;
+
+        // One track has no "several values"; a field it lacks is simply not set.
+        var mixedHint = IsSingleTrack ? KeepHint : MixedValuesHint;
 
         _artist = seed?.Artist ?? string.Empty;
         _title = seed?.Title ?? string.Empty;
@@ -96,17 +107,17 @@ public sealed class BatchTagEditViewModel : ReactiveObject
         _trackNumber = seed?.TrackNumber ?? string.Empty;
         _rating = seed?.Rating ?? string.Empty;
 
-        ArtistWatermark = seed is { Artist: null } ? MixedValuesHint : "Keep original artist";
-        TitleWatermark = seed is { Title: null } ? MixedValuesHint : "Keep original title";
-        AlbumWatermark = seed is { Album: null } ? MixedValuesHint : "Keep original album";
-        GenreWatermark = seed is { Genre: null } ? MixedValuesHint : "Keep original genre";
-        YearWatermark = seed is { Year: null } ? MixedValuesHint : "Keep original year (e.g. 2026)";
-        BpmWatermark = seed is { Bpm: null } ? MixedValuesHint : "Keep original BPM (e.g. 128)";
-        KeyWatermark = seed is { Key: null } ? MixedValuesHint : "Keep original key (e.g. 8A)";
-        CommentsWatermark = seed is { Comments: null } ? MixedValuesHint : "Keep original comments";
-        MoodWatermark = seed is { Mood: null } ? MixedValuesHint : "Keep original mood tag";
-        TrackNumberWatermark = seed is { TrackNumber: null } ? MixedValuesHint : "Keep original track number";
-        RatingWatermark = seed is { Rating: null } ? MixedValuesHint : "Keep original rating";
+        ArtistWatermark = seed is { Artist: null } ? mixedHint : KeepHint;
+        TitleWatermark = seed is { Title: null } ? mixedHint : KeepHint;
+        AlbumWatermark = seed is { Album: null } ? mixedHint : KeepHint;
+        GenreWatermark = seed is { Genre: null } ? mixedHint : KeepHint;
+        YearWatermark = seed is { Year: null } ? mixedHint : KeepHint;
+        BpmWatermark = seed is { Bpm: null } ? mixedHint : KeepHint;
+        KeyWatermark = seed is { Key: null } ? mixedHint : KeepHint;
+        CommentsWatermark = seed is { Comments: null } ? mixedHint : KeepHint;
+        MoodWatermark = seed is { Mood: null } ? mixedHint : KeepHint;
+        TrackNumberWatermark = seed is { TrackNumber: null } ? mixedHint : KeepHint;
+        RatingWatermark = seed is { Rating: null } ? mixedHint : KeepHint;
     }
 
     public string Artist

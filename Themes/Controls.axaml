@@ -671,6 +671,14 @@
     </Setter>
   </Style>
   <!-- search: leading magnifier icon, single line -->
+  <!-- One-line fields: smaller (mono) text sits in the middle of the field, not at the top. -->
+  <Style Selector="TextBox[AcceptsReturn=False]">
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="NumericUpDown">
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+
   <Style Selector="TextBox.search">
     <Setter Property="Padding" Value="6,6,10,6"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -709,6 +717,11 @@
     <Setter Property="Margin" Value="2,1"/>
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
     <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <!-- rows: one-line rows at the standard 40px; give the row's content MinHeight="32". -->
+  <Style Selector="ListBox.rows ListBoxItem">
+    <Setter Property="Padding" Value="12,4"/>
+    <Setter Property="Margin" Value="0"/>
   </Style>
   <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource BrushHover}"/>

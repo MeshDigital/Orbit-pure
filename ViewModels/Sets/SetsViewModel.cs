@@ -405,7 +405,8 @@ public sealed partial class SetsViewModel : ReactiveObject, IDisposable
         try
         {
             var playlists = await _library.LoadAllPlaylistJobsAsync();
-            var picked = await _dialogs.ShowProjectPickerAsync(playlists);
+            var picked = await _dialogs.ShowProjectPickerAsync(playlists,
+                "Add a playlist", $"Its tracks are added to the end of \"{set.Name}\".", "Add to set");
             if (picked is null)
                 return; // cancelled
 

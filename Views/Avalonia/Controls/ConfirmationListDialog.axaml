@@ -20,7 +20,7 @@
             <!-- Summary message -->
             <TextBlock Name="MessageText" Grid.Row="1" Classes="body-sm"
                        TextWrapping="Wrap"
-                       MaxWidth="560"
+                       MaxWidth="560" HorizontalAlignment="Left"
                        Margin="0,8,0,0"
                        Text="Are you sure you want to proceed?"/>
 

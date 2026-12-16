@@ -226,7 +226,10 @@ back to an emoji.
   columns on the right. Details that don't fit a narrow list are hidden per column, never squeezed
   (`narrow` class in `DownloadsPage.axaml`). Row actions replace the figures on hover.
 - **Lists:** row hover is `BrushHover` and the selected row is `BrushSelected`. Use the theme
-  `ListBoxItem` states and don't reinvent them.
+  `ListBoxItem` states and don't reinvent them. One-line rows: `ListBox.rows` with `MinHeight="32"`
+  content gives the standard 40px.
+- **An empty list is only good news after the check:** show "None found" once the check has finished
+  without problems; until then say "Not checked yet", and name what couldn't be reached.
 
 ## Do / Don't
 

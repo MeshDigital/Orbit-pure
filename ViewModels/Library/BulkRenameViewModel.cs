@@ -29,6 +29,8 @@ public sealed class BulkRenameViewModel : ReactiveObject
     private string _pattern = "{artist} - {title}";
 
     public int TrackCount { get; }
+
+    public string Summary => $"For {Utils.CountFormat.Of(TrackCount, "track")}. The original file extension is always kept.";
     private readonly IReadOnlyList<BulkRenamePreviewTrack> _previewTracks;
 
     public BulkRenameViewModel(int trackCount, IReadOnlyList<BulkRenamePreviewTrack> previewTracks)

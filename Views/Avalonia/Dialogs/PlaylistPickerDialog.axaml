@@ -19,7 +19,7 @@
         <!-- Existing playlists -->
         <Border Grid.Row="1" Classes="inset" Padding="0" Margin="0,0,0,16">
             <Panel>
-                <ListBox ItemsSource="{Binding Playlists}" SelectedItem="{Binding SelectedPlaylist}"
+                <ListBox Classes="rows" ItemsSource="{Binding Playlists}" SelectedItem="{Binding SelectedPlaylist}"
                          Background="Transparent" BorderThickness="0">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="models:PlaylistJob">
