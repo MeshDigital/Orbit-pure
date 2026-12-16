@@ -24,12 +24,12 @@ public sealed class QuickTourViewModel : SetupObservable
     public static readonly IReadOnlyList<TourStep> AllSteps = new[]
     {
         new TourStep("search", "Search", "Search the Soulseek network for a track or album. Results are ranked by quality, so the best file is on top.", new[] { "NavSearch" }),
-        new TourStep("downloads", "Downloads", "Everything you queue lands in the Inbox: progress, retries, failures and finished tracks, grouped by playlist.", new[] { "NavInbox" }),
         new TourStep("import", "Import", "Bring in a Spotify playlist, a pasted tracklist or a CSV. You see a preview before anything is downloaded.", new[] { "NavImport" }),
+        new TourStep("downloads", "Downloads", "Everything you queue: progress, retries, failures and finished tracks, grouped by playlist.", new[] { "NavInbox" }),
         new TourStep("library", "Library", "Your music and playlists. Tag, rate, colour, edit metadata and export to Rekordbox from here.", new[] { "NavLibrary" }),
-        new TourStep("analysis", "Analysis", "BPM, key, energy, loudness and AI genre and mood for every track. The queue runs in the background.", new[] { "NavAnalysis" }),
         new TourStep("cueforge", "Cue Forge", "Generate hot cues and loops from the track's structure, then fine-tune them on the waveform.", new[] { "NavCueForge" }),
-        new TourStep("flowbuilder", "Flow Builder", "Get a suggested order for a playlist based on key, tempo and energy, and apply it in one go.", new[] { "NavFlowBuilder" }),
+        new TourStep("analysis", "Analysis", "Measures BPM, key, energy and loudness, and listens for genre and mood. The queue runs in the background.", new[] { "NavAnalysis" }),
+        new TourStep("automix", "Auto-Mix", "Plays a playlist as one continuous mix. ORBIT plans every transition, and you can open one to change it.", new[] { "NavFlowBuilder" }),
         new TourStep("editlab", "Edit Lab", "Combine tracks and stems into intros and edits, then render them into your library.", new[] { "NavEditLab" }),
         new TourStep("settings", "Settings", "Accounts, folders, audio and everything else. Run setup again or retake this tour under Advanced.", new[] { "NavSettings", "TopBarSettings" }),
     };
@@ -99,10 +99,13 @@ public sealed class QuickTourViewModel : SetupObservable
     }
 
     public int Count => _active.Count;
-    public TourStep? Current => IsOpen && _index < _active.Count ? _active[_index].Step : null;
+    public TourStep? Current => HasStep ? _active[_index].Step : null;
 
     /// <summary>The x:Name of the control to highlight for the current step.</summary>
-    public string? CurrentTarget => IsOpen && _index < _active.Count ? _active[_index].Target : null;
+    public string? CurrentTarget => HasStep ? _active[_index].Target : null;
+
+    /// <summary>False for a moment while the tour opens: IsOpen is announced before the first step is.</summary>
+    private bool HasStep => IsOpen && _index >= 0 && _index < _active.Count;
 
     public string Title => Current?.Title ?? string.Empty;
     public string Body => Current?.Body ?? string.Empty;
