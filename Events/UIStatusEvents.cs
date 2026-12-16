@@ -24,9 +24,8 @@ public record AddToQueueRequestEvent(PlaylistTrackViewModel Track);
 /// with Previous and the mix continues from this track onward. Null = start at the first track.</param>
 public record PlayAlbumRequestEvent(IEnumerable<PlaylistTrack> Tracks, bool MixModeEnabled = false, Guid? StartTrackId = null);
 public record RequestTheaterModeEvent();
-public record AddToTimelineRequestEvent(IEnumerable<PlaylistTrack> Tracks);
 
-public record AddToProjectRequestEvent(IEnumerable<PlaylistTrack> Tracks); // Phase 12.7: Context Menu Actions
+public record AddToProjectRequestEvent(IEnumerable<PlaylistTrack> Tracks, Action? OnSaved = null); // Phase 12.7: Context Menu Actions
 public record RevealFileRequestEvent(string FilePath);
 public record SeekRequestEvent(double PositionPercent); // 0.0 to 1.0
 public record SeekToSecondsRequestEvent(double Seconds);

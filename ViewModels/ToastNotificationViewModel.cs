@@ -16,13 +16,18 @@ public class ToastNotificationViewModel
     /// <summary>Page a click opens (navigation key), or null.</summary>
     public string? OpenPage { get; }
 
+    /// <summary>Playlist a click opens in the Library, or null.</summary>
+    public Guid? OpenPlaylistId { get; }
+
     /// <summary>External URL a click opens (e.g. the matching GitHub release), or null.</summary>
     public string? OpenUrl { get; }
 
-    public bool IsClickable => OpenPage != null || !string.IsNullOrWhiteSpace(OpenUrl);
+    public bool IsClickable => OpenPage != null || OpenPlaylistId.HasValue || !string.IsNullOrWhiteSpace(OpenUrl);
 
     public string ClickHint => !string.IsNullOrWhiteSpace(OpenUrl)
         ? "Click to open the release page →"
+        : OpenPlaylistId.HasValue
+            ? "Open →"
         : OpenPage == "Projects"
             ? "Click to open Downloads →"
             : "Click to open →";
@@ -32,13 +37,15 @@ public class ToastNotificationViewModel
         string message,
         NotificationType type,
         string? openPage = null,
-        string? openUrl = null)
+        string? openUrl = null,
+        Guid? openPlaylistId = null)
     {
         Title = title;
         Message = message;
         Type = type;
         OpenPage = openPage;
         OpenUrl = openUrl;
+        OpenPlaylistId = openPlaylistId;
     }
 }
 
