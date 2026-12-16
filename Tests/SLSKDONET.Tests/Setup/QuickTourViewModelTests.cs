@@ -11,7 +11,7 @@ public class QuickTourViewModelTests
     public void CoversTheNineMainAreas()
     {
         Assert.Equal(9, QuickTourViewModel.AllSteps.Count);
-        Assert.Equal(new[] { "Search", "Downloads", "Import", "Library", "Analysis", "Cue Forge", "Flow Builder", "Edit Lab", "Settings" },
+        Assert.Equal(new[] { "Search", "Import", "Downloads", "Library", "Cue Forge", "Analysis", "Auto-Mix", "Edit Lab", "Settings" },
             QuickTourViewModel.AllSteps.Select(s => s.Title));
     }
 
@@ -34,6 +34,39 @@ public class QuickTourViewModelTests
 
         Assert.False(tour.IsOpen);
         Assert.True(state.IsTourCompleted);
+    }
+
+    /// <summary>
+    /// The overlay asks for the target as soon as the tour says it is open. It said so before its first
+    /// step was set, so taking the tour crashed ORBIT (found 2026-12-16).
+    /// </summary>
+    [Fact]
+    public void Starting_IsSafeForAViewThatReadsTheStepRightAway()
+    {
+        var tour = new QuickTourViewModel(new FakeSetupState(), NullLogger.Instance);
+        string? target = null;
+        tour.PropertyChanged += (_, _) => { target = tour.CurrentTarget; _ = tour.Current; };
+
+        Assert.True(tour.Start(_ => true));
+        Assert.Equal("NavSearch", target);
+
+        tour.Close(completed: false);
+        Assert.True(tour.Start(_ => true)); // again, from Settings
+        Assert.Equal("NavSearch", target);
+    }
+
+    /// <summary>The tour said "Flow Builder" while the sidebar said "Auto-Mix".</summary>
+    [Fact]
+    public void EveryStep_IsNamedLikeTheSidebarItemItPointsAt()
+    {
+        var sidebar = System.IO.File.ReadAllText(System.IO.Path.Combine(Architecture.RepoGuard.Root, "Views", "Avalonia", "MainWindow.axaml"));
+        foreach (var step in QuickTourViewModel.AllSteps)
+        {
+            var at = sidebar.IndexOf($"x:Name=\"{step.TargetNames[0]}\"", System.StringComparison.Ordinal);
+            Assert.True(at >= 0, step.TargetNames[0]);
+            var label = System.Text.RegularExpressions.Regex.Match(sidebar[at..], "<TextBlock Text=\"([^\"]+)\"").Groups[1].Value;
+            Assert.Equal(label, step.Title);
+        }
     }
 
     [Fact]
