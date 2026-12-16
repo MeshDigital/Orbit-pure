@@ -50,6 +50,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly GlobalHotkeyService _globalHotkeyService;
     private readonly FlowBuilderViewModel _flowBuilderViewModel;
     private readonly SLSKDONET.ViewModels.Workstation.WorkstationViewModel? _workstation;
+    private readonly SLSKDONET.ViewModels.EditLab.EditLabViewModel? _editLabViewModel;
+    private readonly SLSKDONET.ViewModels.CueForgeViewModel? _cueForgeViewModel;
 
     // Child ViewModels
     public PlayerViewModel PlayerViewModel { get; }
@@ -142,11 +144,15 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         SLSKDONET.ViewModels.Workstation.WorkstationViewModel? workstation = null,
         SLSKDONET.ViewModels.Sets.SetsViewModel? sets = null,
         SLSKDONET.ViewModels.Maintenance.MaintenanceShellViewModel? maintenance = null,
-        SLSKDONET.Services.AudioAnalysis.IPlaylistPrepCoordinator? playlistPrepCoordinator = null)
+        SLSKDONET.Services.AudioAnalysis.IPlaylistPrepCoordinator? playlistPrepCoordinator = null,
+        SLSKDONET.ViewModels.EditLab.EditLabViewModel? editLab = null,
+        SLSKDONET.ViewModels.CueForgeViewModel? cueForge = null)
 
     {
         _setsViewModel = sets;
         _playlistPrepCoordinator = playlistPrepCoordinator;
+        _editLabViewModel = editLab;
+        _cueForgeViewModel = cueForge;
         _logger = logger;
         _config = config;
         _configManager = configManager;
@@ -234,13 +240,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }));
 
         // The Workstation is retired (its jobs live in Cue Forge, Transitions and Edit Lab): stem
-        // requests open Edit Lab's stem rack, prep requests Cue Forge, "add to timeline" Transitions.
+        // requests open Edit Lab with the track loaded and start separation; prep requests open Cue Forge.
         _disposables.Add(_eventBus.GetEvent<OpenStemWorkspaceRequestEvent>()
-            .Subscribe(evt => Dispatcher.UIThread.Post(() =>
-            {
-                IsGlobalSidebarOpen = false;
-                _navigationService.NavigateTo(evt.OpenStemRack ? "EditLab" : "CueForge");
-            })));
+            .Subscribe(evt => _ = HandleOpenStemWorkspaceRequestAsync(evt)));
 
         _disposables.Add(_eventBus.GetEvent<AddToTimelineRequestEvent>()
             .Subscribe(_ => Dispatcher.UIThread.Post(() =>
@@ -1687,6 +1689,65 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     /// Opens the in-app MIX transition designer with the originating playlist. Auto-Mix
     /// persists its own selection independently of professional DJ prep in Workstation.
     /// </summary>
+    internal async Task HandleOpenStemWorkspaceRequestAsync(OpenStemWorkspaceRequestEvent evt)
+    {
+        Task RunOnUiAsync(Action action)
+        {
+            if (global::Avalonia.Application.Current != null && !Dispatcher.UIThread.CheckAccess())
+                return Dispatcher.UIThread.InvokeAsync(action).GetTask();
+            action();
+            return Task.CompletedTask;
+        }
+
+        await RunOnUiAsync(() => IsGlobalSidebarOpen = false);
+
+        var hash = !string.IsNullOrWhiteSpace(evt.Track?.TrackUniqueHash)
+            ? evt.Track.TrackUniqueHash
+            : evt.Track?.Id.ToString("N");
+
+        if (evt.OpenStemRack)
+        {
+            await RunOnUiAsync(() => _navigationService.NavigateTo("EditLab"));
+
+            if (_editLabViewModel != null && !string.IsNullOrEmpty(hash))
+            {
+                try
+                {
+                    await _editLabViewModel.OpenAndSeparateTrackAsync(
+                        hash,
+                        evt.Track?.Title,
+                        evt.Track?.Artist,
+                        evt.Track?.ResolvedFilePath);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to open '{Title}' in Edit Lab for stem separation", evt.Track?.Title);
+                    await RunOnUiAsync(() => ShowToast(new SLSKDONET.Services.ToastRequestedEvent(
+                        "Edit Lab",
+                        $"Couldn't open \"{evt.Track?.Title ?? "track"}\" for stem separation: {ex.Message}",
+                        NotificationType.Error,
+                        null)));
+                }
+            }
+            return;
+        }
+
+        if (_cueForgeViewModel != null && !string.IsNullOrEmpty(hash))
+        {
+            try
+            {
+                await _cueForgeViewModel.LoadTrackAsync(hash, evt.Track?.Title ?? string.Empty, evt.Track?.Artist ?? string.Empty);
+                _cueForgeViewModel.KeepLoadedTrackForThisVisit();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to load '{Title}' in Cue Forge", evt.Track?.Title);
+            }
+        }
+
+        await RunOnUiAsync(() => _navigationService.NavigateTo("CueForge"));
+    }
+
     private async void HandleOpenFlowBuilderForPlaylist(OpenFlowBuilderForPlaylistEvent evt)
     {
         try

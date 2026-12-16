@@ -681,16 +681,6 @@ public sealed partial class WorkstationViewModel : ReactiveObject, IDisposable
 
         FocusedDeck = Decks.FirstOrDefault();
 
-        _eventBus.GetEvent<OpenStemWorkspaceRequestEvent>()
-            .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(evt => _ = HandleWorkspaceOpenRequestAsync(evt))
-            .DisposeWith(_disposables);
-
-        _eventBus.GetEvent<AddToTimelineRequestEvent>()
-            .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(evt => _ = HandleFlowLaunchRequestAsync(evt))
-            .DisposeWith(_disposables);
-
         _eventBus.GetEvent<AnalysisQueueStatusChangedEvent>()
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(evt =>

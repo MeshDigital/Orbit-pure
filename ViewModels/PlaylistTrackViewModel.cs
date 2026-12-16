@@ -2322,13 +2322,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public void SeparateStems()
     {
         if (_eventBus == null || string.IsNullOrEmpty(GlobalId)) return;
-        _eventBus.Publish(new Models.StemSeparationRequestedEvent(GlobalId, Model.ResolvedFilePath ?? ""));
         _eventBus.Publish(new Models.OpenStemWorkspaceRequestEvent(Model, OpenStemRack: true));
-        
-        // UI notification or temporary state if needed
-        ErrorMessage = "Opening stem rack...";
-        OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(DetailedStatusText));
     }
 
     // Every consumer is a small chart (the tracklist sparkline is ~75px wide, the inspector bar a
