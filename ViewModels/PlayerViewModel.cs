@@ -1850,26 +1850,12 @@ namespace SLSKDONET.ViewModels
 
         private void OpenCurrentTrackFlow()
         {
-            if (CurrentTrack == null)
-            {
-                PlaybackError = "Load a track before opening the flow workspace.";
-                HasPlaybackError = true;
-                return;
-            }
-
-            if (!CurrentTrack.IsCompleted || string.IsNullOrWhiteSpace(CurrentTrack.Model.ResolvedFilePath))
-            {
-                PlaybackError = "Only completed local tracks can be sent to the flow workspace.";
-                HasPlaybackError = true;
-                return;
-            }
-
             HasPlaybackError = false;
             PlaybackError = string.Empty;
             IsExpandedPlayerOpen = false;
             IsQueueOpen = false;
             _rightPanelService.IsPanelOpen = false;
-            _eventBus.Publish(new AddToTimelineRequestEvent(new[] { CurrentTrack.Model }));
+            _navigationService.NavigateTo("FlowBuilder");
         }
 
         private void RouteCurrentTrackToWorkstation(string? preferredDeck = null, bool openStemRack = false)
@@ -1914,27 +1900,24 @@ namespace SLSKDONET.ViewModels
         {
             if (CurrentTrack == null)
             {
-                PlaybackError = "Load a track before opening the stem rack.";
+                PlaybackError = "Load a track before extracting stems.";
                 HasPlaybackError = true;
                 return;
             }
 
-            if (HasPersistedStems(CurrentTrack))
+            if (!CurrentTrack.IsCompleted || string.IsNullOrWhiteSpace(CurrentTrack.Model.ResolvedFilePath))
             {
-                RouteCurrentTrackToWorkstation(openStemRack: true);
+                PlaybackError = "Stem extraction is only available for completed local tracks.";
+                HasPlaybackError = true;
                 return;
             }
 
-            if (CurrentTrack.SeparateStemsCommand?.CanExecute(null) == true)
-            {
-                CurrentTrack.SeparateStemsCommand.Execute(null);
-                HasPlaybackError = false;
-                PlaybackError = string.Empty;
-                return;
-            }
-
-            PlaybackError = "Stem prep is only available for completed local tracks.";
-            HasPlaybackError = true;
+            HasPlaybackError = false;
+            PlaybackError = string.Empty;
+            IsExpandedPlayerOpen = false;
+            IsQueueOpen = false;
+            _rightPanelService.IsPanelOpen = false;
+            _eventBus.Publish(new OpenStemWorkspaceRequestEvent(CurrentTrack.Model, OpenStemRack: true));
         }
 
         private void RevealCurrentTrack()

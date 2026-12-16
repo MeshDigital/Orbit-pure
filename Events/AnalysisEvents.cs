@@ -39,7 +39,6 @@ public record TrackAnalysisRequestedEvent(
     bool IsHighPriority = false,
     AnalysisEngine Engines = AnalysisEngine.Pipeline);
 public record TrackAnalysisUpdatedEvent(string TrackGlobalId, DateTime UpdatedAtUtc, Guid? DatabaseId = null);
-public record StemSeparationRequestedEvent(string TrackGlobalId, string FilePath);
 
 // Loudness backfill (LoudnessBackfillService): measures integrated LUFS for tracks analysed before
 // the real loudness meter existed, without a full re-analysis.

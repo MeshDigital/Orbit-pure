@@ -423,66 +423,6 @@ public sealed partial class WorkstationViewModel
             : $"Queued {candidates.Count} incomplete track(s) for full reanalysis.";
     }
 
-    private async Task HandleFlowLaunchRequestAsync(AddToTimelineRequestEvent request)
-    {
-        var track = request.Tracks?.FirstOrDefault(item => item != null);
-        if (track == null)
-        {
-            return;
-        }
-
-        // A deck-preparation request loads the first selected track for inspection. It must not
-        // open or modify Flow Builder, whose transitions belong to in-app playlist playback.
-        ActiveMode = WorkstationMode.Waveform;
-        var targetDeck = FocusedDeck
-            ?? Decks.FirstOrDefault(deck => deck.DeckLabel == "A")
-            ?? Decks.FirstOrDefault();
-        if (targetDeck == null)
-        {
-            return;
-        }
-
-        FocusedDeck = targetDeck;
-        await LoadTrackIntoDeckAsync(targetDeck, track);
-    }
-
-    private async Task HandleWorkspaceOpenRequestAsync(OpenStemWorkspaceRequestEvent request)
-    {
-        if (request.Track == null)
-        {
-            return;
-        }
-
-        // The stem rack lives inside the Prep workspace now, so both paths land on Prep.
-        ActiveMode = WorkstationMode.Waveform;
-
-        // Keep the Library's playlist context with the track. This makes the prep list, readiness
-        // counts, relink refresh, and Rekordbox preflight refer to the playlist the user came from.
-        var sourcePlaylist = Playlists.FirstOrDefault(playlist => playlist.Id == request.Track.PlaylistId);
-        if (sourcePlaylist != null && ActivePlaylist?.Id != sourcePlaylist.Id)
-        {
-            ActivePlaylist = sourcePlaylist;
-        }
-
-        var targetDeck = !string.IsNullOrWhiteSpace(request.PreferredDeck)
-            ? Decks.FirstOrDefault(deck => string.Equals(deck.DeckLabel, request.PreferredDeck, StringComparison.OrdinalIgnoreCase))
-            : FocusedDeck ?? Decks.FirstOrDefault(deck => deck.DeckLabel == "A") ?? Decks.FirstOrDefault();
-
-        if (targetDeck == null)
-        {
-            return;
-        }
-
-        FocusedDeck = targetDeck;
-        await LoadTrackIntoDeckAsync(targetDeck, request.Track);
-
-        if (request.OpenStemRack && string.IsNullOrWhiteSpace(targetDeck.TrackLoadError))
-        {
-            AnalysisStatusText = $"Opening stems for {request.Track.Artist} — {request.Track.Title} on Deck {targetDeck.DeckLabel}.";
-            await targetDeck.SeparateStemsCommand.Execute().FirstAsync();
-        }
-    }
-
     private async Task ExportRekordboxAsync()
     {
         var playlist = ActivePlaylist;

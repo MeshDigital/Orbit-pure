@@ -377,6 +377,33 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
         await SaveNowAsync();
     }
 
+    /// <summary>Opens a track in Edit Lab and starts stem separation unless stems are already cached or unavailable.</summary>
+    public async Task OpenAndSeparateTrackAsync(string trackHash, string? title, string? artist, string? filePath)
+    {
+        await OpenWithTrackAsync(trackHash, title, artist, filePath);
+        EditSourceItemViewModel? item = null;
+        await _ui(() => { item = Sources.FirstOrDefault(s => s.Hash == trackHash); });
+        if (item == null) return;
+
+        if (item.Stems == StemAvailability.Ready)
+        {
+            await _ui(() => { Status = $"Stems already ready for \"{item.Title}\"."; });
+            return;
+        }
+
+        if (!CanSeparateStems)
+        {
+            var reason = string.IsNullOrWhiteSpace(SeparatorUnavailableReason)
+                ? "Stem separation is unavailable."
+                : SeparatorUnavailableReason;
+            await _ui(() => { Status = reason; });
+            _notifications?.Show("Stem separation unavailable", reason, NotificationType.Warning);
+            return;
+        }
+
+        await SeparateAsync(item);
+    }
+
     public async Task OpenProjectAsync(Guid id)
     {
         StopPreview();
@@ -554,16 +581,22 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
         }
         catch (OperationCanceledException)
         {
-            _separations.Remove(item.Hash);
-            RefreshStemStates();
-            Status = "Stem separation cancelled.";
+            await _ui(() =>
+            {
+                _separations.Remove(item.Hash);
+                RefreshStemStates();
+                Status = "Stem separation cancelled.";
+            });
         }
         catch (Exception ex)
         {
-            _separations.Remove(item.Hash);
-            RefreshStemStates();
             _logger?.LogError(ex, "Edit Lab: stem separation failed for {Hash}", item.Hash);
-            Status = $"Stem separation failed: {ex.Message}";
+            await _ui(() =>
+            {
+                _separations.Remove(item.Hash);
+                RefreshStemStates();
+                Status = $"Stem separation failed: {ex.Message}";
+            });
             _notifications?.Show("Stem separation failed", ex.Message, NotificationType.Error);
         }
         finally
