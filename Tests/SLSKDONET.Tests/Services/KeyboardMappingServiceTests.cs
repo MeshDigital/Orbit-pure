@@ -245,23 +245,17 @@ public class KeyboardMappingServiceTests
     }
 
     [Fact]
-    public void BuiltIn_Rekordbox_HasQPlayPause()
+    public void BuiltIn_OrbitDefault_HasNavigationShortcutsMatchingWindow()
     {
-        var profile  = KeyboardProfile.GetBuiltIn(BuiltInPreset.Rekordbox);
-        var playBind = profile.Bindings.FirstOrDefault(b => b.Action == KeyboardAction.PlayPause);
+        var profile = KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault);
 
-        Assert.NotNull(playBind);
-        Assert.Equal(Key.Q, playBind.Key);
-    }
-
-    [Fact]
-    public void BuiltIn_DjStudio_HasSpacePlayPause()
-    {
-        var profile  = KeyboardProfile.GetBuiltIn(BuiltInPreset.DjStudio);
-        var playBind = profile.Bindings.FirstOrDefault(b => b.Action == KeyboardAction.PlayPause);
-
-        Assert.NotNull(playBind);
-        Assert.Equal(Key.Space, playBind.Key);
+        Assert.Contains(profile.Bindings, b => b.Key == Key.D1 && b.Modifiers == KeyModifiers.Control && b.Action == KeyboardAction.NavigateHome);
+        Assert.Contains(profile.Bindings, b => b.Key == Key.D2 && b.Modifiers == KeyModifiers.Control && b.Action == KeyboardAction.NavigateSearch);
+        Assert.Contains(profile.Bindings, b => b.Key == Key.D3 && b.Modifiers == KeyModifiers.Control && b.Action == KeyboardAction.NavigateLibrary);
+        Assert.Contains(profile.Bindings, b => b.Key == Key.D4 && b.Modifiers == KeyModifiers.Control && b.Action == KeyboardAction.NavigateDownloads);
+        Assert.Contains(profile.Bindings, b => b.Key == Key.D5 && b.Modifiers == KeyModifiers.Control && b.Action == KeyboardAction.NavigateSettings);
+        Assert.Contains(profile.Bindings, b => b.Key == Key.F  && b.Modifiers == KeyModifiers.Control && b.Action == KeyboardAction.SearchFocus);
+        Assert.All(profile.Bindings, b => Assert.True(KeyboardActionInfo.IsLive(b.Action)));
     }
 
     [Fact]
@@ -283,7 +277,7 @@ public class KeyboardMappingServiceTests
         bool firedAt  = false;
         svc.ProfileChanged += (_, _) => firedAt = true;
 
-        svc.LoadProfile(KeyboardProfile.GetBuiltIn(BuiltInPreset.Rekordbox));
+        svc.LoadProfile(new KeyboardProfile { Name = "Custom Profile" });
 
         Assert.True(firedAt);
     }
@@ -291,12 +285,12 @@ public class KeyboardMappingServiceTests
     [Fact]
     public void LoadProfile_UpdatesActiveProfile()
     {
-        using var svc  = CreateService();
-        var rekordbox   = KeyboardProfile.GetBuiltIn(BuiltInPreset.Rekordbox);
+        using var svc = CreateService();
+        var custom    = new KeyboardProfile { Name = "Custom Profile" };
 
-        svc.LoadProfile(rekordbox);
+        svc.LoadProfile(custom);
 
-        Assert.Equal("Rekordbox Style", svc.ActiveProfile.Name);
+        Assert.Equal("Custom Profile", svc.ActiveProfile.Name);
     }
 
     // ─── ActionTriggered event ────────────────────────────────────────────────

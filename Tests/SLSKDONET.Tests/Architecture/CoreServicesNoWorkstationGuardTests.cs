@@ -13,11 +13,7 @@ namespace SLSKDONET.Tests.Architecture;
 /// </summary>
 public sealed class CoreServicesNoWorkstationGuardTests
 {
-    private static readonly HashSet<string> AllowedWorkstationAdapters = new(StringComparer.OrdinalIgnoreCase)
-    {
-        // Dedicated Workstation deck keyboard shortcut dispatcher (not used by core playback/prep).
-        Path.Combine("Services", "Input", "KeyboardEventRouter.cs"),
-    };
+    private static readonly HashSet<string> AllowedWorkstationAdapters = new(StringComparer.OrdinalIgnoreCase);
 
     [Fact]
     public void ServicesAndEngine_DoNotReference_WorkstationViewModels()

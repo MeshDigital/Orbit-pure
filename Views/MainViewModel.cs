@@ -1431,6 +1431,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand NavigateSetsCommand { get; }
     public ICommand PlayPauseCommand { get; }
     public ICommand FocusSearchCommand { get; }
+
+    /// <summary>Global keyboard-shortcut cheat-sheet overlay (Ctrl+F1 by default).</summary>
+    public SLSKDONET.ViewModels.Workstation.KeyboardOverlayViewModel KeyboardOverlay { get; } = new();
+
+    public void ToggleKeyboardOverlay(SLSKDONET.Services.Input.IKeyboardMappingService mapping)
+        => KeyboardOverlay.Toggle(mapping);
     public ICommand ToggleNavigationCommand { get; }
     public ICommand TogglePlayerCommand { get; }
     public ICommand TogglePlayerLocationCommand { get; }

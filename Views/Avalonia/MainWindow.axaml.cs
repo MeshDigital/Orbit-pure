@@ -238,10 +238,15 @@ namespace SLSKDONET.Views.Avalonia
                         break;
 
                     case global::Avalonia.Input.Key.Escape:
+                        if (vm.KeyboardOverlay.IsVisible)
+                        {
+                            vm.KeyboardOverlay.Hide();
+                            e.Handled = true;
+                        }
                         // Theater Mode is now real OS fullscreen (see OnZenModeChanged) — Escape
                         // is the expected way out on every platform, so it needs an explicit exit,
                         // not just whatever the window manager's own chrome would normally offer.
-                        if (vm.IsZenMode)
+                        else if (vm.IsZenMode)
                         {
                             vm.PlayerViewModel.ToggleTheaterModeCommand.Execute(null);
                             e.Handled = true;

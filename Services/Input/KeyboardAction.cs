@@ -6,6 +6,7 @@ namespace SLSKDONET.Services.Input;
 /// <summary>Grouping category for <see cref="KeyboardAction"/> values (Epic #119).</summary>
 public enum ActionCategory
 {
+    Playback,
     Deck,
     Mixer,
     Browser,
@@ -81,6 +82,7 @@ public enum KeyboardAction
     Fx3ParamUp, Fx3ParamDown,
 
     // ── Global app navigation ─────────────────────────────────────────────────
+    NavigateHome,
     NavigateWorkstation,
     NavigateLibrary,
     NavigateDownloads,
@@ -110,6 +112,27 @@ public static class KeyboardActionInfo
 {
     private static readonly Dictionary<KeyboardAction, ActionCategory> _categories = BuildCategoryMap();
 
+    /// <summary>
+    /// Actions that have a live target in ORBIT and are shown in Settings → Keyboard.
+    /// Retired Workstation deck actions remain on the <see cref="KeyboardAction"/> enum solely
+    /// so saved profiles from earlier versions deserialize without error.
+    /// </summary>
+    public static IReadOnlyList<KeyboardAction> LiveActions { get; } = new[]
+    {
+        KeyboardAction.PlayPause,
+        KeyboardAction.SearchFocus,
+        KeyboardAction.NavigateHome,
+        KeyboardAction.NavigateSearch,
+        KeyboardAction.NavigateLibrary,
+        KeyboardAction.NavigateDownloads,
+        KeyboardAction.NavigateSettings,
+        KeyboardAction.ShowKeyboardOverlay,
+    };
+
+    private static readonly HashSet<KeyboardAction> _liveActionSet = new(LiveActions);
+
+    public static bool IsLive(KeyboardAction action) => _liveActionSet.Contains(action);
+
     public static ActionCategory GetCategory(KeyboardAction action) =>
         _categories.TryGetValue(action, out var cat) ? cat : ActionCategory.Global;
 
@@ -129,9 +152,14 @@ public static class KeyboardActionInfo
             foreach (var a in actions) map[a] = cat;
         }
 
+        Add(ActionCategory.Playback, new[]
+        {
+            KeyboardAction.PlayPause,
+        });
+
         Add(ActionCategory.Deck, new[]
         {
-            KeyboardAction.PlayPause, KeyboardAction.Cue,
+            KeyboardAction.Cue,
             KeyboardAction.HotCue1,    KeyboardAction.HotCue2,    KeyboardAction.HotCue3,    KeyboardAction.HotCue4,
             KeyboardAction.HotCue5,    KeyboardAction.HotCue6,    KeyboardAction.HotCue7,    KeyboardAction.HotCue8,
             KeyboardAction.SetHotCue1, KeyboardAction.SetHotCue2, KeyboardAction.SetHotCue3, KeyboardAction.SetHotCue4,
@@ -189,9 +217,11 @@ public static class KeyboardActionInfo
 
         Add(ActionCategory.Global, new[]
         {
+            KeyboardAction.SearchFocus,
+            KeyboardAction.NavigateHome,
+            KeyboardAction.NavigateSearch,
             KeyboardAction.NavigateLibrary,
             KeyboardAction.NavigateDownloads,
-            KeyboardAction.NavigateSearch,
             KeyboardAction.NavigateSettings,
             KeyboardAction.OpenSettings,
             KeyboardAction.ShowKeyboardOverlay,
