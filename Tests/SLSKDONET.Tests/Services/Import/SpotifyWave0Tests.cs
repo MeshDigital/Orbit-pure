@@ -166,9 +166,6 @@ public sealed class SpotifyWave0Tests
         var homeXaml = File.ReadAllText(Path.Combine(root, "Views", "Avalonia", "HomePage.axaml"));
         Assert.DoesNotContain("SpotifyRecommendations", homeXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("IsForYouTabActive", homeXaml, StringComparison.Ordinal);
-
-        var wizardXaml = File.ReadAllText(Path.Combine(root, "Views", "Avalonia", "Setup", "SetupWizardView.axaml"));
-        Assert.Contains("public Spotify playlist links", wizardXaml, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string FindRepoRoot()

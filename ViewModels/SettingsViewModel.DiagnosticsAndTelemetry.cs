@@ -670,7 +670,7 @@ public partial class SettingsViewModel
             {
                 IsFfmpegInstalled = true;
                 FfmpegVersion = version;
-                FfmpegStatus = $"✅ Installed (v{version})";
+                FfmpegStatus = $"✅ Installed ({version})";
 
                 // Update global config
                 _config.IsFfmpegAvailable = true;
@@ -703,6 +703,14 @@ public partial class SettingsViewModel
         OnPropertyChanged(nameof(CanInstallFfmpeg));
         OnPropertyChanged(nameof(FfmpegStatus));
         OnPropertyChanged(nameof(FfmpegVersion));
+    }
+
+    /// <summary>"6.0.1" from "ffmpeg version 6.0.1-full_build-www.gyan.dev", and the whole build id from a nightly
+    /// ("ffmpeg version N-122209-gb934dd1d4b-20251220"), which has no version number.</summary>
+    internal static string ParseFfmpegVersion(string output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output, @"ffmpeg version n?(\d+(?:\.\d+)+|\S+)");
+        return match.Success ? match.Groups[1].Value : "unknown";
     }
 
     /// <summary>
@@ -742,11 +750,7 @@ public partial class SettingsViewModel
             {
                 var output = outputBuilder.ToString();
 
-                // Parse version: "ffmpeg version 6.0.1-full_build-www.gyan.dev" or "ffmpeg version N-109688-g5...github.com/BtbN/FFmpeg-Builds"
-                var match = System.Text.RegularExpressions.Regex.Match(output, @"ffmpeg version (\d+(\.\d+)+)");
-                var version = match.Success ? match.Groups[1].Value : "unknown";
-
-                return (true, version);
+                return (true, ParseFfmpegVersion(output));
             }
 
             return (false, "");

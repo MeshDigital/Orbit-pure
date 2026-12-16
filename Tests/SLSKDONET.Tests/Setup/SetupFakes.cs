@@ -86,10 +86,11 @@ internal sealed class FakeSpotify : ISpotifySetupGateway
 internal sealed class FakeAudio : IAudioSetupGateway
 {
     public bool FfmpegAvailable { get; set; } = true;
+    public string FfmpegVersion { get; set; } = "7.0";
     public int FfmpegPageOpens { get; private set; }
     public IReadOnlyList<string> OutputModes { get; } = new[] { "WasapiShared", "WaveOut", "Asio" };
     public IReadOnlyList<string> GetDevices(string outputMode) => outputMode == "WasapiShared" ? new[] { "Speakers", "Headphones" } : Array.Empty<string>();
-    public Task<FfmpegCheckResult> CheckFfmpegAsync() => Task.FromResult(new FfmpegCheckResult(FfmpegAvailable, FfmpegAvailable ? "7.0" : ""));
+    public Task<FfmpegCheckResult> CheckFfmpegAsync() => Task.FromResult(new FfmpegCheckResult(FfmpegAvailable, FfmpegAvailable ? FfmpegVersion : ""));
     public void OpenFfmpegDownloadPage() => FfmpegPageOpens++;
     public AnalysisModelStatus GetModelStatus() => new(8, 8, Array.Empty<string>());
     public SLSKDONET.Services.Platform.HardwareProfile Hardware { get; set; } = SLSKDONET.Tests.Services.Platform.HardwareCapabilitiesTests.Machine(ramGb: 32, cores: 16, gpuGb: 8);

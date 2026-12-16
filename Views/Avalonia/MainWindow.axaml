@@ -160,7 +160,7 @@
                 Classes="shell-topbar"
                 Background="{StaticResource BrushBg0}"
                 Padding="8,6,12,6"
-                MinHeight="44"
+                MinHeight="48"
                 BorderBrush="{StaticResource BrushBorder0}"
                 BorderThickness="0,0,0,1"
                 IsVisible="{Binding IsTopCommandBarVisible}"

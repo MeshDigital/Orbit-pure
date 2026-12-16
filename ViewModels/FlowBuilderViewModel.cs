@@ -1447,7 +1447,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
             return null;
         var playlistId = SelectedPlaylist?.Id;
         var position = ActiveTransitionPositionText;
-        var label = $"Flow Builder · {SelectedPlaylist?.SourceTitle ?? "set"}"
+        var label = $"Auto-Mix · {SelectedPlaylist?.SourceTitle ?? "set"}"
             + (string.IsNullOrEmpty(position) ? string.Empty : $" · {position.ToLowerInvariant()}");
         return new CueForgeReturnPoint(label, () => ReturnFromCueForge(playlistId, outgoing.Model.Id, incoming.Model.Id));
     }

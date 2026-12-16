@@ -34,7 +34,7 @@ public sealed class ConnectionsStepViewModel : SetupStepViewModel, IDisposable
 
     public override string Title => "Optional connections";
     public override string ShortTitle => "Connections";
-    public override string Subtitle => "Paste any public Spotify playlist link in Import with no sign-in needed. Connect your own Spotify app for Liked Songs, private playlists, or playlists over 100 tracks.";
+    public override string Subtitle => "Public Spotify playlist links, pasted tracklists and CSV files work in Import without signing in.";
     public override bool CanSkip => true;
 
     public OwnSpotifyAppViewModel? OwnSpotifyApp => _spotify.OwnSpotifyApp;
@@ -368,7 +368,8 @@ public sealed class AudioStepViewModel : SetupStepViewModel
             var result = await _audio.CheckFfmpegAsync();
             FfmpegFound = result.IsAvailable;
             FfmpegText = result.IsAvailable
-                ? (string.IsNullOrWhiteSpace(result.Version) ? "Installed" : $"Installed · v{result.Version}")
+                ? // Nightly builds have a build id ("N-122209-g…") instead of a version number.
+                  (result.Version.Length > 0 && char.IsAsciiDigit(result.Version[0]) ? $"Installed · v{result.Version}" : "Installed")
                 : "Not found";
         }
         catch (Exception ex)
@@ -426,7 +427,7 @@ public sealed class AudioStepViewModel : SetupStepViewModel
 
     public override string SummaryDetail => Status switch
     {
-        SetupStepStatus.Configured => $"{OutputMode} · {OutputDevice}"
+        SetupStepStatus.Configured => $"{SettingsViewModel.AudioOutputModeName(OutputMode)} · {OutputDevice}"
                                       + (AnalyzeNewDownloads ? " · new downloads analysed" : " · auto-analysis off")
                                       + (FfmpegFound == false ? " · FFmpeg missing" : string.Empty)
                                       + BlockedSummary,
@@ -529,7 +530,7 @@ public sealed class ComponentsStepViewModel : SetupStepViewModel
 
     public override string Title => "Optional AI models & tools";
     public override string ShortTitle => "Downloads";
-    public override string Subtitle => "ORBIT ships lean so updates stay fast. Optional AI models (LAION CLAP for genre/mood/similarity, GPU Stems for vocals & Edit Lab, CUE-DETR for AI cues) are recommended to enhance accuracy — download them once here, or any time in Settings → Components.";
+    public override string Subtitle => "Extra models for vocals, stems, genre and cue points. Download what you want now, or later in Settings → Components.";
     public override bool CanSkip => true;
     public override string? SkipNote => "Optional AI models can be downloaded any time later in Settings → Components.";
 

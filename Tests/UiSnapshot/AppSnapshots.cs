@@ -59,11 +59,10 @@ static class AppSnapshots
 
         var config = provider.GetRequiredService<AppConfig>();
         config.LabsEnabled = true;
+        (config.WindowWidth, config.WindowHeight) = (width, height); // the window restores these after it opens
         var main = provider.GetRequiredService<MainViewModel>();
-        var window = new MainWindow { DataContext = main };
+        var window = new MainWindow { DataContext = main, Width = width, Height = height };
         window.Show();
-        window.Width = width;
-        window.Height = height;
         main.IsInitializing = false;
         main.StatusText = "Ready";
         WorkstationSnapshots.Settle(pump, 500);
@@ -72,7 +71,7 @@ static class AppSnapshots
         problems.Report("start");
 
         var pages = (Environment.GetEnvironmentVariable("SNAP_PAGES")
-            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,Dialogs").Split(',');
+            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,Dialogs,Setup,Playing").Split(',');
         var navigation = provider.GetRequiredService<INavigationService>();
         var n = 0;
         void Shoot(string name, Window? other = null)
@@ -86,6 +85,7 @@ static class AppSnapshots
         provider.GetRequiredService<MissionControlService>().Start(); // feeds the dashboard's figures
         foreach (var page in pages)
         {
+            main.Maintenance?.Duplicates?.Close(); // the Library's last picture leaves it open
             if (page == "Dialogs")
             {
                 foreach (var (name, dialog) in Dialogs(provider, playlist))
@@ -93,6 +93,15 @@ static class AppSnapshots
                     dialog.Show();
                     Shoot($"Dialog-{name}", dialog);
                     dialog.Close();
+                }
+                continue;
+            }
+            if (page is "Setup" or "Playing")
+            {
+                foreach (var (name, open) in page == "Setup" ? Setup(main, window) : Playing(provider, main, playlist))
+                {
+                    open();
+                    Shoot($"{page}-{name}");
                 }
                 continue;
             }
@@ -129,7 +138,12 @@ static class AppSnapshots
                 void Select(int count)
                 {
                     library.Tracks.SelectedTracks.Clear();
-                    for (int i = 0; i < count; i++) library.Tracks.SelectedTracks.Add((PlaylistTrackViewModel)library.Tracks.FilteredTracks[i]!);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var track = (PlaylistTrackViewModel)library.Tracks.FilteredTracks[i]!;
+                        track.IsSelected = true; // the list follows this, as after a click
+                        if (!library.Tracks.SelectedTracks.Contains(track)) library.Tracks.SelectedTracks.Add(track);
+                    }
                 }
                 break;
             case "CueForge":
@@ -149,6 +163,48 @@ static class AppSnapshots
                 }
                 break;
         }
+    }
+
+    /// <summary>Every step of both wizards and of the tour. Steps are shown, never committed.</summary>
+    private static IEnumerable<(string Name, Action Open)> Setup(MainViewModel main, Window window)
+    {
+        var shell = main.Setup!;
+        // MoveTo, not CurrentIndex: it also fills in the last step's summary.
+        var moveTo = typeof(SLSKDONET.ViewModels.Setup.SetupWizardViewModel).GetMethod("MoveTo", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        foreach (var mode in new[] { SLSKDONET.ViewModels.Setup.SetupWizardMode.FirstRun, SLSKDONET.ViewModels.Setup.SetupWizardMode.Upgrade })
+        {
+            shell.OpenWizard(mode);
+            var wizard = shell.Wizard!;
+            for (int i = 0; i < wizard.Steps.Count; i++)
+            {
+                var step = i;
+                yield return ($"{mode}-{step + 1}", () => moveTo.Invoke(wizard, new object[] { step }));
+            }
+            typeof(SLSKDONET.ViewModels.Setup.SetupShellViewModel).GetProperty("Wizard")!.SetValue(shell, null);
+        }
+        yield return ("tour-1", shell.StartTour);
+        for (int i = 2; i <= shell.Tour.Count; i++) yield return ($"tour-{i}", shell.Tour.Next);
+        shell.Tour.Close(completed: false);
+    }
+
+    /// <summary>A track on the player without sound: the player bar, Now Playing and the full-screen player.</summary>
+    private static IEnumerable<(string Name, Action Open)> Playing(IServiceProvider provider, MainViewModel main, Guid playlist)
+    {
+        var library = provider.GetRequiredService<LibraryViewModel>();
+        var navigation = provider.GetRequiredService<INavigationService>();
+        var player = main.PlayerViewModel;
+        yield return ("library", () => navigation.NavigateTo("Library"));
+        yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
+        yield return ("bar", () =>
+        {
+            foreach (var track in library.Tracks.FilteredTracks.Cast<PlaylistTrackViewModel>().Take(8)) player.Queue.Add(track);
+            player.CurrentTrack = player.Queue[0];
+            (player.TrackTitle, player.TrackArtist) = (player.Queue[0].Title, player.Queue[0].Artist); // set on play, which needs a real file
+        });
+        yield return ("page", () => navigation.NavigateTo("Player"));
+        yield return ("expanded", () => player.IsExpandedPlayerOpen = true);
+        player.IsExpandedPlayerOpen = false;
+        if (player.IsAmbientMode) player.ToggleAmbientModeCommand.Execute(null); // the idle timer turns it on
     }
 
     /// <summary>The windows DialogService opens, with the same view models.</summary>

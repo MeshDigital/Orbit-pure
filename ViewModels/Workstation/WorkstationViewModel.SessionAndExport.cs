@@ -555,7 +555,7 @@ public sealed partial class WorkstationViewModel
                 $"Needs cue preparation: {needsCuePrep} tracks.{Environment.NewLine}" +
                 $"{warningDetails}{Environment.NewLine}{Environment.NewLine}" +
                 $"Destination: {outputPath}{Environment.NewLine}{Environment.NewLine}" +
-                "Not included: Flow Builder transition designs. Those are used only by ORBIT playlist playback with MIX enabled.";
+                "Not included: Auto-Mix transition designs. Those are used only by ORBIT playlist playback with MIX enabled.";
             if (_dialogService != null && !await _dialogService.ConfirmAsync(
                     "Export Rekordbox XML", confirmation, "Export XML", "Cancel"))
             {
@@ -589,7 +589,7 @@ public sealed partial class WorkstationViewModel
         var loadedDecks = Decks.Where(deck => deck.IsLoaded).ToList();
         if (loadedDecks.Count == 0)
         {
-            const string message = "Load at least one track onto a Prep Tracks deck before rendering. Render Mix does not render a Flow Builder playlist or its in-app MIX transitions.";
+            const string message = "Load at least one track onto a Prep Tracks deck before rendering. Render Mix does not render an Auto-Mix playlist or its in-app MIX transitions.";
             AnalysisStatusText = message;
             if (_dialogService != null)
                 await _dialogService.ShowAlertAsync("Render Mix", message);
@@ -600,7 +600,7 @@ public sealed partial class WorkstationViewModel
         if (_dialogService != null && !await _dialogService.ConfirmAsync(
                 "Render loaded deck sources",
                 $"Render the current audio and deck settings from: {deckSummary}.{Environment.NewLine}{Environment.NewLine}" +
-                "This is not a Flow Builder render: playlist order and in-app MIX transition designs are not included.",
+                "This is not an Auto-Mix render: playlist order and in-app MIX transition designs are not included.",
                 "Continue", "Cancel"))
         {
             AnalysisStatusText = "Mix rendering cancelled.";

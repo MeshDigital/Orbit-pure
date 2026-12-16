@@ -24,7 +24,7 @@ public class ToastNotificationViewModel
     public string ClickHint => !string.IsNullOrWhiteSpace(OpenUrl)
         ? "Click to open the release page →"
         : OpenPage == "Projects"
-            ? "Click to open the Download Center →"
+            ? "Click to open Downloads →"
             : "Click to open →";
 
     public ToastNotificationViewModel(

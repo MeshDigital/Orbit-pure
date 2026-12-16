@@ -215,7 +215,8 @@ back to an emoji.
   Header height is about 56px.
 - **One toolbar row max**, below the header: `Border.toolbar`. Search on the left (`TextBox.search`),
   filter chips next to it, view toggles (`segmented`) on the right. If it doesn't fit, move the
-  rarely used items into a "More" `DropDownButton`. Don't add a second row.
+  rarely used items into a "More" `DropDownButton`. Don't add a second row. Put the items in
+  `WrapPanel.actions`, so that a narrow window wraps them instead of cutting them off or overlapping them.
 - **Filters are chips** (`ToggleButton.chip`). Don't use checkbox rows or coloured buttons for them.
 - **Spacing:** only use 4/8/12/16/24/32. Use 8 inside a group, 16 between groups and 24 between
   page sections. Card padding is 12–16.

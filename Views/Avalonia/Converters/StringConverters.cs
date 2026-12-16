@@ -14,5 +14,8 @@ namespace SLSKDONET.Views.Avalonia.Converters
             
         public static readonly IValueConverter IsNotNullOrEmpty =
             new FuncValueConverter<string?, bool>(x => !string.IsNullOrEmpty(x));
+
+        public static readonly IValueConverter AudioOutputModeName =
+            new FuncValueConverter<string?, string>(SLSKDONET.ViewModels.SettingsViewModel.AudioOutputModeName);
     }
 }

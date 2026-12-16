@@ -218,7 +218,7 @@
                                               ToolTip.Tip="Looks up cover art, album, label, year and genre for tracks missing them (file tags, Deezer, MusicBrainz, and the sources in Settings). Opens the Analysis page to show progress."/>
                                 </MenuItem>
                                 <MenuItem Header="Set building">
-                                    <MenuItem Header="Flow Builder" Command="{Binding OpenFlowBuilderCommand}"/>
+                                    <MenuItem Header="Auto-Mix" Command="{Binding OpenFlowBuilderCommand}"/>
                                     <MenuItem Header="Find bridge between selected" Command="{Binding FindBridgeBetweenSelectedCommand}"
                                               ToolTip.Tip="Uses the first two selected tracks to find bridge candidates"/>
                                     <MenuItem Header="Smart insert between selected" Command="{Binding SmartInsertBetweenSelectedCommand}"
@@ -637,8 +637,19 @@
                     <Style Selector="Border.playlist-header.narrow TextBlock.action-label">
                         <Setter Property="IsVisible" Value="False"/>
                     </Style>
+                    <!-- Below StackedPlaylistHeaderWidth even the icons leave no room for the name: they get their own row. -->
+                    <Style Selector="WrapPanel.actions">
+                        <Setter Property="Grid.Column" Value="2"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                    <Style Selector="Border.playlist-header.stacked WrapPanel.actions">
+                        <Setter Property="Grid.Row" Value="1"/>
+                        <Setter Property="Grid.Column" Value="0"/>
+                        <Setter Property="Grid.ColumnSpan" Value="3"/>
+                        <Setter Property="Margin" Value="0,8,0,0"/>
+                    </Style>
                 </Border.Styles>
-                <Grid ColumnDefinitions="Auto,*,Auto">
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                     <Border Grid.Column="0" Width="40" Height="40" CornerRadius="{StaticResource RadiusMd}"
                             Background="{Binding SelectedProject.SourceTitle, Converter={StaticResource UsernameToColorConverter}}">
                         <PathIcon Data="{StaticResource icon_music}" Width="18" Height="18" Foreground="{StaticResource BrushText0}" Opacity="0.85"/>
@@ -649,7 +660,7 @@
                         <!-- Runs on one line: whitespace between them would render as extra spaces. -->
                         <TextBlock Classes="mono" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="Tracks on disk"><Run Text="{Binding HeaderCountsText, Mode=OneWay}"/><Run Text="{Binding SelectedProject.FailedCountSuffix}" Foreground="{StaticResource BrushError}"/></TextBlock>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <WrapPanel Classes="actions">
                         <!-- Mix readiness badge (#526): "Ready 42/45" with clickable list of unready tracks & Prep for Mix -->
                         <Button Classes="ghost small"
                                 IsVisible="{Binding Readiness.IsVisible}"
@@ -749,7 +760,7 @@
                                 <TextBlock Classes="action-label" Text="Play"/>
                             </StackPanel>
                         </Button>
-                    </StackPanel>
+                    </WrapPanel>
                 </Grid>
             </Border>
 
@@ -768,24 +779,21 @@
                  Appears only while tracks are selected: count, the three most common actions,
                  everything else under "More". It lives in the track-list pane (it used to be centred
                  on the whole page, so with a narrow list it floated over the playlist panel). The
-                 pane's width bounds it; the ScrollViewer is the fallback for a very narrow pane. -->
+                 pane's width bounds it, and the buttons wrap when it is narrow (they used to scroll out of
+                 sight, so only Play was left). -->
             <Border Grid.Row="1" IsVisible="{Binding Tracks.HasSelectedTracks}"
                     VerticalAlignment="Bottom" HorizontalAlignment="Center"
                     Background="{StaticResource BrushBg3}" BorderBrush="{StaticResource BrushBorder1}" BorderThickness="1"
                     CornerRadius="{StaticResource RadiusLg}" BoxShadow="{StaticResource ShadowLg}"
-                    Padding="12,8" Margin="16,0,16,24" ZIndex="100">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" VerticalAlignment="Center" Margin="4,0,8,0"
+                    Padding="8,8,0,8" Margin="8,0,8,24" ZIndex="100">
+                    <WrapPanel Classes="actions">
+                        <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}"
                                    Text="{Binding Tracks.SelectedTrackCount, StringFormat='{}{0} selected'}"/>
-                        <Border Classes="divider vertical" Height="20"/>
-                        <Button Classes="primary small" Command="{Binding Tracks.Operations.PlayTrackCommand}"
-                                ToolTip.Tip="Play the lead selected track">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <PathIcon Data="{StaticResource icon_play}" Width="12" Height="12"/>
-                                <TextBlock Text="Play"/>
-                            </StackPanel>
+                        <Button Classes="icon small" Command="{Binding BatchClearSelectionCommand}" ToolTip.Tip="Clear selection (Esc)">
+                            <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
                         </Button>
+                        <Button Classes="primary small" Content="Play" Command="{Binding Tracks.Operations.PlayTrackCommand}"
+                                ToolTip.Tip="Play the lead selected track"/>
                         <Button Classes="secondary small" Content="Add to queue" Command="{Binding Tracks.Operations.AddSelectedToQueueCommand}"/>
                         <Button Classes="secondary small" Content="Add to playlist…" Command="{Binding BatchAddToPlaylistCommand}"/>
                         <Button Classes="ghost small" ToolTip.Tip="More actions for the selection">
@@ -814,12 +822,7 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
-                        <Border Classes="divider vertical" Height="20"/>
-                        <Button Classes="icon small" Command="{Binding BatchClearSelectionCommand}" ToolTip.Tip="Clear selection (Esc)">
-                            <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
-                        </Button>
-                    </StackPanel>
-                </ScrollViewer>
+                    </WrapPanel>
             </Border>
         </Grid>
     </Grid>

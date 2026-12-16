@@ -90,14 +90,14 @@
                 <!-- Identity -->
                 <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,16"
                             IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <TextBlock Classes="display" Text="{Binding TrackTitle}" TextWrapping="Wrap" MaxWidth="760"/>
+                    <TextBlock Classes="display" Text="{Binding TrackTitle}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left"/>
                     <TextBlock Classes="h2" FontWeight="Normal" Foreground="{StaticResource BrushText1}"
                                Text="{Binding TrackArtist}" TextTrimming="CharacterEllipsis"/>
                     <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,4,0,0">
                         <TextBlock Classes="mono muted" Text="{Binding CurrentTrack.BpmDisplay, StringFormat='{}{0} BPM'}"/>
                         <TextBlock Classes="mono muted" Text="{Binding CurrentTrack.CamelotDisplay}"/>
                         <TextBlock Classes="mono muted" Text="{Binding CurrentTrack.EnergyRating, StringFormat='Energy {0}'}"/>
-                        <TextBlock Classes="caption" Text="{Binding CurrentTrack.ForensicVerdictText}" VerticalAlignment="Center"/>
+                        <TextBlock Classes="caption" Text="{Binding CurrentTrack.ForensicVerdictText, StringFormat='Audio quality: {0}'}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <!-- Next transition label (#530) -->
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0"
@@ -145,7 +145,7 @@
                         </Border>
 
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16" Spacing="4">
-                            <TextBlock Classes="body-sm" Text="{Binding CurrentVisualizerPreset}" HorizontalAlignment="Center"/>
+                            <TextBlock Classes="body-sm" Text="{Binding CurrentVisualizerPresetName}" HorizontalAlignment="Center"/>
                             <TextBlock Classes="caption" Text="{Binding FlowModeState.NextTrackReason}" MaxWidth="420"
                                        TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"
                                        IsVisible="{Binding IsFlowMode}"/>
@@ -223,7 +223,7 @@
                                 <PathIcon Data="{StaticResource icon_volume_off}" IsVisible="{Binding IsMuted}"/>
                             </Panel>
                         </Button>
-                        <Slider Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" Width="120"
+                        <Slider Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" Width="80"
                                 VerticalAlignment="Center" ToolTip.Tip="Volume"/>
                     </StackPanel>
                 </Grid>
@@ -251,9 +251,10 @@
                         <TextBlock Classes="caption" Text="Format"/>
                         <TextBlock Grid.Column="1" Classes="mono" Text="{Binding CurrentTrack.FormatDisplay, TargetNullValue='—', FallbackValue='—'}"/>
                     </Grid>
-                    <Grid Classes="kv" ColumnDefinitions="80,*">
+                    <Grid Classes="kv" ColumnDefinitions="80,*"
+                          IsVisible="{Binding CurrentTrack.ReleaseYear, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
                         <TextBlock Classes="caption" Text="Year"/>
-                        <TextBlock Grid.Column="1" Classes="mono" Text="{Binding CurrentTrack.ReleaseYear, TargetNullValue='—', FallbackValue='—'}"/>
+                        <TextBlock Grid.Column="1" Classes="mono" Text="{Binding CurrentTrack.ReleaseYear}"/>
                     </Grid>
                     <Border Classes="divider" Margin="0,8"/>
                     <TextBlock Classes="section" Text="FLOW PATH"/>

@@ -325,7 +325,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         Data.IntegrityLevel.Gold => "Gold",
         Data.IntegrityLevel.Verified => "Verified",
         Data.IntegrityLevel.Suspicious => "Review",
-        _ => "Unknown"
+        _ => "Not checked"
     };
 
     public string ForensicHudText

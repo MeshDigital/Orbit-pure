@@ -486,7 +486,7 @@
                                 <Separator/>
                                 <MenuItem Header="Stop engine" Command="{Binding StopEngineCommand}"/>
                                 <MenuItem Header="Cancel active downloads" Command="{Binding CancelAllActiveCommand}"/>
-                                <MenuItem Header="Reset Download Center…" Command="{Binding ResetDownloadCenterCommand}"
+                                <MenuItem Header="Reset downloads…" Command="{Binding ResetDownloadCenterCommand}"
                                           Foreground="{StaticResource BrushError}"/>
                             </MenuFlyout>
                         </Button.Flyout>
@@ -744,6 +744,14 @@
                     <TextBlock Classes="caption" Text="Search Soulseek for a track, or import a playlist to queue everything you're missing."/>
                     <Button Classes="primary" Content="Search Soulseek" Command="{Binding NavigateToSearchCommand}"/>
                     <Button Classes="ghost" Content="Import a playlist" Command="{Binding NavigateToImportCommand}"/>
+                </StackPanel>
+
+                <!-- Nothing running, only tracks missing from playlists -->
+                <StackPanel Classes="empty-state" IsVisible="{Binding IsIdleHintVisible}">
+                    <PathIcon Data="{StaticResource icon_download}"/>
+                    <TextBlock Classes="h3" Text="Nothing is downloading"/>
+                    <TextBlock Classes="caption" Text="Some playlists still miss tracks. Open the list to download them, or search for something new."/>
+                    <Button Classes="secondary" Content="Show missing tracks" Command="{Binding ShowMissingPlaylistsCommand}"/>
                 </StackPanel>
 
                 <!-- A segment or search hides everything -->

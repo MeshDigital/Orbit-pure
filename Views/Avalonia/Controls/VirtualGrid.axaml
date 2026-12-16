@@ -8,18 +8,19 @@
              Background="Transparent">
 
     <UserControl.Styles>
-        <!-- Style container element when selected/focused -->
+        <!-- Style container element when selected/focused. Stronger than BrushSelected: the Library tints
+             rows that match the selected key with BrushAccentSubtle, which is nearly that colour. -->
         <Style Selector="ItemsRepeater > TemplatedControl.selected">
-            <Setter Property="Background" Value="{StaticResource BrushSelected}"/>
+            <Setter Property="Background" Value="{StaticResource BrushAccentGlow}"/>
         </Style>
         <Style Selector="ItemsRepeater > Border.selected">
-            <Setter Property="Background" Value="{StaticResource BrushSelected}"/>
+            <Setter Property="Background" Value="{StaticResource BrushAccentGlow}"/>
         </Style>
         <Style Selector="ItemsRepeater > TemplatedControl.selected:pointerover">
-            <Setter Property="Background" Value="{StaticResource BrushSelected}"/>
+            <Setter Property="Background" Value="{StaticResource BrushAccentGlow}"/>
         </Style>
         <Style Selector="ItemsRepeater > Border.selected:pointerover">
-            <Setter Property="Background" Value="{StaticResource BrushSelected}"/>
+            <Setter Property="Background" Value="{StaticResource BrushAccentGlow}"/>
         </Style>
         <Style Selector="ItemsRepeater > TemplatedControl.focused">
             <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>

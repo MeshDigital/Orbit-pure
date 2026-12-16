@@ -30,7 +30,7 @@ public class ToastNotificationViewModelTests
             openPage: "Projects");
 
         Assert.True(toast.IsClickable);
-        Assert.Contains("Download Center", toast.ClickHint);
+        Assert.Contains("Downloads", toast.ClickHint);
         Assert.Null(toast.OpenUrl);
     }
 

@@ -56,6 +56,17 @@ public class ConnectionsStepTests
         }
     }
 
+    /// <summary>Skipping Spotify must not look like losing Spotify imports. The page shows this as its subtitle.</summary>
+    [Fact]
+    public void TheStep_SaysThatPublicSpotifyLinksWorkWithoutSigningIn()
+    {
+        using var sandbox = new SetupSandbox();
+        var subtitle = sandbox.CreateWizard().Connections.Subtitle;
+
+        Assert.Contains("public Spotify playlist links", subtitle, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("without signing in", subtitle);
+    }
+
     [Fact]
     public async Task ConnectPress_CarriedOverFromThePreviousPage_IsIgnored()
     {

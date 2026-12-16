@@ -35,6 +35,21 @@ public class DownloadCenterFilterStripTests
     }
 
     [Fact]
+    public void OnlyMissingPlaylists_ShowsAHint_UntilTheListIsOpened()
+    {
+        using var sut = CreateSut(out _);
+        sut.MissingPlaylists.Add(new MissingPlaylistSummaryViewModel(Guid.NewGuid(), "Friday", 2, 18, (_, _) => Task.CompletedTask));
+
+        Assert.False(sut.IsEmptyStateVisible);
+        Assert.True(sut.IsIdleHintVisible);
+
+        sut.ShowMissingPlaylistsCommand.Execute(null);
+
+        Assert.True(sut.IsMissingPlaylistsExpanded);
+        Assert.False(sut.IsIdleHintVisible);
+    }
+
+    [Fact]
     public void SelectingASegment_IsAFilter_AndClearResetsIt()
     {
         using var sut = CreateSut(out _);

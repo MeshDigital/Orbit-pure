@@ -107,7 +107,7 @@ public class WorkstationTimelineLayoutGuardTests
         Assert.DoesNotContain("Build Set", xaml);
         Assert.DoesNotContain("Build set", xaml);
         Assert.Contains("Text=\"PREP PLAYLIST\"", xaml);
-        Assert.Contains("Header=\"Open playlist in Flow Builder (in-app MIX)\"", xaml);
+        Assert.Contains("Header=\"Open playlist in Auto-Mix (in-app MIX)\"", xaml);
         Assert.Contains("Command=\"{Binding #PageRoot.DataContext.RepairTrackCommand}\"", xaml);
         Assert.Contains("ConverterParameter=Status", xaml);
         Assert.Contains("DoubleTapped=\"OnPrepTrackDoubleTapped\"", xaml);
