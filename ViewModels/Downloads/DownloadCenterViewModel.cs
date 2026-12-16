@@ -2049,7 +2049,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     {
         bool confirm = await _dialogService.ConfirmAsync(
             "Reset downloads",
-            "Are you sure you want to cancel all active downloads and clear the whole download history? Your library stays as it is.", 
+            "Are you sure you want to cancel all active downloads and clear the whole download history? Your library stays as it is.",
             "Yes", "No");
             
         if (!confirm) return;
