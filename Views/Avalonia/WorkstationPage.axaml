@@ -132,7 +132,7 @@
                                           Command="{Binding ExportOrbSessionCommand}"
                                           ToolTip.Tip="Export this session (decks, cues, loops, playlist order) as a .orbsession bundle"/>
                                 <Separator/>
-                                <MenuItem Header="Open playlist in Flow Builder (in-app MIX)"
+                                <MenuItem Header="Open playlist in Auto-Mix (in-app MIX)"
                                           Command="{Binding OpenFlowBuilderCommand}"
                                           IsEnabled="{Binding HasActivePlaylist}"
                                           ToolTip.Tip="Open the separate in-app MIX transition workspace for this playlist"/>

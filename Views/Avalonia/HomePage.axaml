@@ -90,7 +90,7 @@
                                     <TextBlock Classes="caption" Text="{Binding LibraryFooterText}" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                                 <!-- Each count opens the Library filtered to that tier (the matching chip is checked there). -->
-                                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4">
+                                <WrapPanel Grid.Row="2">
                                     <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Gold" ToolTip.Tip="Show lossless (FLAC / WAV) tracks">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.GoldCount}"/>
@@ -116,7 +116,7 @@
                                             <TextBlock Text="incomplete"/>
                                         </StackPanel>
                                     </Button>
-                                </StackPanel>
+                                </WrapPanel>
                             </Grid>
                         </Border>
 
@@ -175,7 +175,7 @@
                                 </Grid>
                                 <Button Grid.Row="2" Classes="secondary small" Content="Show failed downloads" HorizontalAlignment="Left"
                                         Command="{Binding ShowFailedDownloadsCommand}" IsVisible="{Binding HasFailedDownloads}"
-                                        ToolTip.Tip="Open the Download Center filtered to failed downloads, where you can retry them"/>
+                                        ToolTip.Tip="Open Downloads filtered to failed downloads, where you can retry them"/>
                             </Grid>
                         </Border>
                     </Grid>
@@ -214,12 +214,13 @@
                                 <ItemsControl Grid.Row="1" ItemsSource="{Binding KeyDistributionBars}" Margin="0,8,0,0" VerticalAlignment="Bottom">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom"/>
+                                            <!-- All 24 keys share the width, so a narrow card doesn't cut off the last ones. -->
+                                            <UniformGrid Rows="1" VerticalAlignment="Bottom"/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:KeyBarViewModel">
-                                            <Border Width="8" Height="{Binding BarHeight}" MaxHeight="88"
+                                            <Border Height="{Binding BarHeight}" MaxHeight="88" MaxWidth="12" Margin="1,0"
                                                     Background="{Binding Color}" VerticalAlignment="Bottom"
                                                     CornerRadius="1,1,0,0" Opacity="0.8"
                                                     ToolTip.Tip="{Binding TooltipText}"/>
@@ -235,7 +236,7 @@
                                 <ItemsControl Grid.Row="1" ItemsSource="{Binding EnergyBucketBars}" Margin="0,8,0,0" VerticalAlignment="Bottom">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom"/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>

@@ -423,7 +423,7 @@
                                         <ComboBox ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}" SelectedItem="{Binding Session.DropCountdownMode}" HorizontalAlignment="Stretch"/>
                                         <TextBox Text="{Binding Session.CustomCountdownBars}" IsVisible="{Binding Session.IsCustomTemplate}" Watermark="Bars before the drop, e.g. 32,16,8"/>
                                         <CheckBox IsChecked="{Binding Session.CountdownsAsMemoryCues}" Content="Countdowns as memory cues"/>
-                                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="On Auto every genre has its own rule; change it under the waveform. Also used by Flow Builder's cue editor and Generate."/>
+                                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="On Auto every genre has its own rule; change it under the waveform. Also used by Auto-Mix's cue editor and Generate."/>
                                         <Border Classes="divider" Margin="0,4"/>
                                         <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsVisible="{Binding CanImportRekordbox}"
                                                 Command="{Binding ImportRekordboxCuesCommand}" Content="Load cues from Rekordbox"

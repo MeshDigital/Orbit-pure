@@ -42,10 +42,10 @@
                        Text="Turn on Mix above a playlist's track list, then click two tracks to build a transition between them. Or expand Mix in Now Playing to tune the current hop."/>
             <Button Classes="ghost small" Command="{Binding OpenInFlowBuilderCommand}"
                     IsVisible="{Binding !IsSetContext}"
-                    ToolTip.Tip="Open the full Flow Builder editor instead">
+                    ToolTip.Tip="Open the full Auto-Mix editor instead">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <PathIcon Data="{StaticResource icon_open_external}" Width="14" Height="14"/>
-                    <TextBlock Text="Open Flow Builder"/>
+                    <TextBlock Text="Open Auto-Mix"/>
                 </StackPanel>
             </Button>
         </StackPanel>

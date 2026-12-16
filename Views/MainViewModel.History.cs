@@ -64,7 +64,7 @@ public partial class MainViewModel
         PageType.Library => LibraryViewModel.SelectedProject is { } project ? $"Library · {project.SourceTitle}" : "Library",
         PageType.CueForge => "Cue Forge",
         PageType.NowPlaying => "Now Playing",
-        PageType.Projects => "Download Center",
+        PageType.Projects => "Downloads",
         PageType.EditLab => "Edit Lab",
         PageType.FlowBuilder => "Auto-Mix",
         PageType.Home when page is not Avalonia.HomePage => page.GetType().Name.Replace("Page", ""),

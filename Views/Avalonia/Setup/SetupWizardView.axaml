@@ -6,6 +6,7 @@
              xmlns:activity="clr-namespace:SLSKDONET.ViewModels.Activity"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
              xmlns:platform="clr-namespace:SLSKDONET.Services.Platform"
+             xmlns:conv="clr-namespace:SLSKDONET.Views.Avalonia.Converters"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="SLSKDONET.Views.Avalonia.Setup.SetupWizardView"
              x:DataType="setup:SetupWizardViewModel"
@@ -89,7 +90,7 @@
                         <ItemsControl ItemsSource="{Binding Indicators}" VerticalAlignment="Center">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" Spacing="12"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8"/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -111,8 +112,10 @@
                         </ItemsControl>
                         <!-- Import / enrichment started from a step keep running: the same chip as the top bar. -->
                         <controls:BackgroundActivityChip Grid.Row="1" Grid.ColumnSpan="2" DataContext="{Binding Activity}" Margin="0,8,0,0" HorizontalAlignment="Right"/>
+                        <!-- Welcome has its own Skip, and on the last page there is nothing left to skip. -->
                         <Button Grid.Column="1" Classes="ghost small" Content="Skip setup"
                                 Command="{Binding RequestSkipSetupCommand}"
+                                IsVisible="{Binding ShowFooterNavigation}"
                                 ToolTip.Tip="Skip setup (Esc). You can run it again from Settings."/>
                     </Grid>
                 </Border>
@@ -441,7 +444,6 @@
                                     <Border Classes="card" Padding="16,12" IsVisible="{Binding HasOwnSpotifyApp}">
                                         <controls:OwnSpotifyAppSetupControl DataContext="{Binding OwnSpotifyApp}"/>
                                     </Border>
-                                    <TextBlock Classes="caption" Text="Without Spotify you can still import public Spotify playlist links, pasted tracklists and CSV files."/>
                                 </StackPanel>
                             </DataTemplate>
 
@@ -590,7 +592,13 @@
                                                         <TextBlock Classes="caption" Text="WASAPI suits most setups. ASIO for audio interfaces with their own driver."/>
                                                     </StackPanel>
                                                     <ComboBox Grid.Column="1" Width="280" ItemsSource="{Binding OutputModes}" SelectedItem="{Binding OutputMode, Mode=TwoWay}"
-                                                              AutomationProperties.Name="Audio driver"/>
+                                                              AutomationProperties.Name="Audio driver">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="x:String">
+                                                                <TextBlock Text="{Binding Converter={x:Static conv:StringConverters.AudioOutputModeName}}"/>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
                                                 </Grid>
                                                 <Border Classes="divider"/>
                                                 <Grid Classes="row" ColumnDefinitions="*,Auto">

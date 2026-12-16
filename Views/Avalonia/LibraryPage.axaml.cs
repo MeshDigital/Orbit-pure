@@ -62,10 +62,16 @@ public partial class LibraryPage : UserControl
     /// tooltips remain), so the title and counts keep room to trim instead of being overlapped.</summary>
     internal const double NarrowPlaylistHeaderWidth = 560;
 
+    /// <summary>Below this width the actions move to a row of their own, under the title.</summary>
+    internal const double StackedPlaylistHeaderWidth = 440;
+
     private void OnPlaylistHeaderSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         if (sender is Control header)
+        {
             header.Classes.Set("narrow", e.NewSize.Width < NarrowPlaylistHeaderWidth);
+            header.Classes.Set("stacked", e.NewSize.Width < StackedPlaylistHeaderWidth);
+        }
     }
 
     private void OpenDiscover_Click(object? sender, RoutedEventArgs e)

@@ -48,7 +48,7 @@ public partial class LibraryViewModel
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to open flow builder");
-            _notificationService.Show("Flow Builder Failed", ex.Message, NotificationType.Error);
+            _notificationService.Show("Auto-Mix failed", ex.Message, NotificationType.Error);
         }
     }
 

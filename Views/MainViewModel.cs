@@ -1485,7 +1485,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             PageType.Home => "Home",
             PageType.Search => "Search",
             PageType.Library => LibraryViewModel.SelectedProject is { } project ? $"Library · {project.SourceTitle}" : "Library",
-            PageType.Projects => "Download Center",
+            PageType.Projects => "Downloads",
             PageType.Settings => "Settings",
             PageType.Import => "Import",
             PageType.Analysis => "Analysis",
@@ -1494,7 +1494,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             PageType.Workstation => "Workstation",
             PageType.EditLab => "Edit Lab",
             PageType.Users => "Users",
-            PageType.FlowBuilder => "Flow Builder",
+            PageType.FlowBuilder => "Auto-Mix",
             PageType.Sets => "Sets",
             _ => null,
         };
@@ -1678,7 +1678,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
-    /// Opens the in-app MIX transition designer with the originating playlist. Flow Builder
+    /// Opens the in-app MIX transition designer with the originating playlist. Auto-Mix
     /// persists its own selection independently of professional DJ prep in Workstation.
     /// </summary>
     private async void HandleOpenFlowBuilderForPlaylist(OpenFlowBuilderForPlaylistEvent evt)
@@ -1689,7 +1689,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Unhandled error opening playlist {PlaylistId} in Flow Builder", evt.PlaylistId);
+            _logger.LogWarning(ex, "Unhandled error opening playlist {PlaylistId} in Auto-Mix", evt.PlaylistId);
         }
     }
 
@@ -1699,8 +1699,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (evt.PlaylistId == Guid.Empty)
         {
             _eventBus.Publish(new NotificationEvent(
-                "Flow Builder",
-                "Opened Flow Builder. Select a playlist to edit its in-app MIX transitions.",
+                "Auto-Mix",
+                "Opened Auto-Mix. Select a playlist to edit its in-app MIX transitions.",
                 NotificationType.Information));
             return;
         }
@@ -1717,7 +1717,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (playlist == null)
             {
                 _eventBus.Publish(new NotificationEvent(
-                    "Flow Builder",
+                    "Auto-Mix",
                     "The originating playlist could not be found. Select another playlist to continue.",
                     NotificationType.Warning));
                 return;
@@ -1730,15 +1730,15 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             _eventBus.Publish(new NotificationEvent(
-                "Flow Builder",
-                $"Opened \"{playlist.SourceTitle}\" with its playlist context preserved.",
+                "Auto-Mix",
+                $"Opened \"{playlist.SourceTitle}\".",
                 NotificationType.Success));
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to preload playlist {PlaylistId} into Flow Builder", evt.PlaylistId);
+            _logger.LogWarning(ex, "Failed to preload playlist {PlaylistId} into Auto-Mix", evt.PlaylistId);
             _eventBus.Publish(new NotificationEvent(
-                "Couldn't open playlist in Flow Builder",
+                "Couldn't open playlist in Auto-Mix",
                 ex.Message,
                 NotificationType.Error));
         }

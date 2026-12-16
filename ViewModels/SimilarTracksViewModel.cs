@@ -415,8 +415,8 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
 
     public string BridgeInsertModeLabel => IsBridgeInsertOnlyMode ? "Insert Only" : "Insert + Add";
     public string BridgeInsertModeToolTip => IsBridgeInsertOnlyMode
-        ? "Bridge insert will only update Flow Builder"
-        : "Bridge insert will update Flow Builder and add to project";
+        ? "Bridge insert will only update Auto-Mix"
+        : "Bridge insert will update Auto-Mix and add to project";
 
     // ── Count ─────────────────────────────────────────────────────────────
 

@@ -35,7 +35,7 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
 
         Session = new CueEditorSession(cueService, this, cueSessions, logger)
         {
-            EditorName = "Flow Builder",
+            EditorName = "Auto-Mix",
             // You place cues here by ear: hear every add / move / drop, and snap a drag on release
             // (the transition waveform doesn't snap while dragging).
             AuditionAfterEdits = true,

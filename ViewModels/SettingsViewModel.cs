@@ -563,6 +563,14 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// streams at once (two decks per crossfade, plus previews) — it broke every mix.</summary>
     public static string[] AvailableAudioOutputModes { get; } = { "WasapiShared", "WaveOut", "Asio" };
 
+    /// <summary>What a driver is called on screen; config.ini keeps the member name.</summary>
+    public static string AudioOutputModeName(string? mode) => mode switch
+    {
+        "WasapiShared" => "WASAPI",
+        "Asio" => "ASIO",
+        _ => mode ?? string.Empty,
+    };
+
     public string AudioOutputMode
     {
         get => _config.AudioOutputMode;

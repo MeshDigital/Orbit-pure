@@ -357,6 +357,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     /// <summary>Nothing in the Download Center at all: the first-run state.</summary>
     public bool IsEmptyStateVisible => !HasVisibleContent && !IsFilterActive;
 
+    /// <summary>Only the folded "Missing from playlists" line is left: say so instead of showing an empty page.</summary>
+    public bool IsIdleHintVisible => IsMissingSectionVisible && !IsMissingPlaylistsExpanded && !IsFilterActive
+        && !IsActiveSectionVisible && !IsQueuedSectionVisible && !IsGroupsSectionVisible
+        && !IsAttentionSectionVisible && !IsCompletedSectionVisible;
+
     /// <summary>There are downloads, but the current segment or search hides all of them.</summary>
     public bool IsFilterEmptyStateVisible => !HasVisibleContent && IsFilterActive;
 
@@ -382,7 +387,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         nameof(AllFilterCount), nameof(IsFilterActive), nameof(IsOverviewVisible),
         nameof(IsActiveSectionVisible), nameof(IsQueuedSectionVisible), nameof(IsGroupsSectionVisible),
         nameof(IsAttentionSectionVisible), nameof(IsCompletedSectionVisible), nameof(IsMissingSectionVisible),
-        nameof(IsPeerLanesAvailable), nameof(IsPeerLanesVisible), nameof(IsEmptyStateVisible), nameof(IsFilterEmptyStateVisible),
+        nameof(IsPeerLanesAvailable), nameof(IsPeerLanesVisible), nameof(IsEmptyStateVisible), nameof(IsFilterEmptyStateVisible), nameof(IsIdleHintVisible),
         nameof(FilterEmptyTitle), nameof(FilterEmptyHint),
         nameof(ShowAllCompletedLabel), nameof(IsShowAllCompletedAvailable),
     };
@@ -418,7 +423,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     public bool IsMissingPlaylistsExpanded
     {
         get => _isMissingPlaylistsExpanded;
-        set => this.RaiseAndSetIfChanged(ref _isMissingPlaylistsExpanded, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isMissingPlaylistsExpanded, value);
+            this.RaisePropertyChanged(nameof(IsIdleHintVisible));
+        }
     }
 
     // SessionFilterMode and the whole parallel session-ledger filter system it drove were deleted
@@ -497,6 +506,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
 
     public ICommand ToggleLogsCommand { get; }
     public ICommand ClearFiltersCommand { get; }
+    public ICommand ShowMissingPlaylistsCommand { get; }
     public ICommand ClearSelectionCommand { get; }
     public ICommand NavigateToSearchCommand { get; }
     public ICommand NavigateToImportCommand { get; }
@@ -732,6 +742,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         
         ToggleLogsCommand = ReactiveCommand.Create(() => ShowEngineLogs = !ShowEngineLogs);
         ClearFiltersCommand = ReactiveCommand.Create(ClearFilters);
+        ShowMissingPlaylistsCommand = ReactiveCommand.Create(() => { IsMissingPlaylistsExpanded = true; });
         ClearSelectionCommand = ReactiveCommand.Create(ClearSelection);
         NavigateToSearchCommand = ReactiveCommand.Create(() => _eventBus.Publish(new NavigateToPageEvent("Search")));
         NavigateToImportCommand = ReactiveCommand.Create(() => _eventBus.Publish(new NavigateToPageEvent("Import")));
@@ -2037,8 +2048,8 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     private async Task ExecuteResetDownloadCenterAsync()
     {
         bool confirm = await _dialogService.ConfirmAsync(
-            "Reset Download Center", 
-            "Are you sure you want to cancel all active downloads and clear all jobs/history from the Download Center? The library itself will remain untouched.", 
+            "Reset downloads",
+            "Are you sure you want to cancel all active downloads and clear the whole download history? Your library stays as it is.", 
             "Yes", "No");
             
         if (!confirm) return;
@@ -2071,7 +2082,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             }
         });
 
-        ShowGlobalStatus("Download Center has been fully reset.", isError: false, autoHide: true, context: "reset");
+        ShowGlobalStatus("Downloads have been reset.", isError: false, autoHide: true, context: "reset");
     }
     
     public void Dispose()

@@ -23,6 +23,32 @@ public class AudioStepHardwareTests
         return new AudioStepViewModel(audio, settings.Object, NullLogger.Instance);
     }
 
+    [Theory]
+    [InlineData("ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright (c)", "9.0.2", "Installed · v9.0.2")]
+    [InlineData("ffmpeg version n7.1 Copyright (c)", "7.1", "Installed · v7.1")]
+    [InlineData("ffmpeg version N-122209-gb934dd1d4b-20251220 Copyright (c)", "N-122209-gb934dd1d4b-20251220", "Installed")]
+    [InlineData("something else", "unknown", "Installed")]
+    public async Task FfmpegVersion_IsShownOnlyWhenThereIsOne(string output, string version, string text)
+    {
+        Assert.Equal(version, SLSKDONET.ViewModels.SettingsViewModel.ParseFfmpegVersion(output));
+
+        var step = Create(new FakeAudio { FfmpegVersion = version });
+        await step.InitializeAsync();
+
+        Assert.Equal(text, step.FfmpegText);
+    }
+
+    [Fact]
+    public async Task Summary_NamesTheDriverTheWayPeopleDo()
+    {
+        var step = Create(new FakeAudio());
+        await step.InitializeAsync();
+        step.Status = SetupStepStatus.Configured;
+
+        Assert.Equal("WasapiShared", step.OutputMode); // what config.ini keeps
+        Assert.StartsWith("WASAPI · System default", step.SummaryDetail);
+    }
+
     [Fact]
     public async Task WeakLaptop_ListsStemSeparationAsSwitchedOff()
     {

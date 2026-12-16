@@ -24,8 +24,9 @@
         <Style Selector="Border.track-row:pointerover">
             <Setter Property="Background" Value="{StaticResource BrushHover}"/>
         </Style>
+        <!-- Stronger than BrushSelected: the key-match tint below is nearly the same colour. -->
         <Style Selector="Border.track-row.selected">
-            <Setter Property="Background" Value="{StaticResource BrushSelected}"/>
+            <Setter Property="Background" Value="{StaticResource BrushAccentGlow}"/>
         </Style>
         <Style Selector="Border.track-row.focused">
             <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>

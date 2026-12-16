@@ -1162,7 +1162,14 @@
                                         </StackPanel>
                                         <ComboBox Grid.Column="1" Classes="field"
                                                   ItemsSource="{x:Static vm:SettingsViewModel.AvailableAudioOutputModes}"
-                                                  SelectedItem="{Binding AudioOutputMode, Mode=TwoWay}"/>
+                                                  SelectedItem="{Binding AudioOutputMode, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Audio driver">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{Binding Converter={x:Static conv:StringConverters.AudioOutputModeName}}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </Grid>
                                     <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">

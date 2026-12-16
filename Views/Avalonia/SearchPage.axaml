@@ -185,7 +185,7 @@
                 <ToggleButton Grid.Column="3" Classes="chip" Content="Album" Margin="8,0,0,0" VerticalAlignment="Center"
                               IsChecked="{Binding IsAlbumSearch}"
                               IsVisible="{Binding IsNetworkScope}"
-                              ToolTip.Tip="Album mode: keep searching longer instead of stopping at the first strong match, so more of a release is found"/>
+                              ToolTip.Tip="Search for an album: keep searching longer instead of stopping at the first strong match, so more of a release is found"/>
 
                 <Panel Grid.Column="4" Margin="8,0,0,0">
                     <Button Classes="primary" Command="{Binding UnifiedSearchCommand}" IsVisible="{Binding !IsSearching}"
@@ -208,13 +208,14 @@
             <!-- ── Filter strip: one row, chips, conditional Clear, ranking on the right ── -->
             <Border DockPanel.Dock="Top" Classes="toolbar" Padding="24,6">
                 <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <!-- Wraps in a narrow window instead of running under Ranking. -->
+                    <WrapPanel Classes="actions" VerticalAlignment="Center">
                         <ToggleButton Classes="chip" Content="MP3" IsChecked="{Binding IsMp3Enabled}" ToolTip.Tip="Show MP3 files"/>
                         <ToggleButton Classes="chip" Content="FLAC" IsChecked="{Binding IsFlacEnabled}" ToolTip.Tip="Show FLAC files"/>
                         <ToggleButton Classes="chip" Content="WAV" IsChecked="{Binding IsWavEnabled}" ToolTip.Tip="Show WAV files"/>
                         <ToggleButton Classes="chip" Content="AIFF" IsChecked="{Binding IsAiffEnabled}" ToolTip.Tip="Show AIFF files (.aif, .aiff)"/>
 
-                        <Border Classes="divider vertical" Height="16" Margin="4,0"/>
+                        <Border Classes="divider vertical" Height="16"/>
 
                         <Button Classes="secondary small" ToolTip.Tip="Minimum bitrate. Also sent with the network request, so lower it before searching to get more results.">
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -238,14 +239,14 @@
                                       ToolTip.Tip="Hide peers with more than 50 files queued"/>
                         <ToggleButton Classes="chip" Content="Hide suspects" IsChecked="{Binding FilterViewModel.HideSuspects}"
                                       ToolTip.Tip="Hide flagged files and files whose size doesn't fit their bitrate (likely upscales or fakes)"/>
-                        <ToggleButton Classes="chip" Content="Album mode" IsChecked="{Binding IsAlbumMode}"
+                        <ToggleButton Classes="chip" Content="Group albums" IsChecked="{Binding IsAlbumMode}"
                                       ToolTip.Tip="Group matching files by album, collapsing duplicate peers to the best match per track with one-click Queue album"/>
 
                         <Button Classes="ghost small" Content="Clear"
                                 Command="{Binding ClearFiltersCommand}"
                                 IsVisible="{Binding FilterViewModel.HasActiveFilters}"
                                 ToolTip.Tip="Reset every filter to its default"/>
-                    </StackPanel>
+                    </WrapPanel>
 
                     <Button Grid.Column="1" Classes="ghost small" VerticalAlignment="Center"
                             ToolTip.Tip="Ranking: how results are ordered by Match">
