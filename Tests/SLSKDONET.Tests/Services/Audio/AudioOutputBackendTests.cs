@@ -62,7 +62,7 @@ public sealed class AudioOutputBackendTests
         player.Init(source.ToWaveProvider());
         player.Play();
 
-        Assert.True(stopped.Wait(TimeSpan.FromSeconds(5)), "PlaybackStopped did not fire in time");
+        Assert.True(stopped.Wait(TestTimeouts.Background), "PlaybackStopped did not fire in time");
         Assert.Null(stopError);
         Assert.Equal(PlaybackState.Stopped, player.PlaybackState);
         Assert.Equal(1024 * sizeof(float), sink.Length);

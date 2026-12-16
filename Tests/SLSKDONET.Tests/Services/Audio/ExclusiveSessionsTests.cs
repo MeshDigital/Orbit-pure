@@ -89,9 +89,7 @@ public class ExclusiveSessionsTests
         Assert.Single(created);
         Assert.False(created[0].Disposed);
 
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!created[0].Disposed && sw.Elapsed < TimeSpan.FromSeconds(2))
-            await Task.Delay(15);
+        await TestTimeouts.Until(() => created[0].Disposed);
 
         Assert.True(created[0].Disposed);
         Assert.Equal("cpu", sessions.Run("m.onnx", s => s.Use(), CancellationToken.None));

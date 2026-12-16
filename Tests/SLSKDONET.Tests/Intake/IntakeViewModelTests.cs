@@ -214,7 +214,11 @@ public sealed class IntakeViewModelTests
         var row = vm.Rows.Single();
         Assert.DoesNotContain(row.ActionOptions, o => o.Action == IntakeAction.Replace); // no library match
         row.SelectedAction = row.ActionOptions.Single(o => o.Action == IntakeAction.Skip);
-        await Task.Delay(50);
+        await TestTimeouts.Until(async () =>
+        {
+            await using var saved = new AppDbContext(_options);
+            return (await saved.IntakeItems.AsNoTracking().SingleAsync()).Action == IntakeAction.Skip;
+        });
 
         await using var db = new AppDbContext(_options);
         Assert.Equal(IntakeAction.Skip, (await db.IntakeItems.SingleAsync()).Action);
@@ -279,7 +283,12 @@ public sealed class IntakeViewModelTests
             Assert.Null(vm.SelectedDestination!.Path); // the download folder by default
             vm.SelectedDestination = vm.DestinationChoices.Single(c => c.Path == archive);
             vm.FoldersAsPlaylists = true;
-            await Task.Delay(100);
+            await TestTimeouts.Until(async () =>
+            {
+                await using var saved = new AppDbContext(_options);
+                var s = await saved.IntakeSessions.AsNoTracking().SingleAsync();
+                return s.FoldersAsPlaylists && s.DestinationFolder == archive;
+            });
 
             await using var check = new AppDbContext(_options);
             var session = await check.IntakeSessions.SingleAsync();

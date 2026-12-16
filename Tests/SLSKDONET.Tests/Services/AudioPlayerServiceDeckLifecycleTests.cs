@@ -28,9 +28,6 @@ namespace SLSKDONET.Tests.Services;
 /// </summary>
 public class AudioPlayerServiceDeckLifecycleTests : IDisposable
 {
-    /// <summary>Events are raised from the thread pool, which other tests can keep busy for seconds on a small CI machine.</summary>
-    private static readonly TimeSpan EventTimeout = TimeSpan.FromSeconds(15);
-
     private readonly List<string> _files = new();
     private readonly List<FakeOutput> _outputs = new();
 
@@ -113,7 +110,7 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
 
         // The handover itself happens inside Read; only the event goes through the thread pool.
         Assert.Equal(trackB, sut.LoadedFilePath);
-        Assert.True(advanced.Wait(EventTimeout), "a natural end of track must still hand over to the next track");
+        Assert.True(advanced.Wait(TestTimeouts.Background), "a natural end of track must still hand over to the next track");
         Assert.Single(_outputs);
         Assert.Equal(trackB, sut.LoadedFilePath);
         Assert.True(sut.IsPlaying);
@@ -150,9 +147,9 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         for (int i = 0; i < 120 && !advanced.IsSet; i++)
             source.Read(buf, 0, buf.Length);
 
-        Assert.True(started.Wait(EventTimeout), "CrossfadeStarted should fire on the scheduled sample");
-        Assert.True(ended.Wait(EventTimeout), "CrossfadeEnded should fire when transition finishes");
-        Assert.True(advanced.Wait(EventTimeout), "TrackAdvanced should fire after promotion");
+        Assert.True(started.Wait(TestTimeouts.Background), "CrossfadeStarted should fire on the scheduled sample");
+        Assert.True(ended.Wait(TestTimeouts.Background), "CrossfadeEnded should fire when transition finishes");
+        Assert.True(advanced.Wait(TestTimeouts.Background), "TrackAdvanced should fire after promotion");
         Assert.Single(_outputs);
         Assert.Equal(trackB, sut.LoadedFilePath);
         Assert.True(sut.IsPlaying);
@@ -232,7 +229,7 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         {
             capturedReader = file;
             seekEntered.Set();
-            Assert.True(allowSeekToFinish.Wait(TimeSpan.FromSeconds(5)), "test should release the slow seek");
+            Assert.True(allowSeekToFinish.Wait(TestTimeouts.Background), "test should release the slow seek");
             try
             {
                 // Must still be readable (not disposed mid-read by Deck.Dispose).
@@ -251,7 +248,7 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         sut.Play(trackA);
         sut.PreloadNext(trackB, targetTriggerSeconds: 1.0);
 
-        Assert.True(seekEntered.Wait(TimeSpan.FromSeconds(3)), "preloaded deck should have started background seek");
+        Assert.True(seekEntered.Wait(TestTimeouts.Background), "preloaded deck should have started background seek");
 
         var nextDeck = Get<object>(sut, "_next");
         Assert.NotNull(nextDeck);
@@ -266,7 +263,7 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
 
         // Let the slow seek finish its read — it must NOT fail with ObjectDisposedException / COM crash.
         allowSeekToFinish.Set();
-        await seekTask!.WaitAsync(TimeSpan.FromSeconds(3));
+        await seekTask!.WaitAsync(TestTimeouts.Background);
         Assert.Null(readExceptionDuringSeek);
         Assert.NotNull(capturedReader);
     }
@@ -285,7 +282,7 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         var seekTask = (Task?)nextDeck!.GetType().GetField("SeekTask")!.GetValue(nextDeck);
         Assert.NotNull(seekTask);
 
-        await seekTask!.WaitAsync(TimeSpan.FromSeconds(3));
+        await seekTask!.WaitAsync(TestTimeouts.Background);
         Assert.False(seekTask.IsFaulted, "SeekInBackground must catch and log errors instead of faulting the task");
     }
 

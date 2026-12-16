@@ -43,7 +43,7 @@ public sealed class EditPreviewTests : IDisposable
         var all = new float[frames * 2];
         var block = new float[1024 * 2];
         int got = 0;
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (got < frames && DateTime.UtcNow < deadline)
         {
             int take = Math.Min(1024, frames - got);
@@ -71,7 +71,7 @@ public sealed class EditPreviewTests : IDisposable
         var block = new byte[1024 * 2 * sizeof(float)];
 
         float peak = 0;
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (stream.FramesDelivered < 88200 && DateTime.UtcNow < deadline)
         {
             device.Read(block, 0, block.Length);
@@ -131,7 +131,7 @@ public sealed class EditPreviewTests : IDisposable
         stream.Ended += () => ended.Set();
         stream.Start(plan, plan.TotalFrames - 2000, null);
         var buf = new float[4096];
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (!ended.IsSet && DateTime.UtcNow < deadline) { stream.Read(buf, 0, buf.Length); Thread.Sleep(2); }
         Assert.True(ended.IsSet);
     }
@@ -150,7 +150,7 @@ public sealed class EditPreviewTests : IDisposable
 
         engine.Stop();
         Assert.False(engine.IsPlaying);
-        Assert.True(SpinWait.SpinUntil(() => device.Disposed, 2000));
+        Assert.True(SpinWait.SpinUntil(() => device.Disposed, TestTimeouts.Background));
         Assert.False(device.VolumeWasSet);
     }
 

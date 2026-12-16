@@ -238,14 +238,14 @@ public class LibraryImportPipelineTests : IDisposable
         // folder never overlap, so the replay could only ingest late.wav after it ended.
 
         // Replayed after the import's completion event, as a small background import with a toast.
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        var deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (CountEntriesInFolder() < 2 && DateTime.UtcNow < deadline) await Task.Delay(50);
         Assert.Equal(2, CountEntriesInFolder());
         Assert.Equal(0, watcher.DeferredCount(folderId));
-        deadline = DateTime.UtcNow.AddSeconds(5);
+        deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (_scanner.IsFolderImporting(folderId) && DateTime.UtcNow < deadline) await Task.Delay(25);
         Assert.False(_scanner.IsFolderImporting(folderId)); // the replay import released the folder too
-        deadline = DateTime.UtcNow.AddSeconds(5);
+        deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (!toasts.Any(t => t.Message.Contains("1 new track added from Watch folder")) && DateTime.UtcNow < deadline) await Task.Delay(25);
         Assert.Contains(toasts, t => t.Message.Contains("1 new track added from Watch folder"));
     }
@@ -265,7 +265,7 @@ public class LibraryImportPipelineTests : IDisposable
         watcher.OnFileEvent(folderId, Path.Combine(_folder, "notes.txt")); // ignored
         Assert.Equal(5, watcher.PendingCount(folderId));
 
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        var deadline = DateTime.UtcNow + TestTimeouts.Background;
         while (imports.IsEmpty && DateTime.UtcNow < deadline) await Task.Delay(50);
         await Task.Delay(400);
 
