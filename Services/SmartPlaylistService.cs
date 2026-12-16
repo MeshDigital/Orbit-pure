@@ -32,8 +32,7 @@ namespace SLSKDONET.Services
         public bool EvaluateTrack(LibraryEntryEntity track, SmartPlaylistCriteria criteria)
         {
             // Energy
-            if (criteria.MinEnergy.HasValue && (track.Energy ?? 0) < criteria.MinEnergy.Value) return false;
-            if (criteria.MaxEnergy.HasValue && (track.Energy ?? 0) > criteria.MaxEnergy.Value) return false;
+            if (!Utils.EnergyScale.Matches(track.ManualEnergy, track.Energy, criteria.MinEnergy, criteria.MaxEnergy)) return false;
 
             // Mood (Valence)
             if (criteria.MinValence.HasValue && (track.Valence ?? 0) < criteria.MinValence.Value) return false;
@@ -70,8 +69,7 @@ namespace SLSKDONET.Services
         public bool EvaluateTrack(TrackEntity track, SmartPlaylistCriteria criteria)
         {
             // Energy
-            if (criteria.MinEnergy.HasValue && (track.Energy ?? 0) < criteria.MinEnergy.Value) return false;
-            if (criteria.MaxEnergy.HasValue && (track.Energy ?? 0) > criteria.MaxEnergy.Value) return false;
+            if (!Utils.EnergyScale.Matches(track.ManualEnergy, track.Energy, criteria.MinEnergy, criteria.MaxEnergy)) return false;
 
             // Mood (Valence)
             if (criteria.MinValence.HasValue && (track.Valence ?? 0) < criteria.MinValence.Value) return false;
@@ -102,8 +100,7 @@ namespace SLSKDONET.Services
         public bool EvaluateTrack(PlaylistTrack track, SmartPlaylistCriteria criteria)
         {
             // Energy
-            if (criteria.MinEnergy.HasValue && (track.Energy ?? 0) < criteria.MinEnergy.Value) return false;
-            if (criteria.MaxEnergy.HasValue && (track.Energy ?? 0) > criteria.MaxEnergy.Value) return false;
+            if (!Utils.EnergyScale.Matches(track.ManualEnergy, track.Energy, criteria.MinEnergy, criteria.MaxEnergy)) return false;
 
             // Mood (Valence)
             if (criteria.MinValence.HasValue && (track.Valence ?? 0) < criteria.MinValence.Value) return false;

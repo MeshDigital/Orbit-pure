@@ -14,7 +14,7 @@ public class CreateSmartPlaylistViewModelTests
     [Fact]
     public void PreviewProfile_AveragesMinAndMaxEnergy_WhenBothSet()
     {
-        var vm = new CreateSmartPlaylistViewModel { MinEnergy = 0.4, MaxEnergy = 0.8 };
+        var vm = new CreateSmartPlaylistViewModel { MinEnergy = 4, MaxEnergy = 8 };
 
         Assert.Equal(0.6, vm.PreviewProfile.Energy, precision: 5);
     }
@@ -22,7 +22,7 @@ public class CreateSmartPlaylistViewModelTests
     [Fact]
     public void PreviewProfile_UsesMinEnergy_WhenMaxNotSet()
     {
-        var vm = new CreateSmartPlaylistViewModel { MinEnergy = 0.3 };
+        var vm = new CreateSmartPlaylistViewModel { MinEnergy = 3 };
 
         Assert.Equal(0.3, vm.PreviewProfile.Energy, precision: 5);
     }
@@ -30,7 +30,7 @@ public class CreateSmartPlaylistViewModelTests
     [Fact]
     public void PreviewProfile_UsesMaxEnergy_WhenMinNotSet()
     {
-        var vm = new CreateSmartPlaylistViewModel { MaxEnergy = 0.9 };
+        var vm = new CreateSmartPlaylistViewModel { MaxEnergy = 9 };
 
         Assert.Equal(0.9, vm.PreviewProfile.Energy, precision: 5);
     }
@@ -57,8 +57,8 @@ public class CreateSmartPlaylistViewModelTests
         var vm = new CreateSmartPlaylistViewModel
         {
             Name = "Peak Time",
-            MinEnergy = 0.6,
-            MaxEnergy = 1.0,
+            MinEnergy = 6,
+            MaxEnergy = 10,
             MinBpm = 128,
             MaxBpm = 132,
             MinDanceability = 0.5,
