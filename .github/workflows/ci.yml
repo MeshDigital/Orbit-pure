@@ -117,6 +117,9 @@ jobs:
       - name: Test
         run: dotnet test Tests/SLSKDONET.Tests/SLSKDONET.Tests.csproj -c Release -nologo --filter "Category!=Perf" --blame-hang-timeout 5m --logger "console;verbosity=minimal" ${{ matrix.os != 'macos-latest' && '--collect:"XPlat Code Coverage"' || '' }} --results-directory ./TestResults
 
+      - name: Headless UI tests
+        run: dotnet test Tests/SLSKDONET.HeadlessTests/SLSKDONET.HeadlessTests.csproj -c Release -nologo --blame-hang-timeout 3m --logger "console;verbosity=minimal"
+
       - name: Upload coverage
         if: matrix.os != 'macos-latest'
         uses: actions/upload-artifact@v4

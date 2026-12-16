@@ -187,10 +187,10 @@ public class KeyboardEventRouterIntegrationTests
         string? notifiedName = null;
         svc.ProfileChanged += (_, _) => notifiedName = svc.ActiveProfile.Name;
 
-        var rekordbox = KeyboardProfile.GetBuiltIn(BuiltInPreset.Rekordbox);
-        svc.LoadProfile(rekordbox);
+        var custom = new KeyboardProfile { Name = "Custom Layout" };
+        svc.LoadProfile(custom);
 
-        Assert.Equal("Rekordbox Style", notifiedName);
+        Assert.Equal("Custom Layout", notifiedName);
     }
 
     // ─── Action frequency (telemetry-free counting in service layer) ──────────
@@ -210,32 +210,14 @@ public class KeyboardEventRouterIntegrationTests
         Assert.All(triggered, a => Assert.Equal(KeyboardAction.PlayPause, a));
     }
 
-    // ─── Browser navigation ───────────────────────────────────────────────────
-
-    /// BrowseUp / BrowseDown are registered in OrbitDefault (arrow keys).
-    /// The router returns false for these (lets Avalonia handle native list navigation).
-    /// Verify that Resolve() still recognises them (returns the action).
-    [Fact]
-    public void BrowseUp_IsRecognisedByService()
-    {
-        using var svc = CreateService(KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault));
-        var actions = svc.ActiveProfile.Bindings
-            .Where(b => b.Action == KeyboardAction.BrowseUp)
-            .ToList();
-
-        // OrbitDefault should register at least one BrowseUp binding
-        Assert.NotEmpty(actions);
-    }
+    // ─── OrbitDefault contains only live actions ──────────────────────────────
 
     [Fact]
-    public void BrowseDown_IsRecognisedByService()
+    public void OrbitDefault_ContainsOnlyLiveActions()
     {
         using var svc = CreateService(KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault));
-        var actions = svc.ActiveProfile.Bindings
-            .Where(b => b.Action == KeyboardAction.BrowseDown)
-            .ToList();
-
-        Assert.NotEmpty(actions);
+        Assert.NotEmpty(svc.ActiveProfile.Bindings);
+        Assert.All(svc.ActiveProfile.Bindings, b => Assert.True(KeyboardActionInfo.IsLive(b.Action)));
     }
 
     // ─── "Suppression" — documented behaviour (requires Avalonia) ────────────

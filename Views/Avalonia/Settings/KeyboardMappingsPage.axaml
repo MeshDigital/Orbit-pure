@@ -45,21 +45,10 @@
           <TextBlock Classes="caption" Text="{Binding ActiveProfileName, StringFormat='Profile: {0}'}"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Classes="secondary small" ToolTip.Tip="Replace all bindings with a preset">
-            <StackPanel Orientation="Horizontal" Spacing="4">
-              <TextBlock Text="Load preset"/>
-              <PathIcon Data="{StaticResource icon_chevron_down}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
-            </StackPanel>
-            <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem Header="ORBIT default" Command="{Binding LoadPresetOrbitCommand}"/>
-                <MenuItem Header="Rekordbox" Command="{Binding LoadPresetRekordboxCommand}"/>
-                <MenuItem Header="Rekordbox 4-deck" Command="{Binding LoadPresetRekordbox4DeckCommand}"
-                          AutomationProperties.Name="Load Rekordbox 4-channel performance keyboard preset"/>
-                <MenuItem Header="DJ.Studio" Command="{Binding LoadPresetDjStudioCommand}"/>
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
+          <Button Classes="secondary small" Content="Reset to default"
+                  Command="{Binding ResetToDefaultCommand}"
+                  ToolTip.Tip="Restore default ORBIT keyboard shortcuts"
+                  AutomationProperties.Name="Reset keyboard mappings to Orbit Default"/>
           <Button Classes="icon small" ToolTip.Tip="More profile actions">
             <PathIcon Data="{StaticResource icon_more}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
             <Button.Flyout>
@@ -68,9 +57,6 @@
                           AutomationProperties.Name="Import keyboard profile from file"/>
                 <MenuItem Header="Export profile…" Command="{Binding ExportProfileCommand}"
                           AutomationProperties.Name="Export keyboard profile to file"/>
-                <Separator/>
-                <MenuItem Header="Reset to ORBIT default" Command="{Binding ResetToDefaultCommand}"
-                          AutomationProperties.Name="Reset keyboard mappings to Orbit Default"/>
               </MenuFlyout>
             </Button.Flyout>
           </Button>

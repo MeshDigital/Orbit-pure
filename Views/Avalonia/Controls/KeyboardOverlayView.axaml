@@ -40,8 +40,8 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-              <TextBlock Classes="caption" Text="Press F1 to close" VerticalAlignment="Center"/>
-              <Button Classes="icon" Click="OnCloseClick" ToolTip.Tip="Close (F1)">
+              <TextBlock Classes="caption" Text="Press Ctrl+F1 or Esc to close" VerticalAlignment="Center"/>
+              <Button Classes="icon" Click="OnCloseClick" ToolTip.Tip="Close (Esc)">
                 <PathIcon Data="{StaticResource icon_close}"/>
               </Button>
             </StackPanel>

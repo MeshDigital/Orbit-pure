@@ -72,6 +72,7 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
         ProfileName = profile.Name;
 
         var groups = profile.Bindings
+            .Where(b => KeyboardActionInfo.IsLive(b.Action))
             .GroupBy(b => KeyboardActionInfo.GetCategory(b.Action))
             .OrderBy(g => CategoryOrder(g.Key))
             .Select(g => new KeyGroupViewModel(
@@ -91,22 +92,24 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
 
     private static int CategoryOrder(ActionCategory cat) => cat switch
     {
-        ActionCategory.Deck    => 0,
-        ActionCategory.Mixer   => 1,
-        ActionCategory.Browser => 2,
-        ActionCategory.FX      => 3,
-        ActionCategory.Global  => 4,
-        _                      => 99
+        ActionCategory.Playback => 0,
+        ActionCategory.Global   => 1,
+        ActionCategory.Deck     => 2,
+        ActionCategory.Mixer    => 3,
+        ActionCategory.Browser  => 4,
+        ActionCategory.FX       => 5,
+        _                       => 99
     };
 
     private static string CategoryLabel(ActionCategory cat) => cat switch
     {
-        ActionCategory.Deck    => "Deck Controls",
-        ActionCategory.Mixer   => "Mixer",
-        ActionCategory.Browser => "Browser & Library",
-        ActionCategory.FX      => "FX",
-        ActionCategory.Global  => "Navigation",
-        _                      => cat.ToString()
+        ActionCategory.Playback => "Playback",
+        ActionCategory.Deck     => "Deck Controls",
+        ActionCategory.Mixer    => "Mixer",
+        ActionCategory.Browser  => "Browser & Library",
+        ActionCategory.FX       => "FX",
+        ActionCategory.Global   => "Navigation",
+        _                       => cat.ToString()
     };
 
     // ─── Formatting ──────────────────────────────────────────────────────────
@@ -135,7 +138,12 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
         KeyboardAction.HeadphoneCue     => "Headphone Cue",
         KeyboardAction.SlipMode         => "Slip Mode",
         KeyboardAction.SlipReverse      => "Slip Reverse",
-        KeyboardAction.SearchFocus      => "Focus Search",
+        KeyboardAction.SearchFocus         => "Focus Search",
+        KeyboardAction.NavigateHome        => "Go to Home",
+        KeyboardAction.NavigateSearch      => "Go to Search",
+        KeyboardAction.NavigateLibrary     => "Go to Library",
+        KeyboardAction.NavigateDownloads   => "Go to Downloads",
+        KeyboardAction.NavigateSettings    => "Go to Settings",
         KeyboardAction.PitchBendUp      => "Pitch Bend +",
         KeyboardAction.PitchBendDown    => "Pitch Bend −",
         KeyboardAction.TempoUpSmall     => "Tempo +0.1%",

@@ -96,7 +96,8 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
             KeyboardAction.BrowseDown        => "Library: Browse Down",
             KeyboardAction.LoadToDeck1       => "Load to Deck A",
             KeyboardAction.LoadToDeck2       => "Load to Deck B",
-            KeyboardAction.SearchFocus       => "Focus Search",
+            KeyboardAction.SearchFocus         => "Focus Search",
+            KeyboardAction.NavigateHome        => "Go to Home",
             KeyboardAction.NavigateWorkstation => "Go to Workstation",
             KeyboardAction.NavigateLibrary   => "Go to Library",
             KeyboardAction.NavigateDownloads => "Go to Downloads",
@@ -115,7 +116,7 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
 /// Exposes bindable rows grouped by category, preset loading, and
 /// import/export commands.
 /// </summary>
-public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
+public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly IKeyboardMappingService           _mapping;
     private readonly IKeyboardTelemetryService?        _telemetry;
@@ -140,18 +141,21 @@ public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
         Conflicts = new ObservableCollection<string>();
         TopActions = new ObservableCollection<KeyboardStatRow>();
 
-        LoadPresetOrbitCommand    = new RelayCommand(() => LoadBuiltIn(BuiltInPreset.OrbitDefault));
-        LoadPresetRekordboxCommand= new RelayCommand(() => LoadBuiltIn(BuiltInPreset.Rekordbox));
-        LoadPresetDjStudioCommand = new RelayCommand(() => LoadBuiltIn(BuiltInPreset.DjStudio));
-        LoadPresetRekordbox4DeckCommand = new RelayCommand(() => LoadBuiltIn(BuiltInPreset.RekordboxFourDeck));
         ResetToDefaultCommand     = new RelayCommand(() => LoadBuiltIn(BuiltInPreset.OrbitDefault));
         ImportProfileCommand      = new AsyncRelayCommand(ImportAsync);
         ExportProfileCommand      = new AsyncRelayCommand(ExportAsync);
         StartCaptureCommand       = new RelayCommand<BindingRowViewModel?>(StartCapture, r => r != null);
         CancelCaptureCommand      = new RelayCommand(CancelCapture);
 
-        _mapping.ProfileChanged += (_, _) => Refresh();
+        _mapping.ProfileChanged += OnProfileChanged;
         Refresh();
+    }
+
+    private void OnProfileChanged(object? sender, EventArgs e) => Refresh();
+
+    public void Dispose()
+    {
+        _mapping.ProfileChanged -= OnProfileChanged;
     }
 
     // ─── Properties ──────────────────────────────────────────────────────────
@@ -197,10 +201,6 @@ public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
 
     // ─── Commands ────────────────────────────────────────────────────────────
 
-    public ICommand LoadPresetOrbitCommand     { get; }
-    public ICommand LoadPresetRekordboxCommand { get; }
-    public ICommand LoadPresetDjStudioCommand  { get; }
-    public ICommand LoadPresetRekordbox4DeckCommand { get; }
     public ICommand ResetToDefaultCommand      { get; }
     public ICommand ImportProfileCommand       { get; }
     public ICommand ExportProfileCommand       { get; }
@@ -360,8 +360,10 @@ public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
         var profile  = _mapping.ActiveProfile;
         var bindings = profile.Bindings;
 
-        // Build conflict set
-        var conflictPairs = _mapping.GetConflicts().ToList();
+        // Build conflict set (live actions only so legacy deck bindings never flag false conflicts)
+        var conflictPairs = _mapping.GetConflicts()
+            .Where(p => KeyboardActionInfo.IsLive(p.a.Action) && KeyboardActionInfo.IsLive(p.b.Action))
+            .ToList();
         var conflictedKeys = new HashSet<(Key, KeyModifiers, int)>(
             conflictPairs.SelectMany(p => new[]
             {
@@ -375,7 +377,7 @@ public sealed class KeyboardMappingsViewModel : INotifyPropertyChanged
         foreach (var conflict in conflictPairs)
             Conflicts.Add($"{conflict.a.KeyLabel} does two things: {BindingRowViewModel.FormatAction(conflict.a.Action)} and {BindingRowViewModel.FormatAction(conflict.b.Action)}");
 
-        foreach (var action in KeyboardActionInfo.All)
+        foreach (var action in KeyboardActionInfo.LiveActions)
         {
             var binding = bindings.FirstOrDefault(b => b.Action == action);
             bool hasConflict = binding != null &&

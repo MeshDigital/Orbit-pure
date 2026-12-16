@@ -49,7 +49,7 @@ public partial class CueForgePage : UserControl
         AddHandler(PointerPressedEvent, OnAnyPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         // Space is the transport toggle here and must fire before a focused Button (Play, Add cue,
         // …) turns it into a click. Tunnel phase runs before any child's bubbling handler.
-        AddHandler(KeyDownEvent, OnSpaceTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, OnSpaceTunnel, RoutingStrategies.Tunnel);
     }
 
     public CueForgePage(CueForgeViewModel viewModel) : this()

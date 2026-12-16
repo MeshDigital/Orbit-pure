@@ -24,19 +24,14 @@
         Background="Transparent">
 
     <Window.KeyBindings>
-        <!-- Quick Navigation -->
-        <KeyBinding Gesture="Ctrl+D1" Command="{Binding NavigateHomeCommand}"/>
-        <KeyBinding Gesture="Ctrl+D2" Command="{Binding NavigateSearchCommand}"/>
-        <KeyBinding Gesture="Ctrl+D3" Command="{Binding NavigateLibraryCommand}"/>
-        <KeyBinding Gesture="Ctrl+D4" Command="{Binding NavigateProjectsCommand}"/>
-        <KeyBinding Gesture="Ctrl+D5" Command="{Binding NavigateSettingsCommand}"/>
-        
+        <!-- Quick navigation (Ctrl+1–5) and Focus Search (Ctrl+F) are owned by
+             KeyboardProfile / KeyboardEventRouter so Settings → Keyboard is the single source of truth. -->
+
         <!-- Playback -->
         <KeyBinding Gesture="Right" Command="{Binding PlayerViewModel.SeekForwardCommand}"/>
         <KeyBinding Gesture="Left" Command="{Binding PlayerViewModel.SeekBackwardCommand}"/>
 
         <!-- Search & Library -->
-        <KeyBinding Gesture="Ctrl+F" Command="{Binding FocusSearchCommand}"/>
         <KeyBinding Gesture="Ctrl+L" Command="{Binding NavigateLibraryCommand}"/>
 
         <!-- App Controls -->
@@ -1063,6 +1058,11 @@
         <Panel Grid.RowSpan="3" ZIndex="1600" IsVisible="{Binding Setup.Tour.IsOpen, FallbackValue=False}">
             <setupViews:TourOverlay DataContext="{Binding Setup.Tour}"/>
         </Panel>
+
+        <!-- Global keyboard-shortcut cheat-sheet overlay (Ctrl+F1) -->
+        <controls:KeyboardOverlayView Grid.RowSpan="3"
+                                      DataContext="{Binding KeyboardOverlay}"
+                                      ZIndex="1800"/>
 
         <!-- Toast Notifications -->
         <ItemsControl Grid.RowSpan="3"
