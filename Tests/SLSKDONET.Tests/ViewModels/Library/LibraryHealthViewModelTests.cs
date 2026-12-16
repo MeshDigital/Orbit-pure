@@ -149,6 +149,43 @@ public class LibraryHealthViewModelTests : IDisposable
         Assert.Empty(vm.UntrackedFiles);
     }
 
+    [Fact]
+    public async Task RefreshUntracked_SaysSoWhenAFolderIsUnplugged_InsteadOfClaimingAllIsFine()
+    {
+        var gone = Path.Combine(_tempDir, "unplugged");
+        var factory = CreateFactory(out var seed);
+        seed.LibraryFolders.Add(new LibraryFolderEntity { Id = Guid.NewGuid(), FolderPath = gone, IsEnabled = true });
+        await seed.SaveChangesAsync();
+
+        var vm = CreateViewModel(factory);
+        await InvokeRefreshUntracked(vm);
+
+        Assert.False(vm.HasNoUntrackedFiles);
+        Assert.Contains(gone, vm.Problem);
+    }
+
+    [Fact]
+    public async Task NoUntrackedFiles_IsOnlyAnAnswerAfterTheCheck()
+    {
+        var factory = CreateFactory(out var seed);
+        seed.LibraryFolders.Add(new LibraryFolderEntity { Id = Guid.NewGuid(), FolderPath = _tempDir, IsEnabled = true });
+        await seed.SaveChangesAsync();
+        var vm = CreateViewModel(factory);
+
+        Assert.False(vm.HasNoUntrackedFiles);
+        await InvokeRefreshUntracked(vm);
+
+        Assert.True(vm.HasNoUntrackedFiles);
+        Assert.Empty(vm.Problem);
+    }
+
+    [Theory]
+    [InlineData(0, 0, "You played every track in the last 90 days.")]
+    [InlineData(1, 1, "1 track not played in the last 90 days.")]
+    [InlineData(1204, 200, "1,204 tracks not played in the last 90 days. The 200 longest unplayed are listed.")]
+    public void UnplayedSummary_CountsAllOfThem_NotJustTheListedOnes(int total, int shown, string expected)
+        => Assert.Equal(expected, LibraryHealthViewModel.DescribeUnplayed(total, shown, 90));
+
     // AsyncRelayCommand exposes a real ExecuteAsync(T) alongside the fire-and-forget
     // ICommand.Execute(object) — use that to await completion deterministically instead of
     // polling a loading flag.

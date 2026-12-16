@@ -88,14 +88,40 @@ public sealed class LibraryHealthViewModel : ReactiveObject
     public bool IsUnplayedLoading { get => _isUnplayedLoading; private set => this.RaiseAndSetIfChanged(ref _isUnplayedLoading, value); }
 
     private bool _isUntrackedLoading;
-    public bool IsUntrackedLoading { get => _isUntrackedLoading; private set => this.RaiseAndSetIfChanged(ref _isUntrackedLoading, value); }
+    public bool IsUntrackedLoading { get => _isUntrackedLoading; private set { this.RaiseAndSetIfChanged(ref _isUntrackedLoading, value); this.RaisePropertyChanged(nameof(HasNoUntrackedFiles)); } }
 
     private int _unplayedThresholdDays = 90;
     public int UnplayedThresholdDays
     {
         get => _unplayedThresholdDays;
-        set => this.RaiseAndSetIfChanged(ref _unplayedThresholdDays, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _unplayedThresholdDays, value);
+            this.RaisePropertyChanged(nameof(IsUnplayed30Days));
+            this.RaisePropertyChanged(nameof(IsUnplayed90Days));
+            this.RaisePropertyChanged(nameof(IsUnplayed180Days));
+        }
     }
+    public bool IsUnplayed30Days => UnplayedThresholdDays == 30;
+    public bool IsUnplayed90Days => UnplayedThresholdDays == 90;
+    public bool IsUnplayed180Days => UnplayedThresholdDays == 180;
+
+    private string _unplayedSummary = string.Empty;
+    /// <summary>"12 tracks not played in the last 90 days"; says so when the list stops at its limit.</summary>
+    public string UnplayedSummary { get => _unplayedSummary; private set => this.RaiseAndSetIfChanged(ref _unplayedSummary, value); }
+
+    internal static string DescribeUnplayed(int total, int shown, int days) =>
+        total == 0 ? $"You played every track in the last {days} days."
+        : $"{Utils.CountFormat.Of(total, "track")} not played in the last {days} days"
+          + (shown < total ? $". The {Utils.CountFormat.N(shown)} longest unplayed are listed." : ".");
+
+    /// <summary>The check has finished and found nothing: not before, when the list is empty because nobody has looked yet.</summary>
+    public bool HasNoUntrackedFiles => _untrackedChecked && !IsUntrackedLoading && UntrackedFiles.Count == 0;
+    private bool _untrackedChecked;
+
+    private string _problem = string.Empty;
+    /// <summary>What couldn't be checked, so an empty list is never mistaken for "all fine".</summary>
+    public string Problem { get => _problem; private set => this.RaiseAndSetIfChanged(ref _problem, value); }
 
     public ICommand RefreshDiskUsageCommand { get; }
     public ICommand RefreshUnplayedCommand { get; }
@@ -137,6 +163,7 @@ public sealed class LibraryHealthViewModel : ReactiveObject
     /// <summary>Kicks off all three sections — called when the panel is opened.</summary>
     public void RefreshAll()
     {
+        Problem = string.Empty;
         _ = RefreshDiskUsageAsync();
         _ = RefreshUnplayedAsync();
         _ = RefreshUntrackedAsync();
@@ -202,6 +229,7 @@ public sealed class LibraryHealthViewModel : ReactiveObject
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to compute library disk usage");
+            Problem = $"Couldn't work out disk usage: {ex.Message}";
         }
         finally
         {
@@ -214,11 +242,14 @@ public sealed class LibraryHealthViewModel : ReactiveObject
         IsUnplayedLoading = true;
         try
         {
-            var cutoff = DateTime.UtcNow.AddDays(-UnplayedThresholdDays);
+            var days = UnplayedThresholdDays;
+            var cutoff = DateTime.UtcNow.AddDays(-days);
 
             await using var context = _dbFactory.CreateDbContext();
-            var rows = await context.LibraryEntries
-                .Where(e => e.PlayCount == 0 || (e.LastPlayedAt != null && e.LastPlayedAt < cutoff))
+            var unplayed = context.LibraryEntries
+                .Where(e => e.PlayCount == 0 || (e.LastPlayedAt != null && e.LastPlayedAt < cutoff));
+            var total = await unplayed.CountAsync();
+            var rows = await unplayed
                 .OrderBy(e => e.LastPlayedAt)
                 .Take(200)
                 .Select(e => new UnplayedTrackRowViewModel
@@ -232,10 +263,12 @@ public sealed class LibraryHealthViewModel : ReactiveObject
 
             UnplayedTracks.Clear();
             foreach (var row in rows) UnplayedTracks.Add(row);
+            UnplayedSummary = DescribeUnplayed(total, rows.Count, days);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to compute unplayed tracks report");
+            Problem = $"Couldn't list unplayed tracks: {ex.Message}";
         }
         finally
         {
@@ -245,6 +278,7 @@ public sealed class LibraryHealthViewModel : ReactiveObject
 
     private async Task RefreshUntrackedAsync()
     {
+        _untrackedChecked = false;
         IsUntrackedLoading = true;
         try
         {
@@ -254,22 +288,30 @@ public sealed class LibraryHealthViewModel : ReactiveObject
                 await context.LibraryEntries.Select(e => e.FilePath).ToListAsync(),
                 StringComparer.OrdinalIgnoreCase);
 
-            var untracked = await Task.Run(() =>
+            var (untracked, unreachable) = await Task.Run(() =>
             {
                 var results = new List<UntrackedFileRowViewModel>();
+                var missing = new List<string>();
                 foreach (var folder in folders)
                 {
-                    if (!Directory.Exists(folder.FolderPath)) continue;
+                    if (!Directory.Exists(folder.FolderPath))
+                    {
+                        missing.Add(folder.FolderPath);
+                        continue;
+                    }
 
                     IEnumerable<string> files;
                     try
                     {
-                        files = Directory.EnumerateFiles(folder.FolderPath, "*.*", SearchOption.AllDirectories)
+                        // One locked subfolder must not end the whole check.
+                        files = Directory.EnumerateFiles(folder.FolderPath, "*.*",
+                                new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
                             .Where(f => AudioExtensions.Contains(Path.GetExtension(f)));
                     }
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Failed to enumerate folder for untracked-file check: {Path}", folder.FolderPath);
+                        missing.Add(folder.FolderPath);
                         continue;
                     }
 
@@ -278,19 +320,23 @@ public sealed class LibraryHealthViewModel : ReactiveObject
                         if (!knownPaths.Contains(file))
                         {
                             results.Add(new UntrackedFileRowViewModel { FilePath = file, FolderId = folder.Id, FolderPath = folder.FolderPath });
-                            if (results.Count >= 500) return results; // safety cap for a very large untracked backlog
+                            if (results.Count >= 500) return (results, missing); // safety cap for a very large untracked backlog
                         }
                     }
                 }
-                return results;
+                return (results, missing);
             });
 
             UntrackedFiles.Clear();
             foreach (var row in untracked) UntrackedFiles.Add(row);
+            _untrackedChecked = unreachable.Count == 0;
+            if (unreachable.Count > 0)
+                Problem = $"These library folders can't be reached, so they weren't checked: {string.Join(", ", unreachable)}";
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to compute untracked-files report");
+            Problem = $"Couldn't look for files that aren't in ORBIT: {ex.Message}";
         }
         finally
         {

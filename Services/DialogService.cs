@@ -196,11 +196,11 @@ public class DialogService : IDialogService
         });
     }
 
-    public async Task<PlaylistJob?> ShowProjectPickerAsync(IEnumerable<PlaylistJob> projects)
+    public async Task<PlaylistJob?> ShowProjectPickerAsync(IEnumerable<PlaylistJob> projects, string heading, string message, string actionLabel)
     {
         return await Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            var dialog = new ProjectPickerDialog(projects);
+            var dialog = new ProjectPickerDialog(projects, heading, message, actionLabel);
             var owner = GetOwnerWindow();
             if (owner != null)
             {

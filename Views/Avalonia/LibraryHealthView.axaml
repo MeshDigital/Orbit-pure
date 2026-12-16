@@ -23,11 +23,15 @@
         <Grid RowDefinitions="Auto,*">
             <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,40,16">
                 <TextBlock Classes="h2" Text="Library health"/>
-                <TextBlock Classes="subtitle" Text="Disk usage, stale tracks, and files ORBIT hasn't indexed yet."/>
+                <TextBlock Classes="subtitle" Text="Disk usage, tracks you haven't played in a while, and files ORBIT hasn't imported yet."/>
             </StackPanel>
 
             <ScrollViewer Grid.Row="1" MaxHeight="540">
                 <StackPanel Spacing="16">
+
+                    <Border Classes="callout warning" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Classes="body-sm" Text="{Binding Problem}" TextWrapping="Wrap"/>
+                    </Border>
 
                     <!-- Disk usage -->
                     <Border Classes="health-section">
@@ -78,16 +82,14 @@
                                 <TextBlock Grid.Column="0" Classes="section" Text="UNPLAYED TRACKS" VerticalAlignment="Center"/>
                                 <Border Grid.Column="1" Classes="segmented" Margin="0,0,8,0">
                                     <StackPanel Orientation="Horizontal" Spacing="2">
-                                        <Button Classes="ghost small" Content="30 days" Command="{Binding SetUnplayedThresholdCommand}" CommandParameter="30"/>
-                                        <Button Classes="ghost small" Content="90 days" Command="{Binding SetUnplayedThresholdCommand}" CommandParameter="90"/>
-                                        <Button Classes="ghost small" Content="180 days" Command="{Binding SetUnplayedThresholdCommand}" CommandParameter="180"/>
+                                        <ToggleButton Classes="chip" Content="30 days" IsChecked="{Binding IsUnplayed30Days, Mode=OneWay}" Command="{Binding SetUnplayedThresholdCommand}" CommandParameter="30"/>
+                                        <ToggleButton Classes="chip" Content="90 days" IsChecked="{Binding IsUnplayed90Days, Mode=OneWay}" Command="{Binding SetUnplayedThresholdCommand}" CommandParameter="90"/>
+                                        <ToggleButton Classes="chip" Content="180 days" IsChecked="{Binding IsUnplayed180Days, Mode=OneWay}" Command="{Binding SetUnplayedThresholdCommand}" CommandParameter="180"/>
                                     </StackPanel>
                                 </Border>
                                 <Button Grid.Column="2" Classes="ghost small" Content="Refresh" Command="{Binding RefreshUnplayedCommand}"/>
                             </Grid>
-                            <TextBlock Classes="caption">
-                                <Run Text="{Binding UnplayedTracks.Count}"/><Run Text=" tracks not played in "/><Run Text="{Binding UnplayedThresholdDays}"/><Run Text=" days (showing up to 200)"/>
-                            </TextBlock>
+                            <TextBlock Classes="caption" Text="{Binding UnplayedSummary}"/>
                             <TextBlock Classes="caption" Text="Computing…" IsVisible="{Binding IsUnplayedLoading}"/>
                             <ItemsControl ItemsSource="{Binding UnplayedTracks}">
                                 <ItemsControl.ItemTemplate>
@@ -114,11 +116,11 @@
                                 <Button Grid.Column="1" Classes="ghost small" Content="Refresh" Command="{Binding RefreshUntrackedCommand}"/>
                             </Grid>
                             <TextBlock Classes="caption" TextWrapping="Wrap"
-                                       Text="Files inside a registered library folder that ORBIT hasn't imported yet (the reverse of orphaned tracks)."/>
+                                       Text="Audio files in your library folders that ORBIT hasn't imported yet."/>
                             <TextBlock Classes="caption" Text="Computing…" IsVisible="{Binding IsUntrackedLoading}"/>
-                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !UntrackedFiles.Count}">
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasNoUntrackedFiles}">
                                 <Ellipse Classes="status-dot success"/>
-                                <TextBlock Classes="caption" Text="No untracked files found."/>
+                                <TextBlock Classes="caption" Text="Every audio file in your library folders is in ORBIT."/>
                             </StackPanel>
                             <ItemsControl ItemsSource="{Binding UntrackedFiles}">
                                 <ItemsControl.ItemTemplate>

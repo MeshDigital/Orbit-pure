@@ -60,7 +60,8 @@
                 </Border>
 
                 <StackPanel Classes="empty-state" IsVisible="{Binding IsEmpty}" VerticalAlignment="Center">
-                    <PathIcon Data="{StaticResource icon_check}"/>
+                    <PathIcon Data="{StaticResource icon_check}" IsVisible="{Binding IsEverythingChecked}"/>
+                    <PathIcon Data="{StaticResource icon_copy}" IsVisible="{Binding !IsEverythingChecked}"/>
                     <TextBlock Classes="h3" Text="{Binding EmptyTitle}"/>
                     <TextBlock Classes="caption" Text="{Binding EmptyText}" TextWrapping="Wrap" MaxWidth="480" TextAlignment="Center"/>
                 </StackPanel>

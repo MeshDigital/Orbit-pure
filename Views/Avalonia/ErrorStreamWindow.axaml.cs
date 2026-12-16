@@ -45,13 +45,15 @@ public partial class ErrorStreamWindow : Window, INotifyPropertyChanged
     public ErrorStreamWindow()
     {
         InitializeComponent();
-        DataContext = this;
 
         OpenLogsCommand = ReactiveCommand.Create(OpenLogs);
         CopyErrorCommand = ReactiveCommand.Create<ErrorItem>(CopyError);
         ClearErrorCommand = ReactiveCommand.Create<ErrorItem>(ClearError);
         ClearAllCommand = ReactiveCommand.Create(ClearAll);
         CloseCommand = ReactiveCommand.Create(CloseWindow);
+
+        // Last: the buttons read their command once, when the DataContext is set.
+        DataContext = this;
     }
 
     public void AddError(string source, string message, string stackTrace)

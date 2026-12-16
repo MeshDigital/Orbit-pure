@@ -14,6 +14,8 @@ public sealed class BulkMoveOrCopyViewModel : ReactiveObject
 
     public int TrackCount { get; }
 
+    public string Summary => $"For {Utils.CountFormat.Of(TrackCount, "track")}. You choose the destination folder next.";
+
     public BulkMoveOrCopyViewModel(int trackCount)
     {
         TrackCount = trackCount;

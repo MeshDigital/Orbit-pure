@@ -18,10 +18,15 @@ using SLSKDONET.Data.Entities;
 using SLSKDONET.Models;
 using SLSKDONET.Models.Musical;
 using SLSKDONET.Services;
+using SLSKDONET.Services.Diagnostics;
 using SLSKDONET.Services.AudioAnalysis;
 using SLSKDONET.ViewModels;
 using SLSKDONET.Views;
+using SLSKDONET.ViewModels.Diagnostics;
+using SLSKDONET.ViewModels.Library;
 using SLSKDONET.Views.Avalonia;
+using SLSKDONET.Views.Avalonia.Controls;
+using SLSKDONET.Views.Avalonia.Dialogs;
 
 /// <summary>
 /// ORBIT's real main window, services and navigation on a throwaway profile with a library of 72
@@ -67,20 +72,30 @@ static class AppSnapshots
         problems.Report("start");
 
         var pages = (Environment.GetEnvironmentVariable("SNAP_PAGES")
-            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings").Split(',');
+            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,Dialogs").Split(',');
         var navigation = provider.GetRequiredService<INavigationService>();
         var n = 0;
-        void Shoot(string name)
+        void Shoot(string name, Window? other = null)
         {
-            WorkstationSnapshots.Settle(pump, 2500);
-            save(window, Path.Combine(output, $"app-{++n:00}-{name.ToLowerInvariant()}.png"));
+            WorkstationSnapshots.Settle(pump, other is null ? 2500 : 1000);
+            save(other ?? window, Path.Combine(output, $"app-{++n:00}-{name.ToLowerInvariant()}.png"));
             problems.Report(name);
-            foreach (var text in ClippedText.Find(window, pump)) Console.WriteLine($"TEXT {name} {text}");
+            foreach (var text in ClippedText.Find(other ?? window, pump)) Console.WriteLine($"TEXT {name} {text}");
         }
 
         provider.GetRequiredService<MissionControlService>().Start(); // feeds the dashboard's figures
         foreach (var page in pages)
         {
+            if (page == "Dialogs")
+            {
+                foreach (var (name, dialog) in Dialogs(provider, playlist))
+                {
+                    dialog.Show();
+                    Shoot($"Dialog-{name}", dialog);
+                    dialog.Close();
+                }
+                continue;
+            }
             navigation.NavigateTo(page);
             Shoot(page);
             foreach (var (name, open) in Deeper(page, provider, window, playlist))
@@ -105,6 +120,12 @@ static class AppSnapshots
                 yield return ("all", () => library.Projects.LoadAllTracksCommand.Execute(null));
                 yield return ("liked", () => library.ShowLikedTracksCommand.Execute(null));
                 yield return ("folders", () => library.OpenSourcesCommand.Execute(null));
+                yield return ("health", () => { library.IsSourcesOpen = false; library.OpenLibraryHealthCommand.Execute(null); });
+                yield return ("imports", () => { library.CloseLibraryHealthCommand.Execute(null); library.ViewHistoryCommand.Execute(null); });
+                yield return ("deleted", () => { library.CloseImportHistoryCommand.Execute(null); library.LoadDeletedProjectsCommand.Execute(null); });
+                yield return ("orphans", () => { library.CloseRemovalHistoryCommand.Execute(null); library.SyncPhysicalLibraryCommand.Execute(null); });
+                yield return ("maintenance", () => { library.CloseOrphanedTracksCommand.Execute(null); library.OpenLibraryMaintenanceCommand.Execute(null); });
+                yield return ("duplicates", () => library.FindExactDuplicatesCommand.Execute(null));
                 void Select(int count)
                 {
                     library.Tracks.SelectedTracks.Clear();
@@ -128,6 +149,35 @@ static class AppSnapshots
                 }
                 break;
         }
+    }
+
+    /// <summary>The windows DialogService opens, with the same view models.</summary>
+    private static IEnumerable<(string Name, Window Dialog)> Dialogs(IServiceProvider provider, Guid playlist)
+    {
+        var library = provider.GetRequiredService<LibraryViewModel>();
+        var playlists = library.Projects.AllProjects.ToList();
+        var tracks = Music.Select((m, i) => new PlaylistTrack
+        {
+            Artist = m.Artist, Title = m.Title, Album = m.Album, BPM = m.Bpm, MusicalKey = m.Key, PrimaryGenre = m.Genre,
+            TrackUniqueHash = $"t{i}", ResolvedFilePath = Path.Combine(AppContext.BaseDirectory, $"{i:00}.flac"), Status = TrackStatus.Downloaded,
+        }).ToList();
+        yield return ("confirm", new ConfirmationDialog("Revert to saved", "This replaces every unsaved cue and loop edit for this track with the saved cues. Ctrl+Z brings them back. Continue?", "Revert", "Keep editing"));
+        yield return ("confirm-list", new ConfirmationListDialog("Download again", "These 12 files are damaged. ORBIT downloads them again and keeps the old files until that works.", Music.Select(m => $"{m.Artist} – {m.Title}").ToList(), "Download again", "Cancel"));
+        yield return ("remove-track", new RemoveTrackDialog("Sub Focus – Solar System", true, "Friday DnB warm-up"));
+        yield return ("prompt", new PromptDialog("Rename playlist", "New name", "Friday DnB warm-up"));
+        yield return ("project-picker", new ProjectPickerDialog(playlists, "Compare playlists", "Compare \"Friday DnB warm-up\" with:", "Compare"));
+        yield return ("playlist-picker", new PlaylistPickerDialog(new PlaylistPickerViewModel(playlists)));
+        yield return ("combine", new CombinePlaylistsDialog(new CombinePlaylistsViewModel(playlists, playlists.Take(2).ToList())));
+        yield return ("tags-one", new BatchTagEditDialog(new BatchTagEditViewModel("00.flac", new BatchTagEditSeed { Artist = "Sub Focus", Title = "Solar System", Album = "Evolve", Genre = "Drum & Bass", Year = "2019", Bpm = "174", Key = "8A" })));
+        yield return ("tags-many", new BatchTagEditDialog(new BatchTagEditViewModel()));
+        yield return ("rename-files", new BulkRenameDialog(new BulkRenameViewModel(12, Music.Select(m => new BulkRenamePreviewTrack { Artist = m.Artist, Title = m.Title, Album = m.Album, Genre = m.Genre, Extension = ".flac" }).ToList())));
+        yield return ("move-files", new BulkMoveOrCopyDialog(new BulkMoveOrCopyViewModel(12)));
+        yield return ("export", new ExportPlaylistChoiceDialog("Friday DnB warm-up", tracks));
+        yield return ("smart-playlist", new CreateSmartPlaylistDialog { DataContext = new CreateSmartPlaylistViewModel() });
+        yield return ("smart-crate", new SmartCrateEditorDialog { DataContext = ActivatorUtilities.CreateInstance<SmartCrateEditorViewModel>(provider) });
+        yield return ("feedback", new FeedbackDialog(new FeedbackDialogViewModel(provider.GetRequiredService<FeedbackReportService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null)));
+        yield return ("export-mix", new SLSKDONET.Views.Avalonia.Workstation.ExportDialog { DataContext = ActivatorUtilities.CreateInstance<SLSKDONET.ViewModels.Workstation.ExportDialogViewModel>(provider) });
+        yield return ("errors", new ErrorStreamWindow());
     }
 
     private static void Wait(Task task, Action pump)

@@ -23,9 +23,9 @@
 
             <StackPanel x:Name="LayoutPreviewPanel" Spacing="8" IsVisible="False">
                 <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0">
                         <TextBlock Classes="body-sm" Text="USB folder layout"/>
-                        <TextBlock Classes="caption" Text="FAT32-safe folders built as real copies on the drive."/>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="How the files are sorted on the drive."/>
                     </StackPanel>
                     <ComboBox x:Name="LayoutComboBox" Grid.Column="1" Width="190"
                               SelectionChanged="LayoutComboBox_SelectionChanged"/>
@@ -35,7 +35,7 @@
                         BorderThickness="1" CornerRadius="6" Padding="10,8">
                     <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="section" Text="TREE PREVIEW"/>
+                            <TextBlock Classes="section" Text="PREVIEW"/>
                             <TextBlock x:Name="PreviewSummaryText" Grid.Column="1" Classes="mono caption"/>
                         </Grid>
                         <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">

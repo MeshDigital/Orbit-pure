@@ -16,7 +16,7 @@
                 <Button Grid.Column="1" Classes="ghost small" Content="Close" Command="{Binding FinishCommand}"/>
             </Grid>
             <TextBlock Grid.Row="1" Classes="caption" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Text="Fix malformed tags, fill missing metadata and group unclassified tracks into style playlists — previewed before anything is written."/>
+                       Text="Choose what to look for. ORBIT shows tag and genre changes before it saves them."/>
 
             <!-- Step body -->
             <ScrollViewer Grid.Row="2" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto">
@@ -24,21 +24,56 @@
 
                 <!-- 1. Choose -->
                 <StackPanel IsVisible="{Binding IsChooseStep}" Spacing="12">
-                    <CheckBox Content="Fix malformed / swapped tags" IsChecked="{Binding FixTags}"/>
-                    <CheckBox Content="Fetch missing online metadata" IsChecked="{Binding Enrich}"
-                              ToolTip.Tip="Queues tracks for background enrichment. Fills empty fields only; BPM, key and energy are never touched."/>
-                    <CheckBox Content="Analyse tracks with missing or outdated AI style" IsChecked="{Binding StyleBackfill}"
-                              ToolTip.Tip="Runs a style-only (Mood) analysis in the background for every track without current style scores, including tracks analysed before the style model fix."/>
-                    <CheckBox Content="Refresh AI genres from stored analysis" IsChecked="{Binding RefreshGenres}"
-                              IsVisible="{Binding CanRefreshGenres}"
-                              ToolTip.Tip="Re-runs genre fusion from the analysis already stored (no audio, seconds for thousands of tracks) for tracks fused by an older engine or whose library genre changed since. Your tags and files are not touched."/>
-                    <CheckBox Content="Fill empty Genre from AI style" IsChecked="{Binding GenreFill}"/>
-                    <CheckBox Content="Propose genre fixes where tag and audio strongly disagree" IsChecked="{Binding GenreConflicts}"
-                              ToolTip.Tip="Lists tracks whose genre tag the AI strongly disagrees with (backed by the drums), or whose genre is a non-genre such as &quot;Electronic&quot;. Nothing is ticked: you choose. Genres you set yourself are never questioned."/>
-                    <CheckBox Content="Group unclassified tracks into style playlists" IsChecked="{Binding StylePlaylists}"/>
-                    <CheckBox Content="Reorganise library files to naming template" IsChecked="{Binding ReorganizeFiles}"
-                              IsVisible="{Binding CanReorganizeFiles}"
-                              ToolTip.Tip="Previews before/after paths using your File name format. Locked and linked-folder tracks are skipped automatically. Undo restores the previous layout."/>
+                    <CheckBox IsChecked="{Binding FixTags}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Clean up tags"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Swapped artist and title, web addresses, &quot;Free download&quot; and other leftovers."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding Enrich}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Look up missing details online"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Fills in empty fields only. BPM, key and energy stay as they are."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding StyleBackfill}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Listen for the style of each track"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="For tracks without an up-to-date style. Runs in the background and can take a while."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding RefreshGenres}"
+                              IsVisible="{Binding CanRefreshGenres}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Update detected genres"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Quick: uses what ORBIT already heard. Your tags and files stay as they are."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding GenreFill}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Fill in empty genres"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Uses the style ORBIT heard in the track."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding GenreConflicts}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Check genres that don't match the sound"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Lists them so you can decide. Genres you set yourself are left alone."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding StylePlaylists}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Make style playlists"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Groups tracks without a genre by the style ORBIT heard."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding ReorganizeFiles}"
+                              IsVisible="{Binding CanReorganizeFiles}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="body" Text="Rename and move files"/>
+                            <TextBlock Classes="caption" TextWrapping="Wrap" Text="Follows your File name format. Locked tracks and linked folders are skipped, and you can undo it."/>
+                        </StackPanel>
+                    </CheckBox>
                     <Border Classes="divider"/>
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="4">

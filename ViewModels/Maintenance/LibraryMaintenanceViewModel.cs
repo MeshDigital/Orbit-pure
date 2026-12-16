@@ -431,7 +431,7 @@ public sealed class LibraryMaintenanceViewModel : ReactiveObject, IDisposable
                       $"(about {FormatDuration(StyleBackfillService.EstimatedPerTrack * EnrichmentCount)} in the background).");
         else if (RefreshGenres && EnrichmentCount > 0)
             parts.Add($"{SLSKDONET.Utils.CountFormat.N(EnrichmentCount)} more need a new AI style analysis first; " +
-                      "tick \"Analyse tracks with missing or outdated AI style\" to queue them.");
+                      "tick \"Listen for the style of each track\" to queue them.");
         return parts.Count == 0 ? null : string.Join(" ", parts);
     }
 

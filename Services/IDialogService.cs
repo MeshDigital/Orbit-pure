@@ -56,9 +56,11 @@ public interface IDialogService
     Task<string?> ShowPromptAsync(string title, string message, string initialValue = "");
 
     /// <summary>
-    /// Shows a project picker dialog.
+    /// Asks for one existing playlist. The caller says what happens to it, so the window never
+    /// promises something else ("Add to playlist" while comparing two playlists).
     /// </summary>
-    Task<PlaylistJob?> ShowProjectPickerAsync(System.Collections.Generic.IEnumerable<PlaylistJob> projects);
+    Task<PlaylistJob?> ShowProjectPickerAsync(
+        System.Collections.Generic.IEnumerable<PlaylistJob> projects, string heading, string message, string actionLabel);
 
     /// <summary>
     /// Shows a playlist picker dialog that supports creating new playlists.

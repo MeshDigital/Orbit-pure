@@ -298,7 +298,7 @@ public sealed class SetsViewModelTests : IDisposable
         var playlist = new SLSKDONET.Models.PlaylistJob { Id = playlistId, SourceTitle = "Warmup" };
         var library = new Mock<ILibraryService>();
         library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<SLSKDONET.Models.PlaylistJob> { playlist });
-        _dialogs.Setup(d => d.ShowProjectPickerAsync(It.IsAny<IEnumerable<SLSKDONET.Models.PlaylistJob>>())).ReturnsAsync(playlist);
+        _dialogs.Setup(d => d.ShowProjectPickerAsync(It.IsAny<IEnumerable<SLSKDONET.Models.PlaylistJob>>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(playlist);
         var set = await _service.CreateSetAsync("Friday");
         var notifications = new Mock<INotificationService>();
         notifications
@@ -310,6 +310,9 @@ public sealed class SetsViewModelTests : IDisposable
 
         await vm.StartFromPlaylistCommand.Execute();
 
+        // The picker is shared: it must say what happens here, not "Add to project" (the old fixed text).
+        _dialogs.Verify(d => d.ShowProjectPickerAsync(It.IsAny<IEnumerable<SLSKDONET.Models.PlaylistJob>>(),
+            "Add a playlist", It.Is<string>(m => m.Contains("Friday")), "Add to set"));
         Assert.Equal(new[] { "a", "b" }, Order(vm));
         Assert.Contains(_toasts, t => t.Message.Contains("2 tracks") && t.Message.Contains("1 track skipped"));
 

@@ -44,7 +44,7 @@
                                Text="Your library is being built. The rest of ORBIT is paused until this finishes, or run it in the background."
                                TextWrapping="Wrap"/>
                     <TextBlock Classes="mono" Foreground="{StaticResource BrushText2}" Text="{Binding FolderLine}"
-                               IsVisible="{Binding !!FolderLine}" TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding FolderLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding FolderLine}"/>
                 </StackPanel>
             </Grid>

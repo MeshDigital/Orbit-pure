@@ -566,7 +566,8 @@ public partial class LibraryViewModel
                 return;
             }
 
-            var playlistB = await _dialogService.ShowProjectPickerAsync(others);
+            var playlistB = await _dialogService.ShowProjectPickerAsync(others,
+                "Compare playlists", $"Compare \"{playlistA.SourceTitle}\" with:", "Compare");
             if (playlistB == null) return;
 
             var tracksA = await _libraryService.LoadPlaylistTracksAsync(playlistA.Id);
@@ -1460,7 +1461,7 @@ public partial class LibraryViewModel
         try
         {
             IsLoading = true;
-            _notificationService.Show("Syncing Library", "Scanning for missing files...", NotificationType.Information);
+            _notificationService.Show("Checking your library", "Looking for missing files…", NotificationType.Information);
 
             var entries = await _databaseService.GetAllLibraryEntriesAsync();
 
@@ -1496,7 +1497,7 @@ public partial class LibraryViewModel
             }
             else
             {
-                _notificationService.Show("Library Synced", "No orphaned entries found.", NotificationType.Information);
+                _notificationService.Show("No missing files", "Every track's file is where ORBIT expects it.", NotificationType.Information);
                 IsOrphanedTracksVisible = false;
             }
         }
