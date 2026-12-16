@@ -64,11 +64,11 @@
                     </StackPanel>
 
                     <StackPanel Spacing="4">
-                        <TextBlock Classes="caption" Text="Energy range (0.0 to 1.0)"/>
+                        <TextBlock Classes="caption" Text="Energy range (1 to 10)"/>
                         <Grid ColumnDefinitions="*,Auto,*">
-                            <NumericUpDown Grid.Column="0" Classes="num" Value="{Binding MinEnergy}" Minimum="0" Maximum="1" Increment="0.1" FormatString="0.0" Watermark="Min"/>
+                            <NumericUpDown Grid.Column="0" Classes="num" Value="{Binding MinEnergy}" Minimum="1" Maximum="10" Increment="1" FormatString="0" Watermark="Min"/>
                             <TextBlock Grid.Column="1" Classes="caption" Text="to" VerticalAlignment="Center" Margin="8,0"/>
-                            <NumericUpDown Grid.Column="2" Classes="num" Value="{Binding MaxEnergy}" Minimum="0" Maximum="1" Increment="0.1" FormatString="0.0" Watermark="Max"/>
+                            <NumericUpDown Grid.Column="2" Classes="num" Value="{Binding MaxEnergy}" Minimum="1" Maximum="10" Increment="1" FormatString="0" Watermark="Max"/>
                         </Grid>
                     </StackPanel>
 

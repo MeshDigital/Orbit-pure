@@ -133,15 +133,16 @@ public class SmartCrateService
 
             using var context = await _dbContextFactory.CreateDbContextAsync();
 
-            var requiresAudioFeatures = !effectiveGenreKey.HasValue
-                || !string.IsNullOrEmpty(rules.Mood)
-                || rules.MinEnergy.HasValue
-                || rules.MaxEnergy.HasValue;
+            var requiresAudioFeatures = !effectiveGenreKey.HasValue || !string.IsNullOrEmpty(rules.Mood);
+            var minEnergy = Utils.EnergyScale.Lowest(rules.MinEnergy);
+            var maxEnergy = Utils.EnergyScale.Highest(rules.MaxEnergy);
 
             IQueryable<LibraryEntryEntity> query = context.LibraryEntries.Include(t => t.AudioFeatures);
             if (requiresAudioFeatures)
             {
-                query = query.Where(t => t.AudioFeatures != null);
+                // An energy rule can also be answered by an energy set by hand, before any analysis.
+                var hasEnergyRule = rules.MinEnergy.HasValue || rules.MaxEnergy.HasValue;
+                query = query.Where(t => t.AudioFeatures != null || (hasEnergyRule && t.ManualEnergy != null));
             }
 
             if (genreHashes != null)
@@ -168,11 +169,19 @@ public class SmartCrateService
             if (rules.MaxBpm.HasValue)
                 query = query.Where(t => t.BPM <= rules.MaxBpm.Value);
 
-            // 4. Energy
-            if (rules.MinEnergy.HasValue)
-                query = query.Where(t => t.AudioFeatures!.Energy >= rules.MinEnergy.Value);
-            if (rules.MaxEnergy.HasValue)
-                query = query.Where(t => t.AudioFeatures!.Energy <= rules.MaxEnergy.Value);
+            // 4. Energy as shown (EnergyScale.Matches, in SQL): set by hand first, else the measured score.
+            if (rules.MinEnergy.HasValue || rules.MaxEnergy.HasValue)
+                query = query.Where(t => t.ManualEnergy != null || t.AudioFeatures != null);
+            if (minEnergy is { } lowest)
+            {
+                var from = (lowest - 0.5) / 10;
+                query = query.Where(t => t.ManualEnergy != null ? t.ManualEnergy >= lowest : t.AudioFeatures!.Energy >= from);
+            }
+            if (maxEnergy is { } highest)
+            {
+                var below = (highest + 0.5) / 10;
+                query = query.Where(t => t.ManualEnergy != null ? t.ManualEnergy <= highest : t.AudioFeatures!.Energy < below);
+            }
 
             // 5. Instrumental
             if (rules.OnlyInstrumental)

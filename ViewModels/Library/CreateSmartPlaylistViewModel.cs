@@ -15,8 +15,9 @@ namespace SLSKDONET.ViewModels.Library
             set => this.RaiseAndSetIfChanged(ref _name, value);
         }
 
-        private double? _minEnergy;
-        public double? MinEnergy
+        private int? _minEnergy;
+        /// <summary>1–10, as energy is shown everywhere else; stored as 0–1.</summary>
+        public int? MinEnergy
         {
             get => _minEnergy;
             set
@@ -26,8 +27,8 @@ namespace SLSKDONET.ViewModels.Library
             }
         }
 
-        private double? _maxEnergy;
-        public double? MaxEnergy
+        private int? _maxEnergy;
+        public int? MaxEnergy
         {
             get => _maxEnergy;
             set
@@ -106,9 +107,9 @@ namespace SLSKDONET.ViewModels.Library
             get
             {
                 // Calculate average target logic for preview
-                var e = ((MinEnergy ?? 0) + (MaxEnergy ?? 1.0)) / 2.0;
-                if (MinEnergy.HasValue && !MaxEnergy.HasValue) e = MinEnergy.Value;
-                if (!MinEnergy.HasValue && MaxEnergy.HasValue) e = MaxEnergy.Value;
+                var e = ((MinEnergy ?? 0) + (MaxEnergy ?? 10)) / 20.0;
+                if (MinEnergy.HasValue && !MaxEnergy.HasValue) e = MinEnergy.Value / 10.0;
+                if (!MinEnergy.HasValue && MaxEnergy.HasValue) e = MaxEnergy.Value / 10.0;
 
                 var v = ((MinValence ?? 0) + (MaxValence ?? 1.0)) / 2.0;
                 if (MinValence.HasValue && !MaxValence.HasValue) v = MinValence.Value;
@@ -141,8 +142,8 @@ namespace SLSKDONET.ViewModels.Library
         {
             var criteria = new SmartPlaylistCriteria
             {
-                MinEnergy = MinEnergy,
-                MaxEnergy = MaxEnergy,
+                MinEnergy = MinEnergy / 10.0,
+                MaxEnergy = MaxEnergy / 10.0,
                 MinValence = MinValence,
                 MaxValence = MaxValence,
                 MinDanceability = MinDanceability,

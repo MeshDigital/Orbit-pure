@@ -51,23 +51,23 @@
                 <!-- Energy -->
                 <Grid ColumnDefinitions="*,8,*">
                     <StackPanel Grid.Column="0" Classes="field">
-                        <TextBlock Classes="caption" Text="Min energy (0 to 1)"/>
-                        <NumericUpDown Classes="num" Value="{Binding MinEnergy}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="0.00"/>
+                        <TextBlock Classes="caption" Text="Min energy (1 to 10)"/>
+                        <NumericUpDown Classes="num" Value="{Binding MinEnergy}" Minimum="1" Maximum="10" Increment="1" FormatString="0" Watermark="1"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Classes="field">
-                        <TextBlock Classes="caption" Text="Max energy (0 to 1)"/>
-                        <NumericUpDown Classes="num" Value="{Binding MaxEnergy}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="1.00"/>
+                        <TextBlock Classes="caption" Text="Max energy (1 to 10)"/>
+                        <NumericUpDown Classes="num" Value="{Binding MaxEnergy}" Minimum="1" Maximum="10" Increment="1" FormatString="0" Watermark="10"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- Mood (valence) -->
                 <Grid ColumnDefinitions="*,8,*">
                     <StackPanel Grid.Column="0" Classes="field">
-                        <TextBlock Classes="caption" Text="Min mood (0 to 1)"/>
+                        <TextBlock Classes="caption" Text="Min mood (0 dark to 1 bright)"/>
                         <NumericUpDown Classes="num" Value="{Binding MinValence}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="0.00"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Classes="field">
-                        <TextBlock Classes="caption" Text="Max mood (0 to 1)"/>
+                        <TextBlock Classes="caption" Text="Max mood (0 dark to 1 bright)"/>
                         <NumericUpDown Classes="num" Value="{Binding MaxValence}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="1.00"/>
                     </StackPanel>
                 </Grid>

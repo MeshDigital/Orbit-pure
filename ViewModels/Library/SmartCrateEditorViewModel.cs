@@ -55,15 +55,16 @@ public class SmartCrateEditorViewModel : ReactiveObject
         set => this.RaiseAndSetIfChanged(ref _maxBpm, value);
     }
 
-    private double? _minEnergy;
-    public double? MinEnergy
+    private int? _minEnergy;
+    /// <summary>1–10, as energy is shown everywhere else; stored as 0–1.</summary>
+    public int? MinEnergy
     {
         get => _minEnergy;
         set => this.RaiseAndSetIfChanged(ref _minEnergy, value);
     }
 
-    private double? _maxEnergy;
-    public double? MaxEnergy
+    private int? _maxEnergy;
+    public int? MaxEnergy
     {
         get => _maxEnergy;
         set => this.RaiseAndSetIfChanged(ref _maxEnergy, value);
@@ -107,8 +108,8 @@ public class SmartCrateEditorViewModel : ReactiveObject
                     SubGenre = rules.SubGenre;
                     MinBpm = rules.MinBpm;
                     MaxBpm = rules.MaxBpm;
-                    MinEnergy = rules.MinEnergy;
-                    MaxEnergy = rules.MaxEnergy;
+                    MinEnergy = Utils.EnergyScale.Lowest(rules.MinEnergy);
+                    MaxEnergy = Utils.EnergyScale.Highest(rules.MaxEnergy);
                 }
             }
             catch (Exception ex)
@@ -134,8 +135,8 @@ public class SmartCrateEditorViewModel : ReactiveObject
                 SubGenre = string.IsNullOrWhiteSpace(SubGenre) ? null : SubGenre,
                 MinBpm = MinBpm,
                 MaxBpm = MaxBpm,
-                MinEnergy = MinEnergy,
-                MaxEnergy = MaxEnergy
+                MinEnergy = MinEnergy / 10.0,
+                MaxEnergy = MaxEnergy / 10.0
             };
 
             if (_existingEntity != null)
