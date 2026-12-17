@@ -79,4 +79,33 @@ public class ConfigManagerPersistenceGapTests
             }
         }
     }
+
+    [Fact]
+    public void Load_IgnoresRemovedTimelineAndOverlaysPanelKeys()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-removed-panels-{Guid.NewGuid():N}.ini");
+
+        try
+        {
+            File.WriteAllText(tempPath, """
+                [UI]
+                IsTimelinePanelOpen=True
+                TimelinePanelWidth=300
+                IsOverlaysPanelOpen=True
+                OverlaysPanelWidth=250
+                """);
+
+            var manager = new ConfigManager(tempPath);
+            var loaded = manager.Load();
+
+            Assert.NotNull(loaded);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
 }

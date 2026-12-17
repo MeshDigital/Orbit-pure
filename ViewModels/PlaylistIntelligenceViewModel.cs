@@ -27,7 +27,7 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
     private double _librarySmartInsertMinConfidence;
     private int _librarySmartInsertStructureSensitivity;
     private bool _isSuggestNextLoading;
-    private string _suggestNextInfoText = "Showing placeholder candidates. Slice 10 Commit 2 will wire real-time ranking and priors.";
+    private string _suggestNextInfoText = string.Empty;
     private bool _isPlaylistUpgradeLoading;
     private string _playlistUpgradeInfoText = "Upgrade candidates are ranked by transition score, harmonic fit, and saved-double priors.";
     private string _smartInsertFromLabel = "Select a source track";
