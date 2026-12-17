@@ -96,7 +96,7 @@ namespace SLSKDONET.ViewModels
             {
                 track.HasAnalysisData && hasPersistedCues ? "Ready to mix" : track.HasAnalysisData ? "Analysis loaded" : "Analyze for waveform and timing",
                 hasPersistedCues ? "cue jumps ready" : "cue prep recommended",
-                hasPersistedStems ? "stem rack ready" : "stems on demand"
+                hasPersistedStems ? "stems extracted" : "stems on demand"
             };
 
             return string.Join(" • ", parts);
@@ -105,15 +105,14 @@ namespace SLSKDONET.ViewModels
         public static string BuildRoutingSummary(PlaylistTrackViewModel? track)
         {
             if (track == null)
-                return "Route a track into Flow, Deck A/B, or the mix project from here";
+                return "Open the loaded track in Cue Forge, Auto-Mix, or Edit Lab from here";
 
             if (!track.IsCompleted)
-                return "Complete the download to unlock deck routing and flow handoff";
+                return "Finish the download to prepare cues, transitions, or stems";
 
-            var handoff = track.HasAnalysisData ? "deck handoff primed" : "analysis sharpens the handoff";
-            var project = "mix project armed";
-            var stems = HasPersistedStems(track) ? "stem rack on standby" : "stems available on demand";
-            return $"Flow launch ready • {project} • {handoff} • {stems}";
+            var analysis = track.HasAnalysisData ? "analysis loaded" : "analyze for beatgrid and key";
+            var stems = HasPersistedStems(track) ? "stems extracted" : "stems on demand";
+            return $"Ready for Cue Forge and Auto-Mix • {analysis} • {stems}";
         }
 
         public static string BuildAnalysisLaneSummary(int queuedCount, int processedCount, string? currentTrackHash, bool isPaused, string? performanceMode, int maxConcurrency)

@@ -243,7 +243,7 @@
                                         <PathIcon Data="{StaticResource icon_repeat}"/>
                                     </Button>
                                     <ToggleButton Classes="glass" IsChecked="{Binding IsFlowMode, Mode=OneWay}" Command="{Binding ToggleFlowModeCommand}"
-                                                  Content="Flow" ToolTip.Tip="Flow mode: smart auto-mixing"/>
+                                                  Content="Smart order" ToolTip.Tip="Picks the next track by key, tempo, energy and mood"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">

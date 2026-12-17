@@ -341,8 +341,8 @@
                             <TextBlock Text="Download"/>
                         </StackPanel>
                     </Button>
-                    <Button Classes="secondary small" Content="Add to mix" Command="{Binding AddToPlaylistCommand}"
-                            ToolTip.Tip="Stage the selected results into the current mix project"/>
+                    <Button Classes="secondary small" Content="Add to playlist…" Command="{Binding AddToPlaylistCommand}"
+                            ToolTip.Tip="Add the selected results to a playlist"/>
                     <Button Classes="ghost small" Content="Copy paths" Command="{Binding CopyPathCommand}"/>
                 </StackPanel>
             </Border>
@@ -417,7 +417,7 @@
                                     <PathIcon Data="{StaticResource icon_download}" Width="14" Height="14"/>
                                 </MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="Add to mix" Command="{Binding AddToPlaylistCommand}"/>
+                            <MenuItem Header="Add to playlist…" Command="{Binding AddToPlaylistCommand}"/>
                             <Separator/>
                             <MenuItem Header="Browse this user's files" Command="{Binding BrowseUserSharesCommand}"/>
                             <MenuItem Header="Search this user's shares" Command="{Binding SearchPeerCommand}"/>

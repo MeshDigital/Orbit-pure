@@ -837,7 +837,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             string friendlyName = pageKey switch
             {
                 "Sets" => "Sets",
-                "Workstation" => "Workstation",
+                "Workstation" => "Cue Forge",
                 "EditLab" => "Edit Lab",
                 _ => pageKey,
             };
@@ -905,6 +905,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public string MovePlayerDockLabel => IsPlayerAtBottom ? "Move player to the side" : "Move player to the bottom";
+
     private bool _isPlayerAtBottom;
     public bool IsPlayerAtBottom
     {
@@ -913,6 +915,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetProperty(ref _isPlayerAtBottom, value))
             {
+                OnPropertyChanged(nameof(MovePlayerDockLabel));
                 OnPropertyChanged(nameof(IsPlayerInSidebar));
                 OnPropertyChanged(nameof(IsPlayerAtBottomVisible));
                 OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
@@ -1432,7 +1435,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             PageType.Analysis => "Analysis",
             PageType.Intake => "Intake",
             PageType.Vault => "Backup",
-            PageType.Workstation => "Workstation",
+            PageType.Workstation => "Cue Forge",
             PageType.EditLab => "Edit Lab",
             PageType.Users => "Users",
             PageType.FlowBuilder => "Auto-Mix",

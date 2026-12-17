@@ -121,9 +121,9 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
     public bool HasSelectedResults => SelectedResults.Count > 0;
     public string SelectedResultsSummary => SelectedResults.Count switch
     {
-        0 => "Select results to download or stage into a mix.",
+        0 => "Select results to download or add to a playlist.",
         1 => $"1 result armed • {SelectedResults[0].DisplayName}",
-        _ => $"{SelectedResults.Count} results armed for batch download or Add to Mix"
+        _ => $"{SelectedResults.Count} results ready to download or add to a playlist"
     };
     public string ShowHiddenResultsButtonText => ShowFilteredOutResults
         ? "Hide filtered-out"

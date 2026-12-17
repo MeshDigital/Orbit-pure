@@ -332,7 +332,7 @@ public class AnalysisTrackItem : ReactiveObject
     public string StructuralSummary => BuildStructuralSummary(_dropTimeSeconds, _dropConfidence);
     public string PrimaryGenre => AnalysisData?.Genres.OrderByDescending(g => g.Confidence).FirstOrDefault()?.Label ?? "Unclassified";
     public string GenreSummary => BuildGenreSummary(AnalysisData?.Genres);
-    public string PlaylistActionLabel => IsInPlaylist ? "− Remove from Mix" : "＋ Add to Mix";
+    public string PlaylistActionLabel => IsInPlaylist ? "− Remove from playlist" : "＋ Add to playlist…";
     public string StatusLabel => AnalysisStatus switch
     {
         AnalysisRunStatus.Processing => "Processing",

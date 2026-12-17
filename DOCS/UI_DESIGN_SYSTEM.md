@@ -264,3 +264,16 @@ back to an emoji.
   `$parent[Window].DataContext.X` instead.
 - Missing resource keys fail silently. After editing, check that every `{StaticResource X}` resolves.
 - Don't touch window transparency (Mica/AcrylicBlur + FullScreen kills the process).
+
+## Word list (canonical UI names)
+
+Keep one name per concept across every page and menu (`#800` / enforced by `InternalCodeNameCopyGuardTests`):
+
+| Use | Never use | Where |
+|---|---|---|
+| **Auto-Mix** | Flow Builder, Workstation | Nav rail, playlist header, Auto-Mix page |
+| **Smart order** | Flow (player mode), Flow path, Flow mode | Player toggle & Now Playing ordering card |
+| **Add to playlist…** | Add to mix, Add to current project | Search, Library, Downloads, Player menus |
+| **Move player to the side** / **Move player to the bottom** | Move player to the other dock | Player dock menu |
+| **Cue Forge** | Workstation, Deck A/B | Nav rail, cue preparation, player summary |
+| **Stems** / **stems extracted** | stem rack, stem rack ready | Edit Lab, player summary |

@@ -234,6 +234,9 @@
                 <PathIcon Data="{StaticResource icon_more}"/>
                 <Button.Flyout>
                     <MenuFlyout Placement="TopEdgeAlignedRight">
+                        <MenuItem Header="{Binding $parent[Window].DataContext.MovePlayerDockLabel}"
+                                  Command="{Binding $parent[Window].DataContext.TogglePlayerLocationCommand}"/>
+                        <Separator/>
                         <MenuItem Header="Theater mode" Command="{Binding ToggleTheaterModeCommand}"/>
                         <MenuItem Header="Now playing overlay" Command="{Binding ToggleExpandedPlayerCommand}"/>
                         <MenuItem Header="Next compact visual style" Command="{Binding CycleVisualStyleCommand}"/>

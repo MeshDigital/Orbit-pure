@@ -117,9 +117,9 @@ public class PlayerViewModelUiTests
 
         var summary = PlayerViewModel.BuildRoutingSummary(vm);
 
-        Assert.Contains("Flow launch ready", summary);
-        Assert.Contains("mix project", summary);
-        Assert.Contains("handoff", summary);
+        Assert.Contains("Ready for Cue Forge and Auto-Mix", summary);
+        Assert.Contains("analysis loaded", summary);
+        Assert.Contains("stems", summary);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class PlayerViewModelUiTests
 
             var summary = PlayerViewModel.BuildWorkstationPrepSummary(vm);
 
-            Assert.Contains("stem rack ready", summary, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("stems extracted", summary, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
