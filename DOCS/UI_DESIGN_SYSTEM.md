@@ -66,9 +66,9 @@ only when it should differ.
 - Shadows: `ShadowSm/Md/Lg`. Only floating surfaces (dialogs, toasts, flyouts) get shadows.
 - Fonts: `FontUI` (Inter), `FontMono`
 
-**Legacy aliases** (`AccentBrush`, `TextSecondaryBrush`, `DeepBackgroundBrush`, `BorderBrush`,
-`RegionBrush`, `Surface*`, `Glass*Brush`, `TextBrush`, `HoverBrush` …) still resolve and map to the
-tokens above. **Don't use them in new code.** Each one's §2 replacement is noted in its trailing comment.
+**Legacy aliases** (`AccentBrush`, `BackgroundBrush`, `TextBrush`, `BorderBrush`) still resolve and
+map to the tokens above. **Don't use them in new code.** Each one's §2 replacement is noted in its
+trailing comment.
 
 ## Style classes
 
