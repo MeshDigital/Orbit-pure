@@ -35,32 +35,3 @@ public class TrackStateToColorConverter : IValueConverter
     }
 }
 
-/// <summary>
-/// Converts PlaylistTrackState to display text.
-/// </summary>
-public class TrackStateToTextConverter : IValueConverter
-{
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        if (value is not PlaylistTrackState state)
-            return "Unknown";
-
-        return state switch
-        {
-            PlaylistTrackState.Completed => "✓ Ready",
-            PlaylistTrackState.Downloading => "↓ Downloading",
-            PlaylistTrackState.Searching => "🔍 Searching",
-            PlaylistTrackState.Queued => "⏳ Queued",
-            PlaylistTrackState.Failed => "✗ Failed",
-            PlaylistTrackState.Pending => "⊙ Missing",
-            PlaylistTrackState.Cancelled => "⊘ Cancelled",
-            _ => "?"
-        };
-    }
-
-    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
-}
-
