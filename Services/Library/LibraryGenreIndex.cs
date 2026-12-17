@@ -10,6 +10,7 @@ using SLSKDONET.Engine.Analysis;
 using SLSKDONET.Engine.Analysis.GenreFusion;
 using SLSKDONET.Models;
 using SLSKDONET.Services.AudioAnalysis;
+using SLSKDONET.Services.Enrichment;
 
 namespace SLSKDONET.Services.Library;
 
@@ -87,8 +88,8 @@ public sealed class LibraryGenreIndex : IDisposable
                     .Subscribe(e => { if (!string.IsNullOrWhiteSpace(e.TrackGlobalId)) _ = RefreshSingleSafeAsync(e.TrackGlobalId); }));
                 _subscriptions.Add(eventBus.GetEvent<TrackMetadataUpdatedEvent>()
                     .Subscribe(e => { if (!string.IsNullOrWhiteSpace(e.TrackGlobalId)) _ = RefreshSingleSafeAsync(e.TrackGlobalId); }));
-                _subscriptions.Add(eventBus.GetEvent<LibraryMetadataEnrichedEvent>()
-                    .Subscribe(e => { _ = BuildAsync(); }));
+                _subscriptions.Add(eventBus.GetEvent<TracksEnrichedEvent>()
+                    .Subscribe(e => { if (e.TrackHashes is { Count: > 0 }) _ = RefreshBatchSafeAsync(e.TrackHashes); }));
             }
         }
         catch (Exception ex)
@@ -381,6 +382,12 @@ public sealed class LibraryGenreIndex : IDisposable
     {
         if (_disposed) return;
         await RefreshTracksAsync(new[] { hash }).ConfigureAwait(false);
+    }
+
+    private async Task RefreshBatchSafeAsync(IReadOnlyCollection<string> hashes)
+    {
+        if (_disposed || hashes == null || hashes.Count == 0) return;
+        await RefreshTracksAsync(hashes).ConfigureAwait(false);
     }
 
     public void Dispose()
