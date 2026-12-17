@@ -45,24 +45,18 @@ public partial class LibraryViewModel
     public ICommand EnrichLibraryMetadataCommand { get; set; } = null!;
     public ICommand AutoArrangePlaylistCommand { get; set; } = null!;
     public ICommand CombineSelectedPlaylistsCommand { get; set; } = null!;
-    public ICommand ToggleEditModeCommand { get; set; } = null!;
-    public ICommand ToggleActiveDownloadsCommand { get; set; } = null!;
     public ICommand ToggleNavigationCommand { get; set; } = null!;
     public ICommand ExpandNavigationCommand { get; set; } = null!;
     public ICommand CollapseNavigationCommand { get; set; } = null!;
     
     public ICommand PlayTrackCommand { get; set; } = null!;
-    public ICommand RefreshLibraryCommand { get; set; } = null!;
     public ICommand DeleteProjectCommand { get; set; } = null!;
     public ICommand PlayAlbumCommand { get; set; } = null!;
     public ICommand MixPlaylistCommand { get; set; } = null!;
     public ICommand DownloadAlbumCommand { get; set; } = null!;
-    public ICommand DownloadMissingCommand { get; set; } = null!;
-    public ICommand ForceRedownloadCommand { get; set; } = null!;
     public ICommand DownloadPlaylistNormalCommand { get; set; } = null!;
     public ICommand DownloadPlaylistHighCommand { get; set; } = null!;
     public ICommand DownloadPlaylistCriticalCommand { get; set; } = null!;
-    public ICommand AcquireMissingTracksCommand { get; set; } = null!;
     public ICommand RenameProjectCommand { get; set; } = null!;
     public ICommand DuplicateDetectionCommand { get; set; } = null!;
     public ICommand LoadDeletedProjectsCommand { get; set; } = null!;
@@ -86,11 +80,6 @@ public partial class LibraryViewModel
     public ICommand CopyPlaylistTracklistCommand { get; set; } = null!;
     public ICommand ExportPlaylistCsvCommand { get; set; } = null!;
     public ICommand ComparePlaylistsCommand { get; set; } = null!;
-    public ICommand InitiateMp3SearchCommand { get; set; } = null!;
-
-    public ICommand SwitchWorkspaceCommand { get; set; } = null!;
-    public ICommand ToggleColumnCommand { get; set; } = null!;
-    public ICommand ResetViewCommand { get; set; } = null!;
 
     public ICommand SyncPhysicalLibraryCommand { get; set; } = null!;
     public ICommand CreateSmartPlaylistCommand { get; set; } = null!;
@@ -98,7 +87,6 @@ public partial class LibraryViewModel
     public ICommand ExportMonthlyDropCommand { get; set; } = null!;
     public ICommand FindBridgeBetweenSelectedCommand { get; set; } = null!;
     public ICommand SmartInsertBetweenSelectedCommand { get; set; } = null!;
-    public ICommand SmartInsertAfterTrackCommand { get; set; } = null!;
     public ICommand PrepareSmartInsertAfterTrackCommand { get; set; } = null!;
     public ICommand ApplyPreparedSmartInsertCommand { get; set; } = null!;
     public ICommand PreviewSmartInsertContextCommand { get; set; } = null!;
@@ -109,7 +97,6 @@ public partial class LibraryViewModel
     public ICommand FavoriteSelectedPairAsDoubleCommand { get; set; } = null!;
     public ICommand ActivateSavedDoubleCommand { get; set; } = null!;
     public ICommand RemoveSavedDoubleCommand { get; set; } = null!;
-    public ICommand ViewAllSavedDoublesCommand { get; set; } = null!;
     public ICommand SuggestNextCandidateCommand { get; set; } = null!;
     public ICommand PlaylistUpgradeCandidateCommand { get; set; } = null!;
     public ICommand AnalyzeSelectedPairCommand { get; set; } = null!;
@@ -151,24 +138,18 @@ public partial class LibraryViewModel
         EnrichLibraryMetadataCommand = new AsyncRelayCommand(ExecuteEnrichLibraryMetadataAsync);
         AutoArrangePlaylistCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteAutoArrangePlaylistAsync);
         CombineSelectedPlaylistsCommand = new AsyncRelayCommand(ExecuteCombineSelectedPlaylistsAsync);
-        ToggleEditModeCommand = new RelayCommand(() => IsEditMode = !IsEditMode);
-        ToggleActiveDownloadsCommand = new RelayCommand(() => IsActiveDownloadsVisible = !IsActiveDownloadsVisible);
         ToggleNavigationCommand = new RelayCommand(ExecuteToggleNavigation);
         ExpandNavigationCommand = new RelayCommand(ExecuteHoverExpandNavigation);
         CollapseNavigationCommand = new RelayCommand(ExecuteHoverCollapseNavigation);
         
         PlayTrackCommand = new AsyncRelayCommand<object>(ExecutePlayTrackAsync);
-        RefreshLibraryCommand = new AsyncRelayCommand(ExecuteRefreshLibraryAsync);
         DeleteProjectCommand = new AsyncRelayCommand<object>(ExecuteDeleteProjectAsync);
         PlayAlbumCommand = new AsyncRelayCommand<object>(ExecutePlayAlbumAsync);
         MixPlaylistCommand = new AsyncRelayCommand<object>(ExecuteMixPlaylistAsync);
         DownloadAlbumCommand = new AsyncRelayCommand<object>(ExecuteDownloadAlbumAsync);
-        DownloadMissingCommand = new AsyncRelayCommand<object>(ExecuteDownloadMissingAsync);
-        ForceRedownloadCommand = new AsyncRelayCommand<object>(ExecuteForceRedownloadAsync);
         DownloadPlaylistNormalCommand   = new AsyncRelayCommand<object>(p => ExecuteQueueMissingWithPriorityAsync(p, PlaylistPriority.Normal));
         DownloadPlaylistHighCommand     = new AsyncRelayCommand<object>(p => ExecuteQueueMissingWithPriorityAsync(p, PlaylistPriority.High));
         DownloadPlaylistCriticalCommand = new AsyncRelayCommand<object>(p => ExecuteQueueMissingWithPriorityAsync(p, PlaylistPriority.Critical));
-        AcquireMissingTracksCommand = new AsyncRelayCommand<object>(ExecuteAcquireMissingTracksAsync);
         RenameProjectCommand = new AsyncRelayCommand<object>(ExecuteRenameProjectAsync);
         SyncProjectCommand = new AsyncRelayCommand<object>(ExecuteSyncProjectAsync);
         OpenSourceUrlCommand = new RelayCommand<object>(ExecuteOpenSourceUrl);
@@ -187,7 +168,6 @@ public partial class LibraryViewModel
         CloseImportHistoryCommand = new RelayCommand(() => IsImportHistoryVisible = false);
         ExportPlaylistCommand = new AsyncRelayCommand<object>(ExecuteExportPlaylistAsync);
         ExportPlaylistToUsbCommand = new AsyncRelayCommand<object>(ExecuteExportPlaylistToUsbAsync);
-        InitiateMp3SearchCommand = new AsyncRelayCommand<object>(ExecuteInitiateMp3SearchAsync);
         ExportPlaylistM3uCommand = new AsyncRelayCommand<object>(ExecuteExportPlaylistM3uAsync);
         ExportPlaylistTraktorCommand = new AsyncRelayCommand<object>(ExecuteExportPlaylistTraktorAsync);
         ExportPlaylistVirtualDjCommand = new AsyncRelayCommand<object>(ExecuteExportPlaylistVirtualDjAsync);
@@ -200,9 +180,6 @@ public partial class LibraryViewModel
         ComparePlaylistsCommand = new AsyncRelayCommand<object>(ExecuteComparePlaylistsAsync);
 
 
-        // Fluidity
-        SwitchWorkspaceCommand = new RelayCommand<ActiveWorkspace>(ws => CurrentWorkspace = ws);
-
         DuplicateDetectionCommand = new AsyncRelayCommand(ExecuteDuplicateDetectionAsync);
         SyncPhysicalLibraryCommand = new AsyncRelayCommand(ExecuteSyncPhysicalLibraryAsync);
         CreateSmartPlaylistCommand = SmartPlaylists.CreateCrateCommand;
@@ -210,7 +187,6 @@ public partial class LibraryViewModel
         ExportMonthlyDropCommand = new AsyncRelayCommand(ExecuteExportMonthlyDropAsync);
         FindBridgeBetweenSelectedCommand = new RelayCommand(ExecuteFindBridgeBetweenSelected);
         SmartInsertBetweenSelectedCommand = new AsyncRelayCommand(ExecuteSmartInsertBetweenSelectedAsync);
-        SmartInsertAfterTrackCommand = new AsyncRelayCommand<object>(ExecuteSmartInsertAfterTrackAsync);
         PrepareSmartInsertAfterTrackCommand = new AsyncRelayCommand<object>(ExecutePrepareSmartInsertAfterTrackAsync);
         ApplyPreparedSmartInsertCommand = Intelligence.ApplyPreparedSmartInsertCommand;
         PreviewSmartInsertContextCommand = new RelayCommand<object>(ExecutePreviewSmartInsertContext);
@@ -221,13 +197,9 @@ public partial class LibraryViewModel
         FavoriteSelectedPairAsDoubleCommand = new AsyncRelayCommand(ExecuteFavoriteSelectedPairAsDoubleAsync);
         ActivateSavedDoubleCommand = new RelayCommand<object>(ExecuteActivateSavedDouble);
         RemoveSavedDoubleCommand = new AsyncRelayCommand<object>(ExecuteRemoveSavedDoubleAsync);
-        ViewAllSavedDoublesCommand = new RelayCommand(ExecuteViewAllSavedDoubles);
         SuggestNextCandidateCommand = new RelayCommand<object>(ExecuteSuggestNextCandidate);
         PlaylistUpgradeCandidateCommand = new RelayCommand<object>(ExecutePlaylistUpgradeCandidate);
         AnalyzeSelectedPairCommand = new RelayCommand(ExecuteAnalyzeSelectedPair);
-        ToggleColumnCommand = new RelayCommand<ColumnDefinition>(ExecuteToggleColumn);
-        ResetViewCommand = new RelayCommand(ExecuteResetView);
-        SwitchWorkspaceCommand = new RelayCommand<ActiveWorkspace>(ExecuteSwitchWorkspace);
         SmartEscapeCommand = new RelayCommand(ExecuteSmartEscape);
 
         // Batch Action FAB
@@ -362,11 +334,6 @@ public partial class LibraryViewModel
             "Smart Insert Preset",
             NumFormat.Ui($"{presetName} preset applied ({Intelligence.LibrarySmartInsertMinConfidence:F2}, {Intelligence.LibrarySmartInsertStructureSensitivity}%)."),
             NotificationType.Information);
-    }
-
-    private void ExecuteViewAllSavedDoubles()
-    {
-        SavedDoublesSidebarFocusRequestVersion++;
     }
 
     private void ExecuteSuggestNextCandidate(object? parameter)
@@ -1172,109 +1139,6 @@ public partial class LibraryViewModel
         }
     }
 
-    private async Task ExecuteForceRedownloadAsync(object? param)
-    {
-        if (param is PlaylistJob project)
-        {
-            var tracks = await _libraryService.LoadPlaylistTracksAsync(project.Id);
-            if (tracks.Any())
-            {
-                bool confirm = await _dialogService.ConfirmAsync(
-                    "Force Redownload",
-                    $"This cancels any in-progress downloads and re-queues all {SLSKDONET.Utils.CountFormat.Of(tracks.Count, "track")} in '{project.SourceTitle}' from scratch. Continue?");
-                if (!confirm) return;
-
-                _notificationService.Show("Force Downloading Playlist", $"Force queueing {tracks.Count} tracks from {project.SourceTitle}...", NotificationType.Information);
-
-                foreach (var t in tracks)
-                {
-                    _downloadManager.CancelTrack(t.TrackUniqueHash);
-                    t.Priority = 0;
-                    t.Status = TrackStatus.Missing;
-                    t.IsClearedFromDownloadCenter = false;
-                }
-
-                // One batched upsert instead of one DB round-trip per track.
-                await _libraryService.SavePlaylistTracksAsync(tracks);
-
-                await Task.Delay(100);
-                _downloadManager.QueueTracks(tracks);
-            }
-        }
-    }
-
-    private async Task ExecuteAcquireMissingTracksAsync(object? param)
-    {
-        if (param is PlaylistJob project)
-        {
-            var tracks = await _libraryService.LoadPlaylistTracksAsync(project.Id);
-            // Status=Downloaded overrides a stale/drifted Ghost — see PlaylistTrackViewModel.IsGhost.
-            // Without this, a track already downloaded (file exists, plays fine) but stuck showing
-            // Ghost got its Status reset back to Missing here — an actively destructive side effect
-            // of the drift bug, not just a cosmetic badge issue.
-            var ghostTracks = tracks.Where(t => t.AvailabilityState == TrackAvailabilityState.Ghost && t.Status != TrackStatus.Downloaded).ToList();
-            if (ghostTracks.Any())
-            {
-                _notificationService.Show("Acquiring Missing Tracks", $"Starting acquisition for {ghostTracks.Count} tracks from {project.SourceTitle}...", NotificationType.Information);
-                
-                foreach (var t in ghostTracks)
-                {
-                    t.AvailabilityState = TrackAvailabilityState.QueuedForDownload;
-                    t.Status = TrackStatus.Missing;
-                    t.SearchRetryCount = 0;
-                    t.NotFoundRestartCount = 0;
-                }
-                
-                try
-                {
-                    await using var dbContext = _dbFactory.CreateDbContext();
-
-                    // Batch both lookups instead of 2 individual queries per ghost track.
-                    var ghostIds = ghostTracks.Select(t => t.Id).ToList();
-                    var ghostHashes = ghostTracks.Select(t => t.TrackUniqueHash).ToList();
-
-                    var dbTracksById = await dbContext.PlaylistTracks
-                        .Where(dt => ghostIds.Contains(dt.Id))
-                        .ToDictionaryAsync(dt => dt.Id);
-                    var masterTracksByHash = await dbContext.Tracks
-                        .Where(mt => ghostHashes.Contains(mt.GlobalId))
-                        .ToDictionaryAsync(mt => mt.GlobalId);
-
-                    foreach (var track in ghostTracks)
-                    {
-                        if (dbTracksById.TryGetValue(track.Id, out var dbTrack))
-                        {
-                            dbTrack.AvailabilityState = TrackAvailabilityState.QueuedForDownload;
-                            dbTrack.Status = TrackStatus.Missing;
-                            dbTrack.SearchRetryCount = 0;
-                            dbTrack.NotFoundRestartCount = 0;
-                        }
-
-                        if (masterTracksByHash.TryGetValue(track.TrackUniqueHash, out var masterTrack))
-                        {
-                            masterTrack.AvailabilityState = TrackAvailabilityState.QueuedForDownload;
-                            masterTrack.SearchRetryCount = 0;
-                            masterTrack.NotFoundRestartCount = 0;
-                        }
-                    }
-                    await dbContext.SaveChangesAsync();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to persist database updates for manual bulk acquisition");
-                }
-                
-                _downloadManager.QueueTracks(ghostTracks);
-            }
-            else
-            {
-                _notificationService.Show("Acquire Missing Tracks", "No ghost tracks found in this playlist.", NotificationType.Information);
-            }
-        }
-    }
-
-
-
     private async Task ExecuteAutoSortAsync()
     {
         try
@@ -1358,29 +1222,6 @@ public partial class LibraryViewModel
         }
     }
 
-    private void ExecuteToggleColumn(ColumnDefinition? column)
-    {
-        if (column == null) return;
-        column.IsVisible = !column.IsVisible;
-        _columnConfigService.SaveConfiguration(AvailableColumns.ToList());
-    }
-
-    private async Task ExecuteResetViewAsync()
-    {
-        bool confirm = await _dialogService.ConfirmAsync(
-            "Reset Studio View",
-            "This will restore the default column layout. Are you sure?");
-        
-        if (confirm)
-        {
-            AvailableColumns.Clear();
-            var defaults = _columnConfigService.GetDefaultConfiguration();
-            foreach (var col in defaults) AvailableColumns.Add(col);
-            _columnConfigService.SaveConfiguration(defaults);
-            _notificationService.Show("View Reset", "Studio default layout restored.", NotificationType.Information);
-        }
-    }
-
     public void OnColumnLayoutChanged()
     {
         // Called from View when columns are reordered or resized
@@ -1409,51 +1250,6 @@ public partial class LibraryViewModel
         {
             Projects.OpenSourceUrlCommand.Execute(SelectedProject);
         }
-    }
-
-    private async Task ExecuteInitiateMp3SearchAsync(object? param)
-    {
-        var tracksToSearch = new List<PlaylistTrackViewModel>();
-
-        if (param is PlaylistTrackViewModel trackVM)
-        {
-            tracksToSearch.Add(trackVM);
-        }
-        else if (param is System.Collections.IEnumerable enumerable)
-        {
-            tracksToSearch.AddRange(enumerable.Cast<PlaylistTrackViewModel>());
-        }
-        else
-        {
-            // Default to selection
-            tracksToSearch.AddRange(Tracks.SelectedTracks);
-        }
-
-        var onHoldTracks = tracksToSearch.Where(t => t.Model.Status == TrackStatus.OnHold).ToList();
-
-        if (!onHoldTracks.Any())
-        {
-            _notificationService.Show("MP3 Search", "No 'On Hold' tracks selected. Manual MP3 search is only for tracks that failed all FLAC attempts.", NotificationType.Information);
-            return;
-        }
-
-        bool confirm = await _dialogService.ConfirmAsync(
-            "Initiate MP3 Search",
-            $"Are you sure you want to search for MP3 versions of {SLSKDONET.Utils.CountFormat.Of(onHoldTracks.Count, "track")}? This will unpause {(onHoldTracks.Count == 1 ? "it" : "them")} and prioritize MP3 in the search results.");
-
-        if (confirm)
-        {
-            foreach (var track in onHoldTracks)
-            {
-                // Unpause and let DownloadManager pick it up. 
-                // DownloadDiscoveryService will see Status == OnHold and filter for MP3.
-                track.Model.IsUserPaused = false;
-            }
-
-            _downloadManager.QueueTracks(onHoldTracks.Select(t => t.Model).ToList());
-            _notificationService.Show("MP3 Search Initiated", $"Queueing {onHoldTracks.Count} tracks for MP3 search.", NotificationType.Success);
-        }
-
     }
 
     private async Task ExecuteSyncPhysicalLibraryAsync()

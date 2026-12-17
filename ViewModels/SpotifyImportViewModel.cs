@@ -174,8 +174,6 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
     public ICommand DownloadCsvTemplateCommand { get; }
     public ICommand SearchCommand { get; }
     public ICommand ClearSearchCommand { get; }
-    public ICommand SyncAllPlaylistsCommand { get; }
-    public ICommand SyncFilteredPlaylistsCommand { get; }
     public ICommand LoadPlaylistCommand { get; }
     public ICommand SelectAllCommand { get; }
     public ICommand DeselectAllCommand { get; }
@@ -184,8 +182,6 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
     public ICommand RefreshPlaylistsCommand { get; }
     public ICommand ImportPlaylistCommand { get; }
     public ICommand ImportTracklistCommand { get; }
-    public ICommand PasteTracklistFromClipboardCommand { get; }
-    public ICommand CopyTracklistToClipboardCommand { get; }
     public ICommand ImportTracklistFromClipboardCommand { get; }
     public ICommand OpenTracklistsWebsiteCommand { get; }
     public ICommand AddWebShortcutCommand { get; }
@@ -404,11 +400,7 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
         DownloadCsvTemplateCommand = new AsyncRelayCommand(ExecuteDownloadCsvTemplateAsync);
         SearchCommand = new AsyncRelayCommand(ExecuteSearchAsync, () => IsAuthenticated);
         ClearSearchCommand = new RelayCommand(ClearSearch);
-        SyncAllPlaylistsCommand = new AsyncRelayCommand(ExecuteSyncAllPlaylistsAsync, () => IsAuthenticated && UserPlaylists.Count > 0);
-        SyncFilteredPlaylistsCommand = new AsyncRelayCommand(ExecuteSyncFilteredPlaylistsAsync, () => IsAuthenticated && HasFilteredPlaylists);
         ImportTracklistCommand = new AsyncRelayCommand(ExecuteImportTracklistAsync);
-        PasteTracklistFromClipboardCommand = new AsyncRelayCommand(ExecutePasteTracklistFromClipboardAsync);
-        CopyTracklistToClipboardCommand = new AsyncRelayCommand(ExecuteCopyTracklistToClipboardAsync);
         ImportTracklistFromClipboardCommand = new AsyncRelayCommand(ExecuteImportTracklistFromClipboardAsync);
         OpenTracklistsWebsiteCommand = new RelayCommand(ExecuteOpenTracklistsWebsite);
         AddWebShortcutCommand = new AsyncRelayCommand(ExecuteAddWebShortcutAsync);
@@ -571,39 +563,6 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
         {
             _logger.LogError(ex, "Failed to import tracklist from clipboard");
             StatusMessage = $"Clipboard import failed: {ex.Message}";
-        }
-    }
-
-    private async Task ExecutePasteTracklistFromClipboardAsync()
-    {
-        try
-        {
-            await TryPasteTracklistFromClipboardAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to paste tracklist from clipboard");
-            StatusMessage = $"Clipboard paste failed: {ex.Message}";
-        }
-    }
-
-    private async Task ExecuteCopyTracklistToClipboardAsync()
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(PastedTracklist))
-            {
-                StatusMessage = "Nothing to copy yet.";
-                return;
-            }
-
-            await _clipboardService.SetTextAsync(PastedTracklist);
-            StatusMessage = "Tracklist copied to clipboard.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to copy tracklist to clipboard");
-            StatusMessage = $"Clipboard copy failed: {ex.Message}";
         }
     }
 
@@ -1099,39 +1058,6 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private async Task ExecuteSyncAllPlaylistsAsync()
-    {
-        if (UserPlaylists.Count == 0) return;
-
-        try
-        {
-            IsLoading = true;
-            StatusMessage = $"Syncing {UserPlaylists.Count} playlists...";
-            
-             // Use the direct provider call check
-             var provider = _spotifyProvider;
-
-            foreach (var playlist in UserPlaylists.ToList())
-            {
-                if (playlist.Id == "me/tracks") continue; // Liked songs usually too big for silent bulk sync at once?
-                
-                StatusMessage = $"Syncing '{playlist.Name}'...";
-                await _importOrchestrator.SilentImportAsync(provider, playlist.Url);
-            }
-
-        StatusMessage = "All playlists queued for sync!";
-    }
-    catch (Exception ex)
-    {
-        _logger.LogError(ex, "Failed to sync all playlists");
-        StatusMessage = "Sync failed: " + ex.Message;
-    }
-    finally
-    {
-        IsLoading = false;
-    }
-}
-
 public class WebShortcutItemViewModel
 {
     public string Name { get; set; } = string.Empty;
@@ -1144,40 +1070,6 @@ public class WebShortcutPresetViewModel
 {
     public string Name { get; set; } = string.Empty;
     public string Url { get; set; } = string.Empty;
-}
-
-private async Task ExecuteSyncFilteredPlaylistsAsync()
-{
-    var filtered = FilteredUserPlaylists.ToList();
-    if (filtered.Count == 0) return;
-
-    try
-    {
-        IsLoading = true;
-        StatusMessage = $"Syncing {filtered.Count} filtered playlists...";
-        
-         // Use the direct provider call check
-         var provider = _spotifyProvider;
-
-        foreach (var playlist in filtered)
-        {
-            if (playlist.Id == "me/tracks") continue;
-            
-            StatusMessage = $"Syncing '{playlist.Name}'...";
-            await _importOrchestrator.SilentImportAsync(provider, playlist.Url);
-        }
-
-        StatusMessage = $"{filtered.Count} playlists queued for sync!";
-    }
-    catch (Exception ex)
-    {
-        _logger.LogError(ex, "Failed to sync filtered playlists");
-        StatusMessage = "Sync failed: " + ex.Message;
-    }
-    finally
-    {
-        IsLoading = false;
-    }
 }
 
     private async Task ImportUserPlaylistAsync(SpotifyPlaylistViewModel? playlist)

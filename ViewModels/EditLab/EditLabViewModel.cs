@@ -125,7 +125,6 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
         NewProjectCommand = ReactiveCommand.CreateFromTask(() => Guard(NewProjectAsync));
         OpenProjectCommand = ReactiveCommand.CreateFromTask<EditProjectSummary>(s => Guard(() => OpenProjectAsync(s.Id)));
         DeleteProjectCommand = ReactiveCommand.CreateFromTask<EditProjectSummary>(s => Guard(() => DeleteProjectAsync(s)));
-        CloseProjectCommand = ReactiveCommand.CreateFromTask(() => Guard(CloseProjectAsync), hasProject);
         AddTrackCommand = ReactiveCommand.CreateFromTask<EditLibraryHit>(hit => Guard(() => AddTrackAsync(hit.Hash, hit.Title, hit.Artist, null)), hasProject);
         AddLaneCommand = ReactiveCommand.Create(() => { Editor.AddLane(); }, hasProject);
         UndoCommand = ReactiveCommand.Create(() => { Editor.Undo(); }, this.WhenAnyValue(x => x.CanUndo));
@@ -175,7 +174,6 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
     public ReactiveCommand<Unit, Unit> NewProjectCommand { get; }
     public ReactiveCommand<EditProjectSummary, Unit> OpenProjectCommand { get; }
     public ReactiveCommand<EditProjectSummary, Unit> DeleteProjectCommand { get; }
-    public ReactiveCommand<Unit, Unit> CloseProjectCommand { get; }
     public ReactiveCommand<EditLibraryHit, Unit> AddTrackCommand { get; }
     public ReactiveCommand<Unit, Unit> AddLaneCommand { get; }
     public ReactiveCommand<Unit, Unit> UndoCommand { get; }
@@ -432,7 +430,7 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
         });
     }
 
-    private async Task CloseProjectAsync()
+    internal async Task CloseProjectAsync()
     {
         StopPreview();
         if (HasProject) await SaveNowAsync();

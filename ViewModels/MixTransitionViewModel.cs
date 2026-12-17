@@ -142,14 +142,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             else editor.Session.SetDropAtPlayheadCommand.Execute().Subscribe();
         });
 
-        ToggleCueEditModeCommand = ReactiveCommand.Create(() => { IsCueEditMode = !IsCueEditMode; });
-        // Clicking a cue flag (waveform, seconds) or a cue chip (the cue): select it and play the
-        // deck from exactly that cue (clicking it again stops). In edit mode that's all — the cue is
-        // selected for editing; otherwise the click also makes it the mix-out / mix-in point.
         OutgoingCueClickedCommand = ReactiveCommand.Create<double>(t => OnCueClicked(OutgoingEditor, FindCue(OutgoingEditor, t), t, isOutgoing: true));
         IncomingCueClickedCommand = ReactiveCommand.Create<double>(t => OnCueClicked(IncomingEditor, FindCue(IncomingEditor, t), t, isOutgoing: false));
-        OutgoingCueChipCommand = ReactiveCommand.Create<OrbitCue>(c => OnCueClicked(OutgoingEditor, c, c.Timestamp, isOutgoing: true));
-        IncomingCueChipCommand = ReactiveCommand.Create<OrbitCue>(c => OnCueClicked(IncomingEditor, c, c.Timestamp, isOutgoing: false));
 
         // Overlay drag: B's new mix-in point (already snapped by the overlay). Undoable.
         SetMixInFromOverlayCommand = ReactiveCommand.Create<double>(target =>
@@ -170,7 +164,6 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             .Subscribe(_ => this.RaisePropertyChanged(nameof(OutgoingMixCue)));
         this.WhenAnyValue(x => x.TargetTriggerSeconds, x => x.IncomingCues)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(IncomingMixCue)));
-        SelectPresetCommand = ReactiveCommand.Create<string>(preset => SelectedPreset = preset);
         InitUserPresets(serviceProvider); // "My presets" (#204 D5)
         SelectBarsCommand = ReactiveCommand.Create<int>(bars => DurationBars = bars);
         // DurationBars is also set straight on the field by the structure planner and pair loading,
@@ -189,7 +182,6 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             if (IsPlaying) _previewPlayer.StopPreview();
             else await PlayPreviewAsync();
         });
-        SelectLeadInBarsCommand = ReactiveCommand.Create<int>(bars => PreviewLeadInBars = bars);
         ForgetSavedTransitionCommand = ReactiveCommand.CreateFromTask(ForgetSavedTransitionAsync,
             this.WhenAnyValue(x => x.HasSavedTransition));
         CancelCommand = ReactiveCommand.CreateFromTask(async () =>
@@ -752,7 +744,6 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public ReactiveCommand<Unit, Unit> ToggleCueEditModeCommand { get; }
     public ReactiveCommand<Unit, Unit> ShareMixOutCommand { get; }
     public ReactiveCommand<Unit, Unit> ShareMixInCommand { get; }
 
@@ -765,9 +756,6 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<string, Unit> DropKeyCommand { get; }
     public ReactiveCommand<double, Unit> OutgoingCueClickedCommand { get; }
     public ReactiveCommand<double, Unit> IncomingCueClickedCommand { get; }
-    /// <summary>Cue chip under a deck (the cue): same as clicking its flag.</summary>
-    public ReactiveCommand<OrbitCue, Unit> OutgoingCueChipCommand { get; }
-    public ReactiveCommand<OrbitCue, Unit> IncomingCueChipCommand { get; }
 
     /// <summary>Tooltip of the deck waveforms' cue flags.</summary>
     public string CueFlagTip => IsCueEditMode
@@ -928,7 +916,6 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     private IEnumerable<float>? _incomingAutomationCurve;
     public IEnumerable<float>? IncomingAutomationCurve { get => _incomingAutomationCurve; private set => this.RaiseAndSetIfChanged(ref _incomingAutomationCurve, value); }
 
-    public ReactiveCommand<string, Unit> SelectPresetCommand { get; }
     public ReactiveCommand<int, Unit> SelectBarsCommand { get; }
     public ReactiveCommand<Unit, Unit> NudgeBackCommand { get; }
     public ReactiveCommand<Unit, Unit> NudgeForwardCommand { get; }
@@ -936,7 +923,6 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> NudgeIncomingForwardCommand { get; }
     /// <summary>Play/stop in one button (the Flow Builder transport).</summary>
     public ReactiveCommand<Unit, Unit> TogglePreviewCommand { get; }
-    public ReactiveCommand<int, Unit> SelectLeadInBarsCommand { get; }
     public ReactiveCommand<Unit, Unit> ForgetSavedTransitionCommand { get; }
     public ReactiveCommand<Unit, Unit> PlayCommand { get; }
     public ReactiveCommand<Unit, Unit> PauseCommand { get; }

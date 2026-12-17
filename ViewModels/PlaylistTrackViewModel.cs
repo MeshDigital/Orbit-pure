@@ -1418,7 +1418,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public ICommand PauseCommand { get; }
     public ICommand ResumeCommand { get; }
     public ICommand CancelCommand { get; }
-    public ICommand FindNewVersionCommand { get; }
     public ICommand AnalyzeTrackCommand { get; }
     public ICommand SeparateStemsCommand { get; }
     public ICommand PlayCommand { get; }
@@ -1430,8 +1429,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public ICommand FilterByKeyCommand { get; }
     public ICommand RequestRemoveCommand { get; }
     public ICommand RequestEditTagsCommand { get; }
-    public ICommand PreviousInspectorTabCommand { get; }
-    public ICommand NextInspectorTabCommand { get; }
     public ICommand SearchAgainCommand { get; }
 
     /// <summary>Shared across tracks — see <c>s_lastInspectorTab</c> in PlaylistTrackViewModel.Inspector.cs.</summary>
@@ -1495,7 +1492,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         PauseCommand = new RelayCommand(Pause, () => CanPause);
         ResumeCommand = new RelayCommand(Resume, () => CanResume);
         CancelCommand = new RelayCommand(Cancel, () => CanCancel);
-        FindNewVersionCommand = new RelayCommand(FindNewVersion, () => CanHardRetry);
         AnalyzeTrackCommand = new RelayCommand(AnalyzeTrack, () => State == PlaylistTrackState.Completed); // Enable only if available locally
         SeparateStemsCommand = new RelayCommand(SeparateStems, () => State == PlaylistTrackState.Completed && !HasStems);
         PlayCommand = new RelayCommand(PlayTrack, () => IsCompleted);
@@ -1511,8 +1507,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         FilterByKeyCommand = new RelayCommand<string>(key => _eventBus?.Publish(new SetCamelotKeyFilterEvent(key)));
         RequestRemoveCommand = new RelayCommand(() => _eventBus?.Publish(new Models.RemoveTrackFromInspectorEvent(GlobalId)));
         RequestEditTagsCommand = new RelayCommand(() => _eventBus?.Publish(new Models.EditTagsFromInspectorEvent(GlobalId)));
-        PreviousInspectorTabCommand = new RelayCommand(() => { if (SelectedInspectorTab > 0) SelectedInspectorTab--; });
-        NextInspectorTabCommand = new RelayCommand(() => { if (SelectedInspectorTab < 2) SelectedInspectorTab++; });
         // Was RelayCommand(Reset): it only flipped this row's in-memory State to Pending, so
         // nothing was ever searched. Routed to the library's real hard-retry (re-queue) instead.
         SearchAgainCommand = new RelayCommand(() => _eventBus?.Publish(new Models.RetryDownloadFromInspectorEvent(GlobalId)));

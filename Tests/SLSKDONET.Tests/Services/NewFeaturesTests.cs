@@ -239,7 +239,7 @@ namespace SLSKDONET.Tests.Services
             var clipId  = vm.Session.Tracks[0].Clips[0].Id;
 
             vm.MoveClip(trackId, clipId, 4.0);
-            vm.NewSessionCommand.Execute().Subscribe();
+            vm.NewSession();
 
             Assert.False(vm.CanUndo);
         }

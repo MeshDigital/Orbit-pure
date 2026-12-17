@@ -325,7 +325,6 @@ public sealed class TimelineViewModel : ReactiveObject, IDisposable
 
     public ReactiveCommand<Unit, Unit> UndoCommand    { get; }
     public ReactiveCommand<Unit, Unit> RedoCommand    { get; }
-    public ReactiveCommand<Unit, Unit> NewSessionCommand { get; }
 
     // ── Constructor ───────────────────────────────────────────────────────
 
@@ -340,12 +339,9 @@ public sealed class TimelineViewModel : ReactiveObject, IDisposable
         RedoCommand = ReactiveCommand.Create(
             () => { _commandStack.Redo(); RefreshUndoRedoState(); },
             this.WhenAnyValue(x => x.CanRedo));
-
-        NewSessionCommand = ReactiveCommand.Create(() =>
-        {
-            Session = new TimelineSession();
-        });
     }
+
+    public void NewSession() => Session = new TimelineSession();
 
     // ── Edit operations — Task 7.6: grid snapping wired in ────────────────
 

@@ -474,21 +474,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
          // Phase 0: Load artwork via Proxy
          _artwork = new ArtworkProxy(_artworkCache, Model.AlbumArtUrl);
          
-         FindSimilarCommand = ReactiveCommand.Create(FindSimilar);
-         FindSimilarAiCommand = ReactiveCommand.Create(FindSimilarAi);
-         FilterByVibeCommand = ReactiveCommand.Create(() => 
-         {
-             if (!string.IsNullOrEmpty(DetectedSubGenre))
-             {
-                 _eventBus.Publish(new SearchRequestedEvent(DetectedSubGenre));
-             }
-         });
-
-         ViewAllSearchResultsCommand = ReactiveCommand.Create(() => 
-         {
-             _eventBus.Publish(new SearchRequestedEvent($"{Model.Artist} {Model.Title}"));
-         });
-
          BumpToTopCommand = ReactiveCommand.Create(() => 
          {
              _downloadManager.BumpTrackToTop(GlobalId);
@@ -517,50 +502,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 candidate.Filename,
                 candidate.BitrateKbps,
                 candidate.Format);
-        });
-
-        AcquireTrackCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            Model.AvailabilityState = TrackAvailabilityState.QueuedForDownload;
-            Model.Status = TrackStatus.Missing;
-            Model.SearchRetryCount = 0;
-            Model.NotFoundRestartCount = 0;
-            
-            try
-            {
-                await using var dbContext = _dbFactory != null
-                    ? _dbFactory.CreateDbContext()
-                    : new AppDbContext();
-                var dbTrack = await dbContext.PlaylistTracks.FirstOrDefaultAsync(t => t.Id == Model.Id);
-                if (dbTrack != null)
-                {
-                    dbTrack.AvailabilityState = TrackAvailabilityState.QueuedForDownload;
-                    dbTrack.Status = TrackStatus.Missing;
-                    dbTrack.SearchRetryCount = 0;
-                    dbTrack.NotFoundRestartCount = 0;
-                    await dbContext.SaveChangesAsync();
-                }
-                
-                var masterTrack = await dbContext.Tracks.FirstOrDefaultAsync(t => t.GlobalId == Model.TrackUniqueHash);
-                if (masterTrack != null)
-                {
-                    masterTrack.AvailabilityState = TrackAvailabilityState.QueuedForDownload;
-                    masterTrack.SearchRetryCount = 0;
-                    masterTrack.NotFoundRestartCount = 0;
-                    await dbContext.SaveChangesAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Failed to persist manual acquire state: {ex.Message}");
-            }
-
-            _downloadManager.QueueTracks(new List<PlaylistTrack> { Model });
-            
-            this.RaisePropertyChanged(nameof(AvailabilityState));
-            this.RaisePropertyChanged(nameof(IsGhost));
-            
-            await Task.CompletedTask;
         });
 
         // Only run synergy check immediately if this track is already in a terminal failed state.
@@ -602,22 +543,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         catch (Exception) { /* Synergy is non-critical; swallow errors silently */ }
     }
     
-    // Both open the Similar Tracks panel seeded with this track — the same request the Library's
-    // "Find Similar" sends (TrackListViewModel.ExecuteFindSimilar). They used to publish the old
-    // FindSimilarRequestEvent, whose only subscriber was removed, so the button did nothing.
-    // The similarity engine already blends harmonic, rhythmic and learned (embedding) matching, so
-    // the "AI" variant has no separate path to take.
-    private void FindSimilar()
-    {
-        if (Model == null || string.IsNullOrWhiteSpace(GlobalId)) return;
-        ReactiveUI.MessageBus.Current.SendMessage(
-            new SLSKDONET.Events.FindSimilarTrackRequestEvent(GlobalId, $"{ArtistName} - {TrackTitle}"));
-    }
-
-    private void FindSimilarAi() => FindSimilar();
-
-
-
     // IDisplayableTrack Implementation
     public string GlobalId => !string.IsNullOrWhiteSpace(Model.TrackUniqueHash)
         ? Model.TrackUniqueHash
@@ -1616,14 +1541,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     public ICommand ForceStartCommand { get; }
     public ICommand ForceDownloadIgnoreGuardsCommand { get; }
     public ICommand SearchAgainCommand { get; }
-    public ICommand FilterByVibeCommand { get; }
-    public ICommand FindSimilarCommand { get; }
-    public ICommand FindSimilarAiCommand { get; }
-    public ICommand ViewAllSearchResultsCommand { get; }
     public ICommand BumpToTopCommand { get; }
     public ICommand CopyLogCommand { get; }
     public ICommand ForceDownloadCandidateCommand { get; }
-    public ICommand AcquireTrackCommand { get; }
     public ICommand OpenAuditLogCommand { get; }
     public ICommand ShowSpectralReportCommand { get; }
 

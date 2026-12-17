@@ -416,6 +416,15 @@ public class UiWiringGuardTests
                 "Instantiated directly in WorkstationDeckViewModel; retired Workstation (#689).",
         };
 
+    // Public ICommand properties on ViewModels that are known-unwired for an explicit, tracked reason.
+    // Must stay empty or shrink (#805 / SW20).
+    private static readonly IReadOnlyDictionary<string, string> AllowedUnwiredCommands =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["SLSKDONET.ViewModels.ConnectionViewModel.DisconnectCommand"] =
+                "ConnectionViewModel.cs is modified in open PR #826 (#794 STOP gate); deferred until #826 merges.",
+        };
+
     [Fact]
     public void PublishedEvents_HaveAtLeastOneSubscriber()
     {
@@ -489,6 +498,89 @@ public class UiWiringGuardTests
             string.Join("\n  ", unexpected));
         Assert.True(stale.Count == 0,
             "Stale entries in AllowedUnrequestedConcreteServices (now requested or removed — delete from allowlist):\n  " +
+            string.Join("\n  ", stale));
+    }
+
+    [Fact]
+    public void PublicViewModelCommands_AreReferencedInViewsOrCode()
+    {
+        var axamlTexts = RepoGuard.EnumerateFiles(RepoGuard.Root, "*.axaml", skipTestData: true)
+            .Where(f => !RepoGuard.IsLegacy(f) &&
+                        !RepoGuard.Rel(f).Contains("/Workstation", StringComparison.OrdinalIgnoreCase))
+            .Select(File.ReadAllText)
+            .ToList();
+
+        var prodCsLines = RepoGuard.EnumerateFiles(RepoGuard.Root, "*.cs", skipTestData: true)
+            .Where(f =>
+            {
+                var rel = RepoGuard.Rel(f);
+                return !rel.StartsWith("Tests/", StringComparison.Ordinal) &&
+                       !rel.StartsWith("Tools/", StringComparison.Ordinal) &&
+                       !rel.StartsWith("External/", StringComparison.Ordinal) &&
+                       !rel.StartsWith("artifacts/", StringComparison.Ordinal) &&
+                       !rel.Contains("/Workstation", StringComparison.OrdinalIgnoreCase) &&
+                       !RepoGuard.IsLegacy(f);
+            })
+            .SelectMany(f => File.ReadLines(f))
+            .Select(l =>
+            {
+                var docIdx = l.IndexOf("///", StringComparison.Ordinal);
+                if (docIdx >= 0) l = l[..docIdx];
+                var cmtIdx = l.IndexOf("//", StringComparison.Ordinal);
+                return cmtIdx >= 0 ? l[..cmtIdx] : l;
+            })
+            .ToList();
+
+        var commandType = typeof(System.Windows.Input.ICommand);
+        var assembly = typeof(SLSKDONET.App).Assembly;
+        var unwired = new List<string>();
+
+        foreach (var type in assembly.GetTypes())
+        {
+            if (type.IsAbstract || !type.IsPublic) continue;
+            if (type.Namespace is null) continue;
+            bool inVmOrViews = type.Namespace.StartsWith("SLSKDONET.ViewModels", StringComparison.Ordinal) ||
+                               string.Equals(type.Namespace, "SLSKDONET.Views", StringComparison.Ordinal);
+            if (!inVmOrViews) continue;
+            if (type.Namespace.StartsWith("SLSKDONET.ViewModels.Workstation", StringComparison.Ordinal)) continue;
+            if (type.FullName is "SLSKDONET.ViewModels.DeckViewModel"
+                              or "SLSKDONET.ViewModels.DeckSlotViewModel"
+                              or "SLSKDONET.ViewModels.StemChannelViewModel"
+                              or "SLSKDONET.ViewModels.StemMixerViewModel") continue;
+            if (typeof(global::Avalonia.AvaloniaObject).IsAssignableFrom(type)) continue;
+
+            foreach (var prop in type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            {
+                if (!commandType.IsAssignableFrom(prop.PropertyType)) continue;
+                string name = prop.Name;
+                string fqName = $"{type.FullName}.{name}";
+
+                bool inAxaml = axamlTexts.Any(t => Regex.IsMatch(t, $@"\b{Regex.Escape(name)}\b"));
+                if (inAxaml) continue;
+
+                var wordRx = new Regex($@"\b{Regex.Escape(name)}\b");
+                var declRx = new Regex($@"^\s*(?:public|internal|protected)\b.*\b{Regex.Escape(name)}\b\s*(?:\{{|=>)");
+                var assignRx = new Regex($@"^\s*(?:this\.)?{Regex.Escape(name)}\s*=");
+
+                bool inProdCode = prodCsLines.Any(line =>
+                    wordRx.IsMatch(line) &&
+                    !declRx.IsMatch(line) &&
+                    !assignRx.IsMatch(line));
+
+                if (!inProdCode)
+                    unwired.Add(fqName);
+            }
+        }
+
+        unwired.Sort(StringComparer.Ordinal);
+        var unexpected = unwired.Where(c => !AllowedUnwiredCommands.ContainsKey(c)).ToList();
+        var stale = AllowedUnwiredCommands.Keys.Where(c => !unwired.Contains(c, StringComparer.Ordinal)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+
+        Assert.True(unexpected.Count == 0,
+            "Public ICommand properties on ViewModels with no View XAML binding or production code usage (#805):\n  " +
+            string.Join("\n  ", unexpected));
+        Assert.True(stale.Count == 0,
+            "Stale entries in AllowedUnwiredCommands (now wired or removed — delete from allowlist):\n  " +
             string.Join("\n  ", stale));
     }
 

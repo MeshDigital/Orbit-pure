@@ -130,7 +130,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     public ICommand RefreshDashboardCommand { get; }
     public ICommand NavigateToSearchCommand { get; }
     public ICommand NavigateToAnalysisCommand { get; }
-    public ICommand QuickSearchCommand { get; }
     /// <summary>System Status → "Show failed downloads": Download Center with the Failed filter on.</summary>
     public ICommand ShowFailedDownloadsCommand { get; }
 
@@ -372,7 +371,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
             _navigationService.NavigateTo("Library");
         });
         ViewPlaylistCommand = new RelayCommand<PlaylistCardViewModel>(ExecuteViewPlaylist);
-        QuickSearchCommand = new AsyncRelayCommand<SpotifyTrackViewModel>(ExecuteQuickSearchAsync);
         ShowFailedDownloadsCommand = new RelayCommand(ShowFailedDownloads);
         RunMissionCommand = new AsyncRelayCommand<MissionOperation>(ExecuteRunMissionAsync);
         SelectGenreCommand = new RelayCommand<GenrePlanetViewModel>(ExecuteSelectGenre);
@@ -810,16 +808,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
             _libraryViewModel.ShowGenre(key);
         }
         _navigationService.NavigateTo("Library");
-    }
-
-    private async Task ExecuteQuickSearchAsync(SpotifyTrackViewModel? track)
-    {
-        if (track == null) return;
-        _searchViewModel.SearchQuery = $"{track.Artist} {track.Title}".Trim();
-        _navigationService.NavigateTo("Search");
-        await Task.Delay(50); // allow navigation frame to settle
-        if (_searchViewModel.UnifiedSearchCommand.CanExecute(null))
-            _searchViewModel.UnifiedSearchCommand.Execute(null);
     }
 
     private async Task ExecuteRunMissionAsync(MissionOperation? mission)

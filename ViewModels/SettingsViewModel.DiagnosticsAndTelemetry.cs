@@ -55,8 +55,6 @@ public partial class SettingsViewModel
             OnPropertyChanged(nameof(CanInstallFfmpeg));
         }
     }
-    public ICommand OpenSpotifyDashboardCommand { get; }
-    public ICommand CopySpotifyRedirectUriCommand { get; }
     public ICommand ResetDatabaseCommand { get; }
     public ICommand BackupLibraryNowCommand { get; }
     public ICommand OpenBackupsFolderCommand { get; }
@@ -476,12 +474,11 @@ public partial class SettingsViewModel
             writeClientId: id => SpotifyClientId = id,
             redirectUri: SpotifyRedirectUri,
             openDashboard: OpenSpotifyDashboard,
-            copyRedirectUri: () => CopySpotifyRedirectUriCommand?.Execute(null));
+            copyRedirectUri: () => _ = CopySpotifyRedirectUriAsync());
 
         SaveSettingsCommand = new RelayCommand(SaveSettingsWithConfirmation);
         BrowseDownloadPathCommand = new AsyncRelayCommand(BrowseDownloadPathAsync);
         BrowseSharedFolderCommand = new AsyncRelayCommand(BrowseSharedFolderAsync);
-        BrowseFrequentSourcesStagingPathCommand = new AsyncRelayCommand(BrowseFrequentSourcesStagingPathAsync);
 
         ConnectSpotifyCommand = new AsyncRelayCommand(ConnectSpotifyAsync, () => IsSpotifyDisconnected);
         DisconnectSpotifyCommand = new AsyncRelayCommand(DisconnectSpotifyAsync, () => IsSpotifyConnected);
@@ -490,9 +487,6 @@ public partial class SettingsViewModel
         RevokeAndReAuthCommand = new AsyncRelayCommand(RevokeAndReAuthAsync);
         CheckFfmpegCommand = new AsyncRelayCommand(CheckFfmpegAsync); // Phase 8
         InstallFfmpegCommand = new AsyncRelayCommand(InstallFfmpegAsync, () => CanInstallFfmpeg && !IsInstallingFfmpeg); // #331
-        OpenFfmpegDownloadPageCommand = new RelayCommand(OpenFfmpegDownloadPage);
-        OpenSpotifyDashboardCommand = new RelayCommand(OpenSpotifyDashboard);
-        CopySpotifyRedirectUriCommand = new AsyncRelayCommand(CopySpotifyRedirectUriAsync);
         RestartSpotifyAuthCommand = new AsyncRelayCommand(RestartSpotifyAuthAsync, () => IsSpotifyConnecting);
         ResetDatabaseCommand = new AsyncRelayCommand(ResetDatabaseAsync);
         BackupLibraryNowCommand = new AsyncRelayCommand(BackupLibraryNowAsync);

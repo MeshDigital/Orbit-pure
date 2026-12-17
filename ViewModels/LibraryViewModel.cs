@@ -846,7 +846,6 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         
         _disposables.Add(_eventBus.GetEvent<ProjectAddedEvent>().Subscribe(OnProjectAdded));
         _disposables.Add(_eventBus.GetEvent<RekordboxDbWriteSettingChangedEvent>().Subscribe(_ => OnRekordboxDbWriteSettingChanged()));
-        _disposables.Add(_eventBus.GetEvent<SearchRequestedEvent>().Subscribe(OnSearchRequested));
         _disposables.Add(_eventBus.GetEvent<FileIngestionQueuedEvent>().Subscribe(OnFileIngestionQueued));
         _disposables.Add(_eventBus.GetEvent<FileIngestionStartedEvent>().Subscribe(OnFileIngestionStarted));
         _disposables.Add(_eventBus.GetEvent<FileIngestionCompletedEvent>().Subscribe(OnFileIngestionCompleted));
@@ -1272,27 +1271,6 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
             MusicalKey = entity.MusicalKey,
             Bitrate = entity.Bitrate
         };
-    }
-
-    private void OnSearchRequested(SearchRequestedEvent evt)
-    {
-        _logger.LogInformation("🔍 Cross-Component Search Requested: {Query}", evt.Query);
-        
-        // Use Dispatcher to ensure UI updates on main thread
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => 
-        {
-            // Update search query
-            Tracks.SearchText = evt.Query?.Trim() ?? string.Empty;
-            
-            // Clear project selection to show "All Tracks"
-            Projects.SelectedProject = null;
-
-            // Force immediate refresh so the DataGrid reflects ad-hoc query requests reliably.
-            Tracks.RefreshFilteredTracks();
-            
-            // Ensure the user lands on the Library view for ad-hoc search results.
-            MainViewModel?.NavigateLibraryCommand?.Execute(null);
-        });
     }
 
     private async Task InitializeColumnsAsync()

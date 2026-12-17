@@ -167,7 +167,7 @@ public class TransitionOverlayTests
         vm.MixCuesOnly = false;
 
         var drop = vm.IncomingCues.Single(c => c.Name == "[DROP 1]");
-        vm.IncomingCueChipCommand.Execute(drop).Subscribe();
+        vm.IncomingCueClickedCommand.Execute(drop.Timestamp).Subscribe();
 
         Assert.Equal(48, vm.TargetTriggerSeconds, 6);
         Assert.Same(drop, vm.IncomingEditor.Session.SelectedCue);

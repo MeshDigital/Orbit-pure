@@ -23,7 +23,7 @@ public sealed class CueForgeDropRulesTests
 
         // A fixed template (not Auto) is one rule for every genre; on Auto only the genre's own rule changes.
         session.DropCountdownMode = DropCountdownCues.DnB;
-        session.SetDropAtCommand.Execute(80.0).Subscribe();
+        session.SetDropAt(80.0, null);
 
         // DnB default is -16 and -8.
         Assert.True(session.HasBar16);

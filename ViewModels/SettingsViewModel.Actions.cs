@@ -240,15 +240,6 @@ public partial class SettingsViewModel
         }
     }
 
-    private async Task BrowseFrequentSourcesStagingPathAsync()
-    {
-        var path = await _fileInteractionService.OpenFolderDialogAsync("Select Frequent Sources Staging Folder");
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            FrequentSourcesStagingPath = path; // Setter triggers SaveSettings
-        }
-    }
-
     private async Task ClearSpotifyCacheAsync()
     {
         try

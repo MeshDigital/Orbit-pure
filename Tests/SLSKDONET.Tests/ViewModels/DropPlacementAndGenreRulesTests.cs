@@ -43,7 +43,7 @@ public sealed class DropPlacementAndGenreRulesTests
         new() { Label = "Drop", Start = (float)At(128), Duration = (float)At(32) },
     };
 
-    private static void Drop(CueEditorSession s, int bar) => s.SetDropAtCommand.Execute(At(bar)).Subscribe();
+    private static void Drop(CueEditorSession s, int bar) => s.SetDropAt(At(bar), null);
 
     private static (string, double)[] Drops(CueEditorSession s) =>
         s.Cues.Where(c => c.Role == CueRole.Drop).OrderBy(c => c.Timestamp).Select(c => (c.Name, c.Timestamp / Bar)).ToArray();

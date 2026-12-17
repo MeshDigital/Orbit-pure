@@ -489,7 +489,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private bool _isPreparationDockOpen = true;
     public bool IsPreparationDockOpen { get => _isPreparationDockOpen; set => this.RaiseAndSetIfChanged(ref _isPreparationDockOpen, value); }
-    public ReactiveCommand<Unit, Unit> TogglePreparationDockCommand { get; }
 
     private bool _isGridModeOpen;
     public bool IsGridModeOpen { get => _isGridModeOpen; set => this.RaiseAndSetIfChanged(ref _isGridModeOpen, value); }
@@ -582,7 +581,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             if (_suppressBrowserSelection) return;
             if (value == null || string.Equals(value.GlobalId, TrackHash, StringComparison.OrdinalIgnoreCase)) return;
-            LoadFromBrowserCommand.Execute(value);
+            _ = LoadTrackAsync(value.GlobalId, value.Title, value.Artist);
         }
     }
 
@@ -649,7 +648,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public string BrowserStatus { get => _browserStatus; private set => this.RaiseAndSetIfChanged(ref _browserStatus, value); }
     public bool HasBrowserStatus => !string.IsNullOrEmpty(BrowserStatus);
 
-    public System.Windows.Input.ICommand LoadFromBrowserCommand { get; }
     public ReactiveCommand<Unit, Unit> PreviousTrackCommand { get; }
     public ReactiveCommand<Unit, Unit> NextTrackCommand { get; }
 
@@ -980,7 +978,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> PlayPauseCommand { get; }
     /// <summary>CDJ-style CUE: playing → back to the cue point and pause; paused → set the cue point here.</summary>
     public ReactiveCommand<Unit, Unit> CueButtonCommand { get; }
-    public System.Windows.Input.ICommand PlaybackToggleCommand => PlayPauseCommand;
 
     // ── Waveform Navigation State ──────────────────────────────────────────
 
@@ -1524,13 +1521,6 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             WaveformGain = Math.Clamp(gain, 1.0, 2.0);
             SaveWaveformPreferences();
-        });
-        TogglePreparationDockCommand = ReactiveCommand.Create(() => { IsPreparationDockOpen = !IsPreparationDockOpen; });
-
-        LoadFromBrowserCommand = new Views.AsyncRelayCommand<CueBrowserItem>(async item =>
-        {
-            if (item == null) return;
-            await LoadTrackAsync(item.GlobalId, item.Title, item.Artist);
         });
         ToggleBrowserCommand = ReactiveCommand.Create(() => { IsBrowserOpen = !IsBrowserOpen; });
         PreviousTrackCommand = ReactiveCommand.CreateFromTask(() => StepTrackAsync(-1), hasTrack);

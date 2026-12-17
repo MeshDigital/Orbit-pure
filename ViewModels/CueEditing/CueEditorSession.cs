@@ -92,7 +92,6 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         DeleteSelectedCueCommand = ReactiveCommand.Create(() => { if (SelectedCue != null) DeleteCue(SelectedCue); }, canActOnSelection);
         SelectCueCommand = ReactiveCommand.Create<OrbitCue>(cue => SelectedCue = cue);
         PrelistenCueCommand = ReactiveCommand.Create<OrbitCue>(PrelistenCue);
-        StopPrelistenCommand = ReactiveCommand.Create(() => { StopPrelisten(); });
         // Cue Forge's waveform fires this the instant a drag starts moving, before the cue changes.
         CueDragStartedCommand = ReactiveCommand.Create<OrbitCue>(cue =>
         {
@@ -104,7 +103,6 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         CueUpdatedCommand = ReactiveCommand.Create<OrbitCue>(OnCueDragged);
         // <string, Unit>: XAML literals like CommandParameter="-beat" arrive as strings.
         NudgeCueCommand = ReactiveCommand.Create<string>(NudgeCue, canActOnSelection);
-        SetSelectedCueRoleCommand = ReactiveCommand.Create<CueRole>(SetSelectedCueRole, canAct);
         SetSelectedCueColorCommand = ReactiveCommand.Create<string>(SetSelectedCueColor, canAct);
         SetSelectedCueSlotCommand = ReactiveCommand.Create<int>(SetSelectedCueSlot, canAct);
         TriggerPadCommand = ReactiveCommand.Create<HotCuePadInfo>(TriggerPad, canAct);
@@ -126,7 +124,6 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         SetDropAtPlayheadCommand = ReactiveCommand.Create(() => SetDropAt(_audition.PositionSeconds, null), canAct);
         SetNumberedDropAtPlayheadCommand = ReactiveCommand.Create<int>(n => SetDropAt(_audition.PositionSeconds, n), canAct);
         ResetGenreRuleCommand = ReactiveCommand.Create(ResetGenreRule);
-        SetDropAtCommand = ReactiveCommand.Create<double>(t => SetDropAt(t, null), canAct);
         SetDrop1AtCommand = ReactiveCommand.Create<double>(t => SetNumberedDropAt(t, 1), canAct);
         SetDrop2AtCommand = ReactiveCommand.Create<double>(t => SetNumberedDropAt(t, 2), canAct);
         ToggleCountdownBarCommand = ReactiveCommand.Create<object>(param =>
@@ -917,12 +914,10 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public ReactiveCommand<OrbitCue, Unit> SelectCueCommand { get; }
     /// <summary>Click on a cue flag / chip: select + play from the cue; again = stop.</summary>
     public ReactiveCommand<OrbitCue, Unit> PrelistenCueCommand { get; }
-    public ReactiveCommand<Unit, Unit> StopPrelistenCommand { get; }
     public ReactiveCommand<OrbitCue, Unit> CueDragStartedCommand { get; }
     public ReactiveCommand<OrbitCue, Unit> CueUpdatedCommand { get; }
     /// <summary>"-beat"/"+beat" (or "-1"/"1"), "-bar"/"+bar", "-fine"/"+fine" (10 ms).</summary>
     public ReactiveCommand<string, Unit> NudgeCueCommand { get; }
-    public ReactiveCommand<CueRole, Unit> SetSelectedCueRoleCommand { get; }
     public ReactiveCommand<string, Unit> SetSelectedCueColorCommand { get; }
     public ReactiveCommand<int, Unit> SetSelectedCueSlotCommand { get; }
     /// <summary>Pad click: assigned → jump there and play; empty → set a hot cue at the playhead.</summary>
@@ -941,8 +936,6 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> SetDropAtPlayheadCommand { get; }
     /// <summary>Drop 1 / Drop 2 at the playhead.</summary>
     public ReactiveCommand<int, Unit> SetNumberedDropAtPlayheadCommand { get; }
-    /// <summary>A drop at that second; ORBIT picks which of the two it is.</summary>
-    public ReactiveCommand<double, Unit> SetDropAtCommand { get; }
 
     /// <summary>Waveform right-click "Set Drop 1 here" / "Set Drop 2 here" (seconds). The other drop stays.</summary>
     public ReactiveCommand<double, Unit> SetDrop1AtCommand { get; }
@@ -1133,7 +1126,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     /// (numbering, build-in cues, pads, [OUT], auto cues removed) — see
     /// <see cref="DropCountdownCues.PlaceDrop"/>. One undo step.
     /// </summary>
-    private void SetDropAt(double seconds, int? number)
+    internal void SetDropAt(double seconds, int? number)
     {
         if (TrackHash is null) return;
         if (number is null && DropCountdownCues.BothDropsAreYours(Cues, seconds, Bpm))

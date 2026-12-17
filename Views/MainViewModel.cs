@@ -272,9 +272,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         NavigateAnalysisCommand = new RelayCommand(NavigateToAnalysis);
         NavigateIntakeCommand = new RelayCommand(() => _navigationService.NavigateTo("Intake"));
         NavigateVaultCommand = new RelayCommand(() => _navigationService.NavigateTo("Vault"));
-        NavigateWorkstationCommand = new RelayCommand(NavigateToWorkstation);
-        NavigateDecksCommand = new RelayCommand(NavigateToDecks);
-        NavigateTimelineCommand = new RelayCommand(NavigateToTimeline);
         NavigateEditLabCommand = new RelayCommand(NavigateToEditLab);
         NavigateCueForgeCommand = new RelayCommand(NavigateToCueForge);
         NavigateUsersCommand = new RelayCommand(NavigateToUsers);
@@ -330,7 +327,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         });
         ZoomInCommand = new RelayCommand(ZoomIn);
         ZoomOutCommand = new RelayCommand(ZoomOut);
-        ResetZoomCommand = new RelayCommand(ResetZoom);
         
         // Phase 24: Stem Workspace Toggle
         
@@ -344,14 +340,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleCreativeCommand = new RelayCommand(() => IsCreativeExpanded = !IsCreativeExpanded);
 
 
-        // Spotify Hub Initialization (TODO: Phase 7 - Implement when needed)
-        // Downloads Page Commands
-        PauseAllDownloadsCommand = new AsyncRelayCommand(PauseAllDownloadsAsync);
-        ResumeAllDownloadsCommand = new AsyncRelayCommand(ResumeAllDownloadsAsync);
-        RetryAllFailedDownloadsCommand = new AsyncRelayCommand(RetryAllFailedDownloadsAsync); // NEW
-        CancelDownloadsCommand = new RelayCommand(CancelAllowedDownloads);
-        // Using generic RelayCommand<PlaylistTrackViewModel> for DeleteTrackCommand
-        DeleteTrackCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(DeleteTrackAsync);
+        // Downloads Page Commands — all Pause/Resume/Retry/Cancel live on DownloadCenterViewModel
         DismissToastCommand = new RelayCommand<ToastNotificationViewModel>(toast =>
         {
             if (toast != null) Toasts.Remove(toast);
@@ -1379,9 +1368,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand NavigateAnalysisCommand { get; }
     public ICommand NavigateIntakeCommand { get; }
     public ICommand NavigateVaultCommand { get; }
-    public ICommand NavigateWorkstationCommand { get; }
-    public ICommand NavigateDecksCommand { get; }
-    public ICommand NavigateTimelineCommand { get; }
     public ICommand NavigateEditLabCommand { get; }
     public ICommand NavigateCueForgeCommand { get; }
     public ICommand NavigateUsersCommand { get; }
@@ -1400,8 +1386,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePlayerLocationCommand { get; }
     public ICommand ZoomInCommand { get; }
     public ICommand ZoomOutCommand { get; }
-    public ICommand ResetZoomCommand { get; }
-    public ICommand RetryAllFailedDownloadsCommand { get; }
     public ICommand ToggleZenModeCommand { get; }
     public ICommand ToggleTopBarCommand { get; }
     public ICommand TogglePerformanceOverlayCommand { get; }
@@ -1427,11 +1411,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     
-    // Downloads Page Commands
-    public ICommand PauseAllDownloadsCommand { get; }
-    public ICommand ResumeAllDownloadsCommand { get; }
-    public ICommand CancelDownloadsCommand { get; }
-    public ICommand DeleteTrackCommand { get; }
     public ICommand DismissToastCommand { get; }
 
     // Page instances (lazy-loaded)
@@ -1564,16 +1543,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _navigationService.NavigateTo("Analysis");
     }
-
-    /// <summary>The retired Workstation's old entry points (and Decks/Timeline aliases) open Cue Forge.</summary>
-    private void NavigateToWorkstation()
-    {
-        _navigationService.NavigateTo("CueForge");
-    }
-
-    private void NavigateToDecks() => NavigateToWorkstation();
-
-    private void NavigateToTimeline() => NavigateToWorkstation();
 
     private void NavigateToEditLab()
     {
@@ -1858,7 +1827,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ZoomIn() => BaseFontSize += 1;
     private void ZoomOut() => BaseFontSize -= 1;
-    private void ResetZoom() => BaseFontSize = 14.0;
 
     // Download Progress Properties (computed from AllGlobalTracks)
     public int SuccessfulCount => AllGlobalTracks.Count(t => t.State == PlaylistTrackState.Completed);
@@ -2044,71 +2012,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         // Optimization: Use DynamicData or similar if list grows large.
         FilteredGlobalTracks = new System.Collections.ObjectModel.ObservableCollection<PlaylistTrackViewModel>(query.ToList());
     }
-
-    // Command Implementations
-    private async Task PauseAllDownloadsAsync()
-    {
-        foreach (var track in AllGlobalTracks.Where(t => t.CanPause).ToList())
-        {
-            try
-            {
-                await _downloadManager.PauseTrackAsync(track.GlobalId);
-            }
-            catch (Exception ex)
-            {
-                // Previously unguarded — one failing track silently aborted the rest of "Pause All".
-                _logger.LogWarning(ex, "Failed to pause track {TrackId} during Pause All", track.GlobalId);
-            }
-        }
-    }
-
-    private async Task ResumeAllDownloadsAsync()
-    {
-        foreach (var track in AllGlobalTracks.Where(t => t.State == PlaylistTrackState.Paused).ToList())
-        {
-            try
-            {
-                await _downloadManager.ResumeTrackAsync(track.GlobalId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to resume track {TrackId} during Resume All", track.GlobalId);
-            }
-        }
-    }
-
-    private async Task RetryAllFailedDownloadsAsync()
-    {
-        var failed = AllGlobalTracks.Where(t => t.State == PlaylistTrackState.Failed).ToList();
-        _logger.LogInformation("Retrying {Count} failed downloads", failed.Count);
-        foreach (var track in failed)
-        {
-            try
-            {
-                await _downloadManager.ResumeTrackAsync(track.GlobalId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to retry track {TrackId} during Retry All Failed", track.GlobalId);
-            }
-        }
-    }
-
-    private void CancelAllowedDownloads()
-    {
-        foreach (var track in AllGlobalTracks.Where(t => t.CanCancel))
-        {
-            _downloadManager.CancelTrack(track.GlobalId);
-        }
-    }
-
-    private async Task DeleteTrackAsync(PlaylistTrackViewModel? track)
-    {
-        if (track == null) return;
-        await _downloadManager.DeleteTrackFromDiskAndHistoryAsync(track.GlobalId);
-    }
-
-
 
     internal async Task OnAddToProjectRequested(IEnumerable<PlaylistTrack> tracks, Action? onSaved = null)
     {

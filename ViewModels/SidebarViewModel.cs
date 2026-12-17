@@ -244,17 +244,6 @@ namespace SLSKDONET.ViewModels
                 })
                 .DisposeWith(_disposables);
 
-            // Open right sidebar when "Find Similar" is requested for a single track (Library row button)
-            ReactiveUI.MessageBus.Current.Listen<SLSKDONET.Events.FindSimilarTrackRequestEvent>()
-                .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(_ =>
-                {
-                    IsDiscoverInSimilarActive = false;
-                    ActiveTab = SidebarTab.Similarity;
-                    _rightPanelService.OpenPanel(SimilarTracksVm, "SIMILAR TRACKS", "");
-                })
-                .DisposeWith(_disposables);
-
             // Open the Mix tab when a transition badge is clicked in a playlist track list.
             ReactiveUI.MessageBus.Current.Listen<SLSKDONET.Events.OpenMixTransitionEvent>()
                 .ObserveOn(RxApp.MainThreadScheduler)

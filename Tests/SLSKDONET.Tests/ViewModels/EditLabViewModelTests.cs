@@ -214,7 +214,7 @@ public sealed class EditLabViewModelTests : IDisposable
         // is mid-flush never throws a sharing violation on Windows.
         Assert.True(await WaitUntilAsync(() => TryReadText(path)?.Contains("My intro") == true, 15000));
 
-        await _vm.CloseProjectCommand.Execute();
+        await _vm.CloseProjectAsync();
         Assert.False(_vm.HasProject);
         Assert.Contains(_vm.RecentProjects, r => r.Id == id);
 
