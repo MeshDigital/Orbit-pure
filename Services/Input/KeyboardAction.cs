@@ -11,7 +11,8 @@ public enum ActionCategory
     Mixer,
     Browser,
     FX,
-    Global
+    Global,
+    Window
 }
 
 /// <summary>All bindable DJ actions for the keyboard mapping system (Epic #119, Task 1).</summary>
@@ -90,9 +91,19 @@ public enum KeyboardAction
     NavigateSettings,
     OpenSettings,
 
-    // ── Overlay ──────────────────────────────────────────────────────────────
-    /// <summary>Toggle the keyboard-shortcut cheat-sheet overlay (default: F1).</summary>
-    ShowKeyboardOverlay
+    // ── Overlay & shell controls ─────────────────────────────────────────────
+    /// <summary>Toggle the keyboard-shortcut cheat-sheet overlay (default: Ctrl+F1).</summary>
+    ShowKeyboardOverlay,
+    SeekBackward,
+    SeekForward,
+    NavigateBack,
+    NavigateForward,
+    TogglePlayer,
+    ToggleNavigation,
+    ToggleTheaterMode,
+    ToggleTopBar,
+    TogglePerformanceOverlay,
+    SendFeedback
 }
 
 /// <summary>
@@ -120,12 +131,22 @@ public static class KeyboardActionInfo
     public static IReadOnlyList<KeyboardAction> LiveActions { get; } = new[]
     {
         KeyboardAction.PlayPause,
+        KeyboardAction.SeekBackward,
+        KeyboardAction.SeekForward,
         KeyboardAction.SearchFocus,
         KeyboardAction.NavigateHome,
         KeyboardAction.NavigateSearch,
         KeyboardAction.NavigateLibrary,
         KeyboardAction.NavigateDownloads,
         KeyboardAction.NavigateSettings,
+        KeyboardAction.NavigateBack,
+        KeyboardAction.NavigateForward,
+        KeyboardAction.TogglePlayer,
+        KeyboardAction.ToggleNavigation,
+        KeyboardAction.ToggleTheaterMode,
+        KeyboardAction.ToggleTopBar,
+        KeyboardAction.TogglePerformanceOverlay,
+        KeyboardAction.SendFeedback,
         KeyboardAction.ShowKeyboardOverlay,
     };
 
@@ -155,6 +176,8 @@ public static class KeyboardActionInfo
         Add(ActionCategory.Playback, new[]
         {
             KeyboardAction.PlayPause,
+            KeyboardAction.SeekBackward,
+            KeyboardAction.SeekForward,
         });
 
         Add(ActionCategory.Deck, new[]
@@ -224,6 +247,18 @@ public static class KeyboardActionInfo
             KeyboardAction.NavigateDownloads,
             KeyboardAction.NavigateSettings,
             KeyboardAction.OpenSettings,
+            KeyboardAction.NavigateBack,
+            KeyboardAction.NavigateForward,
+        });
+
+        Add(ActionCategory.Window, new[]
+        {
+            KeyboardAction.TogglePlayer,
+            KeyboardAction.ToggleNavigation,
+            KeyboardAction.ToggleTheaterMode,
+            KeyboardAction.ToggleTopBar,
+            KeyboardAction.TogglePerformanceOverlay,
+            KeyboardAction.SendFeedback,
             KeyboardAction.ShowKeyboardOverlay,
         });
 

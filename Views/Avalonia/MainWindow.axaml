@@ -23,30 +23,7 @@
         TransparencyLevelHint="Mica, AcrylicBlur"
         Background="Transparent">
 
-    <Window.KeyBindings>
-        <!-- Quick navigation (Ctrl+1–5) and Focus Search (Ctrl+F) are owned by
-             KeyboardProfile / KeyboardEventRouter so Settings → Keyboard is the single source of truth. -->
-
-        <!-- Playback -->
-        <KeyBinding Gesture="Right" Command="{Binding PlayerViewModel.SeekForwardCommand}"/>
-        <KeyBinding Gesture="Left" Command="{Binding PlayerViewModel.SeekBackwardCommand}"/>
-
-        <!-- Search & Library -->
-        <KeyBinding Gesture="Ctrl+L" Command="{Binding NavigateLibraryCommand}"/>
-
-        <!-- App Controls -->
-        <KeyBinding Gesture="Ctrl+D" Command="{Binding NavigateProjectsCommand}"/>
-        <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding NavigateSettingsCommand}"/>
-        <KeyBinding Gesture="Ctrl+P" Command="{Binding TogglePlayerCommand}"/>
-        <KeyBinding Gesture="Ctrl+N" Command="{Binding ToggleNavigationCommand}"/>
-        <KeyBinding Gesture="F10" Command="{Binding ToggleZenModeCommand}"/>
-        <KeyBinding Gesture="F11" Command="{Binding ToggleTopBarCommand}"/>
-        <KeyBinding Gesture="F12" Command="{Binding TogglePerformanceOverlayCommand}"/>
-        <!-- Also reachable while the top bar is hidden (F11) or disabled by the import sheet -->
-        <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding SendFeedbackCommand}"/>
-        <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}"/>
-        <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}"/>
-    </Window.KeyBindings>
+    <!-- All window-level shortcuts are dispatched in Bubble phase by KeyboardEventRouter so text inputs and active pages always get first crack. -->
 
     <Window.Styles>
         <!-- Theme is included once at Application level (App.axaml). The old Window-level

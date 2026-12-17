@@ -115,6 +115,20 @@ namespace SLSKDONET.Views.Avalonia
 
         private void OnMainViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(MainViewModel.CurrentPage) && sender is MainViewModel currentVm)
+            {
+                if (currentVm.CurrentPage is Control page && page.Focusable && page.IsEffectivelyVisible)
+                {
+                    global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+                        if (focused is TextBox or AutoCompleteBox) return;
+                        if (page.Focusable && page.IsEffectivelyVisible)
+                            page.Focus();
+                    }, global::Avalonia.Threading.DispatcherPriority.Input);
+                }
+            }
+
             if (e.PropertyName == nameof(MainViewModel.IsZenMode) && sender is MainViewModel vm)
                 OnZenModeChanged(vm.IsZenMode);
 
@@ -168,43 +182,6 @@ namespace SLSKDONET.Views.Avalonia
             {
                 switch (e.Key)
                 {
-                    case global::Avalonia.Input.Key.Space:
-                        // Only handle space if we're not interacting with a button or list item that might need it
-                        // But for media apps, Space usually forces Play/Pause unless typing.
-                        // We'll set Handled=true to prevent button clicks if we want to enforce Play/Pause
-                        // checking modifiers to avoid conflicts (e.g. Ctrl+Space)
-                        if (e.KeyModifiers == global::Avalonia.Input.KeyModifiers.None)
-                        {
-                            if (vm.PlayerViewModel.TogglePlayPauseCommand.CanExecute(null))
-                            {
-                                vm.PlayerViewModel.TogglePlayPauseCommand.Execute(null);
-                                e.Handled = true;
-                            }
-                        }
-                        break;
-                        
-                    case global::Avalonia.Input.Key.Left:
-                        if (e.KeyModifiers == global::Avalonia.Input.KeyModifiers.None)
-                        {
-                            if (vm.PlayerViewModel.PreviousTrackCommand.CanExecute(null))
-                            {
-                                vm.PlayerViewModel.PreviousTrackCommand.Execute(null);
-                                e.Handled = true;
-                            }
-                        }
-                        break;
-                        
-                    case global::Avalonia.Input.Key.Right:
-                         if (e.KeyModifiers == global::Avalonia.Input.KeyModifiers.None)
-                        {
-                            if (vm.PlayerViewModel.NextTrackCommand.CanExecute(null))
-                            {
-                                vm.PlayerViewModel.NextTrackCommand.Execute(null);
-                                e.Handled = true;
-                            }
-                        }
-                        break;
-
                     case global::Avalonia.Input.Key.MediaPlayPause:
                         if (vm.PlayerViewModel.TogglePlayPauseCommand.CanExecute(null))
                         {

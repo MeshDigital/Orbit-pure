@@ -127,6 +127,11 @@ public sealed class KeyboardMappingService : IKeyboardMappingService, IDisposabl
             try
             {
                 var p = KeyboardProfile.LoadFromFile(_profilePath);
+                if (KeyboardProfile.MigrateLegacyDefaults(p))
+                {
+                    try { p.SaveToFile(_profilePath); }
+                    catch (Exception saveEx) { _logger.LogDebug(saveEx, "[Keyboard] Could not persist migrated profile"); }
+                }
                 _logger.LogInformation("[Keyboard] Loaded profile '{Name}' from {Path}", p.Name, _profilePath);
                 return p;
             }

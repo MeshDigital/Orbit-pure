@@ -1,14 +1,23 @@
 using System;
 using System.Linq;
+using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using SLSKDONET.Configuration;
+using SLSKDONET.Data.Entities;
 using SLSKDONET.Models;
+using SLSKDONET.Models.EditLab;
 using SLSKDONET.Services.Input;
 using SLSKDONET.ViewModels;
+using SLSKDONET.ViewModels.EditLab;
 using SLSKDONET.ViewModels.Settings;
 using SLSKDONET.Views.Avalonia;
+using SLSKDONET.Views.Avalonia.Controls;
 using Xunit;
 
 namespace SLSKDONET.HeadlessTests;
@@ -232,6 +241,410 @@ public sealed class KeyboardEventRouterHeadlessTests
             bool before = cueVm.Session.SnapToGrid;
             s.PressKey(Key.Q, KeyModifiers.None, cueForgePage);
             Assert.Equal(!before, cueVm.Session.SnapToGrid);
+        });
+    }
+
+    [Fact]
+    public void SearchTextBox_PressingLeft_MovesCaretInsteadOfSeekingPlayer()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("Search");
+            s.PumpUi(10);
+
+            var searchPage = Assert.IsType<SearchPage>(s.MainVm.CurrentPage);
+            var textBox = searchPage.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(tb => tb.IsVisible)
+                ?? searchPage.GetVisualDescendants().OfType<TextBox>().First();
+            textBox.Text = "hello";
+            textBox.Focus();
+            s.PumpUi(5);
+            textBox.CaretIndex = 5;
+
+            s.PressKey(Key.Left);
+
+            Assert.Equal(4, textBox.CaretIndex);
+        });
+    }
+
+    [Fact]
+    public void CueForge_CueSelected_PressingRight_NudgesCueInsteadOfSeekingPlayer()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("CueForge");
+            s.PumpUi(10);
+
+            var cueForgePage = Assert.IsType<CueForgePage>(s.MainVm.CurrentPage);
+            var cueVm = Assert.IsType<CueForgeViewModel>(cueForgePage.DataContext);
+            s.WaitFor(cueVm.LoadTrackAsync("test-hash-cf-right", "Right Arrow Track", "Test Artist"));
+            s.PumpUi(10);
+
+            cueVm.CurrentPlayPosition = 10.0;
+            cueVm.Session.AddCueAtPlayheadCommand.Execute().Subscribe();
+            s.PumpUi(5);
+            var cue = Assert.IsType<OrbitCue>(cueVm.Session.SelectedCue);
+            double before = cue.Timestamp;
+
+            cueForgePage.Focus();
+            s.PumpUi(5);
+
+            s.PressKey(Key.Right);
+
+            Assert.True(cue.Timestamp > before, $"Expected Right arrow to nudge cue forward (was {before}, now {cue.Timestamp}).");
+        });
+    }
+
+    [Fact]
+    public void CueForge_PressingAltLeft_GoesToPreviousTrackInsteadOfNavigatingBack()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("Library");
+            s.PumpUi(5);
+            s.Navigation.NavigateTo("CueForge");
+            s.PumpUi(10);
+            Assert.True(s.Navigation.CanGoBack);
+
+            var cueForgePage = Assert.IsType<CueForgePage>(s.MainVm.CurrentPage);
+            var cueVm = Assert.IsType<CueForgeViewModel>(cueForgePage.DataContext);
+            s.WaitFor(cueVm.LoadTrackAsync("test-hash-cf-altleft", "Alt Left Track", "Test Artist"));
+            s.PumpUi(10);
+
+            cueForgePage.Focus();
+            s.PumpUi(5);
+
+            s.PressKey(Key.Left, KeyModifiers.Alt);
+
+            Assert.Equal(PageType.CueForge, s.MainVm.CurrentPageType);
+        });
+    }
+
+    [Fact]
+    public void AutoMixTransitionEditor_PressingRightAndSpace_NudgesCueAndPreviewsTransition()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("FlowBuilder");
+            s.PumpUi(10);
+
+            var flowPage = Assert.IsType<FlowBuilderPage>(s.MainVm.CurrentPage);
+            var flowView = flowPage.GetVisualDescendants().OfType<FlowBuilderView>().First();
+            var flowVm = Assert.IsType<FlowBuilderViewModel>(flowView.DataContext);
+            flowVm.Tracks.Add(new FlowTrackCardViewModel(new PlaylistTrack { Title = "Track A", Artist = "Artist", BPM = 128 }, () => { }, () => { }, () => { }));
+            flowVm.Tracks.Add(new FlowTrackCardViewModel(new PlaylistTrack { Title = "Track B", Artist = "Artist", BPM = 128 }, () => { }, () => { }, () => { }));
+            flowVm.IsTransitionEditorOpen = true;
+            var mix = flowVm.MixTransitionVm;
+            mix.IsCueEditMode = true;
+            mix.OutgoingEditor.Session.Load(
+                new CueTrackInfo("test-hash-automix-right", "Automix Track", null, 128, 0, 240),
+                Array.Empty<CuePointEntity>());
+            mix.OutgoingEditor.Session.AddCueAtCommand.Execute(16.0).Subscribe();
+            s.PumpUi(10);
+            var cue = Assert.IsType<OrbitCue>(mix.OutgoingEditor.Session.SelectedCue);
+            Assert.Same(mix.OutgoingEditor, mix.ActiveEditor);
+            double beforeTimestamp = cue.Timestamp;
+
+            var editorPanel = flowView.GetVisualDescendants().OfType<FlowTransitionEditorPanel>().First();
+            Assert.True(editorPanel.IsEffectivelyVisible, "Expected FlowTransitionEditorPanel to be visible once tracks and editor are open.");
+            Assert.True(editorPanel.Focus(), "Expected FlowTransitionEditorPanel to accept focus.");
+            s.PumpUi(5);
+
+            s.PressKey(Key.Right);
+            Assert.True(cue.Timestamp > beforeTimestamp, $"Expected Right arrow in Auto-Mix editor to nudge cue (was {beforeTimestamp}, now {cue.Timestamp}).");
+
+            int previewFired = 0;
+            using var sub = mix.TogglePreviewCommand.IsExecuting.Where(x => x).Subscribe(_ => previewFired++);
+            s.MainVm.PlayerViewModel.IsPlaying = true;
+
+            s.PressKey(Key.Space);
+
+            Assert.True(s.MainVm.PlayerViewModel.IsPlaying, "Space inside Auto-Mix transition editor must not toggle the main player.");
+            Assert.True(previewFired > 0, "Space inside Auto-Mix transition editor must trigger TogglePreviewCommand.");
+        });
+    }
+
+    [Fact]
+    public void EditLab_PressingCtrlDAndSpace_DuplicatesClipAndPlaysEditInsteadOfOpeningDownloadsOrMainPlayer()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Provider.GetRequiredService<AppConfig>().LabsEnabled = true;
+            s.Navigation.NavigateTo("EditLab");
+            s.PumpUi(10);
+
+            var editPage = Assert.IsType<EditLabPage>(s.MainVm.CurrentPage);
+            var editVm = Assert.IsType<EditLabViewModel>(editPage.DataContext);
+            s.WaitFor(editVm.NewProjectCommand.Execute().FirstAsync().ToTask());
+
+            var source = new EditSource { TrackHash = "edit-src-1", Title = "Source", Artist = "Artist", Bpm = 128, DurationSeconds = 180 };
+            editVm.Editor.AddSource(source);
+            var lane = editVm.Editor.AddLane("Main");
+            var clip = editVm.Editor.AddClip(source.TrackHash, EditStem.FullMix, 0, lane.Id, lengthBars: 4);
+            editVm.SelectClip(clip.Id);
+            s.PumpUi(5);
+
+            Assert.True(editVm.HasProject);
+            Assert.True(editVm.HasSelectedClip);
+            int clipCountBefore = editVm.Editor.Project.AllClips.Count();
+
+            editPage.Focus();
+            s.PumpUi(5);
+
+            s.PressKey(Key.D, KeyModifiers.Control);
+
+            Assert.Equal(PageType.EditLab, s.MainVm.CurrentPageType);
+            Assert.Equal(clipCountBefore + 1, editVm.Editor.Project.AllClips.Count());
+
+            int editPlayFired = 0;
+            using var sub = editVm.PlayPauseCommand.IsExecuting.Where(x => x).Subscribe(_ => editPlayFired++);
+            s.MainVm.PlayerViewModel.IsPlaying = false;
+
+            s.PressKey(Key.Space);
+
+            Assert.False(s.MainVm.PlayerViewModel.IsPlaying, "Space inside Edit Lab must not toggle the main player.");
+            Assert.True(editPlayFired > 0, "Space inside Edit Lab must invoke EditLabViewModel.PlayPauseCommand.");
+        });
+    }
+
+    [Fact]
+    public void MouseClickedButton_PressingSpace_TogglesPlayerAndDoesNotClickButtonAgain()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("Library");
+            s.PumpUi(10);
+
+            var button = s.Window.GetVisualDescendants().OfType<Button>()
+                .First(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled && b.Bounds.Width > 0 && b.Bounds.Height > 0);
+
+            int clicks = 0;
+            EventHandler<RoutedEventArgs> onClick = (_, _) => clicks++;
+            button.AddHandler(Button.ClickEvent, onClick);
+            try
+            {
+                s.ClickControl(button);
+                Assert.True(button.IsFocused);
+                Assert.DoesNotContain(":focus-visible", button.Classes);
+
+                clicks = 0;
+                s.MainVm.PlayerViewModel.IsPlaying = true;
+                s.PressKey(Key.Space);
+
+                Assert.Equal(0, clicks);
+                Assert.False(s.MainVm.PlayerViewModel.IsPlaying);
+            }
+            finally
+            {
+                button.RemoveHandler(Button.ClickEvent, onClick);
+            }
+        });
+    }
+
+    [Fact]
+    public void KeyboardFocusedButton_PressingSpace_ClicksButtonAndLeavesPlayerAlone()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("Library");
+            s.PumpUi(10);
+
+            var button = s.Window.GetVisualDescendants().OfType<Button>()
+                .First(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled && b.Bounds.Width > 0 && b.Bounds.Height > 0);
+
+            int clicks = 0;
+            EventHandler<RoutedEventArgs> onClick = (_, _) => clicks++;
+            button.AddHandler(Button.ClickEvent, onClick);
+            try
+            {
+                button.Focus(NavigationMethod.Tab);
+                s.PumpUi(5);
+                Assert.True(button.IsFocused);
+                Assert.Contains(":focus-visible", button.Classes);
+
+                s.MainVm.PlayerViewModel.IsPlaying = true;
+                s.PressKey(Key.Space);
+
+                Assert.Equal(1, clicks);
+                Assert.True(s.MainVm.PlayerViewModel.IsPlaying);
+            }
+            finally
+            {
+                button.RemoveHandler(Button.ClickEvent, onClick);
+            }
+        });
+    }
+
+    [Fact]
+    public void CustomProfile_PlayPauseOnP_TogglesPlayerWithPAndNotSpace_AndNotInTextBox()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            var custom = KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault);
+            custom.Bindings.RemoveAll(b => b.Action == KeyboardAction.PlayPause);
+            custom.Bindings.Add(new KeyboardBinding
+            {
+                Key = Key.P,
+                Modifiers = KeyModifiers.None,
+                Deck = 0,
+                Action = KeyboardAction.PlayPause,
+            });
+            s.Mapping.LoadProfile(custom);
+
+            s.Navigation.NavigateTo("Library");
+            s.PumpUi(10);
+
+            s.MainVm.PlayerViewModel.IsPlaying = true;
+            s.PressKey(Key.Space);
+            Assert.True(s.MainVm.PlayerViewModel.IsPlaying, "Space must not toggle Play/Pause when rebound to P.");
+
+            s.PressKey(Key.P);
+            Assert.False(s.MainVm.PlayerViewModel.IsPlaying, "Custom binding P must toggle Play/Pause.");
+
+            s.Navigation.NavigateTo("Search");
+            s.PumpUi(10);
+            var textBox = s.Window.GetVisualDescendants().OfType<TextBox>().First(tb => tb.IsVisible);
+            textBox.Focus();
+            s.PumpUi(5);
+
+            s.MainVm.PlayerViewModel.IsPlaying = true;
+            s.PressKey(Key.P);
+            Assert.True(s.MainVm.PlayerViewModel.IsPlaying, "Custom binding P must not trigger while typing in a TextBox.");
+        });
+    }
+
+    [Fact]
+    public void CueForge_MouseClickedButton_PressingSpace_TogglesCueForgeAndDoesNotClickButtonAgain()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("CueForge");
+            s.PumpUi(10);
+
+            var cueForgePage = Assert.IsType<CueForgePage>(s.MainVm.CurrentPage);
+            var cueVm = Assert.IsType<CueForgeViewModel>(cueForgePage.DataContext);
+            s.WaitFor(cueVm.LoadTrackAsync("test-hash-cf-btn", "Button Track", "Test Artist"));
+            s.PumpUi(10);
+
+            var button = cueForgePage.GetVisualDescendants().OfType<Button>()
+                .First(b => b is global::Avalonia.Controls.Primitives.ToggleButton
+                    && b.IsEffectivelyVisible && b.IsEffectivelyEnabled);
+
+            int clicks = 0;
+            EventHandler<RoutedEventArgs> onClick = (_, _) => clicks++;
+            button.AddHandler(Button.ClickEvent, onClick);
+            try
+            {
+                s.ClickControl(button);
+                Assert.True(button.IsFocused);
+                Assert.DoesNotContain(":focus-visible", button.Classes);
+
+                clicks = 0;
+                int cueForgePlayPauseCount = 0;
+                using var sub = cueVm.PlayPauseCommand.Subscribe(_ => cueForgePlayPauseCount++);
+                s.MainVm.PlayerViewModel.IsPlaying = true;
+
+                s.PressKey(Key.Space);
+
+                Assert.Equal(0, clicks);
+                Assert.Equal(1, cueForgePlayPauseCount);
+                Assert.True(s.MainVm.PlayerViewModel.IsPlaying, "Space in Cue Forge after mouse-clicking a button must leave the main player alone.");
+            }
+            finally
+            {
+                button.RemoveHandler(Button.ClickEvent, onClick);
+            }
+        });
+    }
+
+    [Fact]
+    public void Library_WithTrackListFocused_PressingSpace_TogglesMainPlayer()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            s.Navigation.NavigateTo("Library");
+            s.PumpUi(10);
+
+            var surface = s.Window.GetVisualDescendants().OfType<Control>()
+                .FirstOrDefault(c => c is VirtualGrid or LibraryPlaylistTrackSurface && c.IsEffectivelyVisible);
+            Assert.NotNull(surface);
+            surface.Focus();
+            s.PumpUi(5);
+
+            s.MainVm.PlayerViewModel.IsPlaying = true;
+            s.PressKey(Key.Space);
+
+            Assert.False(s.MainVm.PlayerViewModel.IsPlaying, "Plain Space in Library track list must bubble to toggle main player.");
+        });
+    }
+
+    [Fact]
+    public void SettingsAndCtrlF1Overlay_ShowAllFinalWindowShortcuts()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+
+            var expected = new[]
+            {
+                KeyboardAction.PlayPause,
+                KeyboardAction.SeekBackward,
+                KeyboardAction.SeekForward,
+                KeyboardAction.SearchFocus,
+                KeyboardAction.NavigateHome,
+                KeyboardAction.NavigateSearch,
+                KeyboardAction.NavigateLibrary,
+                KeyboardAction.NavigateDownloads,
+                KeyboardAction.NavigateSettings,
+                KeyboardAction.NavigateBack,
+                KeyboardAction.NavigateForward,
+                KeyboardAction.TogglePlayer,
+                KeyboardAction.ToggleNavigation,
+                KeyboardAction.ToggleTheaterMode,
+                KeyboardAction.ToggleTopBar,
+                KeyboardAction.TogglePerformanceOverlay,
+                KeyboardAction.SendFeedback,
+                KeyboardAction.ShowKeyboardOverlay,
+            };
+
+            using var settingsVm = new KeyboardMappingsViewModel(
+                s.Mapping,
+                telemetry: null,
+                NullLogger<KeyboardMappingsViewModel>.Instance);
+
+            foreach (var action in expected)
+            {
+                var row = Assert.Single(settingsVm.Bindings, b => b.Action == action);
+                Assert.NotNull(row.Binding);
+            }
+
+            s.MainVm.KeyboardOverlay.Toggle(s.Mapping);
+            var overlayLabels = s.MainVm.KeyboardOverlay.Groups
+                .SelectMany(g => g.Bindings)
+                .Select(b => b.Action)
+                .ToHashSet(StringComparer.Ordinal);
+
+            Assert.Contains("Play / Pause", overlayLabels);
+            Assert.Contains("Seek Back 10s", overlayLabels);
+            Assert.Contains("Seek Forward 10s", overlayLabels);
+            Assert.Contains("Go Back", overlayLabels);
+            Assert.Contains("Go Forward", overlayLabels);
+            Assert.Contains("Toggle Player Panel", overlayLabels);
+            Assert.Contains("Toggle Sidebar", overlayLabels);
+            Assert.Contains("Theater Mode", overlayLabels);
+            Assert.Contains("Toggle Top Bar", overlayLabels);
+            Assert.Contains("Performance Overlay", overlayLabels);
+            Assert.Contains("Send Feedback", overlayLabels);
+            Assert.Contains("Show Keyboard Overlay", overlayLabels);
         });
     }
 }

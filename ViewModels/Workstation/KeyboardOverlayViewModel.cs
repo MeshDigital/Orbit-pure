@@ -94,10 +94,11 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
     {
         ActionCategory.Playback => 0,
         ActionCategory.Global   => 1,
-        ActionCategory.Deck     => 2,
-        ActionCategory.Mixer    => 3,
-        ActionCategory.Browser  => 4,
-        ActionCategory.FX       => 5,
+        ActionCategory.Window   => 2,
+        ActionCategory.Deck     => 3,
+        ActionCategory.Mixer    => 4,
+        ActionCategory.Browser  => 5,
+        ActionCategory.FX       => 6,
         _                       => 99
     };
 
@@ -109,6 +110,7 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
         ActionCategory.Browser  => "Browser & Library",
         ActionCategory.FX       => "FX",
         ActionCategory.Global   => "Navigation",
+        ActionCategory.Window   => "Window",
         _                       => cat.ToString()
     };
 
@@ -119,6 +121,8 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
     internal static string FormatAction(KeyboardAction action) => action switch
     {
         KeyboardAction.PlayPause        => "Play / Pause",
+        KeyboardAction.SeekBackward     => "Seek Back 10s",
+        KeyboardAction.SeekForward      => "Seek Forward 10s",
         KeyboardAction.LoopIn           => "Loop In",
         KeyboardAction.LoopOut          => "Loop Out",
         KeyboardAction.LoopExit         => "Loop Exit",
@@ -144,6 +148,14 @@ public sealed class KeyboardOverlayViewModel : INotifyPropertyChanged
         KeyboardAction.NavigateLibrary     => "Go to Library",
         KeyboardAction.NavigateDownloads   => "Go to Downloads",
         KeyboardAction.NavigateSettings    => "Go to Settings",
+        KeyboardAction.NavigateBack        => "Go Back",
+        KeyboardAction.NavigateForward     => "Go Forward",
+        KeyboardAction.TogglePlayer        => "Toggle Player Panel",
+        KeyboardAction.ToggleNavigation    => "Toggle Sidebar",
+        KeyboardAction.ToggleTheaterMode   => "Theater Mode",
+        KeyboardAction.ToggleTopBar        => "Toggle Top Bar",
+        KeyboardAction.TogglePerformanceOverlay => "Performance Overlay",
+        KeyboardAction.SendFeedback        => "Send Feedback",
         KeyboardAction.PitchBendUp      => "Pitch Bend +",
         KeyboardAction.PitchBendDown    => "Pitch Bend −",
         KeyboardAction.TempoUpSmall     => "Tempo +0.1%",

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SLSKDONET.ViewModels;
 
 namespace SLSKDONET.Views.Avalonia;
@@ -184,6 +185,9 @@ public partial class ExpandedPlayerView : UserControl
                 Execute(_vm.ToggleExpandedPlayerCommand);
                 break;
             case Key.Space:
+                var focusedBtn = (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Button)
+                    ?? (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true);
+                if (focusedBtn != null && focusedBtn.Classes.Contains(":focus-visible")) return;
                 Execute(_vm.TogglePlayPauseCommand);
                 break;
             case Key.Left:

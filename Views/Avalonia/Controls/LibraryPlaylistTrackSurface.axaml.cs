@@ -245,7 +245,7 @@ public partial class LibraryPlaylistTrackSurface : UserControl
                 ExecuteLeadTrackPrimaryAction(vm);
                 e.Handled = true;
                 return;
-            case Key.Space:
+            case Key.Space when e.KeyModifiers.HasFlag(KeyModifiers.Control):
                 ExecuteFocusedSpaceAction(vm, e.KeyModifiers);
                 e.Handled = true;
                 return;

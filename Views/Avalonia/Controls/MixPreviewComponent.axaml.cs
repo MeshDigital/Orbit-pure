@@ -31,17 +31,32 @@ namespace SLSKDONET.Views.Avalonia.Controls
 
         private void OnPointerPressedTunnel(object? sender, PointerPressedEventArgs e)
         {
-            if (e.Source is TextBox || IsInside<ComboBox>(e.Source) || IsInside<TextBox>(e.Source)) return;
-            if (DataContext is MixTransitionViewModel { IsCueEditMode: true }) Focus();
+            if (IsInside<TextBox>(e.Source) || IsInside<ComboBox>(e.Source) || IsInside<NumericUpDown>(e.Source)
+                || IsInside<Button>(e.Source) || IsInside<Slider>(e.Source))
+                return;
+            if (DataContext is MixTransitionViewModel) Focus();
         }
 
         private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
         {
+            if (IsInside<TextBox>(e.Source) || IsInside<ComboBox>(e.Source) || IsInside<NumericUpDown>(e.Source)) return;
+
+            if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None && DataContext is MixTransitionViewModel spaceMix)
+            {
+                var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+                var btn = (focused as Button) ?? (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true);
+                if (btn != null && btn.Classes.Contains(":focus-visible")) return;
+
+                if (!spaceMix.StopCuePrelisten())
+                    spaceMix.TogglePreviewCommand.Execute().Subscribe(_ => { }, _ => { });
+                e.Handled = true;
+                return;
+            }
+
             // D = drop where you're listening (numbered by position), 1 / 2 = Drop 1 / Drop 2.
             if (e.Key is (Key.D or Key.D1 or Key.D2 or Key.NumPad1 or Key.NumPad2) && e.KeyModifiers == KeyModifiers.None)
             {
                 if (DataContext is not MixTransitionViewModel { IsCueEditMode: true } mix) return;
-                if (IsInside<TextBox>(e.Source) || IsInside<ComboBox>(e.Source)) return;
                 string key = e.Key switch { Key.D1 or Key.NumPad1 => "1", Key.D2 or Key.NumPad2 => "2", _ => "d" };
                 mix.DropKeyCommand.Execute(key).Subscribe();
                 e.Handled = true;
@@ -49,8 +64,6 @@ namespace SLSKDONET.Views.Avalonia.Controls
             }
             if (e.Key is not (Key.Left or Key.Right)) return;
             if (DataContext is not MixTransitionViewModel { IsCueEditMode: true } vm || vm.ActiveEditor?.Session.SelectedCue == null) return;
-            // Typing in the cue name box or an open dropdown keeps its own arrow behaviour.
-            if (IsInside<TextBox>(e.Source) || IsInside<ComboBox>(e.Source)) return;
 
             string sign = e.Key == Key.Left ? "-" : "+";
             string unit = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? "fine"

@@ -104,7 +104,6 @@
     </UserControl.Styles>
 
     <UserControl.KeyBindings>
-        <KeyBinding Gesture="Ctrl+D1" Command="{Binding SwitchWorkspaceCommand}" CommandParameter="{x:Static vm:ActiveWorkspace.Selector}"/>
         <KeyBinding Gesture="Escape" Command="{Binding SmartEscapeCommand}"/>
         <KeyBinding Gesture="Ctrl+Alt+N" Command="{Binding ToggleNavigationCommand}"/>
         <!-- These must match the InputGesture text on the Library menu items below -->
