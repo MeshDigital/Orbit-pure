@@ -48,9 +48,9 @@ public sealed class UnfindableTrackViewModel : ReactiveObject, IHubRowDisplay
     // means "track title only," while the shared row contract expects the full display title.
     string IHubRowDisplay.Title => DisplayName;
     public string StatusLabel => "On hold";
-    public string StatusDetail => $"Background search gave up after {SearchRetryCount} attempt(s). Retry puts it back in the queue.";
+    public string StatusDetail => $"Background search gave up after {SLSKDONET.Utils.CountFormat.Of(SearchRetryCount, "attempt")}. Retry puts it back in the queue.";
     public string RowActivity => $"Searched {SearchRetryCount} times · for {PlaylistTitle}";
-    public string StatusText => $"{SearchRetryCount} attempt(s) — background search gave up in {PlaylistTitle}";
+    public string StatusText => $"{SLSKDONET.Utils.CountFormat.Of(SearchRetryCount, "attempt")} — background search gave up in {PlaylistTitle}";
     public bool IsToneWarning => true;
     public bool IsToneError => false;
     public ICommand? PrimaryAction => RetryCommand;

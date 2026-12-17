@@ -344,7 +344,7 @@ public sealed class PlaylistDiscoveryViewModel : ReactiveObject, IDisposable
         if (batch.Count == 0 || !HasPlaylist) return;
         var ok = await QueueCoreAsync(batch);
         _eventBus.Publish(new NotificationEvent("Queued for download — first in line",
-            $"{ok} suggestion(s) added to \"{PlaylistTitle}\" and queued for Soulseek search.", NotificationType.Success)
+            $"{SLSKDONET.Utils.CountFormat.Of(ok, "suggestion")} added to \"{PlaylistTitle}\" and queued for Soulseek search.", NotificationType.Success)
         { OpenPage = "Projects" });
     }
 

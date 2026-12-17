@@ -370,7 +370,7 @@
                                                                 <MenuItem Header="Serato crate…"
                                                                           Command="{ReflectionBinding $parent[UserControl].DataContext.ExportPlaylistSeratoCommand}"
                                                                           CommandParameter="{Binding Card.Model}"
-                                                                          ToolTip.Tip="Writes Serato DJ .crate file(s) grouped by drive (requires Serato DJ closed)"/>
+                                                                          ToolTip.Tip="Writes Serato DJ .crate files grouped by drive (requires Serato DJ closed)"/>
                                                                 <Separator/>
                                                                 <MenuItem Header="M3U8 playlist…"
                                                                           Command="{ReflectionBinding $parent[UserControl].DataContext.ExportPlaylistM3uCommand}"

@@ -279,8 +279,8 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         }
 
         string summary = mode == Engine.Analysis.CueDetr.CueSourceMode.AiOnly
-            ? $"{done} track(s): {cues} CUE-DETR cue(s), shown in cyan as \"AI n\"."
-            : $"{done} track(s): {agreed} ORBIT cue(s) marked ✓AI where CUE-DETR agrees; CUE-DETR's other points added as cyan \"AI\" cues ({ai} AI points in total).";
+            ? $"{SLSKDONET.Utils.CountFormat.Of(done, "track")}: {SLSKDONET.Utils.CountFormat.Of(cues, "CUE-DETR cue", "CUE-DETR cues")}, shown in cyan as \"AI n\"."
+            : $"{SLSKDONET.Utils.CountFormat.Of(done, "track")}: {SLSKDONET.Utils.CountFormat.Of(agreed, "ORBIT cue", "ORBIT cues")} marked ✓AI where CUE-DETR agrees; CUE-DETR's other points added as cyan \"AI\" cues ({SLSKDONET.Utils.CountFormat.N(ai)} AI points in total).";
         if (problems.Count > 0) summary += $" Skipped {problems.Count}: {string.Join("; ", problems.Take(3))}";
         _notificationService.Show("CUE-DETR", summary, problems.Count == 0 ? Views.NotificationType.Success : Views.NotificationType.Warning);
     }
@@ -336,7 +336,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
 
         if (mode == Services.Integrations.Serato.SeratoWriteMode.Replace && !await _dialogService.ConfirmAsync(
                 "Replace Serato cues",
-                $"Replace all hot cues and saved loops in {targets.Count} file(s) with ORBIT's cues? Cues you set in Serato for these tracks will be lost. Track colour and BPM lock are kept.",
+                $"Replace all hot cues and saved loops in {SLSKDONET.Utils.CountFormat.Of(targets.Count, "file")} with ORBIT's cues? Cues you set in Serato for these tracks will be lost. Track colour and BPM lock are kept.",
                 "Replace", "Cancel"))
             return;
 
@@ -361,7 +361,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             await _bulkCoordinator.RunOperationAsync(targets, WriteOne, "Write Serato Cues");
         }
 
-        var message = $"Wrote {cues} cue(s) to {files} file(s)." + (problems.Count > 0 ? $" Skipped {problems.Count}: {string.Join("; ", problems.Take(3))}" : "");
+        var message = $"Wrote {SLSKDONET.Utils.CountFormat.Of(cues, "cue")} to {SLSKDONET.Utils.CountFormat.Of(files, "file")}." + (problems.Count > 0 ? $" Skipped {SLSKDONET.Utils.CountFormat.N(problems.Count)}: {string.Join("; ", problems.Take(3))}" : "");
         _notificationService.Show("Serato cues", message, problems.Count == 0 ? Views.NotificationType.Success : Views.NotificationType.Warning);
     }
 

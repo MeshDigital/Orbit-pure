@@ -834,7 +834,7 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
 
                 StatusMessage = count == 0
                     ? "No bridge candidates found between these tracks."
-                    : $"Found {count} bridge candidate(s)";
+                    : $"Found {SLSKDONET.Utils.CountFormat.Of(count, "bridge candidate", "bridge candidates")}";
             });
         }
         catch (Exception ex)

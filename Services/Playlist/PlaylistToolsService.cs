@@ -130,7 +130,7 @@ public static class PlaylistToolsService
                 ? t.BPM.Value.ToString("F2", NumFormat.Culture)
                 : string.Empty;
             var duration = t.CanonicalDuration.HasValue && t.CanonicalDuration.Value > 0
-                ? TimeSpan.FromMilliseconds(t.CanonicalDuration.Value).ToString(@"m\:ss", CultureInfo.InvariantCulture)
+                ? NumFormat.DurationMs(t.CanonicalDuration.Value)
                 : string.Empty;
             var bitrate = t.Bitrate.HasValue && t.Bitrate.Value > 0 ? t.Bitrate.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
 

@@ -201,7 +201,7 @@ public record UnidentifiedCleanupResult(
 {
     public bool HasErrors => Errors.Count > 0;
     public string Summary =>
-        $"Removed {TracksRemoved} unidentified track(s) — {FilesDeleted} file(s) deleted, " +
-        $"{PlaylistRowsRemoved} playlist row(s) cleared" +
-        (HasErrors ? $", {Errors.Count} error(s)" : string.Empty);
+        $"Removed {SLSKDONET.Utils.CountFormat.Of(TracksRemoved, "unidentified track", "unidentified tracks")} — {SLSKDONET.Utils.CountFormat.Of(FilesDeleted, "file")} deleted, " +
+        $"{SLSKDONET.Utils.CountFormat.Of(PlaylistRowsRemoved, "playlist row", "playlist rows")} cleared" +
+        (HasErrors ? $", {SLSKDONET.Utils.CountFormat.Of(Errors.Count, "error")}" : string.Empty);
 }

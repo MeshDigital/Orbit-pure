@@ -420,7 +420,7 @@ public sealed partial class WorkstationViewModel
 
         AnalysisStatusText = candidates.Count == 0
             ? "No incomplete tracks are currently eligible for reanalysis queueing."
-            : $"Queued {candidates.Count} incomplete track(s) for full reanalysis.";
+            : $"Queued {SLSKDONET.Utils.CountFormat.Of(candidates.Count, "incomplete track", "incomplete tracks")} for full reanalysis.";
     }
 
     private async Task ExportRekordboxAsync()
@@ -469,8 +469,8 @@ public sealed partial class WorkstationViewModel
                 var remainder = integrity.Blockers.Count > 8
                     ? $"{Environment.NewLine}• …and {integrity.Blockers.Count - 8} more."
                     : string.Empty;
-                var message = $"{integrity.Blockers.Count} integrity issue(s) would lose or corrupt saved preparation data.{Environment.NewLine}{Environment.NewLine}{details}{remainder}{Environment.NewLine}{Environment.NewLine}Nothing was exported. Repair the listed tracks in the Prep Playlist and try again.";
-                AnalysisStatusText = $"Rekordbox export blocked: {integrity.Blockers.Count} grid, cue, or file integrity issue(s).";
+                var message = $"{SLSKDONET.Utils.CountFormat.Of(integrity.Blockers.Count, "integrity issue", "integrity issues")} would lose or corrupt saved preparation data.{Environment.NewLine}{Environment.NewLine}{details}{remainder}{Environment.NewLine}{Environment.NewLine}Nothing was exported. Repair the listed tracks in the Prep Playlist and try again.";
+                AnalysisStatusText = $"Rekordbox export blocked: {SLSKDONET.Utils.CountFormat.Of(integrity.Blockers.Count, "grid, cue, or file integrity issue", "grid, cue, or file integrity issues")}.";
                 if (_dialogService != null)
                     await _dialogService.ShowAlertAsync("Rekordbox export blocked", message);
                 return;
@@ -487,7 +487,7 @@ public sealed partial class WorkstationViewModel
                 WorkstationTrackEligibilityIssue.MissingAnalysis);
             var warningDetails = integrity.Warnings.Count == 0
                 ? "No export warnings."
-                : $"{integrity.Warnings.Count} explicit export warning(s):{Environment.NewLine}" +
+                : $"{SLSKDONET.Utils.CountFormat.Of(integrity.Warnings.Count, "explicit export warning", "explicit export warnings")}:{Environment.NewLine}" +
                   string.Join(Environment.NewLine, integrity.Warnings.Take(4).Select(warning => $"• {warning}")) +
                   (integrity.Warnings.Count > 4 ? $"{Environment.NewLine}• …and {integrity.Warnings.Count - 4} more." : string.Empty);
             var confirmation = $"Playlist: {playlist.SourceTitle}{Environment.NewLine}" +
@@ -508,7 +508,7 @@ public sealed partial class WorkstationViewModel
 
             AnalysisStatusText = integrity.Warnings.Count == 0
                 ? $"Rekordbox XML exported and verified → {outputPath}"
-                : $"Rekordbox XML exported with {integrity.Warnings.Count} acknowledged warning(s) → {outputPath}";
+                : $"Rekordbox XML exported with {SLSKDONET.Utils.CountFormat.Of(integrity.Warnings.Count, "acknowledged warning", "acknowledged warnings")} → {outputPath}";
         }
         catch (SLSKDONET.Services.Export.RekordboxExportIntegrityException ex)
         {

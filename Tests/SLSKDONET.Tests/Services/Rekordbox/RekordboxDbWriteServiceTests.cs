@@ -269,7 +269,7 @@ public sealed class RekordboxDbWriteServiceTests : IDisposable
         Assert.Equal("Neuro the funk up", report.PlaylistName);
         Assert.True(report.PlaylistCreated);
         Assert.Equal(2, report.PlaylistTracksAdded); // TrackA + TrackB are in djmdContent; TrackC is not
-        Assert.Contains("created playlist 'Neuro the funk up' (+2 track(s))", report.Message);
+        Assert.Contains("created playlist 'Neuro the funk up' (+2 tracks)", report.Message);
 
         using var c = Open();
         Assert.Equal(1L, Scalar(c, "SELECT count(*) FROM djmdPlaylist WHERE Name = 'Neuro the funk up' AND rb_local_deleted = 0"));
@@ -298,7 +298,7 @@ public sealed class RekordboxDbWriteServiceTests : IDisposable
         Assert.True(report.Success, report.Message);
         Assert.False(report.PlaylistCreated);
         Assert.Equal(1, report.PlaylistTracksAdded); // only TrackB was missing!
-        Assert.Contains("added 1 missing track(s) to playlist 'Neuro the funk up'", report.Message);
+        Assert.Contains("added 1 missing track to playlist 'Neuro the funk up'", report.Message);
 
         using var verify = Open();
         Assert.Equal(2L, Scalar(verify, "SELECT count(*) FROM djmdSongPlaylist WHERE PlaylistID = 'pl-1' AND rb_local_deleted = 0"));

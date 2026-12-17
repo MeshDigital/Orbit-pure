@@ -210,9 +210,9 @@ public record DurationBackfillResult(int Checked, int Fixed, int Failed, int Met
     public string Summary =>
         TotalFixed == 0
             ? "All tracks already have known duration, bitrate and format."
-            : $"Backfilled duration for {Fixed} of {Checked} track(s) checked" +
-              (Failed > 0 ? $" ({Failed} skipped — file missing or unreadable)" : "") +
-              (MetadataSynced > 0 ? $"; synced bitrate/format for {MetadataSynced} playlist track(s)" : "") +
-              (DurationSynced > 0 ? $"; synced duration for {DurationSynced} playlist track(s) from already-known library data" : "") +
+            : $"Backfilled duration for {SLSKDONET.Utils.CountFormat.N(Fixed)} of {SLSKDONET.Utils.CountFormat.Of(Checked, "track")} checked" +
+              (Failed > 0 ? $" ({SLSKDONET.Utils.CountFormat.N(Failed)} skipped — file missing or unreadable)" : "") +
+              (MetadataSynced > 0 ? $"; synced bitrate/format for {SLSKDONET.Utils.CountFormat.Of(MetadataSynced, "playlist track", "playlist tracks")}" : "") +
+              (DurationSynced > 0 ? $"; synced duration for {SLSKDONET.Utils.CountFormat.Of(DurationSynced, "playlist track", "playlist tracks")} from already-known library data" : "") +
               ".";
 }

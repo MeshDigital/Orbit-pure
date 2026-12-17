@@ -221,7 +221,7 @@ public class AnalysisTrackItem : ReactiveObject
             if (ago.TotalMinutes < 2)  return "Just now";
             if (ago.TotalHours   < 1)  return $"{(int)ago.TotalMinutes} min ago";
             if (ago.TotalDays    < 1)  return $"{(int)ago.TotalHours} hr ago";
-            if (ago.TotalDays    < 7)  return $"{(int)ago.TotalDays} day(s) ago";
+            if (ago.TotalDays    < 7)  return $"{SLSKDONET.Utils.CountFormat.Of((int)ago.TotalDays, "day")} ago";
             return LastAnalyzedAt.Value.ToString("yyyy-MM-dd");
         }
     }

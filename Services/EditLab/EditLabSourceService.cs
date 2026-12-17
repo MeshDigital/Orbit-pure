@@ -22,7 +22,7 @@ public sealed record EditLibraryHit(string Hash, string Title, string Artist, st
     {
         Bpm is > 0 ? Bpm.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : null,
         string.IsNullOrWhiteSpace(Key) ? null : Key,
-        DurationSeconds is > 0 ? TimeSpan.FromSeconds(DurationSeconds.Value).ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture) : null,
+        DurationSeconds is > 0 ? SLSKDONET.Utils.NumFormat.Duration(DurationSeconds.Value) : null,
     }.Where(s => s != null));
 }
 

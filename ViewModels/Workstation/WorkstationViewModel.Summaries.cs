@@ -317,11 +317,8 @@ public sealed partial class WorkstationViewModel
         SnapGuideLabel = string.Empty;
     }
 
-    private static string FormatTick(double seconds)
-    {
-        var s = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        return $"{(int)s.TotalMinutes}:{s.Seconds:00}";
-    }
+    private static string FormatTick(double seconds) =>
+        SLSKDONET.Utils.NumFormat.Duration(Math.Max(0, seconds));
 
     private void RaiseTimelineTickLabels()
     {

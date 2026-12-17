@@ -120,9 +120,47 @@ public static class NumFormat
             : ((int)duration.TotalMinutes).ToString(Culture) + ":" + duration.Seconds.ToString("00", Culture);
     }
 
+    /// <summary>Nullable clock duration, or <paramref name="missing"/> when null.</summary>
+    public static string Duration(TimeSpan? duration, string missing = "—") =>
+        duration.HasValue ? Duration(duration.Value) : missing;
+
     /// <summary>A clock duration from seconds: Duration(187) = "3:07".</summary>
     public static string Duration(double seconds) =>
         double.IsNaN(seconds) || double.IsInfinity(seconds) ? "0:00" : Duration(TimeSpan.FromSeconds(seconds));
+
+    /// <summary>Nullable clock duration from seconds, or <paramref name="missing"/> when null/invalid.</summary>
+    public static string Duration(double? seconds, string missing = "—") =>
+        seconds is { } s && !double.IsNaN(s) && !double.IsInfinity(s) ? Duration(s) : missing;
+
+    /// <summary>A clock duration from milliseconds: DurationMs(187_000) = "3:07".</summary>
+    public static string DurationMs(double milliseconds) =>
+        double.IsNaN(milliseconds) || double.IsInfinity(milliseconds) ? "0:00" : Duration(milliseconds / 1000.0);
+
+    /// <summary>Nullable clock duration from milliseconds, or <paramref name="missing"/> when null/invalid.</summary>
+    public static string DurationMs(double? milliseconds, string missing = "—") =>
+        milliseconds is { } ms && !double.IsNaN(ms) && !double.IsInfinity(ms) ? Duration(ms / 1000.0) : missing;
+
+    /// <summary>A cue position with centiseconds: "5:00.00" or "1:12:00.00" (clamped at 0:00.00).</summary>
+    public static string CuePosition(double seconds)
+    {
+        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
+            seconds = 0;
+
+        var totalCentis = (long)Math.Round(seconds * 100.0, MidpointRounding.AwayFromZero);
+        var centis = totalCentis % 100;
+        var totalSeconds = totalCentis / 100;
+        var secs = totalSeconds % 60;
+        var totalMinutes = totalSeconds / 60;
+        var mins = totalMinutes % 60;
+        var hours = totalMinutes / 60;
+
+        return hours >= 1
+            ? string.Create(Culture, $"{hours}:{mins:00}:{secs:00}.{centis:00}")
+            : string.Create(Culture, $"{totalMinutes}:{secs:00}.{centis:00}");
+    }
+
+    /// <summary>A cue position with centiseconds from a <see cref="TimeSpan"/>.</summary>
+    public static string CuePosition(TimeSpan position) => CuePosition(position.TotalSeconds);
 
     // ── Parsing ────────────────────────────────────────────────────────────────────────────
 

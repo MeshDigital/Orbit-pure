@@ -1086,7 +1086,7 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
             $"{result.DisplayName} | {result.RawResult.FileFormat} | {result.BitRate} kbps | {result.User}");
 
         await _clipboardService.SetTextAsync(string.Join(Environment.NewLine, lines));
-        StatusText = $"Copied metadata for {resultsToCopy.Count} item(s).";
+        StatusText = $"Copied metadata for {SLSKDONET.Utils.CountFormat.Of(resultsToCopy.Count, "item")}.";
     }
 
     private void ExecuteCancelSearch()
@@ -1480,7 +1480,7 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         if (!string.Equals(sanitized, SearchQuery, StringComparison.Ordinal))
         {
             SearchQuery = sanitized;
-            StatusText = "Search query updated: removed server-excluded phrase(s).";
+            StatusText = "Search query updated: removed server-excluded phrases.";
         }
     }
 

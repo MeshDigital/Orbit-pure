@@ -366,7 +366,7 @@ public sealed class FoldersStepViewModel : SetupStepViewModel
     public override string SummaryDetail => Status switch
     {
         SetupStepStatus.Configured => $"Downloads to {DownloadDirectory.Trim()}"
-                                      + (LibraryFolders.Count > 0 ? $" · {LibraryFolders.Count} library folder(s)" : string.Empty)
+                                      + (LibraryFolders.Count > 0 ? $" · {SLSKDONET.Utils.CountFormat.Of(LibraryFolders.Count, "library folder", "library folders")}" : string.Empty)
                                       + (ShareOnSoulseek ? " · sharing on" : " · sharing off"),
         SetupStepStatus.Skipped => "Skipped · downloads go to " + (_settings.ChosenDownloadDirectory ?? AppConfigFallbackDisplay),
         _ => "Not changed",

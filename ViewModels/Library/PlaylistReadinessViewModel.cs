@@ -142,7 +142,7 @@ public sealed class PlaylistReadinessViewModel : INotifyPropertyChanged
             if (HasError) return $"Could not check mix readiness: {ErrorMessage}";
             if (TotalCount == 0) return "No local tracks downloaded in this playlist yet.";
             if (AllReady) return $"All {TotalCount} local tracks have BPM, beat grid, cues, and loudness.";
-            return $"{TotalCount - ReadyCount} of {TotalCount} track(s) still need prep — click to view or run Prep for Mix.";
+            return $"{SLSKDONET.Utils.CountFormat.N(TotalCount - ReadyCount)} of {SLSKDONET.Utils.CountFormat.Of(TotalCount, "track")} still need prep — click to view or run Prep for Mix.";
         }
     }
 

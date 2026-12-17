@@ -323,7 +323,7 @@ public sealed class RekordboxDbWriteService
         bool allOk = mismatches.Count == 0 && xmlError == null;
         string finalMessage = report.Message + xmlNote;
         if (mismatches.Count > 0)
-            finalMessage += $" But {mismatches.Count} track(s) didn't read back as planned — restore the backup from Settings → Advanced if Rekordbox looks wrong.";
+            finalMessage += $" But {SLSKDONET.Utils.CountFormat.Of(mismatches.Count, "track")} didn't read back as planned — restore the backup from Settings → Advanced if Rekordbox looks wrong.";
         if (xmlError != null)
             finalMessage += " Warning: " + xmlError;
 
@@ -456,10 +456,10 @@ public sealed class RekordboxDbWriteService
 
         int cuesShifted = repointed.Sum(x => x.CuesShifted);
         string verb = dryRun ? "Would re-point" : "Re-pointed";
-        string cueNote = cuesShifted > 0 ? $" and shifted {cuesShifted} cue(s)" : "";
-        string missingNote = missing.Count > 0 ? $" ({missing.Count} not in Rekordbox)" : "";
+        string cueNote = cuesShifted > 0 ? $" and shifted {SLSKDONET.Utils.CountFormat.Of(cuesShifted, "cue")}" : "";
+        string missingNote = missing.Count > 0 ? $" ({SLSKDONET.Utils.CountFormat.N(missing.Count)} not in Rekordbox)" : "";
         string msg = repointed.Count > 0
-            ? $"{verb} {repointed.Count} track(s) in Rekordbox{cueNote}{missingNote}."
+            ? $"{verb} {SLSKDONET.Utils.CountFormat.Of(repointed.Count, "track")} in Rekordbox{cueNote}{missingNote}."
             : $"None of the replaced tracks were found in Rekordbox{missingNote}.";
 
         return new RekordboxRepointReport(true, msg, dryRun, repointed, missing, ambiguous, invalid, backupFolder);
@@ -553,12 +553,12 @@ public sealed class RekordboxDbWriteService
         {
             if (playlistCreated)
                 playlistNote = dryRun
-                    ? $"; would create playlist '{playlistName}' (+{playlistAdded} track(s))"
-                    : $"; created playlist '{playlistName}' (+{playlistAdded} track(s))";
+                    ? $"; would create playlist '{playlistName}' (+{SLSKDONET.Utils.CountFormat.Of(playlistAdded, "track")})"
+                    : $"; created playlist '{playlistName}' (+{SLSKDONET.Utils.CountFormat.Of(playlistAdded, "track")})";
             else if (playlistAdded > 0)
                 playlistNote = dryRun
-                    ? $"; would add {playlistAdded} missing track(s) to playlist '{playlistName}'"
-                    : $"; added {playlistAdded} missing track(s) to playlist '{playlistName}'";
+                    ? $"; would add {SLSKDONET.Utils.CountFormat.Of(playlistAdded, "missing track", "missing tracks")} to playlist '{playlistName}'"
+                    : $"; added {SLSKDONET.Utils.CountFormat.Of(playlistAdded, "missing track", "missing tracks")} to playlist '{playlistName}'";
             else
                 playlistNote = $"; playlist '{playlistName}' is already up to date";
 
@@ -573,12 +573,12 @@ public sealed class RekordboxDbWriteService
                 }
             }
         }
-        string message = $"{verb} {SLSKDONET.Utils.CountFormat.N(cues)} cue(s) to {written.Count} track(s)"
-            + (removed > 0 ? $", replacing {SLSKDONET.Utils.CountFormat.N(removed)} Rekordbox cue(s)" : "")
+        string message = $"{verb} {SLSKDONET.Utils.CountFormat.Of(cues, "cue")} to {SLSKDONET.Utils.CountFormat.Of(written.Count, "track")}"
+            + (removed > 0 ? $", replacing {SLSKDONET.Utils.CountFormat.Of(removed, "Rekordbox cue", "Rekordbox cues")}" : "")
             + playlistNote
-            + (skipped.Count > 0 ? $"; {skipped.Count} track(s) skipped (they already have cues in Rekordbox)" : "")
-            + (missing.Count > 0 ? $"; {missing.Count} track(s) aren't in your Rekordbox collection" : "")
-            + (invalid.Count > 0 ? $"; {invalid.Count} track(s) had cues Rekordbox can't take" : "")
+            + (skipped.Count > 0 ? $"; {SLSKDONET.Utils.CountFormat.Of(skipped.Count, "track")} skipped ({(skipped.Count == 1 ? "it already has" : "they already have")} cues in Rekordbox)" : "")
+            + (missing.Count > 0 ? $"; {SLSKDONET.Utils.CountFormat.Of(missing.Count, "track")} {(missing.Count == 1 ? "isn't" : "aren't")} in your Rekordbox collection" : "")
+            + (invalid.Count > 0 ? $"; {SLSKDONET.Utils.CountFormat.Of(invalid.Count, "track")} had cues Rekordbox can't take" : "")
             + ".";
         return new RekordboxWriteReport(true, message, dryRun, written.Count, cues, removed, written, skipped, missing, invalid,
             backupFolder, 0, Array.Empty<string>(), playlistName, playlistCreated, playlistAdded,

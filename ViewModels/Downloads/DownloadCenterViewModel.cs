@@ -826,16 +826,16 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         // filter removes the row from the session ledger without destroying the VM. Files stay on disk.
         ClearCompletedCommand = ReactiveCommand.CreateFromTask(() => SoftClearAsync(
             _downloadsSource.Items.Where(x => x.IsCompleted && !x.IsClearedFromDownloadCenter).ToList(),
-            "Cleared {0} completed download(s)", "Nothing completed to clear"));
+            n => $"Cleared {CountFormat.Of(n, "completed download", "completed downloads")}", "Nothing completed to clear"));
 
         ClearFailedCommand = ReactiveCommand.CreateFromTask(() => SoftClearAsync(
             _downloadsSource.Items.Where(x => (x.IsFailed || x.IsStalled || x.State == PlaylistTrackState.Cancelled) && !x.IsClearedFromDownloadCenter).ToList(),
-            "Cleared {0} failed download(s)", "Nothing failed to clear"));
+            n => $"Cleared {CountFormat.Of(n, "failed download", "failed downloads")}", "Nothing failed to clear"));
 
         RetryAllFailedCommand = ReactiveCommand.CreateFromTask(async () =>
         {
             var failedItems = _failedDownloads!.ToList();
-            Notify($"Retrying {failedItems.Count} failed download(s)", NotificationType.Information);
+            Notify($"Retrying {CountFormat.Of(failedItems.Count, "failed download", "failed downloads")}", NotificationType.Information);
             for (var i = 0; i < failedItems.Count; i++)
             {
                 // Stagger retries to avoid a search storm that pushes active search count
@@ -857,7 +857,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             var targets = SelectedItems.Where(x => x.CanForceStart).ToList();
             foreach (var item in targets)
                 await _downloadManager.ForceStartTrack(item.GlobalId);
-            FinishBulkAction(targets.Count, "Started {0} download(s) now", "None of the selected downloads are waiting");
+            FinishBulkAction(targets.Count, n => $"Started {CountFormat.Of(n, "download")} now", "None of the selected downloads are waiting");
         }, this.WhenAnyValue(x => x.HasSelection));
 
         CancelSelectedCommand = ReactiveCommand.Create(() =>
@@ -865,7 +865,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             var targets = SelectedItems.Where(x => !x.IsCompleted && !x.IsFailed).ToList();
             foreach (var item in targets)
                 _downloadManager.CancelTrack(item.GlobalId);
-            FinishBulkAction(targets.Count, "Cancelled {0} download(s)", "None of the selected downloads are in progress");
+            FinishBulkAction(targets.Count, n => $"Cancelled {CountFormat.Of(n, "download")}", "None of the selected downloads are in progress");
         }, this.WhenAnyValue(x => x.HasSelection));
 
         PauseSelectedCommand = ReactiveCommand.CreateFromTask(async () =>
@@ -873,7 +873,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             var targets = SelectedItems.Where(x => x.IsActive).ToList();
             foreach (var item in targets)
                 await _downloadManager.PauseTrackAsync(item.GlobalId);
-            FinishBulkAction(targets.Count, "Paused {0} download(s)", "None of the selected downloads are active");
+            FinishBulkAction(targets.Count, n => $"Paused {CountFormat.Of(n, "download")}", "None of the selected downloads are active");
         }, this.WhenAnyValue(x => x.HasSelection));
 
         ResumeSelectedCommand = ReactiveCommand.CreateFromTask(async () =>
@@ -881,7 +881,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             var targets = SelectedItems.Where(x => x.IsPaused).ToList();
             foreach (var item in targets)
                 await _downloadManager.ResumeTrackAsync(item.GlobalId);
-            FinishBulkAction(targets.Count, "Resumed {0} download(s)", "None of the selected downloads are paused");
+            FinishBulkAction(targets.Count, n => $"Resumed {CountFormat.Of(n, "download")}", "None of the selected downloads are paused");
         }, this.WhenAnyValue(x => x.HasSelection));
 
         BulkRevealCommand = ReactiveCommand.Create(() =>
@@ -1466,7 +1466,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             _downloadManager.QueueTracks(missing);
 
             var priorityLabel = priority == PlaylistPriority.Normal ? string.Empty : $" [{priority}]";
-            ShowGlobalStatus($"Queued {missing.Count} missing track(s) from \"{playlist.Title}\"{priorityLabel}.", isError: false, autoHide: true, context: "missing-playlists");
+            ShowGlobalStatus($"Queued {CountFormat.Of(missing.Count, "missing track", "missing tracks")} from \"{playlist.Title}\"{priorityLabel}.", isError: false, autoHide: true, context: "missing-playlists");
 
             playlist.IsQueued = true;
         }
@@ -1962,7 +1962,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         {
             _downloadManager.CancelTrack(track.GlobalId);
         }
-        Notify(targets.Count > 0 ? $"Cancelled {targets.Count} active download(s)" : "Nothing is downloading",
+        Notify(targets.Count > 0 ? $"Cancelled {CountFormat.Of(targets.Count, "active download", "active downloads")}" : "Nothing is downloading",
             targets.Count > 0 ? NotificationType.Success : NotificationType.Information);
     }
 
@@ -1981,9 +1981,9 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         HasSelection = false;
     }
 
-    private void FinishBulkAction(int affected, string successFormat, string zeroMessage)
+    private void FinishBulkAction(int affected, Func<int, string> formatSuccess, string zeroMessage)
     {
-        Notify(affected > 0 ? string.Format(successFormat, affected) : zeroMessage,
+        Notify(affected > 0 ? formatSuccess(affected) : zeroMessage,
             affected > 0 ? NotificationType.Success : NotificationType.Information);
         ClearSelection();
     }
@@ -1992,7 +1992,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     /// Soft-clears tracks from the Download Center (files stay on disk) and persists the flag.
     /// Reports what actually happened: a partial failure is an error toast, not a success.
     /// </summary>
-    private async Task SoftClearAsync(List<UnifiedTrackViewModel> items, string successFormat, string zeroMessage)
+    private async Task SoftClearAsync(List<UnifiedTrackViewModel> items, Func<int, string> formatSuccess, string zeroMessage)
     {
         if (items.Count == 0)
         {
@@ -2019,7 +2019,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         if (failed > 0)
             Notify($"Cleared {items.Count - failed} of {items.Count}; {failed} will reappear after restart (see log)", NotificationType.Error);
         else
-            Notify(string.Format(successFormat, items.Count), NotificationType.Success);
+            Notify(formatSuccess(items.Count), NotificationType.Success);
     }
 
     /// <summary>Row "Remove from list": cancels an in-flight download, then soft-clears it.</summary>

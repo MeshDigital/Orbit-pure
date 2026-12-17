@@ -86,8 +86,8 @@ public sealed class EngineCoverageRow
 
     /// <summary>Explains what "outdated" means for this engine.</summary>
     public string OutdatedToolTip => Engine == AnalysisEngine.Waveform
-        ? $"{Outdated} track(s) have a waveform from an older analysis version — less accurate timing, bass detail and drop contrast. Run refreshes them."
-        : $"{Outdated} track(s) have output from an older version of this engine. Run refreshes them.";
+        ? $"{SLSKDONET.Utils.CountFormat.Of(Outdated, "track")} {(Outdated == 1 ? "has" : "have")} a waveform from an older analysis version — less accurate timing, bass detail and drop contrast. Run refreshes them."
+        : $"{SLSKDONET.Utils.CountFormat.Of(Outdated, "track")} {(Outdated == 1 ? "has" : "have")} output from an older version of this engine. Run refreshes them.";
 
     /// <summary>Tooltip for the status column: the outdated explanation when that is what the row shows.</summary>
     public string StatusToolTip => Outdated > 0 ? OutdatedToolTip : MissingLabel;

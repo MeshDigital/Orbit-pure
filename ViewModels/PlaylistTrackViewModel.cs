@@ -428,7 +428,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         }
     }
 
-    public string DropDisplay => DropTimestamp.HasValue ? TimeSpan.FromSeconds(DropTimestamp.Value).ToString(@"mm\:ss") : "—";
+    public string DropDisplay => NumFormat.Duration(DropTimestamp);
 
     /// <summary>Detected seconds from 0:00 to the first usable structural drop.</summary>
     public double? TimeTillDropSeconds => Model.TimeTillDropSeconds;
@@ -1052,7 +1052,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
             };
         }
     }
-    public string DurationDisplay => Model.CanonicalDuration.HasValue ? TimeSpan.FromMilliseconds(Model.CanonicalDuration.Value).ToString(@"mm\:ss") : "—";
+    public string DurationDisplay => NumFormat.DurationMs(Model.CanonicalDuration);
 
     /// <summary>True when the actual file length diverges from the matched track's canonical duration
     /// by more than 5% — a slowed/sped edit, an excerpt, or a mis-matched download.</summary>
@@ -1062,7 +1062,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
             / (Model.CanonicalDuration.Value / 1000.0) > 0.05;
 
     public string? DurationMismatchWarning => HasDurationMismatch
-        ? $"File is {TimeSpan.FromSeconds(Model.ActualDurationSeconds!.Value).ToString(@"mm\:ss")} but matched track is {TimeSpan.FromMilliseconds(Model.CanonicalDuration!.Value).ToString(@"mm\:ss")} — likely a mix/edit"
+        ? $"File is {NumFormat.Duration(Model.ActualDurationSeconds!.Value)} but matched track is {NumFormat.DurationMs(Model.CanonicalDuration!.Value)} — likely a mix/edit"
         : null;
 
     // Curation & Trust

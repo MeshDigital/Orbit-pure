@@ -577,11 +577,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public string SourceTriggerDisplay => FormatTimestamp(EffectiveSourceTriggerSeconds);
     public string TargetTriggerDisplay => FormatTimestamp(TargetTriggerSeconds);
 
-    private static string FormatTimestamp(double seconds)
-    {
-        var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        return $"{(int)span.TotalMinutes}:{span.Seconds:00}";
-    }
+    private static string FormatTimestamp(double seconds) =>
+        NumFormat.Duration(Math.Max(0, seconds));
 
     private string _transitionPointReasoning = string.Empty;
     /// <summary>Human-readable explanation of why these particular trigger points were chosen

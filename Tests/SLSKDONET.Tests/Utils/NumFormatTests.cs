@@ -1,7 +1,9 @@
 using System;
 using System.Globalization;
 using SLSKDONET.Converters;
+using SLSKDONET.Models;
 using SLSKDONET.Utils;
+using SLSKDONET.ViewModels;
 using Xunit;
 
 namespace SLSKDONET.Tests.Utils;
@@ -86,6 +88,65 @@ public class NumFormatTests : IDisposable
         Assert.Equal("-14.0 LUFS", NumFormat.Lufs(-14));
         Assert.Equal("+1.5 dB", NumFormat.Db(1.5, signed: true));
         Assert.Equal("44.1 kHz", NumFormat.Khz(44100));
+    }
+
+    [Theory]
+    [InlineData(0, "track", null, "0 tracks")]
+    [InlineData(1, "track", null, "1 track")]
+    [InlineData(2, "track", null, "2 tracks")]
+    [InlineData(1234, "track", null, "1,234 tracks")]
+    [InlineData(0, "entry", "entries", "0 entries")]
+    [InlineData(1, "entry", "entries", "1 entry")]
+    [InlineData(2, "entry", "entries", "2 entries")]
+    public void CountFormatOf_FormatsSingularPluralAndLargeCountsInvariantly(int count, string noun, string? plural, string expected)
+    {
+        Assert.Equal(expected, CountFormat.Of(count, noun, plural));
+        Assert.Equal(expected, CountFormat.Of((long)count, noun, plural));
+    }
+
+    [Theory]
+    [InlineData(0.0, "0:00", "0:00.00")]
+    [InlineData(59.0, "0:59", "0:59.00")]
+    [InlineData(300.0, "5:00", "5:00.00")]
+    [InlineData(3599.0, "59:59", "59:59.00")]
+    [InlineData(4320.0, "1:12:00", "1:12:00.00")]
+    public void DurationAndCuePosition_FormatStandardAndHourLongLengths(double seconds, string expectedDuration, string expectedCue)
+    {
+        Assert.Equal(expectedDuration, NumFormat.Duration(seconds));
+        Assert.Equal(expectedDuration, NumFormat.Duration(TimeSpan.FromSeconds(seconds)));
+        Assert.Equal(expectedDuration, NumFormat.DurationMs(seconds * 1000.0));
+        Assert.Equal(expectedCue, NumFormat.CuePosition(seconds));
+        Assert.Equal(expectedCue, NumFormat.CuePosition(TimeSpan.FromSeconds(seconds)));
+    }
+
+    [Fact]
+    public void Duration_NullableAndInvalid_ReturnMissingMarker()
+    {
+        Assert.Equal("—", NumFormat.Duration((double?)null));
+        Assert.Equal("—", NumFormat.Duration((TimeSpan?)null));
+        Assert.Equal("—", NumFormat.Duration((double?)double.NaN));
+        Assert.Equal("—", NumFormat.DurationMs((double?)null));
+        Assert.Equal("0:00", NumFormat.Duration(double.NaN));
+        Assert.Equal("0:00.00", NumFormat.CuePosition(-5));
+    }
+
+    [Fact]
+    public void PlaylistTrackViewModel_DurationDisplay_PreservesHoursAndMissingMarker()
+    {
+        var longTrack = new PlaylistTrackViewModel(new PlaylistTrack
+        {
+            TrackUniqueHash = "long-1",
+            Title = "Essential Mix",
+            CanonicalDuration = 4_320_000, // 1 h 12 min
+        });
+        var unknownTrack = new PlaylistTrackViewModel(new PlaylistTrack
+        {
+            TrackUniqueHash = "unknown-1",
+            Title = "ID",
+        });
+
+        Assert.Equal("1:12:00", longTrack.DurationDisplay);
+        Assert.Equal("—", unknownTrack.DurationDisplay);
     }
 
     [Fact]

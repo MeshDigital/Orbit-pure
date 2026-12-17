@@ -256,11 +256,8 @@ public sealed class TransitionOverlayControl : Control
         return ft;
     }
 
-    private static string FormatTime(double seconds)
-    {
-        var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        return ((int)span.TotalMinutes).ToString(CultureInfo.InvariantCulture) + ":" + span.Seconds.ToString("00", CultureInfo.InvariantCulture);
-    }
+    private static string FormatTime(double seconds) =>
+        SLSKDONET.Utils.NumFormat.Duration(Math.Max(0, seconds));
 
     /// <summary>Envelopes (mirrored around the centre of the lane) and gain curves for the current
     /// model and size — the only place geometry is allocated.</summary>

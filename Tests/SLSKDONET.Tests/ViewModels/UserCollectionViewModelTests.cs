@@ -688,7 +688,7 @@ public class UserCollectionViewModelTests
         var track = MakeTrack("song.flac", format: "flac");
         folder.ChildNodes.Add(new UserCollectionFileNodeViewModel(track, "song.flac", isMusicFile: true));
 
-        Assert.Contains("1 track(s)", folder.SecondaryText);
+        Assert.Contains("1 track", folder.SecondaryText);
     }
 
     [Fact]

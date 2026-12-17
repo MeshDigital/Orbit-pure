@@ -1213,7 +1213,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
     {
         var confirmed = await _dialogService.ConfirmAsync(
             "Clear Set",
-            $"This removes all {Tracks.Count} staged track(s) from the current set. Continue?",
+            $"This removes all {SLSKDONET.Utils.CountFormat.Of(Tracks.Count, "staged track", "staged tracks")} from the current set. Continue?",
             confirmLabel: "Clear",
             cancelLabel: "Cancel");
         if (!confirmed) return;

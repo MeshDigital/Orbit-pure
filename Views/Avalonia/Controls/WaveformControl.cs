@@ -818,13 +818,13 @@ namespace SLSKDONET.Views.Avalonia.Controls
             }
             else
             {
-                var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
-                AddItem(menu, $"{what} here ({span:mm\\:ss}, on the beat)", TriggerPointMovedCommand, seconds);
-                AddItem(menu, $"Play from here ({span:mm\\:ss})", PreviewSeekCommand, seconds);
+                var time = SLSKDONET.Utils.NumFormat.Duration(Math.Max(0, seconds));
+                AddItem(menu, $"{what} here ({time}, on the beat)", TriggerPointMovedCommand, seconds);
+                AddItem(menu, $"Play from here ({time})", PreviewSeekCommand, seconds);
                 if (menu.Items.Count > 0 && (SetDrop1AtCommand != null || AddCueAtCommand != null)) menu.Items.Add(new Separator());
-                AddItem(menu, $"Set Drop 1 here ({span:mm\\:ss})", SetDrop1AtCommand, seconds);
-                AddItem(menu, $"Set Drop 2 here ({span:mm\\:ss})", SetDrop2AtCommand, seconds);
-                AddItem(menu, $"Add cue here ({span:mm\\:ss})", AddCueAtCommand, seconds);
+                AddItem(menu, $"Set Drop 1 here ({time})", SetDrop1AtCommand, seconds);
+                AddItem(menu, $"Set Drop 2 here ({time})", SetDrop2AtCommand, seconds);
+                AddItem(menu, $"Add cue here ({time})", AddCueAtCommand, seconds);
             }
             if (menu.Items.Count == 0) return;
             ContextMenu = menu;

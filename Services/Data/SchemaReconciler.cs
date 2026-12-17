@@ -24,7 +24,7 @@ public sealed class SchemaReconciliationReport
     public bool HasChanges => CreatedTables.Count + AddedColumns.Count + CreatedIndexes.Count > 0;
 
     public override string ToString() =>
-        $"{CreatedTables.Count} table(s), {AddedColumns.Count} column(s), {CreatedIndexes.Count} index(es) added; {Failures.Count} failure(s)";
+        $"{SLSKDONET.Utils.CountFormat.Of(CreatedTables.Count, "table")}, {SLSKDONET.Utils.CountFormat.Of(AddedColumns.Count, "column")}, {SLSKDONET.Utils.CountFormat.Of(CreatedIndexes.Count, "index", "indexes")} added; {SLSKDONET.Utils.CountFormat.Of(Failures.Count, "failure")}";
 }
 
 /// <summary>

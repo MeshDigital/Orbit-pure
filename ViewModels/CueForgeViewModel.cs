@@ -2853,7 +2853,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             {
                 ProfileComparisonRows.Clear();
                 foreach (var row in rows) ProfileComparisonRows.Add(row);
-                ProfileComparisonStatus = $"Compared {rows.Count} profile(s); cues were not changed.";
+                ProfileComparisonStatus = $"Compared {SLSKDONET.Utils.CountFormat.Of(rows.Count, "profile")}; cues were not changed.";
             });
         }
         catch (Exception ex)
@@ -2875,7 +2875,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             bool confirmed = await _dialogService.ConfirmAsync(
                 "Re-detect cues?",
-                $"This track has {userCues.Count} locked cue(s) you placed or imported. Re-detecting will keep your locked cues unchanged and regenerate only auto cues. Continue?",
+                $"This track has {SLSKDONET.Utils.CountFormat.Of(userCues.Count, "locked cue", "locked cues")} you placed or imported. Re-detecting will keep your locked cues unchanged and regenerate only auto cues. Continue?",
                 confirmLabel: "Re-detect",
                 cancelLabel: "Cancel");
             if (!confirmed) return;

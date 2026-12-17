@@ -99,11 +99,11 @@ public static class ExportFieldMapping
         var slotLimit = MaxHotCueSlots(target);
         var missingPathCount = tracks.Count(t => string.IsNullOrWhiteSpace(t.FilePath));
         if (missingPathCount > 0)
-            warnings.Add($"{missingPathCount} track(s) have no local file path and will be skipped.");
+            warnings.Add($"{SLSKDONET.Utils.CountFormat.Of(missingPathCount, "track")} {(missingPathCount == 1 ? "has" : "have")} no local file path and will be skipped.");
 
         var overflowTracks = tracks.Count(t => t.Cues.Count(c => c.IsHotCue) > slotLimit);
         if (overflowTracks > 0)
-            warnings.Add($"{overflowTracks} track(s) have more than {slotLimit} hot cues; extra hot cues will be truncated for {target}.");
+            warnings.Add($"{SLSKDONET.Utils.CountFormat.Of(overflowTracks, "track")} {(overflowTracks == 1 ? "has" : "have")} more than {slotLimit} hot cues; extra hot cues will be truncated for {target}.");
 
         return new ExportPreflightReport(target, tracks.Count, warnings);
     }

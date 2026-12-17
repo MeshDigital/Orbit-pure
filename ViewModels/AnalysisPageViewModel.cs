@@ -278,11 +278,11 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public bool HasPerformanceProbeRuns => PerformanceProbeRuns.Count > 0;
     public string ElapsedTimeDisplay => _analysisSessionStopwatch.Elapsed == TimeSpan.Zero
         ? "—"
-        : _analysisSessionStopwatch.Elapsed.ToString(_analysisSessionStopwatch.Elapsed.TotalHours >= 1 ? @"hh\:mm\:ss" : @"mm\:ss");
+        : NumFormat.Duration(_analysisSessionStopwatch.Elapsed);
     public string QueueMetricsSummary => $"{QueueTrackCount} queued • {AnalyzedTrackCount} analyzed • {PendingTrackCount} remaining";
     public string IncompleteAnalysisSummary => IncompleteAnalysisTrackCount == 0
         ? "All tracks have sufficient analysis coverage."
-        : $"{IncompleteAnalysisTrackCount} track(s) have incomplete or insufficient analysis data.";
+        : $"{CountFormat.Of(IncompleteAnalysisTrackCount, "track")} {(IncompleteAnalysisTrackCount == 1 ? "has" : "have")} incomplete or insufficient analysis data.";
     /// <summary>What the counters above leave out, in plain words; empty (and hidden) when there is nothing to say.</summary>
     public string LibraryCountNotes => DescribeLibraryCounts(IngestionBacklogCount, StaleIndexedCount);
 

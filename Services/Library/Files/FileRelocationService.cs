@@ -409,7 +409,7 @@ public class FileRelocationService
         }
 
         string? warning = pathLockedCount > 0
-            ? $"{pathLockedCount} path-locked track(s) will be re-pointed; Rekordbox/USB exports still reference their old paths."
+            ? $"{SLSKDONET.Utils.CountFormat.Of(pathLockedCount, "path-locked track", "path-locked tracks")} will be re-pointed; Rekordbox/USB exports still reference {(pathLockedCount == 1 ? "its old path" : "their old paths")}."
             : null;
 
         var plan = new RelocationPlan(moves, problems);

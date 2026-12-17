@@ -99,6 +99,6 @@ public record ReconciliationResult(
     public int TotalFixed => FixedToReady + FixedToUnanalyzed;
     public string Summary =>
         TotalFixed == 0
-            ? $"Checked {Checked} track(s) marked missing — all genuinely have no file on disk."
-            : $"Fixed {TotalFixed} track(s) incorrectly shown as missing ({FixedToReady} ready, {FixedToUnanalyzed} queued for analysis) out of {Checked} checked.";
+            ? $"Checked {SLSKDONET.Utils.CountFormat.Of(Checked, "track")} marked missing — all genuinely have no file on disk."
+            : $"Fixed {SLSKDONET.Utils.CountFormat.Of(TotalFixed, "track")} incorrectly shown as missing ({SLSKDONET.Utils.CountFormat.N(FixedToReady)} ready, {SLSKDONET.Utils.CountFormat.N(FixedToUnanalyzed)} queued for analysis) out of {SLSKDONET.Utils.CountFormat.N(Checked)} checked.";
 }

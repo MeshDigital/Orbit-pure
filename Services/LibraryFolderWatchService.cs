@@ -278,7 +278,7 @@ public sealed class LibraryFolderWatchService : IDisposable
             {
                 _eventBus.Publish(new ToastRequestedEvent(
                     "Watch folder",
-                    $"{SLSKDONET.Utils.CountFormat.N(result.Unreadable + result.Failed)} new file(s) couldn't be added. They may be corrupt or still copying.",
+                    $"{SLSKDONET.Utils.CountFormat.Of(result.Unreadable + result.Failed, "new file", "new files")} couldn't be added. They may be corrupt or still copying.",
                     NotificationType.Warning,
                     TimeSpan.FromSeconds(6)));
             }

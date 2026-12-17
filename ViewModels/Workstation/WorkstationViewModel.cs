@@ -605,7 +605,7 @@ public sealed partial class WorkstationViewModel : ReactiveObject, IDisposable
     public bool HasIncompleteAnalysisTracks => IncompleteAnalysisTrackCount > 0;
     public string IncompleteAnalysisSummary => IncompleteAnalysisTrackCount == 0
         ? "No incomplete analysis tracks detected in this playlist."
-        : $"{IncompleteAnalysisTrackCount} track(s) are incomplete and can be queued for reanalysis.";
+        : $"{SLSKDONET.Utils.CountFormat.Of(IncompleteAnalysisTrackCount, "track")} {(IncompleteAnalysisTrackCount == 1 ? "is" : "are")} incomplete and can be queued for reanalysis.";
 
     /// <summary>Analyze all tracks in the active playlist that have no cues yet.</summary>
     public ReactiveCommand<Unit, Unit> AnalyzePlaylistCuesCommand  { get; }

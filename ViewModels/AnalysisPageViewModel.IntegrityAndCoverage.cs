@@ -105,8 +105,8 @@ public partial class AnalysisPageViewModel
         var missingCount = fatalIssues.Count(e => e.IsMissing);
         var items = fatalIssues.Select(e => $"{e.StatusBadge} — {e.FilePath}").ToList();
         var message =
-            (damagedCount > 0 ? $"{damagedCount} damaged file(s) will be moved to the Recycle Bin and downloaded again. " : string.Empty) +
-            (missingCount > 0 ? $"{missingCount} missing file(s) will be downloaded again. " : string.Empty) +
+            (damagedCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(damagedCount, "damaged file", "damaged files")} will be moved to the Recycle Bin and downloaded again. " : string.Empty) +
+            (missingCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(missingCount, "missing file", "missing files")} will be downloaded again. " : string.Empty) +
             "Until a new copy arrives these tracks are not in your library, and their analysis starts over.";
 
         // Fail safe: without a dialog service (tests / headless) we can't get an explicit
@@ -121,10 +121,10 @@ public partial class AnalysisPageViewModel
 
         if (!confirmed)
         {
-            RemediationStatusText = $"{fatalIssues.Count} file(s) kept";
+            RemediationStatusText = $"{SLSKDONET.Utils.CountFormat.Of(fatalIssues.Count, "file")} kept";
             _eventBus.Publish(new ToastRequestedEvent(
                 "Files kept",
-                $"{fatalIssues.Count} file(s) left unchanged.",
+                $"{SLSKDONET.Utils.CountFormat.Of(fatalIssues.Count, "file")} left unchanged.",
                 NotificationType.Information,
                 TimeSpan.FromSeconds(6)));
             return;
@@ -509,7 +509,7 @@ public partial class AnalysisPageViewModel
                 await Task.Yield();
         }
 
-        AutomixStatusMessage = $"Queued {hashes.Count} track(s) in '{coverage.PlaylistName}' for full re-analysis.";
+        AutomixStatusMessage = $"Queued {SLSKDONET.Utils.CountFormat.Of(hashes.Count, "track")} in '{coverage.PlaylistName}' for full re-analysis.";
         RefreshComputedState();
     }
 
@@ -548,7 +548,7 @@ public partial class AnalysisPageViewModel
 
         AutomixStatusMessage = PlaylistTracks.Count == 0
             ? "No analyzed tracks available for staging yet."
-            : $"Staged {PlaylistTracks.Count} analyzed track(s) for automix.";
+            : $"Staged {SLSKDONET.Utils.CountFormat.Of(PlaylistTracks.Count, "analyzed track", "analyzed tracks")} for automix.";
         RefreshComputedState();
     }
 
