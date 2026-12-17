@@ -206,6 +206,12 @@ wand, wrench, stop, open_external, mix, lock, undo, redo, resize, panel_bottom. 
 `Foreground`. If an icon is missing, add a 24x24 single-path geometry to `Icons.axaml`. Don't fall
 back to an emoji.
 
+### Accessibility (screen-reader names)
+`Themes/Controls.axaml` derives `AutomationProperties.Name` for `Button`, `DropDownButton`, `ToggleButton`, `RepeatButton`, `RadioButton`, and `Slider` from `ToolTip.Tip` (or nested text blocks) whenever no explicit `AutomationProperties.Name` is set, and names `WaveformControl` and `CueForgeWaveformControl`.
+- Every icon-only button **must** have a `ToolTip.Tip` (this gives it both a hover tooltip and a screen-reader name).
+- Sliders and waveforms **must** carry either `ToolTip.Tip` or an explicit `AutomationProperties.Name`.
+- Use an explicit `AutomationProperties.Name` when the screen reader needs a shorter or distinct label (explicit values override the style).
+
 ## Layout rules
 
 - **Page shell:** page background is `BrushBg1` (the shell paints it, so pages don't need to).

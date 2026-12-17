@@ -158,6 +158,7 @@
                       IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <TextBlock Grid.Column="0" Classes="mono muted" Text="{Binding CurrentTimeStr}" VerticalAlignment="Center"/>
                     <controls:WaveformControl Grid.Column="1"
+                                              AutomationProperties.Name="Playback waveform"
                                               WaveformData="{Binding CurrentTrack.WaveformData}"
                                               LowBand="{Binding CurrentTrack.LowData}"
                                               MidBand="{Binding CurrentTrack.MidData}"
