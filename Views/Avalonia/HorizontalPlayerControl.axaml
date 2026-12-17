@@ -125,6 +125,7 @@
                            HorizontalAlignment="Left" VerticalAlignment="Center"/>
                 <Panel Grid.Column="1" Height="28" Margin="8,0">
                     <controls:WaveformControl WaveformData="{Binding CurrentTrack.WaveformData}"
+                                              AutomationProperties.Name="Playback waveform"
                                               LowBand="{Binding CurrentTrack.LowData}"
                                               MidBand="{Binding CurrentTrack.MidData}"
                                               HighBand="{Binding CurrentTrack.HighData}"

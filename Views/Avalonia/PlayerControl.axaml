@@ -404,6 +404,7 @@
                         <Border Classes="inset" Padding="1">
                             <Panel Height="64">
                                 <controls:WaveformControl WaveformData="{Binding CurrentTrack.WaveformData}"
+                                                           AutomationProperties.Name="Playback waveform"
                                                            LowBand="{Binding CurrentTrack.LowData}"
                                                            MidBand="{Binding CurrentTrack.MidData}"
                                                            HighBand="{Binding CurrentTrack.HighData}"
@@ -507,7 +508,8 @@
                                         <PathIcon Data="{StaticResource icon_volume_off}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsMuted}"/>
                                     </Panel>
                                 </Button>
-                                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center"/>
+                                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center"
+                                        AutomationProperties.Name="Volume"/>
                                 <TextBlock Grid.Column="2" Classes="caption mono" Text="{Binding Volume, StringFormat={}{0:0}}"
                                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>

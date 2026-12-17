@@ -429,7 +429,8 @@
                                             <TextBlock Classes="section" Text="CONCURRENT DOWNLOADS"/>
                                             <TextBlock Grid.Column="1" Classes="num" Text="{Binding MaxConcurrentDownloads}" Foreground="{StaticResource BrushText0}"/>
                                         </Grid>
-                                        <Slider Minimum="1" Maximum="20" Value="{Binding MaxConcurrentDownloads}" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                                        <Slider Minimum="1" Maximum="20" Value="{Binding MaxConcurrentDownloads}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                AutomationProperties.Name="Maximum concurrent downloads"/>
                                     </StackPanel>
 
                                     <StackPanel Spacing="8">

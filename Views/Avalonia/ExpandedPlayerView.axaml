@@ -226,7 +226,8 @@
                         <Grid RowDefinitions="Auto,Auto">
                             <Grid Grid.Row="0" ColumnDefinitions="48,*,48" Margin="0,0,0,8">
                                 <TextBlock Classes="mono" Text="{Binding CurrentTimeStr}" Foreground="{StaticResource BrushText1}" VerticalAlignment="Center"/>
-                                <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" VerticalAlignment="Center" Margin="8,0"/>
+                                <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" VerticalAlignment="Center" Margin="8,0"
+                                        AutomationProperties.Name="Seek position"/>
                                 <TextBlock Grid.Column="2" Classes="mono" Text="{Binding TotalTimeStr}" Foreground="{StaticResource BrushText1}"
                                            VerticalAlignment="Center" TextAlignment="Right"/>
                             </Grid>
@@ -269,7 +270,8 @@
                                             <PathIcon Data="{StaticResource icon_volume_off}" IsVisible="{Binding IsMuted}"/>
                                         </Panel>
                                     </Button>
-                                    <Slider Minimum="0" Maximum="100" Value="{Binding Volume}" Width="112" VerticalAlignment="Center"/>
+                                    <Slider Minimum="0" Maximum="100" Value="{Binding Volume}" Width="112" VerticalAlignment="Center"
+                                            AutomationProperties.Name="Volume"/>
                                 </StackPanel>
                             </Grid>
                         </Grid>

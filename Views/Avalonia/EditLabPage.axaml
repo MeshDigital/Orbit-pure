@@ -518,7 +518,8 @@
                                     <TextBlock Classes="caption" Text="Gain"/>
                                     <TextBlock Grid.Column="1" Classes="mono" Text="{Binding GainDisplay}"/>
                                 </Grid>
-                                <Slider Minimum="-24" Maximum="12" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding GainDb}"/>
+                                <Slider Minimum="-24" Maximum="12" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding GainDb}"
+                                        AutomationProperties.Name="Gain (dB)"/>
                             </StackPanel>
                             <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,8,Auto">
                                 <TextBlock Grid.Row="0" Classes="caption" Text="Fade in (bars)" VerticalAlignment="Center"/>

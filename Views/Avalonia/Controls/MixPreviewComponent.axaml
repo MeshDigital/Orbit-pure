@@ -172,6 +172,7 @@
                      <Rectangle Width="2" HorizontalAlignment="Center" Fill="{StaticResource BrushBorder0}"/>
 
                      <controls:WaveformControl
+                        AutomationProperties.Name="Outgoing track waveform"
                         WaveformData="{Binding WaveformDataA}"
                         Progress="{Binding ProgressA}"
                         EnergyCurve="{Binding OutgoingAutomationCurve}"
@@ -264,6 +265,7 @@
                      <Rectangle Width="2" HorizontalAlignment="Center" Fill="{StaticResource BrushBorder0}"/>
 
                      <controls:WaveformControl
+                        AutomationProperties.Name="Incoming track waveform"
                         WaveformData="{Binding WaveformDataB}"
                         Progress="{Binding ProgressB}"
                         EnergyCurve="{Binding IncomingAutomationCurve}"

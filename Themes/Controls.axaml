@@ -9,9 +9,12 @@
   All token references are DynamicResource (tokens live in a sibling file).
 -->
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:SLSKDONET.Converters"
+        xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls">
 
   <Styles.Resources>
+    <conv:AutomationNameFromTooltipConverter x:Key="AutomationNameFromTooltipConverter"/>
     <!-- Fluent's PathIcon sets its own (white) foreground, so an icon ignored the colour of the button
          it sat in: white on the accent button, bright in a disabled one. Without that setter it
          inherits the text colour around it. -->
@@ -819,4 +822,31 @@
         <Setter Property="Margin" Value="0,2,8,2"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+
+  <!-- ================================================================
+       ACCESSIBILITY (#797 / SW12)
+       Screen readers otherwise read icon buttons and StackPanel buttons as
+       "Avalonia.Controls.PathIcon" / "Avalonia.Controls.StackPanel".
+       Style-priority setters lose to any explicit AutomationProperties.Name.
+       ================================================================ -->
+  <Style Selector="Button, DropDownButton, ToggleButton, RepeatButton, RadioButton">
+    <Setter Property="AutomationProperties.Name">
+      <Setter.Value>
+        <MultiBinding Converter="{StaticResource AutomationNameFromTooltipConverter}">
+          <Binding RelativeSource="{RelativeSource Self}" Path="(ToolTip.Tip)"/>
+          <Binding RelativeSource="{RelativeSource Self}" Path="Content"/>
+        </MultiBinding>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style Selector="Slider">
+    <Setter Property="AutomationProperties.Name"
+            Value="{Binding RelativeSource={RelativeSource Self}, Path=(ToolTip.Tip), Converter={StaticResource AutomationNameFromTooltipConverter}}"/>
+  </Style>
+  <Style Selector="controls|WaveformControl">
+    <Setter Property="AutomationProperties.Name" Value="Track waveform"/>
+  </Style>
+  <Style Selector="controls|CueForgeWaveformControl">
+    <Setter Property="AutomationProperties.Name" Value="Cue Forge waveform"/>
+  </Style>
 </Styles>

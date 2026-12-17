@@ -499,6 +499,7 @@
                                                         <Button Grid.Column="0" Classes="icon small"
                                                                 Command="{Binding ToggleExpandCommand}"
                                                                 IsVisible="{Binding HasChildren}"
+                                                                ToolTip.Tip="Expand or collapse subgenres"
                                                                 Padding="0" Width="20" Height="20" VerticalAlignment="Center">
                                                             <Panel>
                                                                 <PathIcon Data="{StaticResource icon_chevron_down}" Width="10" Height="10" IsVisible="{Binding IsExpanded}"/>
