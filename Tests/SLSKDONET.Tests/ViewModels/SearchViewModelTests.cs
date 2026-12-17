@@ -129,8 +129,10 @@ public class SearchViewModelTests
 
         Assert.NotNull(captured);
         Assert.Single(captured!.Tracks);
+        Assert.False(searchResult.RawResult.IsAddedToProject);
+        captured.OnSaved?.Invoke();
         Assert.True(searchResult.RawResult.IsAddedToProject);
-        Assert.Contains("Add to Mix", vm.StatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("playlist", vm.StatusText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

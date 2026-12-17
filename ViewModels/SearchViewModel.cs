@@ -1021,15 +1021,16 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
             return;
         }
 
-        foreach (var result in selected)
+        _eventBus.Publish(new AddToProjectRequestEvent(tracks, OnSaved: () =>
         {
-            result.RawResult.IsAddedToProject = true;
-        }
-
-        _eventBus.Publish(new AddToProjectRequestEvent(tracks));
+            foreach (var result in selected)
+            {
+                result.RawResult.IsAddedToProject = true;
+            }
+        }));
         StatusText = tracks.Count == 1
-            ? "1 result sent to Add to Mix."
-            : $"{tracks.Count} results sent to Add to Mix.";
+            ? "Choose a playlist for 1 result."
+            : $"Choose a playlist for {SLSKDONET.Utils.CountFormat.Of(tracks.Count, "result")}.";
 
         await Task.CompletedTask;
     }

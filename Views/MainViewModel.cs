@@ -244,13 +244,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _disposables.Add(_eventBus.GetEvent<OpenStemWorkspaceRequestEvent>()
             .Subscribe(evt => _ = HandleOpenStemWorkspaceRequestAsync(evt)));
 
-        _disposables.Add(_eventBus.GetEvent<AddToTimelineRequestEvent>()
-            .Subscribe(_ => Dispatcher.UIThread.Post(() =>
-            {
-                IsGlobalSidebarOpen = false;
-                _navigationService.NavigateTo("FlowBuilder");
-            })));
-
         _disposables.Add(_eventBus.GetEvent<OpenConversationRequestedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => HandleOpenConversationRequested(evt))));
 
@@ -398,7 +391,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             
         _disposables.Add(_eventBus.GetEvent<AddToProjectRequestEvent>().Subscribe(evt =>
         {
-             _ = OnAddToProjectRequested(evt.Tracks);
+            _ = OnAddToProjectRequested(evt.Tracks, evt.OnSaved);
         }));
 
         // Theater Mode: chrome-hiding (Zen Mode) + true OS fullscreen (see MainWindow's
@@ -1995,6 +1988,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        if (toast.OpenPlaylistId is { } playlistId)
+        {
+            _eventBus.Publish(new OpenPlaylistInLibraryEvent(playlistId));
+            return;
+        }
+
         if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
         else if (toast.OpenPage != null)
         {
@@ -2003,9 +2002,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void ShowToast(SLSKDONET.Services.ToastRequestedEvent evt, string? openPage = null)
+    private void ShowToast(SLSKDONET.Services.ToastRequestedEvent evt, string? openPage = null, Guid? openPlaylistId = null)
     {
-        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage, evt.OpenUrl);
+        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage, evt.OpenUrl, openPlaylistId);
         // Same title + type replaces the visible toast (progress updates); oldest drops off past the cap.
         ToastStack.Show(Toasts, toast, MaxVisibleToasts);
 
@@ -2174,8 +2173,16 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
 
 
-    private async Task OnAddToProjectRequested(IEnumerable<PlaylistTrack> tracks)
+    internal async Task OnAddToProjectRequested(IEnumerable<PlaylistTrack> tracks, Action? onSaved = null)
     {
+        Task RunOnUiAsync(Action action)
+        {
+            if (global::Avalonia.Application.Current != null && !Dispatcher.UIThread.CheckAccess())
+                return Dispatcher.UIThread.InvokeAsync(action).GetTask();
+            action();
+            return Task.CompletedTask;
+        }
+
         try
         {
             var trackList = tracks.ToList();
@@ -2185,15 +2192,15 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             // 1. Load all projects
             var projects = await _libraryService.LoadAllPlaylistJobsAsync();
-            
+
             // Filter out "All Tracks" (Guid.Empty) if it's in the list
             projects = projects.Where(p => p.Id != Guid.Empty).ToList();
 
             if (!projects.Any())
             {
                 _logger.LogInformation("No playlists to add tracks to");
-                _eventBus.Publish(new SLSKDONET.Services.ToastRequestedEvent(
-                    "No playlists yet", "Make a playlist in the Library first, then add tracks to it.", SLSKDONET.Views.NotificationType.Information, null));
+                await RunOnUiAsync(() => ShowToast(new SLSKDONET.Services.ToastRequestedEvent(
+                    "No playlists yet", "Make a playlist in the Library first, then add tracks to it.", SLSKDONET.Views.NotificationType.Information, null)));
                 return;
             }
 
@@ -2203,24 +2210,27 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (selectedProject != null)
             {
                 _logger.LogInformation("Adding tracks to project: {Title}", selectedProject.SourceTitle);
-                
+
                 // 3. Perform addition
                 await _libraryService.AddTracksToProjectAsync(trackList, selectedProject.Id);
-                
-                // 4. Show success notification
-                string message = trackList.Count == 1 
-                    ? $"Added '{trackList[0].Title}' to '{selectedProject.SourceTitle}'"
-                    : $"Added {trackList.Count} tracks to '{selectedProject.SourceTitle}'";
-                
-                StatusText = $"{message} • opening Flow workspace";
-                _eventBus.Publish(new AddToTimelineRequestEvent(trackList));
+
+                // 4. Mark caller items as added and confirm with an in-place toast (keep user on current page).
+                string message = $"Added {SLSKDONET.Utils.CountFormat.Of(trackList.Count, "track")} to {selectedProject.SourceTitle}";
+                await RunOnUiAsync(() =>
+                {
+                    onSaved?.Invoke();
+                    StatusText = message;
+                    ShowToast(
+                        new SLSKDONET.Services.ToastRequestedEvent("Added to playlist", message, SLSKDONET.Views.NotificationType.Success, null),
+                        openPlaylistId: selectedProject.Id);
+                });
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to handle Add to Project request");
-            _eventBus.Publish(new SLSKDONET.Services.ToastRequestedEvent(
-                "Couldn't add to the playlist", ex.Message, SLSKDONET.Views.NotificationType.Error, null));
+            await RunOnUiAsync(() => ShowToast(new SLSKDONET.Services.ToastRequestedEvent(
+                "Couldn't add to the playlist", ex.Message, SLSKDONET.Views.NotificationType.Error, null)));
         }
     }
 }

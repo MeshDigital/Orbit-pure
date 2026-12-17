@@ -24,7 +24,7 @@ namespace SLSKDONET.Tests.ViewModels.EditLab;
 /// Regression tests for #787 (SW02):
 /// "Separate stems" / "Extract stems" must open Edit Lab with the track loaded (not empty, and not
 /// routed to a hidden Workstation deck), handle already-separated tracks and separation failures,
-/// and "Open Auto-Mix" must navigate directly to FlowBuilder without publishing AddToTimelineRequestEvent.
+/// and "Open Auto-Mix" must navigate directly to FlowBuilder.
 /// </summary>
 public sealed class SeparateStemsRoutingTests : IDisposable
 {
@@ -68,11 +68,9 @@ public sealed class SeparateStemsRoutingTests : IDisposable
     }
 
     [Fact]
-    public void PlayerViewModel_OpenCurrentTrackFlow_NavigatesDirectlyToFlowBuilder_WithoutPublishingAddToTimeline()
+    public void PlayerViewModel_OpenCurrentTrackFlow_NavigatesDirectlyToFlowBuilder()
     {
         using var bus = new EventBusService();
-        var timelineRequests = new List<AddToTimelineRequestEvent>();
-        using var sub = bus.GetEvent<AddToTimelineRequestEvent>().Subscribe(timelineRequests.Add);
 
         var nav = new Mock<INavigationService>();
         var player = CreateUninitializedPlayer(nav.Object, bus);
@@ -90,7 +88,6 @@ public sealed class SeparateStemsRoutingTests : IDisposable
         player.OpenCurrentTrackFlowCommand.Execute(null);
 
         nav.Verify(n => n.NavigateTo("FlowBuilder"), Times.Once);
-        Assert.Empty(timelineRequests);
     }
 
     [Fact]
