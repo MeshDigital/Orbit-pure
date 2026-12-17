@@ -186,7 +186,6 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
     public ICommand ResumeCommand { get; }
     public ICommand VipStartCommand { get; }
     public ICommand CancelCommand { get; }
-    public ICommand ToggleExpandedCommand { get; }
     public ICommand SetCriticalCommand { get; }
     public ICommand SetHighCommand { get; }
     public ICommand SetNormalCommand { get; }
@@ -416,8 +415,6 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             await Task.WhenAll(saveTasks);
             NotifyGroupAction(items.Count, n => $"Cancelled {CountFormat.Of(n, "track")} from " + Title, null);
         });
-
-        ToggleExpandedCommand = ReactiveCommand.Create(() => { IsExpanded = !IsExpanded; });
 
         // Priority commands — fire-and-forget; scheduler picks up immediately via in-memory stamp
         SetCriticalCommand = ReactiveCommand.CreateFromTask(() => ApplyJobPriorityAsync(PlaylistPriority.Critical));

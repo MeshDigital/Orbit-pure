@@ -380,7 +380,7 @@ public class DownloadCenterSoftClearContractTests
         eventBus.GetEvent<TrackAddedEvent>().Subscribe(e => queuedTracks.Add(e.TrackModel));
 
         // Act
-        albumNode.DownloadMissingCommand.Execute(null);
+        albumNode.DownloadMissing();
 
         // DownloadManager.QueueTracks now runs on a background thread (fixes a real UI freeze on
         // large "Download Missing"/"Download Album" batches — see QueueTracksCore) instead of

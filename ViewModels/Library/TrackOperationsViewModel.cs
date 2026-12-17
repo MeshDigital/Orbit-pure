@@ -90,7 +90,6 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     public System.Windows.Input.ICommand CancelCommand { get; }
     public System.Windows.Input.ICommand DownloadAlbumCommand { get; }
     public System.Windows.Input.ICommand RemoveTrackCommand { get; }
-    public System.Windows.Input.ICommand CloneTrackCommand { get; } // Phase 11.6: Physical Clone
     public System.Windows.Input.ICommand AddToProjectCommand { get; }
     public System.Windows.Input.ICommand RetryOfflineTracksCommand { get; }
     public System.Windows.Input.ICommand OpenFolderCommand { get; }
@@ -182,7 +181,6 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         CancelCommand = new RelayCommand<PlaylistTrackViewModel>(ExecuteCancel);
         DownloadAlbumCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteDownloadAlbum);
         RemoveTrackCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteRemoveTrack);
-        CloneTrackCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteCloneTrack); // Phase 11.6
         AddToProjectCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteAddToProject);
         RetryOfflineTracksCommand = new AsyncRelayCommand(ExecuteRetryOfflineTracks);
         OpenFolderCommand = new RelayCommand<PlaylistTrackViewModel>(ExecuteOpenFolder);
@@ -368,57 +366,6 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     public void SetMainViewModel(MainViewModel mainViewModel)
     {
         _mainViewModel = mainViewModel;
-    }
-
-    private async Task ExecuteCloneTrack(PlaylistTrackViewModel? vm)
-    {
-        if (vm?.Model == null || string.IsNullOrEmpty(vm.Model.ResolvedFilePath))
-        {
-            _eventBus.Publish(new NotificationEvent("Clone Track", "Select a track with an available local file.", NotificationType.Warning));
-            return;
-        }
-
-        try 
-        {
-            var sourcePath = vm.Model.ResolvedFilePath;
-            var directory = System.IO.Path.GetDirectoryName(sourcePath);
-            var fileName = System.IO.Path.GetFileNameWithoutExtension(sourcePath);
-            var extension = System.IO.Path.GetExtension(sourcePath);
-            
-            if (string.IsNullOrEmpty(directory))
-            {
-                _eventBus.Publish(new NotificationEvent("Clone Track", "The track's containing folder could not be determined.", NotificationType.Warning));
-                return;
-            }
-
-            // 1. Generate descriptive new name
-            var newPath = System.IO.Path.Combine(directory, $"{fileName} (Clone){extension}");
-            int counter = 1;
-            while (System.IO.File.Exists(newPath))
-            {
-                newPath = System.IO.Path.Combine(directory, $"{fileName} (Clone {++counter}){extension}");
-            }
-
-            _logger.LogInformation("Cloning track '{Title}' to '{Path}'", vm.Title, newPath);
-
-            // 2. Physical Atomic Copy
-            var copySuccess = await _fileWriteService.CopyFileAtomicAsync(sourcePath, newPath);
-            if (!copySuccess) throw new System.IO.IOException("Failed to duplicate file on disk.");
-
-            // 3. Register in Engine
-            var clone = await _libraryService.CreatePhysicalCloneAsync(vm.Model, newPath);
-
-            _logger.LogInformation("Clone successful. New Track ID: {Id}", clone.Id);
-
-            // 4. Trigger UI Refresh
-            _eventBus.Publish(new TrackAddedEvent(clone, PlaylistTrackState.Completed));
-            _eventBus.Publish(new NotificationEvent("Clone Track", $"Created a copy of '{vm.Title}' and added it to the Library.", NotificationType.Success));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Clone operation failed");
-            _eventBus.Publish(new NotificationEvent("Couldn't clone track", ex.Message, NotificationType.Error));
-        }
     }
 
     private async Task ExecuteAddToProject(PlaylistTrackViewModel? track)

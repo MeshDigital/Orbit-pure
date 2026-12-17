@@ -118,23 +118,5 @@ public class FrequentSourcesViewModelTests
 
         Assert.True(sut.ViewModel.EnableFrequentSources);
         Assert.Equal(@"C:\Orbit\FrequentSources", sut.ViewModel.FrequentSourcesStagingPath);
-        Assert.NotNull(sut.ViewModel.BrowseFrequentSourcesStagingPathCommand);
-    }
-
-    [Fact]
-    public async Task BrowseCommandOpensDialog()
-    {
-        using var sut = BuildSut(enableFrequentSources: false, frequentSourcesStagingPath: string.Empty);
-        var selectedPath = @"C:\Orbit\PrefetchStage";
-
-        sut.FileInteraction
-            .Setup(x => x.OpenFolderDialogAsync("Select Frequent Sources Staging Folder"))
-            .ReturnsAsync(selectedPath);
-
-        var command = Assert.IsType<AsyncRelayCommand>(sut.ViewModel.BrowseFrequentSourcesStagingPathCommand);
-        await command.ExecuteAsync(null);
-
-        Assert.Equal(selectedPath, sut.ViewModel.FrequentSourcesStagingPath);
-        sut.FileInteraction.Verify(x => x.OpenFolderDialogAsync("Select Frequent Sources Staging Folder"), Times.Once);
     }
 }

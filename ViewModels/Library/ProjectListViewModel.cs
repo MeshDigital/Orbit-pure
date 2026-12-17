@@ -207,14 +207,12 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     public System.Windows.Input.ICommand OpenProjectCommand { get; }
     public System.Windows.Input.ICommand DeleteProjectCommand { get; }
     public System.Windows.Input.ICommand AddPlaylistCommand { get; }
-    public System.Windows.Input.ICommand RefreshLibraryCommand { get; }
     public System.Windows.Input.ICommand LoadAllTracksCommand { get; }
     public System.Windows.Input.ICommand SyncProjectCommand { get; }
     public System.Windows.Input.ICommand OpenSourceUrlCommand { get; }
     public System.Windows.Input.ICommand GenerateCuesCommand { get; }
     public System.Windows.Input.ICommand GenerateCuesForSelectedPlaylistsCommand { get; }
     public System.Windows.Input.ICommand ForceReanalyzePlaylistCommand { get; }
-    public System.Windows.Input.ICommand ExportProjectCommand { get; }
 
     // Playlist Folder commands
     public System.Windows.Input.ICommand CreateFolderCommand { get; }
@@ -256,14 +254,12 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         OpenProjectCommand = new RelayCommand<PlaylistJob>(project => SelectedProject = project);
         DeleteProjectCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteDeleteProjectAsync);
         AddPlaylistCommand = new AsyncRelayCommand(ExecuteAddPlaylistAsync);
-        RefreshLibraryCommand = new AsyncRelayCommand(ExecuteRefreshAsync);
         LoadAllTracksCommand = new RelayCommand(() => SelectedProject = _allTracksJob);
         SyncProjectCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteSyncProjectAsync);
         OpenSourceUrlCommand = new RelayCommand<PlaylistJob>(ExecuteOpenSourceUrl);
         GenerateCuesCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteGenerateCuesAsync);
         GenerateCuesForSelectedPlaylistsCommand = new AsyncRelayCommand(ExecuteGenerateCuesForSelectedPlaylistsAsync);
         ForceReanalyzePlaylistCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteForceReanalyzePlaylistAsync);
-        ExportProjectCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteExportProjectAsync);
 
         CreateFolderCommand = new AsyncRelayCommand(() => ExecuteCreateFolderAsync(null));
         CreateSubfolderCommand = new AsyncRelayCommand<PlaylistTreeFolderNodeViewModel>(node => ExecuteCreateFolderAsync(node?.Folder.Id));
@@ -807,33 +803,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
 
     // ... existing event handlers ...
 
-    private async Task ExecuteRefreshAsync()
-    {
-        _logger.LogInformation("Manual refresh requested - reloading projects");
-        var selectedProjectId = SelectedProject?.Id;
-
-        await LoadProjectsAsync();
-
-        // Restore selection
-        if (selectedProjectId.HasValue)
-        {
-            if (selectedProjectId == Guid.Empty)
-            {
-                SelectedProject = _allTracksJob;
-            }
-            else
-            {
-                var project = AllProjects.FirstOrDefault(p => p.Id == selectedProjectId.Value);
-                if (project != null)
-                {
-                    SelectedProject = project;
-                }
-            }
-        }
-
-        _logger.LogInformation("Manual refresh completed");
-    }
-
     private async Task ExecuteAddPlaylistAsync()
     {
         var name = await _dialogService.ShowPromptAsync("New Playlist", "Enter a name for the new playlist:");
@@ -1079,17 +1048,6 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             _logger.LogError(ex, "Force re-analyse failed for playlist {Id}", job.Id);
             _notificationService.Show("Force Re-analyse Failed", ex.Message, Views.NotificationType.Error);
         }
-    }
-
-    private async Task ExecuteExportProjectAsync(PlaylistJob? job)
-    {
-        if (job == null) return;
-        // Select the project so the main Export command in LibraryViewModel operates on it
-        SelectedProject = job;
-        await Task.CompletedTask;
-        _notificationService.Show("Export",
-            $"Select '{job.SourceTitle}' is now active — use Library → Export to Rekordbox.",
-            Views.NotificationType.Information);
     }
 
     private async void OnPlaylistAdded(object? sender, PlaylistJob job)

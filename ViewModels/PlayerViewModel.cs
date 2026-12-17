@@ -883,7 +883,6 @@ namespace SLSKDONET.ViewModels
         public ICommand ToggleShuffleCommand { get; }
         public ICommand ToggleRepeatCommand { get; }
         public ICommand ToggleCrossfadeCommand { get; }
-        public ICommand TogglePlayerDockCommand { get; }
         public ICommand ToggleQueueCommand { get; }
         public ICommand ToggleLikeCommand { get; } // Phase 9.3
         public ICommand ToggleMuteCommand { get; }
@@ -1039,11 +1038,7 @@ namespace SLSKDONET.ViewModels
         public ICommand GoBackCommand { get; } // NowPlayingPage back navigation
         public ICommand OpenPlayerViewCommand { get; }
         public ICommand OpenCurrentTrackInspectorCommand { get; }
-        public ICommand OpenCurrentTrackWorkstationCommand { get; }
         public ICommand OpenCurrentTrackFlowCommand { get; }
-        public ICommand OpenCurrentTrackCueForgeCommand { get; }
-        public ICommand LoadCurrentTrackToDeckACommand { get; }
-        public ICommand LoadCurrentTrackToDeckBCommand { get; }
         public ICommand AnalyzeCurrentTrackCommand { get; }
         public ICommand SeparateCurrentTrackStemsCommand { get; }
         public ICommand RevealCurrentTrackCommand { get; }
@@ -1479,7 +1474,6 @@ namespace SLSKDONET.ViewModels
             ToggleCrossfadeCommand = new RelayCommand(() => IsCrossfadeEnabled = !IsCrossfadeEnabled);
             UseAutoForPairCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(UseAutoForPairAsync);
             UseAutoForCurrentPairCommand = new AsyncRelayCommand(() => UseAutoForPairAsync(CurrentTrack));
-            TogglePlayerDockCommand = new RelayCommand(TogglePlayerDock);
             ToggleQueueCommand = new RelayCommand(ToggleQueue);
             ToggleLikeCommand = new AsyncRelayCommand(ToggleLikeAsync); // Phase 9.3
             ToggleMuteCommand = new RelayCommand(ToggleMute);
@@ -1499,11 +1493,7 @@ namespace SLSKDONET.ViewModels
                 _ = OpenPlayerViewAsync();
             });
             OpenCurrentTrackInspectorCommand = new RelayCommand(OpenCurrentTrackInspector);
-            OpenCurrentTrackWorkstationCommand = new RelayCommand(OpenCurrentTrackWorkstation);
             OpenCurrentTrackFlowCommand = new RelayCommand(OpenCurrentTrackFlow);
-            OpenCurrentTrackCueForgeCommand = new RelayCommand(OpenCurrentTrackCueForge);
-            LoadCurrentTrackToDeckACommand = new RelayCommand(() => RouteCurrentTrackToWorkstation("A"));
-            LoadCurrentTrackToDeckBCommand = new RelayCommand(() => RouteCurrentTrackToWorkstation("B"));
             AnalyzeCurrentTrackCommand = new RelayCommand(AnalyzeCurrentTrack);
             SeparateCurrentTrackStemsCommand = new RelayCommand(SeparateCurrentTrackStems);
             RevealCurrentTrackCommand = new RelayCommand(RevealCurrentTrack);
@@ -1814,18 +1804,6 @@ namespace SLSKDONET.ViewModels
             }
         }
 
-        private void OpenCurrentTrackWorkstation()
-        {
-            RouteCurrentTrackToWorkstation();
-        }
-
-        private void OpenCurrentTrackCueForge()
-        {
-            IsExpandedPlayerOpen = false;
-            IsQueueOpen = false;
-            _navigationService.NavigateTo("CueForge");
-        }
-
         private void OpenCurrentTrackFlow()
         {
             HasPlaybackError = false;
@@ -1834,30 +1812,6 @@ namespace SLSKDONET.ViewModels
             IsQueueOpen = false;
             _rightPanelService.IsPanelOpen = false;
             _navigationService.NavigateTo("FlowBuilder");
-        }
-
-        private void RouteCurrentTrackToWorkstation(string? preferredDeck = null, bool openStemRack = false)
-        {
-            if (CurrentTrack == null)
-            {
-                PlaybackError = "Load a track first.";
-                HasPlaybackError = true;
-                return;
-            }
-
-            if (!CurrentTrack.IsCompleted || string.IsNullOrWhiteSpace(CurrentTrack.Model.ResolvedFilePath))
-            {
-                PlaybackError = "Only completed local tracks can be opened for prep.";
-                HasPlaybackError = true;
-                return;
-            }
-
-            HasPlaybackError = false;
-            PlaybackError = string.Empty;
-            IsExpandedPlayerOpen = false;
-            IsQueueOpen = false;
-            _rightPanelService.IsPanelOpen = false;
-            _eventBus.Publish(new OpenStemWorkspaceRequestEvent(CurrentTrack.Model, preferredDeck, openStemRack));
         }
 
         private void AnalyzeCurrentTrack()

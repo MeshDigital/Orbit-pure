@@ -54,7 +54,6 @@ public partial class ImportHistoryViewModel : INotifyPropertyChanged
         set => SetProperty(ref _isLoading, value);
     }
 
-    public ICommand LoadHistoryCommand { get; }
     public ICommand ReImportCommand { get; }
 
     public ImportHistoryViewModel(
@@ -68,7 +67,6 @@ public partial class ImportHistoryViewModel : INotifyPropertyChanged
         _downloadManager = downloadManager;
         _notifications = notifications;
 
-        LoadHistoryCommand = new AsyncRelayCommand(LoadHistoryAsync);
         ReImportCommand = new AsyncRelayCommand<PlaylistJob>(ExecuteReImportAsync);
 
         // REMOVED: Eager loading - now loads only when page is accessed

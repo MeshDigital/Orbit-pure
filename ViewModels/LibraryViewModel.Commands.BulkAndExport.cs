@@ -220,18 +220,6 @@ public partial class LibraryViewModel
         }
     }
 
-    private void ExecuteResetView()
-    {
-        // Reset view settings
-        CurrentWorkspace = ActiveWorkspace.Selector;
-        // Reset other view states
-    }
-
-    private void ExecuteSwitchWorkspace(ActiveWorkspace workspace)
-    {
-        CurrentWorkspace = workspace;
-    }
-
     private void ExecuteSmartEscape()
     {
         // Close any open overlays in priority order

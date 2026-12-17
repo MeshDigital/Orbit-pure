@@ -1743,7 +1743,6 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ICommand SaveSettingsCommand { get; }
     public ICommand BrowseDownloadPathCommand { get; }
     public ICommand BrowseSharedFolderCommand { get; }
-    public ICommand BrowseFrequentSourcesStagingPathCommand { get; }
     public ICommand ConnectSpotifyCommand { get; }
     public ICommand DisconnectSpotifyCommand { get; }
     public ICommand TestSpotifyConnectionCommand { get; }
@@ -1751,7 +1750,6 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ICommand RevokeAndReAuthCommand { get; }
     public ICommand RestartSpotifyAuthCommand { get; }
     public ICommand CheckFfmpegCommand { get; } // Phase 8: Dependency validation
-    public ICommand OpenFfmpegDownloadPageCommand { get; }
 
     private readonly Services.Platform.FfmpegInstallerService? _ffmpegInstaller;
 

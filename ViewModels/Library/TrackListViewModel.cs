@@ -1086,7 +1086,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     
     // ListBox Selection Binding
     private ObservableCollection<PlaylistTrackViewModel> _selectedTracks = new();
-    private int _selectAllOperation;
     public ObservableCollection<PlaylistTrackViewModel> SelectedTracks 
     { 
         get => _selectedTracks;
@@ -1135,39 +1134,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private async Task SelectAllTracksAsync()
-    {
-        ClearSelection();
-        var operation = ++_selectAllOperation;
-        var source = FilteredTracks;
-        var tracks = new List<PlaylistTrackViewModel>();
-
-        if (source is VirtualizedTrackCollection virtualized)
-        {
-            await foreach (var page in virtualized.LoadRangeForSelectionAsync(0, virtualized.Count - 1))
-            {
-                if (operation != _selectAllOperation) return;
-                tracks.AddRange(page);
-            }
-        }
-        else
-        {
-            tracks.AddRange(RealSelection(source));
-        }
-
-        // Filtering, project navigation or Deselect All while pages were loading wins over this
-        // older request; never resurrect a selection in a different track context.
-        if (operation != _selectAllOperation || !ReferenceEquals(source, FilteredTracks)) return;
-
-        var selection = RealSelection(tracks);
-        ReplaceSelectionContents(_selectedTracks, selection, OnSelectionChanged);
-        foreach (var track in selection) track.IsSelected = true;
-        UpdateSelectionState();
-    }
-
     public void ClearSelection()
     {
-        _selectAllOperation++;
         ClearSelectionContents(_selectedTracks, OnSelectionChanged);
         UpdateSelectionState();
     }
@@ -1191,20 +1159,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
 
     public PlaylistTrackViewModel? LeadSelectedTrack => SelectedTracks.FirstOrDefault();
 
-    public System.Windows.Input.ICommand ToggleColumnFilterStripCommand { get; }
-    public System.Windows.Input.ICommand SelectAllTracksCommand { get; }
-    public System.Windows.Input.ICommand DeselectAllTracksCommand { get; }
-    public System.Windows.Input.ICommand BulkDownloadCommand { get; }
-    public System.Windows.Input.ICommand CopyToFolderCommand { get; }
-    public System.Windows.Input.ICommand BulkRetryCommand { get; }
-    public System.Windows.Input.ICommand BulkCancelCommand { get; }
     public System.Windows.Input.ICommand BulkExportCsvCommand { get; }
-    
-    // Phase 18: Sonic Match - Find Similar Vibe
-    public System.Windows.Input.ICommand FindSimilarCommand { get; }
-
-    // Phase 22: Search 2.1 - Split Results
-    public System.Windows.Input.ICommand AddToCurrentPlaylistCommand { get; }
 
     public TrackListViewModel(
         ILogger<TrackListViewModel> logger,
@@ -1243,30 +1198,13 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         if (_quickVocalScan != null)
             _quickVocalScan.ProgressChanged += OnQuickVocalScanProgress;
 
-        ToggleMixModeCommand = ReactiveCommand.Create(() => IsMixModeEnabled = !IsMixModeEnabled);
         OpenMixTransitionCommand = ReactiveCommand.Create<PlaylistTrackViewModel?>(OpenMixTransition);
         SuggestReorderForBetterFlowCommand = ReactiveCommand.CreateFromTask(SuggestReorderForBetterFlowAsync);
         DismissFlowWarningCommand = ReactiveCommand.Create(() => { FlowWarningDismissed = true; });
 
-        ToggleColumnFilterStripCommand = ReactiveCommand.Create(() => IsColumnFilterStripVisible = !IsColumnFilterStripVisible);
-
         SortByColumnCommand = ReactiveCommand.Create<TrackSortColumn>(ExecuteSortByColumn);
 
-        SelectAllTracksCommand = ReactiveCommand.CreateFromTask(SelectAllTracksAsync);
-
-        DeselectAllTracksCommand = ReactiveCommand.Create(ClearSelection);
-
-        BulkDownloadCommand = ReactiveCommand.CreateFromTask(ExecuteBulkDownloadAsync);
-        BulkRetryCommand = ReactiveCommand.CreateFromTask(ExecuteBulkRetryAsync);
-        CopyToFolderCommand = ReactiveCommand.CreateFromTask(ExecuteCopyToFolderAsync);
-        BulkCancelCommand = ReactiveCommand.CreateFromTask(ExecuteBulkCancelAsync);
         BulkExportCsvCommand = ReactiveCommand.CreateFromTask(ExecuteBulkExportCsvAsync);
-        
-        // Phase 18: Find Similar - triggers sonic match search
-        FindSimilarCommand = ReactiveCommand.Create<PlaylistTrackViewModel>(ExecuteFindSimilar);
-
-        // Phase 22: Search 2.1 - Split Results
-        AddToCurrentPlaylistCommand = ReactiveCommand.CreateFromTask<PlaylistTrackViewModel>(ExecuteAddToCurrentPlaylistAsync);
 
         ClearFiltersCommand = ReactiveCommand.Create(ClearFilters);
         RetryLoadTracksCommand = ReactiveCommand.Create(RefreshFilteredTracks);
@@ -1602,28 +1540,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
-    /// Refreshes the filtered tracks based on current filter settings.
-    /// Optimized with batch updates for virtualization performance.
-    /// </summary>
-
-    private void ExecuteFindSimilar(PlaylistTrackViewModel? track)
-    {
-        _logger.LogInformation("Find Similar requested for {Artist} - {Title}", track?.Model?.Artist ?? "Unknown", track?.Model?.Title ?? "Unknown");
-
-        if (track == null || string.IsNullOrWhiteSpace(track.GlobalId))
-        {
-            _logger.LogWarning("Find Similar requested but the track had no analysis hash to search against");
-            return;
-        }
-
-        // Opens the Similar Tracks sidebar panel and seeds it with this track — same event
-        // mechanism (and the same real harmonic/energy/rhythm/timbre/structure similarity
-        // engine) already used by the Bridge Finder, just for a single track instead of two.
-        ReactiveUI.MessageBus.Current.SendMessage(
-            new FindSimilarTrackRequestEvent(track.GlobalId, $"{track.ArtistName} - {track.TrackTitle}"));
-    }
-
-    /// <summary>
     /// Returns the unpaged, ordered track list matching the exact active grid query
     /// (current project or All Tracks, all active filters including GenreFilter, and current sort).
     /// Used by header Play/Mix (Epic #561 / #565 GV4) and Save genre as playlist (#566 GV5).
@@ -1901,8 +1817,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         ScheduleUpdateHarmonicHighlights();
         ScheduleUpdateMixTransitionBadges();
     }
-
-    public ReactiveCommand<Unit, bool> ToggleMixModeCommand { get; private set; } = null!;
 
     /// <summary>Badge-click: opens the "Mix" tab in the CONTEXT sidepanel for this row's
     /// transition into the next track.</summary>
@@ -2274,175 +2188,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private async Task ExecuteBulkDownloadAsync()
-    {
-        var selectedTracks = SelectedTracks.ToList();
-        if (!selectedTracks.Any()) return;
-
-        if (_bulkCoordinator.IsRunning)
-        {
-            _notificationService?.Show("Bulk Operation In Progress", "Another bulk operation is already running — wait for it to finish first.", NotificationType.Warning);
-            return;
-        }
-
-        await _bulkCoordinator.RunOperationAsync(
-            selectedTracks,
-            async (track, ct) =>
-            {
-                _downloadManager.QueueTracks(new System.Collections.Generic.List<PlaylistTrack> { track.Model });
-                return true;
-            },
-            "Bulk Download"
-        );
-
-        await _downloadManager.StartAsync();
-
-        ClearSelection();
-
-    }
-
-    private async Task ExecuteCopyToFolderAsync()
-    {
-        try
-        {
-            // Get selected completed tracks only
-            var selectedTracks = SelectedTracks
-                .Where(t => t.State == PlaylistTrackState.Completed && !string.IsNullOrEmpty(t.Model?.ResolvedFilePath))
-                .ToList();
-            
-            if (!selectedTracks.Any())
-            {
-                _logger.LogWarning("No completed tracks selected for copy");
-                return;
-            }
-
-            _logger.LogInformation("Copy to folder: {Count} tracks selected", selectedTracks.Count);
-
-            // Show folder picker dialog
-            var folderTask = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
-            {
-                var dialog = new Avalonia.Platform.Storage.FolderPickerOpenOptions
-                {
-                    Title = "Select destination folder for tracks",
-                    AllowMultiple = false
-                };
-
-                var mainWindow = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-                if (mainWindow == null) return null;
-
-                var result = await mainWindow.StorageProvider.OpenFolderPickerAsync(dialog);
-                return result?.FirstOrDefault()?.Path.LocalPath;
-            });
-
-            var targetFolder = await folderTask;
-            if (string.IsNullOrEmpty(targetFolder))
-            {
-                _logger.LogInformation("Copy cancelled - no folder selected");
-                return;
-            }
-
-            _logger.LogInformation("Copying {Count} files to: {Folder}", selectedTracks.Count, targetFolder);
-
-            await _bulkCoordinator.RunOperationAsync(
-                selectedTracks,
-                async (track, ct) =>
-                {
-                    try
-                    {
-                        var sourceFile = track.Model?.ResolvedFilePath;
-                        if (string.IsNullOrEmpty(sourceFile) || !System.IO.File.Exists(sourceFile))
-                        {
-                            return false;
-                        }
-
-                        var fileName = System.IO.Path.GetFileName(sourceFile);
-                        var targetFile = System.IO.Path.Combine(targetFolder, fileName);
-
-                        // Handle duplicate filenames
-                        int suffix = 1;
-                        while (System.IO.File.Exists(targetFile))
-                        {
-                            var nameWithoutExt = System.IO.Path.GetFileNameWithoutExtension(fileName);
-                            var ext = System.IO.Path.GetExtension(fileName);
-                            targetFile = System.IO.Path.Combine(targetFolder, $"{nameWithoutExt} ({suffix}){ext}");
-                            suffix++;
-                        }
-
-                        System.IO.File.Copy(sourceFile, targetFile, false);
-                        return true;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to copy track: {Title}", track.Title);
-                        return false;
-                    }
-                },
-                "Copy to Folder"
-            );
-
-            ClearSelection();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Copy to folder operation failed");
-        }
-    }
-
-    private async Task ExecuteBulkRetryAsync()
-    {
-        var selectedTracks = SelectedTracks
-            .Where(t => t.State == PlaylistTrackState.Failed || t.State == PlaylistTrackState.Cancelled)
-            .ToList();
-        
-        if (!selectedTracks.Any()) return;
-
-        if (_bulkCoordinator.IsRunning)
-        {
-            _notificationService?.Show("Bulk Operation In Progress", "Another bulk operation is already running — wait for it to finish first.", NotificationType.Warning);
-            return;
-        }
-
-        await _bulkCoordinator.RunOperationAsync(
-            selectedTracks,
-            async (track, ct) =>
-            {
-                track.Resume();
-                return true;
-            },
-            "Bulk Retry"
-        );
-        
-        // Ensure DownloadManager resumes if paused
-        _ = _downloadManager.StartAsync();
-        ClearSelection();
-    }
-    
-    private async Task ExecuteBulkCancelAsync()
-    {
-        var selectedTracks = SelectedTracks
-            .Where(t => t.IsActive)
-            .ToList();
-        
-        if (!selectedTracks.Any()) return;
-
-        if (_bulkCoordinator.IsRunning)
-        {
-            _notificationService?.Show("Bulk Operation In Progress", "Another bulk operation is already running — wait for it to finish first.", NotificationType.Warning);
-            return;
-        }
-
-        await _bulkCoordinator.RunOperationAsync(
-            selectedTracks,
-            async (track, ct) =>
-            {
-                track.Cancel();
-                return true;
-            },
-            "Bulk Cancel"
-        );
-        ClearSelection();
-    }
-
     private async Task ExecuteBulkExportCsvAsync()
     {
         try
@@ -2567,29 +2312,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Cross-playlist search failed");
-        }
-    }
-
-    private async Task ExecuteAddToCurrentPlaylistAsync(PlaylistTrackViewModel trackVm)
-    {
-        var currentProject = _mainViewModel?.LibraryViewModel?.SelectedProject;
-        if (currentProject == null)
-        {
-             _logger.LogWarning("Cannot add track to current playlist: No project selected");
-             return;
-        }
-
-        try
-        {
-            await _libraryService.AddTracksToProjectAsync(new[] { trackVm.Model }, currentProject.Id);
-            _logger.LogInformation("Added track {Title} to project {Project}", trackVm.Title, currentProject.SourceTitle);
-            
-            // Refresh to show it in the main list
-            _refreshRequestSubject.OnNext(System.Reactive.Unit.Default);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to add track to current playlist");
         }
     }
 }
