@@ -147,6 +147,23 @@ public class FirstRunDetectorTests
         Assert.Null(loaded.EditLabOutputDirectory);
     }
 
+    [Fact]
+    public async Task Coordinator_CompletedAtV052Version22_OffersUpgradeWithWhatsNewCopy()
+    {
+        using var sandbox = new SetupSandbox();
+        sandbox.Config.SetupCompleted = true;
+        sandbox.Config.SetupVersion = 22;
+        var coordinator = new FirstRunCoordinator(sandbox.Config, new NoCredentials(), NullLogger<FirstRunCoordinator>.Instance);
+
+        var result = await coordinator.EvaluateAsync();
+
+        Assert.Equal(FirstRunDecision.UpgradeWizard, result.Decision);
+        Assert.True(result.ShouldShowWizard);
+        Assert.True(result.IsUpgrade);
+        var whatsNew = new SLSKDONET.ViewModels.Setup.WhatsNewStepViewModel();
+        Assert.NotEmpty(whatsNew.Items);
+    }
+
     private sealed class NoCredentials : ISoulseekCredentialService
     {
         public Task SaveCredentialsAsync(string username, string password) => Task.CompletedTask;
