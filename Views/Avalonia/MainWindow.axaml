@@ -333,15 +333,11 @@
             </Grid>
         </Border>
 
-        <!-- Main Content Area with Sidebars — Epic 12 #110 Six-Column Layout -->
+        <!-- Main Content Area with Sidebars -->
         <!-- ColumnDefinitions:
              0 = Nav sidebar (user-drag-resizable, 56-320px)
              1 = GridSplitter (4px) for Nav sidebar
              2 = Content + Inspector SplitView (*)
-             3 = GridSplitter (4px) for Timeline
-             4 = Timeline panel (toggleable, min 160px)
-             5 = GridSplitter (4px) for Overlays
-             6 = Overlays panel (toggleable, min 140px)
         -->
         <Grid Grid.Row="1" x:Name="MainLayoutGrid" IsEnabled="{Binding !Import.IsOpen, FallbackValue=True}">
             <Grid.ColumnDefinitions>
@@ -359,10 +355,6 @@
                                   MaxWidth="320"/>
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <!-- Left Navigation Sidebar -->
@@ -729,79 +721,12 @@
                 </Grid>
             </SplitView>
 
-            <!-- GridSplitter: Content ↔ Timeline (col 3) — Epic 12 #110 -->
-            <GridSplitter Grid.Column="3"
-                          Classes="shell-splitter"
-                          IsVisible="{Binding IsTimelinePanelOpen}"
-                          HorizontalAlignment="Stretch"
-                          ResizeDirection="Columns"
-                          ShowsPreview="True"
-                          ToolTip.Tip="Drag to resize Timeline panel"/>
-
-            <!-- Timeline Panel (col 4) — Epic 12 #110 -->
-            <Border Grid.Column="4"
-                    Classes="panel"
-                    IsVisible="{Binding IsTimelinePanelOpen}"
-                    Width="{Binding TimelinePanelWidth}"
-                    MinWidth="160">
-                <Grid RowDefinitions="Auto,*">
-                    <Border Grid.Row="0" Classes="panel-header">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="section" Text="TIMELINE" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Classes="icon small"
-                                    Command="{Binding ToggleTimelinePanelCommand}"
-                                    ToolTip.Tip="Close Timeline panel">
-                                <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
-                            </Button>
-                        </Grid>
-                    </Border>
-                    <!-- Hosted inside this panel: navigate to the Timeline page or embed TimelinePage directly -->
-                    <ContentControl Grid.Row="1"
-                                    Content="{Binding TimelineViewModel}"
-                                    Margin="0"/>
-                </Grid>
-            </Border>
-
-            <!-- GridSplitter: Timeline ↔ Overlays (col 5) — Epic 12 #110 -->
-            <GridSplitter Grid.Column="5"
-                          Classes="shell-splitter"
-                          IsVisible="{Binding IsOverlaysPanelOpen}"
-                          HorizontalAlignment="Stretch"
-                          ResizeDirection="Columns"
-                          ShowsPreview="True"
-                          ToolTip.Tip="Drag to resize Overlays panel"/>
-
-            <!-- Overlays / Visual Engine Panel (col 6) — Epic 12 #110 -->
-            <Border Grid.Column="6"
-                    Classes="panel"
-                    IsVisible="{Binding IsOverlaysPanelOpen}"
-                    Width="{Binding OverlaysPanelWidth}"
-                    MinWidth="140">
-                <Grid RowDefinitions="Auto,*">
-                    <Border Grid.Row="0" Classes="panel-header">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="section" Text="OVERLAYS" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Classes="icon small"
-                                    Command="{Binding ToggleOverlaysPanelCommand}"
-                                    ToolTip.Tip="Close Overlays panel">
-                                <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
-                            </Button>
-                        </Grid>
-                    </Border>
-                    <ScrollViewer Grid.Row="1" Padding="12">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="caption" Text="Visual Engine &amp; Performance Overlays" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
         </Grid>
 
         <!-- ═══════════════════════════════════════════════════════════════════
              Tablet Bottom Sheet — Epic 12 #111
              Collapsed from columns when width < 1024. Slides up from bottom.
-             Shows Inspector + Timeline in a tabbed bottom sheet.
+             Shows Inspector + similarity in a tabbed bottom sheet.
         ═════════════════════════════════════════════════════════════════════ -->
         <Grid Grid.Row="2"
               IsVisible="{Binding IsTabletMode}"
@@ -829,8 +754,6 @@
                             Command="{Binding Sidebar.SwitchToInspectorCommand}" ToolTip.Tip="Inspector"/>
                     <Button Classes="ghost small" Content="Similar"
                             Command="{Binding Sidebar.SwitchToSimilarityCommand}" ToolTip.Tip="Similar Tracks"/>
-                    <Button Classes="ghost small" Content="Timeline"
-                            Command="{Binding ToggleTimelinePanelCommand}" ToolTip.Tip="Timeline"/>
                     <Button Classes="ghost small"
                             Command="{Binding Sidebar.OpenNotificationsCommand}" ToolTip.Tip="Notifications">
                         <PathIcon Data="{StaticResource icon_bell}" Width="14" Height="14"/>

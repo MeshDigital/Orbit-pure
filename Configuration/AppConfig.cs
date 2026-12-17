@@ -257,12 +257,6 @@ public class AppConfig
     public bool EnableFrequentSources { get; set; } = false;
     public string FrequentSourcesStagingPath { get; set; } = string.Empty;
 
-    // Five-column desktop layout – Epic 12 (#110)
-    public double TimelinePanelWidth { get; set; } = 300;
-    public bool IsTimelinePanelOpen { get; set; } = false;
-    public double OverlaysPanelWidth { get; set; } = 250;
-    public bool IsOverlaysPanelOpen { get; set; } = false;
-
     // Library Management
     public List<string> LibraryRootPaths { get; set; } = new(); // Root directories to scan for music files
     public bool EnableFilePathResolution { get; set; } = true; // Enable automatic resolution of moved files

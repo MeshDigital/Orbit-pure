@@ -342,8 +342,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleTopBarCommand = new RelayCommand(() => IsTopCommandBarVisible = !IsTopCommandBarVisible);
         TogglePerformanceOverlayCommand = new RelayCommand(() => IsPerformanceOverlayVisible = !IsPerformanceOverlayVisible);
         SendFeedbackCommand = new AsyncRelayCommand(() => _dialogService.ShowFeedbackDialogAsync());
-        ToggleTimelinePanelCommand = new RelayCommand(() => IsTimelinePanelOpen = !IsTimelinePanelOpen);
-        ToggleOverlaysPanelCommand = new RelayCommand(() => IsOverlaysPanelOpen = !IsOverlaysPanelOpen);
         ToggleAcquireCommand  = new RelayCommand(() => IsAcquireExpanded  = !IsAcquireExpanded);
         ToggleSystemCommand   = new RelayCommand(() => IsSystemExpanded   = !IsSystemExpanded);
         ToggleCreativeCommand = new RelayCommand(() => IsCreativeExpanded = !IsCreativeExpanded);
@@ -890,36 +888,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
     public string CreativeChevron => _isCreativeExpanded ? "▾" : "▸";
 
-    // ── Five-column layout — Epic 12 (#110) ───────────────────────────────
-
-    private bool _isTimelinePanelOpen;
-    public bool IsTimelinePanelOpen
-    {
-        get => _isTimelinePanelOpen;
-        set => SetProperty(ref _isTimelinePanelOpen, value);
-    }
-
-    private double _timelinePanelWidth = 300;
-    public double TimelinePanelWidth
-    {
-        get => _timelinePanelWidth;
-        set => SetProperty(ref _timelinePanelWidth, value);
-    }
-
-    private bool _isOverlaysPanelOpen;
-    public bool IsOverlaysPanelOpen
-    {
-        get => _isOverlaysPanelOpen;
-        set => SetProperty(ref _isOverlaysPanelOpen, value);
-    }
-
-    private double _overlaysPanelWidth = 250;
-    public double OverlaysPanelWidth
-    {
-        get => _overlaysPanelWidth;
-        set => SetProperty(ref _overlaysPanelWidth, value);
-    }
-
     // ── Responsive breakpoints — Epic 12 (#111/#112) ──────────────────────
 
     private bool _isTabletMode;
@@ -1444,8 +1412,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePerformanceOverlayCommand { get; }
     /// <summary>Top-bar "Send feedback": zip of screenshot + recent logs for beta testers to send in.</summary>
     public ICommand SendFeedbackCommand { get; }
-    public ICommand ToggleTimelinePanelCommand { get; }
-    public ICommand ToggleOverlaysPanelCommand { get; }
     public ICommand ToggleAcquireCommand  { get; }
     public ICommand ToggleSystemCommand   { get; }
     public ICommand ToggleCreativeCommand { get; }
