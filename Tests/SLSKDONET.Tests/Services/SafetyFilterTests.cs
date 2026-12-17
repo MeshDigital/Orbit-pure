@@ -1,7 +1,6 @@
 using SLSKDONET.Configuration;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
-using SLSKDONET.Services.Inputs;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System.Collections.Generic;

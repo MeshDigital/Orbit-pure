@@ -9,9 +9,8 @@ namespace SLSKDONET.Engine.Analysis;
 
 /// <summary>
 /// Breakbeat-family (DnB/Jungle) analysis strategy — 170-180 BPM bracket, sub-bass-dominant
-/// drop weighting, and the resurrected DnB-specific subsystem
-/// (<see cref="DnBTransientDetectionService"/> / <see cref="DnBCueNamingService"/>), which was
-/// previously fully built, DI-registered, and never called by anything.
+/// drop weighting, and the resurrected DnB-specific transient detector
+/// (<see cref="DnBTransientDetectionService"/>).
 /// </summary>
 public sealed class BreakbeatAnalysisStrategy : IGenreFamilyAnalysisStrategy
 {
