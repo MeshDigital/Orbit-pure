@@ -15,7 +15,6 @@ public record PlaybackProgressEvent(TimeSpan Position, TimeSpan Duration);
 public record NavigationEvent(PageType PageType);
 public record TrackSelectionChangedEvent(PlaylistTrack? Track); // Phase 12.6: Inspector Sync
 public record PlayTrackRequestEvent(PlaylistTrackViewModel Track);
-public record AddToQueueRequestEvent(PlaylistTrackViewModel Track);
 /// <param name="MixModeEnabled">True when the playlist's own "+ Mix" toggle was on at the moment
 /// Play was pressed — tells PlayerViewModel to surface the inline Mix editor for the first hop
 /// immediately, instead of requiring a separate click to discover the transition settings.</param>
@@ -27,8 +26,6 @@ public record RequestTheaterModeEvent();
 
 public record AddToProjectRequestEvent(IEnumerable<PlaylistTrack> Tracks, Action? OnSaved = null); // Phase 12.7: Context Menu Actions
 public record RevealFileRequestEvent(string FilePath);
-public record SeekRequestEvent(double PositionPercent); // 0.0 to 1.0
-public record SeekToSecondsRequestEvent(double Seconds);
 public record LabsEnabledChangedEvent(bool Enabled);
 
 /// <summary>Published after navigating to the Search page via Ctrl+F/"Focus Search" so

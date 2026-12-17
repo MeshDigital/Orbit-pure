@@ -16,6 +16,3 @@ public record PerformanceSessionRecordedEvent(Guid SessionId);
 /// written; otherwise only the XML is produced.
 /// </summary>
 public record SetExportRequestedEvent(Guid SetProjectId, string DestinationRoot, bool FilesAndXml = true);
-
-/// <summary>Opens the Sets page, optionally on a specific set (handled by MainViewModel).</summary>
-public record OpenSetProjectsRequestedEvent(Guid? SetProjectId = null);

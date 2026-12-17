@@ -886,7 +886,11 @@ public partial class DownloadManager
                         else if ((now - ctx.StallStartTime.Value).TotalSeconds > 15 && !ctx.IsStalled)
                         {
                             ctx.IsStalled = true;
-                            _eventBus.Publish(new TrackStalledEvent(ctx.GlobalId, e.Username));
+                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(
+                                ctx.GlobalId,
+                                $"Transfer stalled from {e.Username} (< 15 KB/s)",
+                                false,
+                                ctx.CorrelationId));
                             _logger.LogWarning("🚧 Track stalled: {Title} from {User}, triggering hedge", ctx.Model.Title, e.Username);
                             // Trigger hedge failover
                             _ = Task.Run(async () =>

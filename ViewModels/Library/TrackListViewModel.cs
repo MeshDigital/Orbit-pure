@@ -1312,12 +1312,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             .Subscribe(query => _ = PerformCrossPlaylistSearchAsync(query))
             .DisposeWith(_disposables);
 
-        // Subscribe to global track updates
-        _disposables.Add(eventBus.GetEvent<TrackUpdatedEvent>().Subscribe(evt => OnGlobalTrackUpdated(this, evt.Track)));
-
-        // Phase 6D: Local UI sync for track moves
-        _disposables.Add(eventBus.GetEvent<TrackMovedEvent>().Subscribe(evt => OnTrackMoved(evt)));
-
         // Phase 11.6: Refresh UI when track is added (cloned)
         _disposables.Add(eventBus.GetEvent<TrackAddedEvent>().Subscribe(OnTrackAdded));
 
@@ -1459,12 +1453,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     {
         // Use the throttled refresh subject instead of immediate post
         // This is critical for bulk imports (Spotify) to prevent UI thread flooding
-        _refreshRequestSubject.OnNext(System.Reactive.Unit.Default);
-    }
-
-    private void OnTrackMoved(TrackMovedEvent evt)
-    {
-        // Use throttled refresh
         _refreshRequestSubject.OnNext(System.Reactive.Unit.Default);
     }
 
@@ -2539,12 +2527,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             _logger.LogError(ex, "CSV export failed");
         }
     }
-
-    private void OnGlobalTrackUpdated(object? sender, PlaylistTrackViewModel e)
-    {
-        // Track updates are handled by the ViewModel itself via binding
-    }
-
 
     private async Task PerformCrossPlaylistSearchAsync(string query)
     {

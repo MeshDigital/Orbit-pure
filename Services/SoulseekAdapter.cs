@@ -1069,7 +1069,6 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             return;
         }
 
-        _eventBus.Publish(new SharedFilesStatusEvent(shareFolders.Length, string.Join(";", shareFolders)));
         _eventBus.Publish(new ShareHealthUpdatedEvent(
             SharedFolderCount: sharedDirectoryCount,
             SharedFileCount: sharedFileCount,

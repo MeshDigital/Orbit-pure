@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using SLSKDONET.ViewModels;
 
 namespace SLSKDONET.Models;
 
 // Download Manager Events
-public record TrackUpdatedEvent(PlaylistTrackViewModel Track);
 public record ProjectAddedEvent(Guid ProjectId);
 public record ProjectUpdatedEvent(Guid ProjectId);
 public record ProjectDeletedEvent(Guid ProjectId);
@@ -15,7 +13,6 @@ public record DownloadManagerHydratedEvent(int TrackCount);
 public record TrackAddedEvent(PlaylistTrack TrackModel, PlaylistTrackState? InitialState = null);
 public record BatchTracksAddedEvent(IReadOnlyList<(PlaylistTrack Track, PlaylistTrackState? InitialState)> Tracks); // Issue #4: Batch event for bulk imports
 public record TrackRemovedEvent(string TrackGlobalId);
-public record TrackMovedEvent(string TrackGlobalId, Guid OldProjectId, Guid NewProjectId);
 public record RemoveTrackFromInspectorEvent(string TrackGlobalId);
 public record EditTagsFromInspectorEvent(string TrackGlobalId);
 // Track Inspector actions routed to LibraryViewModel's existing Operations commands.
@@ -39,9 +36,6 @@ public record TrackQueuePositionUpdatedEvent(string TrackGlobalId, int Position,
 
 // Transfer lifecycle events
 public record TransferProgressEvent(string Filename, string Username, long BytesTransferred, long TotalBytes);
-public record TransferFinishedEvent(string Filename, string Username);
-public record TransferCancelledEvent(string Filename, string Username);
-public record TransferFailedEvent(string Filename, string Username, string Error);
 
 // Phase 8: Automation & Upgrade Events
 public record AutoDownloadTrackEvent(string TrackGlobalId, Track BestMatch, string? CorrelationId = null);

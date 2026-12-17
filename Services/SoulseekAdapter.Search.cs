@@ -247,7 +247,6 @@ public partial class SoulseekAdapter
                                     {
                                         var reason = $"Hard file cap reached ({hardFileCap}) for query '{query}'";
                                         _logger.LogWarning("{Reason}", reason);
-                                        _eventBus.Publish(new SearchHardCapTriggeredEvent(query, hardResultCap, hardFileCap, reason));
                                         onLimitExceeded?.Invoke(new SearchLimitExceededException(reason, hardResultCap, hardFileCap));
                                         searchLifetimeCts.Cancel();
                                     }
@@ -327,7 +326,6 @@ public partial class SoulseekAdapter
                                     {
                                         var reason = $"Hard result cap reached ({hardResultCap}) for query '{query}'";
                                         _logger.LogWarning("{Reason}", reason);
-                                        _eventBus.Publish(new SearchHardCapTriggeredEvent(query, hardResultCap, hardFileCap, reason));
                                         onLimitExceeded?.Invoke(new SearchLimitExceededException(reason, hardResultCap, hardFileCap));
                                         searchLifetimeCts.Cancel();
                                     }

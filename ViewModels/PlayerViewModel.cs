@@ -1204,14 +1204,6 @@ namespace SLSKDONET.ViewModels
                 }
             }).DisposeWith(_disposables);
 
-            eventBus.GetEvent<AddToQueueRequestEvent>().Subscribe(evt => 
-            {
-                if (evt.Track != null)
-                {
-                    AddToQueue(evt.Track);
-                }
-            }).DisposeWith(_disposables);
-
             // Loudness backfill / inspector "Measure": queued rows can be separate view-model
             // instances from the library list, so copy the new value onto them here. Normalised
             // playback reads Model.Loudness when a track starts, so the next play uses it.
@@ -1610,20 +1602,6 @@ namespace SLSKDONET.ViewModels
             
             // Phase 0: Queue persistence - auto-save on changes
             Queue.CollectionChanged += OnQueueCollectionChanged;
-            
-            // Phase 12.6: Waveform Seeking
-            eventBus.GetEvent<SeekRequestEvent>().Subscribe(evt => 
-            {
-                Seek((float)evt.PositionPercent);
-            }).DisposeWith(_disposables);
-
-            eventBus.GetEvent<SeekToSecondsRequestEvent>().Subscribe(evt => 
-            {
-                if (_playerService.Length > 0)
-                {
-                    Seek((float)(evt.Seconds * 1000.0 / _playerService.Length));
-                }
-            }).DisposeWith(_disposables);
             // Load saved queue on startup
             _ = LoadQueueAsync();
         }

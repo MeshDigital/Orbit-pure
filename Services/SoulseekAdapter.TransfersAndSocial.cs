@@ -148,10 +148,9 @@ public partial class SoulseekAdapter
                     options: downloadOptions,
                     cancellationToken: downloadCts.Token);
 
-                // Download completion/failure already has dedicated events (TransferFinishedEvent/
-                // TransferFailedEvent below); this just marks dispatch for the network activity feed —
-                // the stall-detection loop below can cancel/retry independently of the underlying
-                // call, so there's no single "call finished" point to wrap with TrackNetworkCallAsync.
+                // Mark dispatch for the network activity feed — DownloadManager awaits the underlying
+                // call via DownloadCompleted and the stall-detection loop below can cancel/retry
+                // independently, so there's no single "call finished" point to wrap with TrackNetworkCallAsync.
                 if (_config.EnableNetworkActivityMonitor)
                 {
                     _eventBus.Publish(new NetworkActivityEvent(DateTime.UtcNow, "Soulseek", "Download", $"{username}: {filename}", null, true));
@@ -224,7 +223,6 @@ public partial class SoulseekAdapter
                 
                 this._logger.LogInformation("Download completed: {Filename}", filename);
                 progress?.Report(1.0);
-                _eventBus.Publish(new TransferFinishedEvent(filename, username));
 
                 try
                 {
@@ -293,7 +291,6 @@ public partial class SoulseekAdapter
         catch (OperationCanceledException)
         {
             this._logger.LogWarning("Download cancelled: {Filename}", filename);
-            _eventBus.Publish(new TransferCancelledEvent(filename, username));
 
             // Not gated by suppressCompletionEventOnFailure: this rethrows, so it always ends the
             // same-peer retry loop immediately (no later attempt to consolidate with) — it's the
@@ -305,7 +302,6 @@ public partial class SoulseekAdapter
         catch (TimeoutException ex)
         {
             this._logger.LogWarning("Download timeout: {Filename} from {Username} - {Message}", filename, username, ex.Message);
-            _eventBus.Publish(new TransferFailedEvent(filename, username, "Connection timeout"));
 
             // Same-peer retry loop (DownloadManager) suppresses this on all but the final attempt
             // of a "give this peer a couple more shots" episode, so one flaky transfer doesn't
@@ -318,7 +314,6 @@ public partial class SoulseekAdapter
         catch (IOException ex)
         {
             this._logger.LogError(ex, "I/O error during download: {Filename} from {Username}", filename, username);
-            _eventBus.Publish(new TransferFailedEvent(filename, username, "I/O error: " + ex.Message));
 
             if (!suppressCompletionEventOnFailure)
                 DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, "I/O Error: " + ex.Message));
@@ -328,7 +323,6 @@ public partial class SoulseekAdapter
         catch (Exception ex) when (ex.Message.Contains("refused") || ex.Message.Contains("aborted") || ex.Message.Contains("Unable to read"))
         {
             this._logger.LogWarning("Network error during download: {Filename} from {Username} - {Message}", filename, username, ex.Message);
-            _eventBus.Publish(new TransferFailedEvent(filename, username, "Connection failed"));
 
             if (!suppressCompletionEventOnFailure)
                 DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, "Connection Failed"));
@@ -348,7 +342,6 @@ public partial class SoulseekAdapter
         catch (Exception ex)
         {
             this._logger.LogError(ex, "Download failed: {Message}", ex.Message);
-            _eventBus.Publish(new TransferFailedEvent(filename, username, ex.Message));
 
             if (!suppressCompletionEventOnFailure)
                 DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, ex.Message));
