@@ -117,7 +117,6 @@ public partial class App
         services.AddSingleton<EngineDiagnosticsService>(); // Structured import/search audit trail — "Engine Diagnostics"
         services.AddSingleton<AvailabilityStateReconciliationService>(); // Fixes tracks stuck "FILE MISSING" despite the file existing on disk
         services.AddSingleton<DurationBackfillService>(); // One-time TagLib duration sweep for tracks that predate PostDownloadDurationCaptureService
-        services.AddSingleton<DragAdornerService>();
     }
 
     private static void AddOrbitConnectivity(IServiceCollection services)
@@ -137,7 +136,6 @@ public partial class App
         services.AddSingleton<ConnectionLifecycleService>();
         services.AddSingleton<IConnectionLifecycleService>(sp => sp.GetRequiredService<ConnectionLifecycleService>());
         services.AddSingleton<FileNameFormatter>();
-        services.AddSingleton<ProtectedDataService>();
         services.AddSingleton<ISoulseekCredentialService, SoulseekCredentialService>();
 
         // Spotify services
@@ -150,14 +148,12 @@ public partial class App
         services.AddSingleton<ISecureTokenStorage>(sp => SecureTokenStorageFactory.Create(sp));
         services.AddSingleton<SpotifyAuthService>();
         services.AddSingleton<ISpotifyMetadataService, SpotifyMetadataService>();
-        services.AddSingleton<SpotifyMetadataService>(); // Keep concrete registration just in case
         services.AddSingleton<ArtworkCacheService>(); // Phase 0: Artwork caching
         services.AddSingleton<PlaylistMosaicService>(); // Generates 2×2 mosaic cover art for playlists without a dedicated cover image
         // Epic #508 / #515 & #516: SpotifyBulkFetcher (GET /tracks several) removed by Spotify Feb 2026 and never injected.
         
         // Phase 1: Library Enrichment
         services.AddSingleton<SpotifyEnrichmentService>();
-        services.AddSingleton<DiscoveryBridgeService>();
         // Playlist Discover tab: Beatport public pages + Deezer API → ranked suggestions.
         services.AddHttpClient<Services.Discovery.BeatportCatalogClient>();
         services.AddHttpClient<Services.Discovery.DeezerCatalogClient>();
@@ -201,16 +197,7 @@ public partial class App
         services.AddSingleton<IImportProvider>(sp => sp.GetRequiredService<Services.ImportProviders.SoundCloudImportProvider>());
         services.AddSingleton<IImportProvider>(sp => sp.GetRequiredService<Services.ImportProviders.PlaylistFileImportProvider>());
 
-        // Library Action System
-        services.AddSingleton<Services.LibraryActions.LibraryActionProvider>();
-        services.AddSingleton<Services.LibraryActions.ILibraryAction, Services.LibraryActions.OpenFolderAction>();
-        services.AddSingleton<Services.LibraryActions.ILibraryAction, Services.LibraryActions.RemoveFromPlaylistAction>();
-        services.AddSingleton<Services.LibraryActions.ILibraryAction, Services.LibraryActions.DeletePlaylistAction>();
-        services.AddSingleton<Services.LibraryActions.ILibraryAction, Services.LibraryActions.TogglePathLockAction>(); // LF4 (#346)
-        services.AddSingleton<Services.LibraryActions.ILibraryAction, Services.LibraryActions.FileToLibraryAction>(); // LF3 (#345)
-
-        // Download logging and library management
-        services.AddSingleton<DownloadLogService>();
+        // Library management
         services.AddSingleton<LibraryService>();
         services.AddSingleton<ILibraryService>(provider => provider.GetRequiredService<LibraryService>());
         services.AddSingleton<ILifecycleProjectionService, LifecycleProjectionService>();
@@ -256,7 +243,6 @@ public partial class App
         services.AddSingleton<AutoSearchService>();
         services.AddSingleton<SLSKDONET.Services.Diagnostics.ITrackAuditLogger, SLSKDONET.Services.Diagnostics.TrackAuditLogger>();
 
-        services.AddSingleton<MatchScorer>();
         services.AddSingleton<SoulseekSearchHelper>();
         services.AddSingleton<PrefetchVerifier>();
         services.AddSingleton<ISmartPlaylistService, SmartPlaylistService>();
@@ -275,7 +261,6 @@ public partial class App
         services.AddSingleton<SLSKDONET.Services.Repositories.ITrackRepository, SLSKDONET.Services.Repositories.TrackRepository>();
         services.AddSingleton<SLSKDONET.Services.Repositories.ITransitionRepository, SLSKDONET.Services.Repositories.TransitionRepository>();
         services.AddSingleton<DatabaseService>();
-        services.AddSingleton<IMetadataService, MetadataService>();
     }
 
     private static void AddOrbitPresentation(IServiceCollection services)
@@ -435,7 +420,6 @@ public partial class App
         services.AddSingleton<Services.Setup.IAudioSetupGateway, ViewModels.Setup.SettingsAudioSetupGateway>();
         services.AddSingleton<Services.Setup.ISetupEnrichmentGateway, Services.Setup.EnrichmentSetupGateway>();
         services.AddSingleton<Services.Setup.FirstRunCoordinator>();
-        services.AddTransient<ViewModels.Setup.SetupWizardViewModel>();
         services.AddSingleton(sp => new ViewModels.Setup.SetupShellViewModel(
             mode => new ViewModels.Setup.SetupWizardViewModel(
                 sp.GetRequiredService<Services.Setup.ISetupStateStore>(),
@@ -464,7 +448,6 @@ public partial class App
                 sp.GetRequiredService<ViewModels.MetadataSourcesSettingsViewModel>().RefreshFromConfig();
             },
             notifications: sp.GetService<INotificationService>()));
-        services.AddSingleton<BulkOperationViewModel>();
         services.AddSingleton<HomeViewModel>();
 
         // [NEW] Library Scanning
@@ -476,7 +459,6 @@ public partial class App
 
         // Orchestration Services
         services.AddSingleton<SearchOrchestrationService>();
-        services.AddSingleton<DownloadOrchestrationService>();
         services.AddSingleton<IBulkOperationCoordinator, BulkOperationCoordinator>(); // Phase 10.5: Refined Workflow
         services.AddSingleton<DownloadDiscoveryService>();
 
@@ -554,7 +536,6 @@ public partial class App
         // ── Auto-cue / phrase detection pipeline ──────────────────────────
         services.AddSingleton<Services.AudioAnalysis.CuePointDetectionService>();
         services.AddSingleton<Services.AudioAnalysis.DnBTransientDetectionService>();
-        services.AddSingleton<Services.DnBCueNamingService>();
         services.AddSingleton<Engine.Analysis.BreakbeatAnalysisStrategy>();
         services.AddSingleton<Engine.Analysis.FourOnTheFloorAnalysisStrategy>();
         services.AddSingleton<Engine.Analysis.BassMusicAnalysisStrategy>();
@@ -572,10 +553,6 @@ public partial class App
         // drop cue template. No I/O in its constructor, so it can't poison the container.
         services.AddSingleton<SLSKDONET.ViewModels.CueSessionRegistry>();
         services.AddSingleton<SLSKDONET.ViewModels.CueForgeViewModel>();
-        services.AddSingleton<SLSKDONET.Engine.Analysis.AnalysisPipeline>(sp =>
-            new SLSKDONET.Engine.Analysis.AnalysisPipeline(
-                sp.GetRequiredService<SLSKDONET.Services.AudioAnalysis.AudioIngestionPipeline>(),
-                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SLSKDONET.Engine.Analysis.AnalysisPipeline>>()));
         services.AddSingleton<SLSKDONET.Engine.Cueing.CueGenerationService>(sp =>
         {
             var generator = ActivatorUtilities.CreateInstance<SLSKDONET.Engine.Cueing.CueGenerationService>(sp);
@@ -719,10 +696,8 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.HarmonicCompatibilityService>();
         services.AddSingleton<Services.AudioAnalysis.TrackFingerprintBuilderService>();
         services.AddSingleton<Services.AudioAnalysis.TrackFingerprintStore>();
-        services.AddSingleton<Services.AudioAnalysis.TrackFingerprintBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.AudioIngestionPipeline>();
         services.AddSingleton<Services.FrequentSourceService>();
-        services.AddSingleton<Services.PrefetchService>();
 
         // ── Task 1.6: Waveform + Energy Extraction ───────────────────────
         services.AddSingleton<Services.AudioAnalysis.WaveformExtractionService>();
@@ -833,12 +808,6 @@ public partial class App
 
         // ── Task 7.4-7.6: Timeline Editor ViewModel ───────────────────────
         services.AddSingleton<ViewModels.TimelineViewModel>();
-
-        // ── Task 8.4: YouTube Chapter Export ─────────────────────────────
-        services.AddSingleton<Services.Video.YouTubeChapterExportService>();
-
-        // ── Task 9.1: Rekordbox USB translation + auto-export watcher ─────
-        services.AddSingleton<Services.Library.RekordboxExportExtensions>();
 
         // ── Issue 2.3 + 2.4: Playlist Optimizer (AI Automix) ─────────────
         services.AddSingleton<Services.Playlist.PlaylistOptimizer>();

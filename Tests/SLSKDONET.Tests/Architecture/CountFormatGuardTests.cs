@@ -38,11 +38,7 @@ public class CountFormatGuardTests
     private static readonly string[] UiDirs = { "ViewModels", "Views", "Models", "Converters", "Services" };
 
     private static readonly IReadOnlyDictionary<string, string> DurationFormatAllowlist =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["Services/Video/YouTubeChapterExportService.cs"] =
-                "YouTube chapter text export requires zero-padded MM:SS / HH:MM:SS timestamps (00:00).",
-        };
+        new Dictionary<string, string>(StringComparer.Ordinal);
 
     [Fact]
     public void Counts_AreInvariant_OnADutchMachine()

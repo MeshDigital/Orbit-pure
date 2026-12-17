@@ -412,36 +412,6 @@ public class UiWiringGuardTests
     private static readonly IReadOnlyDictionary<string, string> AllowedUnrequestedConcreteServices =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["SLSKDONET.Engine.Analysis.AnalysisPipeline"] =
-                "Unreferenced concrete registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.AutoDownload.MatchScorer"] =
-                "Static helper methods only; redundant DI registration scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.DiscoveryBridgeService"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.DnBCueNamingService"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.DownloadLogService"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.DownloadOrchestrationService"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.DragAdornerService"] =
-                "Instantiated directly in QueuePanel.axaml.cs; redundant DI registration (#804).",
-            ["SLSKDONET.Services.Library.RekordboxExportExtensions"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.LibraryActions.LibraryActionProvider"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.PrefetchService"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.Services.ProtectedDataService"] =
-                "Instantiated directly in ConfigManager; redundant DI registration (#804).",
-            ["SLSKDONET.Services.SpotifyMetadataService"] =
-                "Redundant concrete registration alongside ISpotifyMetadataService (#804).",
-            ["SLSKDONET.Services.Video.YouTubeChapterExportService"] =
-                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.ViewModels.BulkOperationViewModel"] =
-                "Unreferenced ViewModel registration; scheduled for cleanup in #804 (SW19).",
-            ["SLSKDONET.ViewModels.Setup.SetupWizardViewModel"] =
-                "Constructed via Func<SetupWizardMode, SetupWizardViewModel> factory; redundant AddTransient (#804).",
             ["SLSKDONET.ViewModels.Workstation.CueEditorViewModel"] =
                 "Instantiated directly in WorkstationDeckViewModel; retired Workstation (#689).",
         };
