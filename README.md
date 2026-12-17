@@ -41,7 +41,7 @@ It's under active development, so expect some rough edges — but the core loop 
 
 ## Getting started
 
-You'll need [.NET 9 SDK](https://dotnet.microsoft.com/download) and [FFmpeg](https://ffmpeg.org/download.html) on your PATH.
+You'll need [.NET 10 SDK](https://dotnet.microsoft.com/download) and [FFmpeg](https://ffmpeg.org/download.html) on your PATH.
 
 ```bash
 git clone https://github.com/MeshDigital/Orbit-pure.git
@@ -59,7 +59,7 @@ Optional: the Settings page can install an additional AI phrase-detection engine
 
 ## Built with
 
-- **.NET 9 / C#**, UI in **Avalonia**
+- **.NET 10 / C#**, UI in **Avalonia**
 - **SQLite** (via EF Core) for the local library
 - **Soulseek.NET** for the P2P network connection
 - **FFmpeg / NAudio** for audio playback and analysis

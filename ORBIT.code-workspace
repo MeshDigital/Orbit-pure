@@ -238,7 +238,7 @@
         "args": [
           "-NoExit",
           "-Command",
-          "Get-ChildItem -Path './bin/Debug/net9.0/logs' -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { Write-Host 'Latest forensic log:' $_; Get-Content $_.FullName | ConvertFrom-Json | Format-Table -AutoSize }"
+          "Get-ChildItem -Path './bin/Debug/net10.0/logs' -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { Write-Host 'Latest forensic log:' $_; Get-Content $_.FullName | ConvertFrom-Json | Format-Table -AutoSize }"
         ],
         "isBackground": true,
         "presentation": {

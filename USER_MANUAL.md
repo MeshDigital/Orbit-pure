@@ -51,7 +51,7 @@ ORBIT Pure is a Soulseek client built for people who care deeply about audio qua
 |:-----------|:---------|:------|
 | **FFmpeg** | Required for audio analysis | Install via `winget install ffmpeg` (Windows), `brew install ffmpeg` (macOS), or your Linux package manager |
 | **Soulseek account** | Required | No separate sign-up page: choose a unique username + password and log in once to create it (see [slsknet.org](https://www.slsknet.org) for help) |
-| **.NET 9 Runtime** | Required | Bundled with ORBIT installer; or download from [dotnet.microsoft.com](https://dotnet.microsoft.com) |
+| **.NET 10 Runtime** | Required | Bundled with ORBIT installer; or download from [dotnet.microsoft.com](https://dotnet.microsoft.com) |
 
 ### FFmpeg Installation
 

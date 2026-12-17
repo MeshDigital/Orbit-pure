@@ -62,7 +62,7 @@ jobs:
           lfs: true
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -89,7 +89,7 @@ jobs:
           lfs: true
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
       - name: Publish linux-x64
         run: dotnet publish SLSKDONET.csproj -c Release -r linux-x64 --self-contained true -o out/ORBIT
       - name: Start-up smoke test (xvfb, throwaway profile)
@@ -130,7 +130,7 @@ jobs:
           lfs: true
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
       - name: Publish ${{ matrix.rid }}
         run: dotnet publish SLSKDONET.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o out/ORBIT
       - name: Start-up smoke test (throwaway profile)

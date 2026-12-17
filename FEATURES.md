@@ -224,7 +224,7 @@ Flow picks what plays next out of the queue instead of following track order, an
 
 ### Cross-Platform Compatibility
 - **Avalonia UI**: Native performance on Windows, macOS, and Linux
-- **.NET 9.0 Runtime**: Modern JIT optimization and async performance
+- **.NET 10.0 Runtime**: Modern JIT optimization and async performance
 - **SQLite Database**: WAL-mode optimized for concurrent operations
 - **Dependency Injection**: Clean service architecture and testability
 
