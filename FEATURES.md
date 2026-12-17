@@ -140,16 +140,16 @@ ORBIT-Pure combines Soulseek network integration with professional audio analysi
 - **Tempo Matching**: BPM synchronization with ±6% tolerance ranges
 - **Energy Flow**: Directional mixing guidance (build → peak → cooldown)
 - **Style Recommendations**: Genre-based track suggestions
-- **Direct Player Handoff**: The current track can jump straight from the player into Workstation, Flow, Stems, or a target deck for faster prep
-- **Search-to-Mix Staging**: Multi-selected Soulseek search results can be sent directly into the mix-building workflow with a batch Add to Mix action
-- **Live Prep Visibility**: Player and Workstation headers surface cue, stem, routing, transition, and analysis-lane readiness summaries
+- **Direct Player Handoff**: The current track can jump straight from the player into Cue Forge, Auto-Mix, Stems, or Edit Lab for faster prep
+- **Search-to-Playlist Staging**: Multi-selected Soulseek search results can be added directly to any playlist with **Add to playlist…**
+- **Live Prep Visibility**: Player track details surface cue, stem, transition, and analysis-lane readiness summaries
 - **Session Persistence**: Workstation state (loaded tracks, deck positions, active mode, timeline zoom/offset) is autosaved to `%APPDATA%\Antigravity\workstation-session.json` using atomic temp-file swap writes — survives crashes, power loss, and normal app close; fully restored on next launch including cue points and stem preferences
 - **Analyse Track**: Single-track audio analysis trigger from the library right-click context menu (`🔬 Analyse Track`)
 
 - **Edit Lab**: stem-based DJ edits. Layer vocals/drums/bass/other from any number of tracks on a bar grid, with switchable auto tempo/key matching and per-clip overrides, editable templates, live preview, and rendering to WAV/FLAC as a new library track with provenance
 
-### Flow Mode (the player's Flow toggle)
-Flow picks what plays next out of the queue instead of following track order, and shows its reasoning.
+### Smart Order (the player's Smart order toggle)
+Smart order picks what plays next out of the queue instead of following track order, and shows its reasoning.
 - **What it scores each next track on:** Camelot-wheel key distance, tempo (1:1, 2:1, 1:2 and 3:2 ratios, so
   87 BPM next to 174 BPM counts as a match, not a clash), closeness to its energy target, and mood/genre
   affinity. Tracks played in the last few hops and repeats by the same artist are deprioritised.
@@ -161,15 +161,15 @@ Flow picks what plays next out of the queue instead of following track order, an
 - **Tuning it:** *Optimise for* switches between Silky Smooth (harmony), Club Banger (energy), Radio Perfect
   (balanced) and Genre Bender (tempo-first). The Energy slider bends the whole arc calmer or more energetic.
 - **It drives playback:** Preload, the Next button and the automatic hand-over at the end of a track all follow
-  the plan, so the crossfade lands on the track Flow chose. Turning shuffle on stands Flow down (both decide
-  the order — the one you just switched on wins), and Flow switches shuffle off when you turn it on.
-- **Never a blank panel:** with Flow off the card explains what it does; with nothing to work from it says why
+  the plan, so the crossfade lands on the track Smart order chose. Turning shuffle on stands Smart order down (both decide
+  the order — the one you just switched on wins), and Smart order switches shuffle off when you turn it on.
+- **Never a blank panel:** with Smart order off the card explains what it does; with nothing to work from it says why
   ("This track has no BPM, key or energy yet…", "Nothing else is queued…", "None of the other queued tracks
   are analysed yet…") along with how many queued tracks it could use.
 
-### Mix & Cue Workspace (Flow Builder)
+### Mix & Cue Workspace (Auto-Mix)
 - **Transition designer with overlay**: both tracks drawn on one tempo-matched timeline with the overlap, gain curves and bar numbers; drag B to shift the mix-in (undoable); the auto plan prefers A's outro and B's intro regions
-- **Intro end / Outro section markers** in Cue Forge and the Flow Builder decks (Shift+I / Shift+O or a phrase-based suggestion), exported to Rekordbox as memory cues
+- **Intro end / Outro section markers** in Cue Forge and the Auto-Mix transition decks (Shift+I / Shift+O or a phrase-based suggestion), exported to Rekordbox as memory cues
 - **Click-to-prelisten**: clicking a cue flag or chip plays from that cue; dragging still moves it
 - **All-in-one transition editor**: click the ⇄ between two cards to open both decks' waveforms, transition presets and custom effects (EQ swap, echo, filter, Double Drop loop), mix-point picking and crossfade preview in one place
 - **Set navigation**: ◀ Previous / Next ▶ transition, "Transition N of M", and a mini strip of the whole set — click any ⇄ to jump to that transition
@@ -178,7 +178,7 @@ Flow picks what plays next out of the queue instead of following track order, an
 - **Play from a track**: the playlist Play button starts at the selected track; with **+ Mix** on, Play Track continues the mix from that track through the rest of the playlist with each pair's saved transition
 
 ### Cue Tools
-- **One-click drops** (◆ Drop, key **D**, right-click "Drop here"; **Shift+1** / **Shift+2** force Drop 1 / Drop 2) in Cue Forge and the Flow Builder cue editor:
+- **One-click drops** (◆ Drop, key **D**, right-click "Drop here"; **Shift+1** / **Shift+2** force Drop 1 / Drop 2) in Cue Forge and the Auto-Mix cue editor:
   - **Snap:** the drop lands on a bar line.
   - **Numbering:** drops are numbered by position.
   - **Build-in cues** are placed before each drop from the cue template: **[IN -16] [IN -8] [DROP 1]** on pads A–C and **[DROP 2]** on D–F.

@@ -193,7 +193,7 @@
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                     <MenuItem Header="Open full now playing view" Command="{Binding OpenPlayerViewCommand}"/>
-                                    <MenuItem Header="Move player to the other dock"
+                                    <MenuItem Header="{Binding $parent[Window].DataContext.MovePlayerDockLabel}"
                                               Command="{Binding $parent[Window].DataContext.TogglePlayerLocationCommand}"/>
                                     <Separator/>
                                     <MenuItem Header="Analyze track" Command="{Binding AnalyzeCurrentTrackCommand}"/>
@@ -202,7 +202,7 @@
                                     <Separator/>
                                     <MenuItem Header="Open Auto-Mix" Command="{Binding OpenCurrentTrackFlowCommand}"/>
                                     <Separator/>
-                                    <MenuItem Header="Add to mix" Command="{Binding AddCurrentTrackToProjectCommand}"/>
+                                    <MenuItem Header="Add to playlist…" Command="{Binding AddCurrentTrackToProjectCommand}"/>
                                     <MenuItem Header="Reveal in Explorer" Command="{Binding RevealCurrentTrackCommand}"/>
                                 </MenuFlyout>
                             </Button.Flyout>

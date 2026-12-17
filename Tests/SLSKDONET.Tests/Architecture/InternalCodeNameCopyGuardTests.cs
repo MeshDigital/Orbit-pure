@@ -18,6 +18,29 @@ public class InternalCodeNameCopyGuardTests
         @"""[^""\r\n]*((?-i:\bA10\b)|\bSlice\s+\d+\b|\bCommit\s+\d+\b|\bPhase\s+12\b|placeholder candidates)[^""\r\n]*""",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex RetiredCopyInLiteral = new(
+        @"""[^""\r\n]*(\bAdd to mix\b|\bAdd to current project\b|\bMove player to the other dock\b|\bstem rack\b|\bDeck A/B\b|\bFlow mode\b|\bTurn on Flow\b|\bFLOW PATH\b|\bFlow launch ready\b)[^""\r\n]*""",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    [Fact]
+    public void UserFacingStrings_DoNotUseRetiredTerminology()
+    {
+        var root = RepoGuard.Root;
+        var offenders = new[] { "ViewModels", "Views" }
+            .SelectMany(d => Directory.EnumerateFiles(Path.Combine(root, d), "*.*", SearchOption.AllDirectories))
+            .Where(f => (f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+                && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && !f.Contains($"{Path.DirectorySeparatorChar}Legacy{Path.DirectorySeparatorChar}")
+                && !f.Contains("Workstation", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(f => File.ReadAllLines(f).Select((line, i) => (File: f, Line: i + 1, Text: line)))
+            .Where(l => !IsCommentOrLogLine(l.File, l.Text))
+            .Where(l => RetiredCopyInLiteral.IsMatch(StripInlineComment(l.File, l.Text)))
+            .Select(l => $"{RepoGuard.Rel(l.File)}:{l.Line}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Retired UI terminology in user-facing text (#800): " + string.Join(", ", offenders));
+    }
+
     [Fact]
     public void UserFacingStrings_DoNotMentionInternalCodeNames()
     {

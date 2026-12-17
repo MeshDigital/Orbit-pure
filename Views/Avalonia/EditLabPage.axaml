@@ -408,7 +408,7 @@
                     <Border Grid.Row="3" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" Padding="12,10">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="section" Text="STEM RACK" VerticalAlignment="Center"/>
+                                <TextBlock Classes="section" Text="STEM MUTES" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="1" Classes="caption" Text="{Binding StemRack.StemControlSummary}" VerticalAlignment="Center"/>
                             </Grid>
                             <UniformGrid Columns="4">

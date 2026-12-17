@@ -886,7 +886,7 @@
                                 <StackPanel Spacing="4" IsVisible="{Binding Track.HasCrossProjectReference}">
                                     <TextBlock Classes="section" Text="ALSO IN"/>
                                     <TextBlock Classes="body-sm" Text="{Binding Track.CrossProjectReference}" TextWrapping="Wrap"/>
-                                    <Button Classes="secondary small" Content="Add to current project" Command="{Binding Track.AddToProjectCommand}"
+                                    <Button Classes="secondary small" Content="Add to playlist…" Command="{Binding Track.AddToProjectCommand}"
                                             HorizontalAlignment="Left"/>
                                 </StackPanel>
 

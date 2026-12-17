@@ -41,9 +41,9 @@
                            IsVisible="{Binding QueuePositionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <ToggleButton Classes="chip" Content="Flow" IsChecked="{Binding IsFlowMode, Mode=OneWay}"
+                <ToggleButton Classes="chip" Content="Smart order" IsChecked="{Binding IsFlowMode, Mode=OneWay}"
                               Command="{Binding ToggleFlowModeCommand}"
-                              ToolTip.Tip="Flow: picks the next tracks from the queue by key, tempo, energy and mood"/>
+                              ToolTip.Tip="Picks the next track by key, tempo, energy and mood"/>
                 <ToggleButton Classes="chip" Content="Ambient" IsChecked="{Binding IsAmbientMode, Mode=OneWay}"
                               Command="{Binding ToggleAmbientModeCommand}" ToolTip.Tip="Slow, calm visuals"/>
                 <Border Classes="divider vertical" Height="20" Margin="4,0"/>
@@ -258,15 +258,15 @@
                         <TextBlock Grid.Column="1" Classes="mono" Text="{Binding CurrentTrack.ReleaseYear}"/>
                     </Grid>
                     <Border Classes="divider" Margin="0,8"/>
-                    <TextBlock Classes="section" Text="FLOW PATH"/>
+                    <TextBlock Classes="section" Text="SMART ORDER"/>
 
-                    <!-- Off: what Flow actually does, so the toggle is not a mystery switch -->
+                    <!-- Off: what Smart order actually does, so the toggle is not a mystery switch -->
                     <StackPanel Spacing="8" IsVisible="{Binding !IsFlowMode}">
                         <TextBlock Classes="caption" TextWrapping="Wrap"
-                                   Text="Flow orders what plays next from the queue: Camelot key, tempo (half and double time included), energy and mood. It hands each track over with a crossfade of its own length."/>
-                        <Button Classes="secondary small" Content="Turn on Flow" HorizontalAlignment="Left"
+                                   Text="Smart order picks what plays next from the queue by Camelot key, tempo (half and double time included), energy and mood. It hands each track over with a crossfade of its own length."/>
+                        <Button Classes="secondary small" Content="Turn on Smart order" HorizontalAlignment="Left"
                                 Command="{Binding ToggleFlowModeCommand}"
-                                ToolTip.Tip="Let Flow choose and mix the next tracks"/>
+                                ToolTip.Tip="Let Smart order choose and mix the next tracks"/>
                     </StackPanel>
 
                     <StackPanel Spacing="12" IsVisible="{Binding IsFlowMode}">

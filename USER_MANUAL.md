@@ -21,7 +21,7 @@
 7. [Library & Quality Rings](#library--quality-rings)
 8. [Forensic Quality Controls](#forensic-quality-controls)
 9. [Settings Reference](#settings-reference)
-10. [Flow Mode](#flow-mode)
+10. [Smart Order](#smart-order)
 11. [Analysis Coverage & Repairs](#analysis-coverage--repairs)
 12. [Troubleshooting](#troubleshooting)
 
@@ -232,10 +232,10 @@ Files that fail the safety gate are held in **Quarantine** and not added to the 
 
 ---
 
-## Flow Mode
+## Smart Order
 
-Flow is the player's auto-DJ: instead of following track order, it picks what plays next out of your
-queue and shows why. Turn it on with the **Flow** chip on the Now Playing page (or the Flow toggle in
+Smart order is the player's auto-DJ: instead of following track order, it picks what plays next out of your
+queue and shows why. Turn it on with the **Smart order** chip on the Now Playing page (or the Smart order toggle in
 the fullscreen player).
 
 **What it scores.** Key distance on the Camelot wheel, tempo (half/double/3:2 relationships count as a
@@ -244,16 +244,16 @@ affinity. Tracks you just heard — and repeats by the same artist — are pushe
 
 **What the card tells you.** The next track with its BPM, key and energy, a bar per axis plus the real
 numbers (`Key · 8A → 8B · Compatible (+1)`, `Tempo · 128.0 → 174.0 BPM · 2:3 ratio (±12.0)`), the
-crossfade it will use, and the four tracks after it. If Flow can't plan it says why: no analysis on the
+crossfade it will use, and the four tracks after it. If Smart order can't plan it says why: no analysis on the
 current track, nothing else queued, or nothing analysed yet.
 
 **Tuning it.** *Optimise for* chooses the weighting — Silky Smooth (harmony), Club Banger (energy),
 Radio Perfect (balanced), Genre Bender (tempo-first). The **Energy** slider bends the whole arc calmer
 or more energetic.
 
-**Behaviour to know.** Flow drives the preload, the Next button and the automatic hand-over, so the
-crossfade lands on the track it chose — even if that track sits earlier in the queue. Shuffle and Flow
-both own the order: switching one on switches the other off. Flow plans from the queue only, so give it
+**Behaviour to know.** Smart order drives the preload, the Next button and the automatic hand-over, so the
+crossfade lands on the track it chose — even if that track sits earlier in the queue. Shuffle and Smart order
+both own the order: switching one on switches the other off. Smart order plans from the queue only, so give it
 a playlist rather than a single track.
 
 ---
