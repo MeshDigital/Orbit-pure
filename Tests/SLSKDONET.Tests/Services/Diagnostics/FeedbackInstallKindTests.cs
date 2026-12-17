@@ -25,7 +25,7 @@ public sealed class FeedbackInstallKindTests : IDisposable
         Assert.Equal("portable (zip)", FeedbackReportService.InstallKind(_dir));
         File.WriteAllText(Path.Combine(_dir, "unins000.exe"), "");
         Assert.Equal("installer", FeedbackReportService.InstallKind(_dir));
-        Assert.Equal("development build", FeedbackReportService.InstallKind(@"C:\src\ORBIT\bin\Debug\net9.0\"));
+        Assert.Equal("development build", FeedbackReportService.InstallKind(@"C:\src\ORBIT\bin\Debug\net10.0\"));
     }
 
     [Fact]

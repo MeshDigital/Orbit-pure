@@ -27,7 +27,7 @@ Always optimize for:
 ## 2. Actual ORBIT Technology Stack (Extend, Do Not Invent)
 | Concern | Actual Stack in `SLSKDONET.csproj` |
 | :--- | :--- |
-| Runtime & UI | `.NET 9`, `Avalonia 11.2.8`, `Avalonia.ReactiveUI`, `DynamicData`, `SkiaSharp` |
+| Runtime & UI | `.NET 10`, `Avalonia 11.2.8`, `Avalonia.ReactiveUI`, `DynamicData`, `SkiaSharp` |
 | Primary Library DB | `Microsoft.EntityFrameworkCore.Sqlite` (`AppDbContext` + `SchemaMigratorService` raw SQL; never `dotnet ef migrations add`) |
 | Vector / Similarity Index | `LiteDB` + `HnswLite` (`HnswLite.RamStorage`), `MathNet.Numerics` |
 | Audio Playback & DSP | `NAudio` (`VolumeSampleProvider`, `Services/Audio/ExactSeek`), `NWaves`, FFmpeg |

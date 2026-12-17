@@ -32,8 +32,9 @@ public sealed class LibraryPerformanceBudgetTests
         var repo = new TrackRepository(NullLogger<TrackRepository>.Instance);
         var factory = new AppDbContextFactory();
 
-        // Warm up EF query plan cache once.
+        // Warm up EF query plan cache once (both unfiltered and FTS search shapes).
         _ = await repo.GetPagedAllTracksAsync(0, 100);
+        _ = await repo.GetPagedAllTracksAsync(0, 100, filter: "bicep");
 
         // 1. First Library page query (budget: <= 30 ms on 5k)
         var pageSw = Stopwatch.StartNew();

@@ -118,7 +118,7 @@ public sealed class RekordboxLibraryServiceTests : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "SLSKDONET.csproj"))) dir = dir.Parent;
         if (dir == null) return null;
-        var exe = Path.Combine(dir.FullName, "bin", "Debug", "net9.0", "Tools", "RekordboxBridge", "RekordboxBridge.exe");
+        var exe = Path.Combine(dir.FullName, "bin", "Debug", "net10.0", "Tools", "RekordboxBridge", "RekordboxBridge.exe");
         return File.Exists(exe) ? exe : null;
     }
 

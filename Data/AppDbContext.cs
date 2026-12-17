@@ -95,6 +95,10 @@ public class AppDbContext : DbContext
             optionsBuilder.UseSqlite(connectionString, options =>
             {
                 options.CommandTimeout(30); // 30 second timeout for long operations
+                // EF Core 10 changed collection .Contains() translation from a single JSON parameter
+                // (json_each) to padded scalar parameters IN (@p0..@pN), which regresses large
+                // hashFilter queries (e.g. 9k genre hashes) ~26x; keep the single-parameter path.
+                options.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
             })
             // Issue #45: apply WAL mode + PRAGMAs before any EF Core operation runs
             .AddInterceptors(SharedWalModeInterceptor)

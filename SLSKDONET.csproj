@@ -2,11 +2,11 @@
 
   <PropertyGroup>
     <!-- Avalonia cross-platform target -->
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
 
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AnalysisLevel>9.0-default</AnalysisLevel>
+    <AnalysisLevel>10.0-default</AnalysisLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>ORBIT</AssemblyName>
     <RootNamespace>SLSKDONET</RootNamespace>
@@ -84,54 +84,51 @@
     <PackageReference Include="HnswLite.RamStorage" Version="1.0.6" />
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
     <PackageReference Include="Open.NAT.Core" Version="2.1.0.5" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.0" />
-    <!-- Pin a patched SQLitePCLRaw (bundles SQLite >= 3.50.2) to override the vulnerable 2.1.10
-         transitively referenced by EF Core 9.0.0 (CVE-2025-6965). Remove once EF Core is bumped. -->
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <!-- Pin a patched Tmds.DBus.Protocol (CVE-2026-39959) over the vulnerable 0.20.0 pulled by
          Avalonia.FreeDesktop. Linux D-Bus only — not used by the shipped Windows build — but kept
          clean for the dependency scanner. Remove once Avalonia is bumped. -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
     <!-- #454: DirectML is Windows-only; use CPU Microsoft.ML.OnnxRuntime for macOS (x64/arm64) and Linux. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.23.0" Condition="'$(OrbitUseDirectMl)' == 'true'" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.0" Condition="'$(OrbitUseDirectMl)' != 'true'" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NWaves" Version="0.9.6" />
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
-    <PackageReference Include="System.IO.Hashing" Version="9.0.0" />
+    <PackageReference Include="System.IO.Hashing" Version="10.0.16" />
 
     <!-- Logging -->
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="9.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
 
     <!-- Serilog -->
-    <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />
-    <PackageReference Include="Serilog.Settings.Configuration" Version="9.0.0" />
+    <PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
     <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
     <PackageReference Include="Serilog.Enrichers.Environment" Version="3.0.1" />
 
     <!-- Configuration -->
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="9.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="9.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.16" />
 
     <!-- Dependency Injection -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageReference Include="SpotifyAPI.Web.Auth" Version="7.4.2" />
     <PackageReference Include="Soulseek" Version="9.1.0" />
 
     <!-- Async/Concurrency -->
     <PackageReference Include="System.Reactive" Version="6.1.0" />
-    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.0.16" />
 
     <!-- Data/CSV handling -->
     <PackageReference Include="CsvHelper" Version="33.1.0" />
@@ -139,15 +136,12 @@
     <!-- Tagging (for metadata) -->
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
 
-    <!-- JSON serialization for index files -->
-    <PackageReference Include="System.Text.Json" Version="9.0.0" />
-
     <!-- Spotify API client -->
     <PackageReference Include="SpotifyAPI.Web" Version="7.4.2" />
 
     <!-- Windows DPAPI for secure token storage -->
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="9.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="10.0.16" />
 
     <!-- HTML parsing for Spotify scraping -->
     <PackageReference Include="HtmlAgilityPack" Version="1.11.60" />

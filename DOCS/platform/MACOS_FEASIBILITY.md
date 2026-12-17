@@ -14,7 +14,7 @@ Spike, 2026-11-14. Decision document only: no production behaviour changes. Meas
 | `osx-x64` (Intel) | **builds, 0 errors** | 1.0 GB, 414 files | — |
 | `osx-arm64` (Apple Silicon) | **fails** | — | `Microsoft.ML` 3.0.1's build targets refuse anything but x86/x64 (`Microsoft.ML.targets(16,5)`) |
 
-So the codebase *compiles* cross-platform (TFM is plain `net9.0`, Avalonia UI). The Windows-only
+So the codebase *compiles* cross-platform (TFM is plain `net10.0`, Avalonia UI). The Windows-only
 parts are runtime dependencies, listed below. "Does it start?" is measured by the release workflow's
 smoke jobs (`.github/workflows/release.yml`: xvfb on Ubuntu, a headless launch on macOS-13) — see
 the result section at the end.

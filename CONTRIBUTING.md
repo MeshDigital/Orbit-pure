@@ -28,7 +28,7 @@ This project follows a code of conduct to ensure a welcoming environment for all
 ## 🚀 Getting Started
 
 ### Prerequisites
-- **.NET 9.0 SDK** - Download from [Microsoft](https://dotnet.microsoft.com/download)
+- **.NET 10.0 SDK** - Download from [Microsoft](https://dotnet.microsoft.com/download)
 - **Git** - Version control system
 - **Visual Studio 2022** or **VS Code** with C# extensions
 - **SQLite** - Included with .NET, no separate installation needed

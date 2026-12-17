@@ -172,7 +172,7 @@ The CSV includes these forensic columns:
 ## 🔧 Troubleshooting Common Issues
 
 ### Build/Installation Issues
-- Ensure you have .NET 9.0 Runtime installed
+- Ensure you have .NET 10.0 Runtime installed
 - Check that all dependencies are available
 - Verify file permissions for log and database directories
 
