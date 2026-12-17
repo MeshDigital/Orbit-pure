@@ -102,7 +102,6 @@
       <SolidColorBrush x:Key="BrushBg3"          Color="{StaticResource ColorBase3}"/>
       <SolidColorBrush x:Key="BrushBg4"          Color="{StaticResource ColorBase4}"/>
       <SolidColorBrush x:Key="BrushBg5"          Color="{StaticResource ColorBase5}"/>
-      <SolidColorBrush x:Key="BrushSurface"      Color="{StaticResource ColorBase3}"/>
 
       <SolidColorBrush x:Key="BrushHover"        Color="{StaticResource ColorHover}"/>
       <SolidColorBrush x:Key="BrushPressed"      Color="{StaticResource ColorPressed}"/>
@@ -214,54 +213,17 @@
            3. LEGACY ALIASES — referenced by existing Views. Do not use in new
               code; prefer the §2 name in the trailing comment.
            ================================================================ -->
-      <Color x:Key="AccentColor">#4EC9B0</Color>                                                    <!-- ColorAccent -->
-      <Color x:Key="AccentSecondaryColor">#2D8A74</Color>                                           <!-- ColorAccentDim -->
-      <Color x:Key="Surface0Color">#0F1012</Color>                                                  <!-- ColorBase0 -->
-      <Color x:Key="Surface1Color">#151618</Color>                                                  <!-- ColorBase1 -->
-      <Color x:Key="Surface2Color">#1B1C1F</Color>                                                  <!-- ColorBase2 -->
-      <Color x:Key="Surface3Color">#222327</Color>                                                  <!-- ColorBase3 -->
       <SolidColorBrush x:Key="AccentBrush"              Color="{StaticResource ColorAccent}"/>      <!-- BrushAccent -->
-      <SolidColorBrush x:Key="AccentSecondaryBrush"     Color="{StaticResource ColorAccentDim}"/>   <!-- BrushAccentDim -->
-      <SolidColorBrush x:Key="AccentGlowBrush"          Color="#144EC9B0"/>                         <!-- BrushAccentSubtle -->
-      <SolidColorBrush x:Key="BorderGlowBrush"          Color="#264EC9B0"/>                         <!-- BrushAccentBorder -->
-      <LinearGradientBrush x:Key="AccentGradient" StartPoint="0%,0%" EndPoint="100%,0%">           <!-- BrushAccent -->
-        <GradientStop Color="#4EC9B0" Offset="0"/>
-        <GradientStop Color="#3BB39B" Offset="1"/>
-      </LinearGradientBrush>
-      <SolidColorBrush x:Key="PrimaryBackgroundBrush"   Color="{StaticResource ColorBase1}"/>       <!-- BrushBg1 -->
-      <SolidColorBrush x:Key="SecondaryBackgroundBrush" Color="{StaticResource ColorBase2}"/>       <!-- BrushBg2 -->
-      <SolidColorBrush x:Key="TertiaryBackgroundBrush"  Color="{StaticResource ColorBase3}"/>       <!-- BrushBg3 -->
-      <SolidColorBrush x:Key="DeepBackgroundBrush"      Color="{StaticResource ColorBase0}"/>       <!-- BrushBg0 -->
       <SolidColorBrush x:Key="BackgroundBrush"          Color="{StaticResource ColorBase2}"/>       <!-- BrushBg2 -->
-      <SolidColorBrush x:Key="SurfaceBrush"             Color="{StaticResource ColorBase3}"/>       <!-- BrushBg3 -->
-      <SolidColorBrush x:Key="HoverBrush"               Color="{StaticResource ColorHover}"/>       <!-- BrushHover -->
-      <SolidColorBrush x:Key="Surface0Brush"            Color="{StaticResource ColorBase0}"/>
-      <SolidColorBrush x:Key="Surface1Brush"            Color="{StaticResource ColorBase1}"/>
-      <SolidColorBrush x:Key="Surface2Brush"            Color="{StaticResource ColorBase2}"/>
-      <SolidColorBrush x:Key="Surface3Brush"            Color="{StaticResource ColorBase3}"/>
-      <SolidColorBrush x:Key="RegionBrush"              Color="{StaticResource ColorBase1}"/>       <!-- BrushBg1 -->
-      <SolidColorBrush x:Key="GlassBrush"               Color="#12FFFFFF"/>                         <!-- BrushGlass -->
-      <SolidColorBrush x:Key="GlassHeavyBrush"          Color="#1FFFFFFF"/>                         <!-- BrushGlassHeavy -->
-      <SolidColorBrush x:Key="GlassThinBrush"           Color="#08FFFFFF"/>                         <!-- BrushGlassThin -->
-      <SolidColorBrush x:Key="TextPrimaryBrush"         Color="{StaticResource ColorText0}"/>       <!-- BrushText0 -->
-      <SolidColorBrush x:Key="TextSecondaryBrush"       Color="{StaticResource ColorText1}"/>       <!-- BrushText1 -->
-      <SolidColorBrush x:Key="TextTertiaryBrush"        Color="{StaticResource ColorText2}"/>       <!-- BrushText2 -->
-      <SolidColorBrush x:Key="TextDisabledBrush"        Color="{StaticResource ColorTextDisabled}"/><!-- BrushTextDisabled -->
       <SolidColorBrush x:Key="TextBrush"                Color="{StaticResource ColorText0}"/>       <!-- BrushText0 -->
-      <!-- Named *Color but consumed as Foreground brushes by DownloadGroupRow -->
-      <SolidColorBrush x:Key="TextPrimaryColor"         Color="{StaticResource ColorText0}"/>       <!-- BrushText0 -->
-      <SolidColorBrush x:Key="TextSecondaryColor"       Color="{StaticResource ColorText1}"/>       <!-- BrushText1 -->
       <SolidColorBrush x:Key="BorderBrush"              Color="{StaticResource ColorBorder1}"/>     <!-- BrushBorder1 -->
-      <SolidColorBrush x:Key="BorderStrongBrush"        Color="{StaticResource ColorBorder2}"/>     <!-- BrushBorder2 -->
       <!-- Workstation readability tiers (A10 contract) — kept as-is, Workstation-only -->
       <SolidColorBrush x:Key="WsTextPrimaryReadable"    Color="#E4EDF6"/>
       <SolidColorBrush x:Key="WsTextSecondaryReadable"  Color="#C3D2DE"/>
       <SolidColorBrush x:Key="WsTextMutedReadable"      Color="#A8BCCF"/>
       <SolidColorBrush x:Key="WsTextHintReadable"       Color="#92A8BC"/>
+      <!-- Fluent default control corner radius override -->
       <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>                                    <!-- RadiusMd -->
-      <CornerRadius x:Key="PanelCornerRadius">8</CornerRadius>                                      <!-- RadiusLg -->
-      <FontFamily x:Key="InterFont">avares://Avalonia.Fonts.Inter/Assets#Inter</FontFamily>       <!-- FontUI -->
-      <FontFamily x:Key="CodeFont">JetBrains Mono, Cascadia Mono, Consolas, Menlo, monospace</FontFamily> <!-- FontMono -->
 
       <!-- ================================================================
            4. FLUENT OVERRIDES — re-point FluentTheme's template resources so
@@ -404,7 +366,6 @@
       <BoxShadows x:Key="ShadowSm">0 1 3 0 #40000000</BoxShadows>
       <BoxShadows x:Key="ShadowMd">0 4 12 0 #50000000</BoxShadows>
       <BoxShadows x:Key="ShadowLg">0 12 32 0 #66000000</BoxShadows>
-      <BoxShadows x:Key="ShadowAccent">0 0 12 0 #304EC9B0</BoxShadows>  <!-- legacy; avoid glows -->
 
       <!-- Motion (seconds) -->
       <x:Double x:Key="DurationFast">0.1</x:Double>
