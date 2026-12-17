@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using SLSKDONET.Configuration;
 using Xunit;
 
@@ -106,6 +107,40 @@ public class ConfigManagerPersistenceGapTests
             {
                 File.Delete(tempPath);
             }
+        }
+    }
+
+    [Fact]
+    public void SoulseekMinorVersion_IsConstantOutsideReservedRange_AndIgnoresLegacySaved2026()
+    {
+        Assert.Equal(7702026, AppConfig.SoulseekMinorVersion);
+        Assert.NotInRange(AppConfig.SoulseekMinorVersion, 0, 100);
+        Assert.NotInRange(AppConfig.SoulseekMinorVersion, 760, 7_699_999);
+
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-soulseek-minor-{Guid.NewGuid():N}.ini");
+        try
+        {
+            File.WriteAllText(tempPath, """
+                [Soulseek]
+                Port=2242
+                MinorVersion=2026
+                SoulseekMinorVersion=2026
+                """);
+
+            var manager = new ConfigManager(tempPath);
+            var loaded = manager.Load();
+            Assert.NotNull(loaded);
+            Assert.Equal(7702026, AppConfig.SoulseekMinorVersion);
+
+            var deserialized = JsonSerializer.Deserialize<AppConfig>("{\"SoulseekMinorVersion\":2026,\"SoulseekPort\":2243}");
+            Assert.NotNull(deserialized);
+            Assert.Equal(2243, deserialized!.SoulseekPort);
+            Assert.Equal(7702026, AppConfig.SoulseekMinorVersion);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
         }
     }
 }

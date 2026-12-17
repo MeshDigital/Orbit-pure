@@ -138,7 +138,11 @@ public class AppConfig
     // Soulseek Network Settings (matches Soulseek.NET library defaults)
     public string SoulseekServer { get; set; } = "server.slsknet.org"; 
     public int SoulseekPort { get; set; } = 2242;
-    public int SoulseekMinorVersion { get; set; } = 2026;
+    /// <summary>
+    /// Unique Soulseek client minor version required by Soulseek.NET 10.0+ Section 7(c) Additional Terms.
+    /// Constant so saved configs (including legacy 2026 values) cannot override it into another client's reserved range (slskd reserves 760–7,699,999).
+    /// </summary>
+    public const int SoulseekMinorVersion = 7702026;
     
     // File preference conditions
     public List<string>? PreferredFormats { get; set; } = new() { "aiff", "aif", "flac", "wav" };

@@ -140,7 +140,7 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | SkiaSharp.NativeAssets.WebAssembly | 2.88.9 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
 | SkiaSharp.NativeAssets.Win32 | 2.88.9 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
 | SkiaSharp | 2.88.9 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
-| Soulseek | 9.1.0 | GPL-3.0-or-later | Copyright (c) JP Dillingham | https://github.com/jpdillingham/Soulseek.NET |
+| Soulseek | 10.0.2 | GPL-3.0-only (+ Section 7 Additional Terms: unique client version identifier, notice/branding preservation, non-endorsement) | Copyright (c) JP Dillingham | https://github.com/jpdillingham/Soulseek.NET |
 | Splat | 15.1.1 | MIT | Copyright (c) .NET Foundation and Contributors | https://github.com/reactiveui/splat/ |
 | SpotifyAPI.Web.Auth | 7.4.2 | MIT |  | https://github.com/JohnnyCrazy/SpotifyAPI-NET/ |
 | SpotifyAPI.Web | 7.4.2 | MIT |  | https://github.com/JohnnyCrazy/SpotifyAPI-NET/ |

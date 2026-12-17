@@ -124,7 +124,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageReference Include="SpotifyAPI.Web.Auth" Version="7.4.2" />
-    <PackageReference Include="Soulseek" Version="9.1.0" />
+    <PackageReference Include="Soulseek" Version="10.0.2" />
 
     <!-- Async/Concurrency -->
     <PackageReference Include="System.Reactive" Version="6.1.0" />
