@@ -90,7 +90,7 @@ public partial class AnalysisPageViewModel
 
         AutomixStatusMessage = incompleteTracks.Count == 0
             ? "No incomplete tracks found for reanalysis."
-            : $"Queued {incompleteTracks.Count} incomplete track(s) for reanalysis.";
+            : $"Queued {CountFormat.Of(incompleteTracks.Count, "incomplete track", "incomplete tracks")} for reanalysis.";
 
         RefreshComputedState();
     }
@@ -125,7 +125,7 @@ public partial class AnalysisPageViewModel
 
         AutomixStatusMessage = allTracks.Count == 0
             ? "No tracks in library to reanalyze."
-            : $"Queued all {allTracks.Count} track(s) for full reanalysis. Click Start Analysis to run.";
+            : $"Queued all {CountFormat.Of(allTracks.Count, "track")} for full reanalysis. Click Start Analysis to run.";
 
         RefreshComputedState();
     }
@@ -166,7 +166,7 @@ public partial class AnalysisPageViewModel
         timer.Stop();
         AutomixStatusMessage = allTracks.Count == 0
             ? "No tracks in library."
-            : NumFormat.Ui($"Regenerated cues for {succeeded} track(s){(skipped > 0 ? $" — {skipped} skipped (not analysed yet)" : "")} in {timer.Elapsed.TotalSeconds:0.#}s.");
+            : NumFormat.Ui($"Regenerated cues for {CountFormat.Of(succeeded, "track")}{(skipped > 0 ? $" — {CountFormat.N(skipped)} skipped (not analysed yet)" : "")} in {timer.Elapsed.TotalSeconds:0.#}s.");
 
         RefreshComputedState();
     }

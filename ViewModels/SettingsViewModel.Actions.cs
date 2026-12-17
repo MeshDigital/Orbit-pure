@@ -369,10 +369,10 @@ public partial class SettingsViewModel
 
             ReconcileStatus = (reset, relinked) switch
             {
-                (0, 0) => $"All {checked_} files verified present.",
-                (0, > 0) => $"Relinked {relinked} moved/renamed file(s) (checked {checked_}).",
-                (> 0, 0) => $"Reset {reset} missing file(s) to re-download queue (checked {checked_}).",
-                _ => $"Relinked {relinked} moved file(s), reset {reset} truly missing to re-download queue (checked {checked_})."
+                (0, 0) => $"All {SLSKDONET.Utils.CountFormat.Of(checked_, "file")} verified present.",
+                (0, > 0) => $"Relinked {SLSKDONET.Utils.CountFormat.Of(relinked, "moved/renamed file", "moved/renamed files")} (checked {SLSKDONET.Utils.CountFormat.N(checked_)}).",
+                (> 0, 0) => $"Reset {SLSKDONET.Utils.CountFormat.Of(reset, "missing file", "missing files")} to re-download queue (checked {SLSKDONET.Utils.CountFormat.N(checked_)}).",
+                _ => $"Relinked {SLSKDONET.Utils.CountFormat.Of(relinked, "moved file", "moved files")}, reset {SLSKDONET.Utils.CountFormat.N(reset)} truly missing to re-download queue (checked {SLSKDONET.Utils.CountFormat.N(checked_)})."
             };
         }
         catch (Exception ex)
@@ -416,10 +416,10 @@ public partial class SettingsViewModel
 
             var reconcileSummary = (reset, relinked) switch
             {
-                (0, 0) => $"All {checked_} files verified.",
-                (0, > 0) => $"Relinked {relinked} moved file(s).",
-                (> 0, 0) => $"Reset {reset} missing file(s).",
-                _ => $"Relinked {relinked}, reset {reset} missing file(s)."
+                (0, 0) => $"All {SLSKDONET.Utils.CountFormat.Of(checked_, "file")} verified.",
+                (0, > 0) => $"Relinked {SLSKDONET.Utils.CountFormat.Of(relinked, "moved file", "moved files")}.",
+                (> 0, 0) => $"Reset {SLSKDONET.Utils.CountFormat.Of(reset, "missing file", "missing files")}.",
+                _ => $"Relinked {SLSKDONET.Utils.CountFormat.N(relinked)}, reset {SLSKDONET.Utils.CountFormat.Of(reset, "missing file", "missing files")}."
             };
             FullSyncStatus = $"Done. Imported {totalImported} | Upgraded {totalUpgraded} | {reconcileSummary}";
 
@@ -486,7 +486,7 @@ public partial class SettingsViewModel
 
                 RemovalCandidatesStatus = items.Count == 0
                     ? "No removal candidates yet. Run a scan to detect lower-quality duplicates."
-                    : $"{items.Count} removal candidate(s) ready for review.";
+                    : $"{SLSKDONET.Utils.CountFormat.Of(items.Count, "removal candidate", "removal candidates")} ready for review.";
 
                 OnPropertyChanged(nameof(HasRemovalCandidates));
             });

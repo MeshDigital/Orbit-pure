@@ -246,7 +246,7 @@ public class UserCollectionViewModel : ReactiveObject
             NotifyTreeChanged();
             StatusText = _acquiredHistory.Count == 0
                 ? $"Nothing downloaded from {CurrentUsername} yet."
-                : $"Showing {_acquiredHistory.Count} track(s) downloaded from {CurrentUsername}, grouped by origin folder.";
+                : $"Showing {SLSKDONET.Utils.CountFormat.Of(_acquiredHistory.Count, "track")} downloaded from {CurrentUsername}, grouped by origin folder.";
             return;
         }
 
@@ -287,7 +287,7 @@ public class UserCollectionViewModel : ReactiveObject
             return;
         }
 
-        StatusText = $"Showing {TotalFiles} visible file(s), {MusicFileCount} music file(s), {SuspiciousLosslessCount} suspicious lossless.";
+        StatusText = $"Showing {SLSKDONET.Utils.CountFormat.Of(TotalFiles, "visible file", "visible files")}, {SLSKDONET.Utils.CountFormat.Of(MusicFileCount, "music file", "music files")}, {SLSKDONET.Utils.CountFormat.N(SuspiciousLosslessCount)} suspicious lossless.";
     }
 
     private static bool MatchesFilter(Track track, string filter)
@@ -434,7 +434,7 @@ public class UserCollectionViewModel : ReactiveObject
 
         StatusText = queued == 0
             ? "No files were queued. Existing filters or duplicates blocked the selection."
-            : $"Queued {queued} of {attempted} selected file(s).";
+            : $"Queued {SLSKDONET.Utils.CountFormat.N(queued)} of {SLSKDONET.Utils.CountFormat.Of(attempted, "selected file", "selected files")}.";
 
         return Task.CompletedTask;
     }
@@ -563,7 +563,7 @@ public sealed class UserCollectionFolderNodeViewModel : UserCollectionNodeViewMo
     public ObservableCollection<UserCollectionNodeViewModel> ChildNodes { get; } = new();
     public override IEnumerable<UserCollectionNodeViewModel> Children => ChildNodes;
     public override bool IsFolder => true;
-    public override string SecondaryText => QueueableFileCount > 0 ? $"{QueueableFileCount} track(s)" : "Folder";
+    public override string SecondaryText => QueueableFileCount > 0 ? SLSKDONET.Utils.CountFormat.Of(QueueableFileCount, "track") : "Folder";
 
     private FolderAcquisitionState _acquisitionState;
     /// <summary>Complete/Partial/None, computed once the share tree is built from the peer's download history.</summary>

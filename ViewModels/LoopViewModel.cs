@@ -47,13 +47,6 @@ public sealed class LoopViewModel : ReactiveObject
         set => this.RaiseAndSetIfChanged(ref _loopLengthString, value);
     }
 
-    public string BoundaryRangeString
-    {
-        get
-        {
-            var start = TimeSpan.FromSeconds(StartSeconds);
-            var end = TimeSpan.FromSeconds(EndSeconds);
-            return $@"{start:mm\:ss} - {end:mm\:ss}";
-        }
-    }
+    public string BoundaryRangeString =>
+        $"{SLSKDONET.Utils.NumFormat.Duration(StartSeconds)} - {SLSKDONET.Utils.NumFormat.Duration(EndSeconds)}";
 }

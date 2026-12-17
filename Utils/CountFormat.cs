@@ -15,4 +15,8 @@ public static class CountFormat
     /// <summary>"1 track" / "3,267 tracks" (regular plural: noun + "s" unless <paramref name="plural"/> is given).</summary>
     public static string Of(int value, string noun, string? plural = null) =>
         value == 1 ? $"1 {noun}" : $"{N(value)} {plural ?? noun + "s"}";
+
+    /// <summary>"1 track" / "3,267 tracks" for long counts.</summary>
+    public static string Of(long value, string noun, string? plural = null) =>
+        value == 1 ? $"1 {noun}" : $"{N(value)} {plural ?? noun + "s"}";
 }

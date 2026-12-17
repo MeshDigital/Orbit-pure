@@ -52,12 +52,9 @@ public static class CueForgeGrid
         return (bar + 1, beat + 1);
     }
 
-    /// <summary>"mm:ss.ff" (invariant), e.g. 01:23.45.</summary>
-    public static string FormatTime(double seconds)
-    {
-        if (double.IsNaN(seconds) || seconds < 0) seconds = 0;
-        return TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss\.ff", CultureInfo.InvariantCulture);
-    }
+    /// <summary>Cue position formatted via <see cref="SLSKDONET.Utils.NumFormat.CuePosition(double)"/>, e.g. 1:23.45.</summary>
+    public static string FormatTime(double seconds) =>
+        SLSKDONET.Utils.NumFormat.CuePosition(seconds);
 
     /// <summary>"Bar 12.3" readout for a position.</summary>
     public static string FormatBarBeat(double seconds, double bpm, double offset)

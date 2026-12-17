@@ -983,8 +983,8 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             }
 
             var message = skippedNoAnalysis == 0
-                ? $"Regenerated cues for {succeeded} track(s) in '{job.SourceTitle}'."
-                : $"Regenerated cues for {succeeded} track(s) in '{job.SourceTitle}' — {skippedNoAnalysis} skipped (not analysed yet).";
+                ? $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} in '{job.SourceTitle}'."
+                : $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} in '{job.SourceTitle}' — {SLSKDONET.Utils.CountFormat.N(skippedNoAnalysis)} skipped (not analysed yet).";
             _notificationService.Show("Generate Cues", message, Views.NotificationType.Success);
         }
         catch (Exception ex)
@@ -1026,8 +1026,8 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
 
             _notificationService.Show("Generate Cues",
                 skipped == 0
-                    ? $"Regenerated cues for {succeeded} track(s) across {jobs.Count} playlist(s)."
-                    : $"Regenerated cues for {succeeded} track(s) across {jobs.Count} playlist(s) — {skipped} skipped (not analysed yet).",
+                    ? $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} across {SLSKDONET.Utils.CountFormat.Of(jobs.Count, "playlist")}."
+                    : $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} across {SLSKDONET.Utils.CountFormat.Of(jobs.Count, "playlist")} — {SLSKDONET.Utils.CountFormat.N(skipped)} skipped (not analysed yet).",
                 Views.NotificationType.Success);
         }
         catch (Exception ex)
@@ -1071,7 +1071,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             }
 
             _notificationService.Show("Force Re-analyse",
-                $"Queued {hashes.Count} track(s) in '{job.SourceTitle}' for full re-analysis.",
+                $"Queued {SLSKDONET.Utils.CountFormat.Of(hashes.Count, "track")} in '{job.SourceTitle}' for full re-analysis.",
                 Views.NotificationType.Success);
         }
         catch (Exception ex)

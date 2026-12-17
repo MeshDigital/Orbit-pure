@@ -32,7 +32,7 @@ namespace SLSKDONET.ViewModels
                 if (_resumePoint is not { } r) return "";
                 double seconds = r.Fraction * Math.Max(0, LengthMs) / 1000.0;
                 string at = string.Equals(r.FilePath, LoadedFilePath, StringComparison.OrdinalIgnoreCase) && LengthMs > 0
-                    ? " · " + TimeSpan.FromSeconds(seconds).ToString(@"m\:ss")
+                    ? " · " + SLSKDONET.Utils.NumFormat.Duration(seconds)
                     : "";
                 return r.Title + at;
             }

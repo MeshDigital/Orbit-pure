@@ -306,7 +306,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             {
                 await _downloadManager.PauseTracksAsync(items.Select(t => t.GlobalId));
             }
-            NotifyGroupAction(items.Count, "Paused {0} download(s)", "Nothing to pause — no active downloads in this playlist");
+            NotifyGroupAction(items.Count, n => $"Paused {CountFormat.Of(n, "download")}", "Nothing to pause — no active downloads in this playlist");
         });
 
         ResumeCommand = ReactiveCommand.CreateFromTask(async () =>
@@ -340,7 +340,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
                 affected += toRetry.Count;
             }
 
-            NotifyGroupAction(affected, "Resumed {0} track(s)", "Nothing to resume — no paused, queued, or failed tracks");
+            NotifyGroupAction(affected, n => $"Resumed {CountFormat.Of(n, "track")}", "Nothing to resume — no paused, queued, or failed tracks");
         });
 
         // Explicit queue-bypass group action for playlist cards. Batched — see
@@ -358,7 +358,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             {
                 await _downloadManager.ForceStartTracksAsync(items.Select(t => t.GlobalId));
             }
-            NotifyGroupAction(items.Count, "Bumped {0} track(s) to the front of the queue", "Nothing to bump — no queued or paused tracks");
+            NotifyGroupAction(items.Count, n => $"Bumped {CountFormat.Of(n, "track")} to the front of the queue", "Nothing to bump — no queued or paused tracks");
         });
 
         CancelCommand = ReactiveCommand.CreateFromTask(async () =>
@@ -414,7 +414,7 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
             }
 
             await Task.WhenAll(saveTasks);
-            NotifyGroupAction(items.Count, "Cancelled {0} track(s) from " + Title, null);
+            NotifyGroupAction(items.Count, n => $"Cancelled {CountFormat.Of(n, "track")} from " + Title, null);
         });
 
         ToggleExpandedCommand = ReactiveCommand.Create(() => { IsExpanded = !IsExpanded; });
@@ -518,11 +518,11 @@ public class DownloadGroupViewModel : ReactiveObject, IDisposable
     /// commands silently no-op when nothing matches (e.g. clicking Pause with no active
     /// downloads), which previously looked identical to a click doing nothing at all.
     /// </summary>
-    private void NotifyGroupAction(int affectedCount, string successFormat, string? zeroMessage)
+    private void NotifyGroupAction(int affectedCount, Func<int, string> formatSuccess, string? zeroMessage)
     {
         if (affectedCount > 0)
         {
-            _notificationService?.Show(Title, string.Format(successFormat, affectedCount), NotificationType.Success, TimeSpan.FromSeconds(3));
+            _notificationService?.Show(Title, formatSuccess(affectedCount), NotificationType.Success, TimeSpan.FromSeconds(3));
         }
         else if (zeroMessage != null)
         {

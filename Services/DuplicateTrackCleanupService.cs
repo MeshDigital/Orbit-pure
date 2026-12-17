@@ -492,7 +492,7 @@ public sealed record ExactDuplicateMergeResult(
     public bool HasErrors => Errors.Count > 0;
     public string Summary => Aborted
         ? "Merge aborted before making changes — no safety backup could be made."
-        : $"Merged {GroupsMerged} group(s), removed {EntriesRemoved} entr{(EntriesRemoved == 1 ? "y" : "ies")}, {Errors.Count} error(s)";
+        : $"Merged {SLSKDONET.Utils.CountFormat.Of(GroupsMerged, "group")}, removed {SLSKDONET.Utils.CountFormat.Of(EntriesRemoved, "entry", "entries")}, {SLSKDONET.Utils.CountFormat.Of(Errors.Count, "error")}";
 }
 
 public record DuplicateCleanupResult(
@@ -507,7 +507,7 @@ public record DuplicateCleanupResult(
     public bool Aborted => BackupPath == null;
     public string Summary => Aborted
         ? "Cleanup aborted before making changes — see errors."
-        : $"Merged {LibraryEntriesMerged} duplicate library file(s), removed {PlaylistRowsRemoved} duplicate playlist track row(s) " +
-          $"({QueueItemsRemoved} queue item(s), {TechnicalDetailsRemoved} technical-detail row(s) cleaned up alongside)" +
-          (HasErrors ? $", {Errors.Count} error(s)" : string.Empty);
+        : $"Merged {SLSKDONET.Utils.CountFormat.Of(LibraryEntriesMerged, "duplicate library file", "duplicate library files")}, removed {SLSKDONET.Utils.CountFormat.Of(PlaylistRowsRemoved, "duplicate playlist track row", "duplicate playlist track rows")} " +
+          $"({SLSKDONET.Utils.CountFormat.Of(QueueItemsRemoved, "queue item", "queue items")}, {SLSKDONET.Utils.CountFormat.Of(TechnicalDetailsRemoved, "technical-detail row", "technical-detail rows")} cleaned up alongside)" +
+          (HasErrors ? $", {SLSKDONET.Utils.CountFormat.Of(Errors.Count, "error")}" : string.Empty);
 }

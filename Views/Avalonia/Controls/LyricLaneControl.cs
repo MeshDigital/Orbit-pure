@@ -156,8 +156,7 @@ public sealed class LyricLaneControl : Control
         if (hit >= 0 && Lines is { } lines && hit < lines.Count)
         {
             var line = lines[hit];
-            var ts = TimeSpan.FromSeconds(Math.Max(0, line.Seconds));
-            string formatted = $"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2}.{ts.Milliseconds / 100}";
+            string formatted = SLSKDONET.Utils.NumFormat.CuePosition(line.Seconds);
             string label = string.IsNullOrWhiteSpace(line.Text) ? "♪" : line.Text;
             ToolTip.SetTip(this, $"{formatted} — {label} (click to go there, right-click to put a cue on it)");
         }

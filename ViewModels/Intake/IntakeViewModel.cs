@@ -104,7 +104,7 @@ public sealed class IntakeRowViewModel : ReactiveObject
         + (Item.BitrateKbps > 0 ? $" {Item.BitrateKbps}" : string.Empty);
 
     public string DurationText => Item.DurationSeconds > 0
-        ? TimeSpan.FromSeconds(Item.DurationSeconds).ToString(Item.DurationSeconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture)
+        ? NumFormat.Duration(Item.DurationSeconds)
         : "–";
 
     public string ReasonText => Item.Status == IntakeItemStatus.Failed ? Item.Error ?? "Couldn't be checked" : Item.Reason ?? string.Empty;

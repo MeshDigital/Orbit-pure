@@ -533,7 +533,7 @@ public sealed class LibraryMaintenanceViewModel : ReactiveObject, IDisposable
                 ? string.Empty
                 : $" Reorganised {reorgOutcome.Moved} files"
                   + (reorgOutcome.Failures.Count > 0 ? $" ({reorgOutcome.Failures.Count} failed)" : string.Empty)
-                  + (removedEmptyFolders > 0 ? $", removed {removedEmptyFolders} empty folder(s)" : string.Empty)
+                  + (removedEmptyFolders > 0 ? $", removed {SLSKDONET.Utils.CountFormat.Of(removedEmptyFolders, "empty folder", "empty folders")}" : string.Empty)
                   + "."
                   + (reorgOutcome.Moved > 0 ? " If you use Rekordbox, re-export your playlists so track locations stay in sync." : string.Empty);
 
@@ -582,7 +582,7 @@ public sealed class LibraryMaintenanceViewModel : ReactiveObject, IDisposable
 
         SummaryText = $"Reverted {tagRevert.Reverted} tag changes (skipped {tagRevert.Skipped}), " +
                       $"deleted {playlistRevert.Deleted} playlists, removed {playlistRevert.TracksRemoved} tracks" +
-                      (filesReverted > 0 ? $", restored {filesReverted} moved file(s)." : ".");
+                      (filesReverted > 0 ? $", restored {SLSKDONET.Utils.CountFormat.Of(filesReverted, "moved file", "moved files")}." : ".");
     }
 
     public void Dispose()

@@ -116,7 +116,7 @@ public class ActiveThreadInfo : INotifyPropertyChanged
         {
             if (!StartTime.HasValue) return "--:--";
             var elapsed = DateTime.Now - StartTime.Value;
-            return elapsed.ToString(@"mm\:ss");
+            return SLSKDONET.Utils.NumFormat.Duration(elapsed);
         }
     }
 

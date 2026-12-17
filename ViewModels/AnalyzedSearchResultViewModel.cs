@@ -97,7 +97,7 @@ namespace SLSKDONET.ViewModels
             : $"Match {MatchConfidence:0}%";
 
         // Formatted values
-        public string DisplayLength => Length.HasValue ? TimeSpan.FromSeconds(Length.Value).ToString(@"m\:ss") : "—";
+        public string DisplayLength => Length.HasValue ? NumFormat.Duration(Length.Value) : "—";
         public string DisplaySize => Size > 0 ? NumFormat.Ui($"{Size / 1024.0 / 1024.0:0.0} MB") : "—";
 
         // Safety

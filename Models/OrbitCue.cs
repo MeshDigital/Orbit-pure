@@ -214,7 +214,7 @@ public class OrbitCue : INotifyPropertyChanged
 
     // ── Display helpers (derived, not persisted) ───────────────────────────
 
-    public string TimestampDisplay => TimeSpan.FromSeconds(Timestamp).ToString(@"mm\:ss\.ff");
+    public string TimestampDisplay => SLSKDONET.Utils.NumFormat.CuePosition(Timestamp);
     public bool HasSlot => SlotIndex >= 0;
     public bool IsAuto => Source == CueSource.Auto;
     /// <summary>"Hot A" / "Memory" / "Loop" — the cue's kind as shown in cue lists.</summary>

@@ -27,9 +27,9 @@ public sealed class TrackExportValidationException : Exception
     {
         var lines = problems.Take(20).Select(problem => $" • {problem}").ToList();
         if (problems.Count > lines.Count)
-            lines.Add($" • …and {problems.Count - lines.Count} more problem(s).");
+            lines.Add($" • …and {SLSKDONET.Utils.CountFormat.Of(problems.Count - lines.Count, "more problem", "more problems")}.");
 
-        return $"Export blocked: {problems.Count} track(s) need attention before they can be exported."
+        return $"Export blocked: {SLSKDONET.Utils.CountFormat.Of(problems.Count, "track")} {(problems.Count == 1 ? "needs" : "need")} attention before {(problems.Count == 1 ? "it" : "they")} can be exported."
             + Environment.NewLine + string.Join(Environment.NewLine, lines);
     }
 }

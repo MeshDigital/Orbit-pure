@@ -75,7 +75,7 @@ public class DownloadOrchestrationService
             return new DownloadOperationResult
             {
                 Success = true,
-                Message = $"Cancelled {cancelled} download(s)",
+                Message = $"Cancelled {SLSKDONET.Utils.CountFormat.Of(cancelled, "download")}",
                 AffectedCount = cancelled
             };
         }
@@ -113,7 +113,7 @@ public class DownloadOrchestrationService
             return new DownloadOperationResult
             {
                 Success = true,
-                Message = $"Paused {paused} download(s)",
+                Message = $"Paused {SLSKDONET.Utils.CountFormat.Of(paused, "download")}",
                 AffectedCount = paused
             };
         }

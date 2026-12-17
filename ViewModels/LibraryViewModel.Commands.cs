@@ -734,7 +734,7 @@ public partial class LibraryViewModel
 
             _notificationService.Show(
                 "Serato Crate Exported",
-                $"Wrote {crateResult.WrittenCratePaths.Count} crate file(s) with {crateResult.TracksWritten} track(s).",
+                $"Wrote {SLSKDONET.Utils.CountFormat.Of(crateResult.WrittenCratePaths.Count, "crate file")} with {SLSKDONET.Utils.CountFormat.Of(crateResult.TracksWritten, "track")}.",
                 NotificationType.Success);
         }
         catch (Exception ex)
@@ -764,7 +764,7 @@ public partial class LibraryViewModel
             var suggestedPrefix = suggestions[0].Prefix;
             var oldPrefix = await _dialogService.ShowPromptAsync(
                 "Relocate missing folder (1/2)",
-                $"Enter the old folder prefix to replace ({suggestions[0].MissingCount} missing track(s) under this folder):",
+                $"Enter the old folder prefix to replace ({SLSKDONET.Utils.CountFormat.Of(suggestions[0].MissingCount, "missing track", "missing tracks")} under this folder):",
                 suggestedPrefix);
             if (string.IsNullOrWhiteSpace(oldPrefix)) return;
 
@@ -776,12 +776,12 @@ public partial class LibraryViewModel
             {
                 _notificationService.Show(
                     "No matching files found",
-                    $"0 of {preview.MatchedPrefixCount} missing track(s) under \"{oldPrefix}\" were found in \"{newFolder}\".",
+                    $"0 of {SLSKDONET.Utils.CountFormat.Of(preview.MatchedPrefixCount, "missing track", "missing tracks")} under \"{oldPrefix}\" were found in \"{newFolder}\".",
                     NotificationType.Warning);
                 return;
             }
 
-            var message = $"Found {preview.FoundCount} track(s) at the new folder ({preview.StillMissingCount} still missing). No files will be moved on disk; only library paths will be re-pointed (undoable).";
+            var message = $"Found {SLSKDONET.Utils.CountFormat.Of(preview.FoundCount, "track")} at the new folder ({SLSKDONET.Utils.CountFormat.N(preview.StillMissingCount)} still missing). No files will be moved on disk; only library paths will be re-pointed (undoable).";
             if (!string.IsNullOrWhiteSpace(preview.WarningMessage))
                 message += "\n\n" + preview.WarningMessage;
 
@@ -793,14 +793,14 @@ public partial class LibraryViewModel
                 "Confirm bulk folder re-point",
                 message,
                 sampleLines,
-                confirmLabel: $"Re-point {preview.FoundCount} track(s)",
+                confirmLabel: $"Re-point {SLSKDONET.Utils.CountFormat.Of(preview.FoundCount, "track")}",
                 cancelLabel: "Cancel");
             if (!confirmed) return;
 
             var outcome = await _fileRelocationService.ExecuteRepointAsync(preview.Plan);
             _notificationService.Show(
                 "Folder Relocated",
-                $"Re-pointed {outcome.Moved} track(s) to \"{newFolder}\".",
+                $"Re-pointed {SLSKDONET.Utils.CountFormat.Of(outcome.Moved, "track")} to \"{newFolder}\".",
                 NotificationType.Success);
         }
         catch (Exception ex)
@@ -1109,7 +1109,7 @@ public partial class LibraryViewModel
         };
         _notificationService.Show(
             $"Queued [{label}]",
-            $"{missing.Count} missing track(s) from \"{project.SourceTitle}\" added to queue.",
+            $"{SLSKDONET.Utils.CountFormat.Of(missing.Count, "missing track", "missing tracks")} from \"{project.SourceTitle}\" added to queue.",
             NotificationType.Success);
     }
 
@@ -1181,7 +1181,7 @@ public partial class LibraryViewModel
             {
                 bool confirm = await _dialogService.ConfirmAsync(
                     "Force Redownload",
-                    $"This cancels any in-progress downloads and re-queues all {tracks.Count} track(s) in '{project.SourceTitle}' from scratch. Continue?");
+                    $"This cancels any in-progress downloads and re-queues all {SLSKDONET.Utils.CountFormat.Of(tracks.Count, "track")} in '{project.SourceTitle}' from scratch. Continue?");
                 if (!confirm) return;
 
                 _notificationService.Show("Force Downloading Playlist", $"Force queueing {tracks.Count} tracks from {project.SourceTitle}...", NotificationType.Information);
@@ -1439,7 +1439,7 @@ public partial class LibraryViewModel
 
         bool confirm = await _dialogService.ConfirmAsync(
             "Initiate MP3 Search",
-            $"Are you sure you want to search for MP3 versions of {onHoldTracks.Count} track(s)? This will unpause them and prioritize MP3 in the search results.");
+            $"Are you sure you want to search for MP3 versions of {SLSKDONET.Utils.CountFormat.Of(onHoldTracks.Count, "track")}? This will unpause {(onHoldTracks.Count == 1 ? "it" : "them")} and prioritize MP3 in the search results.");
 
         if (confirm)
         {
@@ -1554,7 +1554,7 @@ public partial class LibraryViewModel
             }
             else
             {
-                _notificationService.Show("Review Required", $"Found {duplicateHashes.Count} likely duplicate track(s).", NotificationType.Warning);
+                _notificationService.Show("Review Required", $"Found {SLSKDONET.Utils.CountFormat.Of(duplicateHashes.Count, "likely duplicate track", "likely duplicate tracks")}.", NotificationType.Warning);
                 Tracks.DuplicateHashesFilter = duplicateHashes;
             }
 

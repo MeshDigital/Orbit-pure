@@ -227,6 +227,6 @@ public record RemediationResult(
 {
     public bool HasErrors => Errors.Count > 0;
     public string Summary =>
-        $"{FilesDeleted} damaged file(s) moved to the trash, {Queued} track(s) queued for download" +
-        (HasErrors ? $" · {Errors.Count} problem(s): {Errors[0]}" : string.Empty);
+        $"{SLSKDONET.Utils.CountFormat.Of(FilesDeleted, "damaged file", "damaged files")} moved to the trash, {SLSKDONET.Utils.CountFormat.Of(Queued, "track")} queued for download" +
+        (HasErrors ? $" · {SLSKDONET.Utils.CountFormat.Of(Errors.Count, "problem")}: {Errors[0]}" : string.Empty);
 }

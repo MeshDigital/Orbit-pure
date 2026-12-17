@@ -471,7 +471,7 @@ public class SearchOrchestrationService
                         "[SEARCH_AUDIT] Query='{Query}' NetworkQuery='{NetworkQuery}' Lane={Lane} Progressive=true Candidates={Count} Outcome=ShortCircuit",
                         normalizedQuery, networkQuery, lane, progressiveCandidateCount);
                     var fireAndForgetShortCircuit = _diagnostics.LogSearchResolvedAsync(
-                        trackHash: null, normalizedQuery, $"{progressiveCandidateCount} candidate(s) — short-circuit match",
+                        trackHash: null, normalizedQuery, $"{SLSKDONET.Utils.CountFormat.Of(progressiveCandidateCount, "candidate")} — short-circuit match",
                         details: new { networkQuery, lane = lane.ToString(), progressive = true, progressiveCandidateCount, outcome = "ShortCircuit" });
                     yield break;
                 }
@@ -481,7 +481,7 @@ public class SearchOrchestrationService
                 "[SEARCH_AUDIT] Query='{Query}' NetworkQuery='{NetworkQuery}' Lane={Lane} Progressive=true Candidates={Count} Outcome=Exhausted",
                 normalizedQuery, networkQuery, lane, progressiveCandidateCount);
             var fireAndForgetExhausted = _diagnostics.LogSearchResolvedAsync(
-                trackHash: null, normalizedQuery, $"{progressiveCandidateCount} candidate(s) — {(progressiveCandidateCount == 0 ? "no results" : "exhausted, no short-circuit")}",
+                trackHash: null, normalizedQuery, $"{SLSKDONET.Utils.CountFormat.Of(progressiveCandidateCount, "candidate")} — {(progressiveCandidateCount == 0 ? "no results" : "exhausted, no short-circuit")}",
                 details: new { networkQuery, lane = lane.ToString(), progressive = true, progressiveCandidateCount, outcome = "Exhausted" });
             yield break;
         }
@@ -920,7 +920,7 @@ public class SearchOrchestrationService
         _logger.LogDebug("[SEARCH_AUDIT] Candidates {Payload}", JsonSerializer.Serialize(audit.Candidates));
         _logger.LogDebug("[SEARCH_AUDIT] Winners {Payload}", JsonSerializer.Serialize(audit.Winners));
 
-        var summary = $"{audit.CandidateCount} candidate(s), {audit.WinnerCount} winner(s)" + (audit.WinnerCount == 0 ? " — no match" : "");
+        var summary = $"{SLSKDONET.Utils.CountFormat.Of(audit.CandidateCount, "candidate")}, {SLSKDONET.Utils.CountFormat.Of(audit.WinnerCount, "winner")}" + (audit.WinnerCount == 0 ? " — no match" : "");
         var fireAndForget = _diagnostics.LogSearchResolvedAsync(
             trackHash: null, audit.Query, summary,
             details: new { audit.NetworkQuery, audit.CandidateCount, audit.WinnerCount, audit.BufferSeconds, audit.Candidates, audit.Winners });

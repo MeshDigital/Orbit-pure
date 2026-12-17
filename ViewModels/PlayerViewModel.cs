@@ -1398,7 +1398,7 @@ namespace SLSKDONET.ViewModels
             Observable.FromEventPattern<long>(h => _playerService.TimeChanged += h, h => _playerService.TimeChanged -= h)
                 .Sample(TimeSpan.FromMilliseconds(250)) // 4fps for time text is plenty
                 .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(e => CurrentTimeStr = TimeSpan.FromMilliseconds(e.EventArgs).ToString(@"m\:ss"))
+                .Subscribe(e => CurrentTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs))
                 .DisposeWith(_disposables);
 
             // Separate, faster-sampled subscription to the same event, purely for beat-pulse
@@ -1419,7 +1419,7 @@ namespace SLSKDONET.ViewModels
                 .Subscribe(e => Dispatcher.UIThread.Post(() => 
                 {
                     LengthMs = e.EventArgs;
-                    TotalTimeStr = TimeSpan.FromMilliseconds(e.EventArgs).ToString(@"m\:ss");
+                    TotalTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs);
                 }))
                 .DisposeWith(_disposables);
 

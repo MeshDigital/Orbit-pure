@@ -39,7 +39,7 @@ public partial class LibraryViewModel
     public ICommand BatchWriteCuesToRekordboxCommand => _batchWriteCuesToRekordboxCommand ??= new AsyncRelayCommand(async () =>
     {
         var tracks = Tracks.SelectedTracks.Select(t => t.Model).ToList();
-        if (tracks.Count > 0) await WriteCuesToRekordboxAsync(tracks, $"{tracks.Count} selected track(s)", playlist: null, folderId: null);
+        if (tracks.Count > 0) await WriteCuesToRekordboxAsync(tracks, $"{SLSKDONET.Utils.CountFormat.Of(tracks.Count, "selected track", "selected tracks")}", playlist: null, folderId: null);
     });
 
     private void OnRekordboxDbWriteSettingChanged() =>
@@ -89,7 +89,7 @@ public partial class LibraryViewModel
             }
 
             string notInCollection = preview.NotInRekordbox.Count > 0
-                ? $"\n\n{preview.NotInRekordbox.Count} track(s) aren't in your Rekordbox collection yet, so ORBIT can't write to them directly:\n{Sample(preview.NotInRekordbox)}"
+                ? $"\n\n{SLSKDONET.Utils.CountFormat.Of(preview.NotInRekordbox.Count, "track")} {(preview.NotInRekordbox.Count == 1 ? "isn't" : "aren't")} in your Rekordbox collection yet, so ORBIT can't write to {(preview.NotInRekordbox.Count == 1 ? "it" : "them")} directly:\n{Sample(preview.NotInRekordbox)}"
                 : "";
             bool hasPlaylistWork = preview.PlaylistCreated || preview.PlaylistTracksAdded > 0;
             if (preview.TracksWritten == 0 && !hasPlaylistWork)
@@ -125,7 +125,7 @@ public partial class LibraryViewModel
             _notificationService.Show(
                 result.Success ? "Cues written to Rekordbox" : "Rekordbox write failed",
                 result.Success
-                    ? $"{result.Message} Verified {result.Verified} track(s). Open Rekordbox to see them."
+                    ? $"{result.Message} Verified {SLSKDONET.Utils.CountFormat.Of(result.Verified, "track")}. Open Rekordbox to see {(result.Verified == 1 ? "it" : "them")}."
                     : result.Message,
                 result.Success ? NotificationType.Success : NotificationType.Error);
 
@@ -133,7 +133,7 @@ public partial class LibraryViewModel
             {
                 bool exportMissing = await _dialogService.ConfirmAsync(
                     "Export missing tracks as rekordbox.xml?",
-                    $"{result.NotInRekordbox.Count} track(s) aren't in your Rekordbox collection yet, so they were skipped:\n\n" +
+                    $"{SLSKDONET.Utils.CountFormat.Of(result.NotInRekordbox.Count, "track")} {(result.NotInRekordbox.Count == 1 ? "isn't" : "aren't")} in your Rekordbox collection yet, so {(result.NotInRekordbox.Count == 1 ? "it was" : "they were")} skipped:\n\n" +
                     Sample(result.NotInRekordbox) + "\n\n" +
                     "Export just these tracks as rekordbox.xml (merge-safe) so you can import them into Rekordbox?",
                     "Export these as rekordbox.xml", "Skip");
@@ -174,7 +174,7 @@ public partial class LibraryViewModel
             await _exportService.ExportToRekordboxXmlAsync(playlistName, missingTracks, outputPath, folderId: folderId);
             _notificationService.Show(
                 "Rekordbox XML exported",
-                $"Exported {SLSKDONET.Utils.CountFormat.N(missingTracks.Count)} missing track(s) to {outputPath}. Import it in Rekordbox (File → Import → rekordbox xml).",
+                $"Exported {SLSKDONET.Utils.CountFormat.Of(missingTracks.Count, "missing track", "missing tracks")} to {outputPath}. Import it in Rekordbox (File → Import → rekordbox xml).",
                 NotificationType.Success);
         }
         catch (Exception ex)

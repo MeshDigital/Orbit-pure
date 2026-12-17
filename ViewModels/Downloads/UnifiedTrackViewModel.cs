@@ -153,10 +153,8 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
             var effectiveEnd = _searchEndedAtUtc ?? DateTime.UtcNow;
             var duration = effectiveEnd - _searchStartedAtUtc.Value;
-            if (duration.TotalHours >= 1)
-                return duration.ToString(@"h\:mm\:ss");
             if (duration.TotalMinutes >= 1)
-                return duration.ToString(@"m\:ss");
+                return NumFormat.Duration(duration);
             return $"{Math.Max(0, Math.Round(duration.TotalSeconds)):0}s";
         }
     }
@@ -965,7 +963,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             if (Model.Bitrate > 0) parts.Add($"{Model.Bitrate} kbps");
             var sr = ParsedSampleRateHz;
             if (sr > 0) parts.Add(NumFormat.Ui($"{sr / 1000.0:0.0} kHz"));
-            if (Model.Duration > 0) parts.Add(TimeSpan.FromSeconds(Model.Duration).ToString(@"m\:ss"));
+            if (Model.Duration > 0) parts.Add(NumFormat.Duration(Model.Duration));
             
             if (IsCompleted && Model.CompletedAt.HasValue && Model.SearchStartedAt.HasValue)
             {
@@ -1226,9 +1224,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         : "—";
 
     /// <summary>Duration string for the Track Inspector technical metadata section.</summary>
-    public string DurationDisplay => Model.CanonicalDuration.HasValue
-        ? TimeSpan.FromMilliseconds(Model.CanonicalDuration.Value).ToString(@"mm\:ss")
-        : "—";
+    public string DurationDisplay => NumFormat.DurationMs(Model.CanonicalDuration);
 
     /// <summary>File size on disk for the Track Inspector technical metadata section.</summary>
     public string FileSizeDisplay

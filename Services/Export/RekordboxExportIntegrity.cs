@@ -40,7 +40,7 @@ public sealed class RekordboxExportIntegrityException : Exception
         var remainder = problems.Count > 12
             ? $"{Environment.NewLine}• …and {problems.Count - 12} more."
             : string.Empty;
-        return $"Rekordbox export blocked: {problems.Count} integrity issue(s). Nothing was exported."
+        return $"Rekordbox export blocked: {SLSKDONET.Utils.CountFormat.Of(problems.Count, "integrity issue", "integrity issues")}. Nothing was exported."
             + Environment.NewLine + string.Join(Environment.NewLine, details) + remainder;
     }
 }
@@ -253,7 +253,7 @@ public static class RekordboxExportIntegrity
 
         if (mergedUserCueCount > 0)
         {
-            warnings.Add($"{label}: {mergedUserCueCount} user cue(s) within 50 ms of another cue will be merged.");
+            warnings.Add($"{label}: {SLSKDONET.Utils.CountFormat.Of(mergedUserCueCount, "user cue", "user cues")} within 50 ms of another cue will be merged.");
         }
 
         if (acceptedCues.Count == 0)
@@ -273,7 +273,7 @@ public static class RekordboxExportIntegrity
         var invalidColorCount = acceptedCues.Count(cue => !IsValidHexColor(cue.Color));
         if (invalidColorCount > 0)
         {
-            warnings.Add($"{label}: {invalidColorCount} invalid cue colour(s) will be exported as white.");
+            warnings.Add($"{label}: {SLSKDONET.Utils.CountFormat.Of(invalidColorCount, "invalid cue colour", "invalid cue colours")} will be exported as white.");
         }
     }
 

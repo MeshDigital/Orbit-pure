@@ -39,13 +39,13 @@ public partial class LibraryViewModel
         var details = string.Join(Environment.NewLine, report.Tracks.Take(5).Select(track =>
             $"• {track.TrackLabel}: {string.Join(", ", track.Fields)}"));
         var remainder = report.Tracks.Count > 5
-            ? $"{Environment.NewLine}• …and {report.Tracks.Count - 5} more track(s)."
+            ? $"{Environment.NewLine}• …and {SLSKDONET.Utils.CountFormat.Of(report.Tracks.Count - 5, "more track", "more tracks")}."
             : string.Empty;
         var rekordboxEdits = report.TracksWithRekordboxCueEdits > 0
-            ? $"{Environment.NewLine}{Environment.NewLine}Warning: {report.TracksWithRekordboxCueEdits} track(s) also have cue changes made in Rekordbox since ORBIT's last export. Replacing them will discard those changes from this XML."
+            ? $"{Environment.NewLine}{Environment.NewLine}Warning: {SLSKDONET.Utils.CountFormat.Of(report.TracksWithRekordboxCueEdits, "track")} also {(report.TracksWithRekordboxCueEdits == 1 ? "has" : "have")} cue changes made in Rekordbox since ORBIT's last export. Replacing {(report.TracksWithRekordboxCueEdits == 1 ? "it" : "them")} will discard those changes from this XML."
             : string.Empty;
         var message =
-            $"ORBIT has different values for {report.Tracks.Count} track(s) already present in this Rekordbox XML.{Environment.NewLine}{Environment.NewLine}" +
+            $"ORBIT has different values for {SLSKDONET.Utils.CountFormat.Of(report.Tracks.Count, "track")} already present in this Rekordbox XML.{Environment.NewLine}{Environment.NewLine}" +
             $"{details}{remainder}{rekordboxEdits}{Environment.NewLine}{Environment.NewLine}" +
             "Choose ‘Replace with ORBIT data’ only if you intend to change those existing Rekordbox values when this XML is imported. " +
             "Choose ‘Keep Rekordbox data’ to preserve every existing value and export only new tracks and empty fields.";
@@ -175,7 +175,7 @@ public partial class LibraryViewModel
         // discovered the hard way at a gig.
         _notificationService.Show("Export Complete",
             $"{xmlPath}" +
-            (skipped > 0 ? $" · {skipped} track(s) skipped — see logs for why" : "") +
+            (skipped > 0 ? $" · {SLSKDONET.Utils.CountFormat.Of(skipped, "track")} skipped — see logs for why" : "") +
             " · Next: import this XML into Rekordbox desktop, then use Rekordbox's own USB export to make this drive CDJ-ready.",
             skipped > 0 ? NotificationType.Warning : NotificationType.Success);
     }
@@ -198,10 +198,10 @@ public partial class LibraryViewModel
                     + string.Join("; ", result.SkippedTrackProblems.Take(3))
                     + (result.SkippedTrackProblems.Count > 3 ? "; …" : "");
             _notificationService.Show("M3U Export Complete",
-                $"{result.Exported} track(s) exported to {Path.GetFileName(path)}" +
-                (result.SkippedDuplicates > 0 ? $" · {result.SkippedDuplicates} duplicate path(s) skipped" : "") +
+                $"{SLSKDONET.Utils.CountFormat.Of(result.Exported, "track")} exported to {Path.GetFileName(path)}" +
+                (result.SkippedDuplicates > 0 ? $" · {SLSKDONET.Utils.CountFormat.Of(result.SkippedDuplicates, "duplicate path", "duplicate paths")} skipped" : "") +
                 (result.SkippedTrackProblems.Count > 0
-                    ? $" · {result.SkippedTrackProblems.Count} unavailable track(s) skipped.{details}"
+                    ? $" · {SLSKDONET.Utils.CountFormat.Of(result.SkippedTrackProblems.Count, "unavailable track", "unavailable tracks")} skipped.{details}"
                     : ""),
                 result.Skipped > 0 ? NotificationType.Warning : NotificationType.Success);
         }
@@ -591,13 +591,13 @@ public partial class LibraryViewModel
             result.Album, result.Genre, releaseDate.HasValue);
 
         var failedCount = selected.Count - dbUpdateSuccessCount;
-        var message = $"Successfully edited metadata tags for {dbUpdateSuccessCount} track(s) in DB (and {tagUpdateSuccessCount} physical files).";
+        var message = $"Successfully edited metadata tags for {SLSKDONET.Utils.CountFormat.Of(dbUpdateSuccessCount, "track")} in DB (and {SLSKDONET.Utils.CountFormat.Of(tagUpdateSuccessCount, "physical file")}).";
         if (failedCount > 0)
-            message += $" {failedCount} track(s) failed and were not changed — see logs for details.";
+            message += $" {SLSKDONET.Utils.CountFormat.Of(failedCount, "track")} failed and {(failedCount == 1 ? "was" : "were")} not changed — see logs for details.";
         if (failedTagWriteTracks.Count > 0)
             message += $" File tag write failed for: {FormatFailedTrackList(failedTagWriteTracks)} — the DB was still updated, so it may no longer match the file's tags.";
         if (renameFailedCount > 0)
-            message += $" File rename failed for: {FormatFailedTrackList(failedRenameTracks)} — tags were still updated, but the file(s) on disk keep their old name.";
+            message += $" File rename failed for: {FormatFailedTrackList(failedRenameTracks)} — tags were still updated, but the {(renameFailedCount == 1 ? "file on disk keeps its" : "files on disk keep their")} old name.";
 
         _notificationService.Show(
             "Tags Updated",
@@ -734,7 +734,7 @@ public partial class LibraryViewModel
         foreach (var failure in outcome.Failures)
             skippedTracks.Add(labelByHash.TryGetValue(failure.Hash, out var lbl) ? lbl : failure.Hash);
 
-        var message = $"Renamed {outcome.Moved} file(s).";
+        var message = $"Renamed {SLSKDONET.Utils.CountFormat.Of(outcome.Moved, "file")}.";
         if (skippedTracks.Count > 0)
             message += $" Skipped: {FormatFailedTrackList(skippedTracks)} — destination already existed, was locked, or the rename failed. See logs for details.";
 
@@ -845,7 +845,7 @@ public partial class LibraryViewModel
         foreach (var failure in outcome.Failures)
             skippedTracks.Add(labelByHash.TryGetValue(failure.Hash, out var lbl) ? lbl : failure.Hash);
 
-        var msg = $"Moved {outcome.Moved} file(s) to {destinationFolder}.";
+        var msg = $"Moved {SLSKDONET.Utils.CountFormat.Of(outcome.Moved, "file")} to {destinationFolder}.";
         if (skippedTracks.Count > 0)
             msg += $" Skipped: {FormatFailedTrackList(skippedTracks)} — destination already existed, was locked, or the move failed. See logs for details.";
         _notificationService.Show("Bulk Move", msg, skippedTracks.Count > 0 ? NotificationType.Warning : NotificationType.Success);
@@ -1101,8 +1101,8 @@ public partial class LibraryViewModel
 
             bool confirm = await _dialogService.ConfirmAsync(
                 "Auto-Arrange Playlist",
-                $"Reorder {distinctEligible.Count} downloaded tracks in '{job.SourceTitle}' by similarity and double-drop compatibility?" +
-                (skippedNotDownloaded > 0 ? $" {skippedNotDownloaded} not-yet-downloaded track(s) will be left in place." : "") +
+                $"Reorder {SLSKDONET.Utils.CountFormat.Of(distinctEligible.Count, "downloaded track")} in '{job.SourceTitle}' by similarity and double-drop compatibility?" +
+                (skippedNotDownloaded > 0 ? $" {SLSKDONET.Utils.CountFormat.Of(skippedNotDownloaded, "not-yet-downloaded track", "not-yet-downloaded tracks")} will be left in place." : "") +
                 " This replaces the current track order.");
             if (!confirm) return;
 
@@ -1162,8 +1162,8 @@ public partial class LibraryViewModel
             await _libraryService.SaveTrackOrderAsync(job.Id, ordered);
             await ExecuteRefreshLibraryAsync();
             _notificationService.Show("Auto-Arrange",
-                NumFormat.Ui($"Rearranged {result.OrderedTrackHashes.Count} tracks in '{job.SourceTitle}' (avg transition score {result.AverageTransitionScore:P0}).") +
-                (skippedNotDownloaded > 0 ? $" {skippedNotDownloaded} not-yet-downloaded track(s) left in place." : ""),
+                NumFormat.Ui($"Rearranged {SLSKDONET.Utils.CountFormat.Of(result.OrderedTrackHashes.Count, "track")} in '{job.SourceTitle}' (avg transition score {result.AverageTransitionScore:P0}).") +
+                (skippedNotDownloaded > 0 ? $" {SLSKDONET.Utils.CountFormat.Of(skippedNotDownloaded, "not-yet-downloaded track", "not-yet-downloaded tracks")} left in place." : ""),
                 NotificationType.Success);
         }
         catch (Exception ex)
@@ -1183,7 +1183,7 @@ public partial class LibraryViewModel
         }
         _notificationService.Show(
             "Analysis Queued",
-            $"{selected.Count} track(s) queued for audio analysis.",
+            $"{SLSKDONET.Utils.CountFormat.Of(selected.Count, "track")} queued for audio analysis.",
             NotificationType.Success);
         await Task.CompletedTask;
     }
@@ -1221,7 +1221,7 @@ public partial class LibraryViewModel
 
         _notificationService.Show(
             "Tracks Added",
-            $"Added {selected.Count} track(s) to playlist '{targetPlaylist.SourceTitle}'.",
+            $"Added {SLSKDONET.Utils.CountFormat.Of(selected.Count, "track")} to playlist '{targetPlaylist.SourceTitle}'.",
             NotificationType.Success);
 
         // Clear selection to hide the FAB
@@ -1244,7 +1244,7 @@ public partial class LibraryViewModel
             await _exportService.ExportToRekordboxXmlAsync("ORBIT Batch Export", tracks, outputPath);
             _notificationService.Show(
                 "Rekordbox Export Complete",
-                $"{selected.Count} track(s) exported to {outputPath}",
+                $"{SLSKDONET.Utils.CountFormat.Of(selected.Count, "track")} exported to {outputPath}",
                 NotificationType.Success);
         }
         catch (Exception ex)
@@ -1280,10 +1280,10 @@ public partial class LibraryViewModel
                     + (result.SkippedTrackProblems.Count > 3 ? "; …" : "");
             _notificationService.Show(
                 "M3U Export Complete",
-                $"{result.Exported} track(s) exported to {outputPath}" +
-                (result.SkippedDuplicates > 0 ? $" · {result.SkippedDuplicates} duplicate path(s) skipped" : "") +
+                $"{SLSKDONET.Utils.CountFormat.Of(result.Exported, "track")} exported to {outputPath}" +
+                (result.SkippedDuplicates > 0 ? $" · {SLSKDONET.Utils.CountFormat.Of(result.SkippedDuplicates, "duplicate path", "duplicate paths")} skipped" : "") +
                 (result.SkippedTrackProblems.Count > 0
-                    ? $" · {result.SkippedTrackProblems.Count} unavailable track(s) skipped.{details}"
+                    ? $" · {SLSKDONET.Utils.CountFormat.Of(result.SkippedTrackProblems.Count, "unavailable track", "unavailable tracks")} skipped.{details}"
                     : ""),
                 result.Skipped > 0 ? NotificationType.Warning : NotificationType.Success);
         }

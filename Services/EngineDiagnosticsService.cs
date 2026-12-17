@@ -58,7 +58,7 @@ public sealed class EngineDiagnosticsService
 
     public Task LogTracksAddedToPlaylistAsync(Guid playlistId, int count, string playlistTitle, CancellationToken ct = default) =>
         LogAsync(EngineDiagnosticEventType.TracksAddedToPlaylist, trackHash: null, playlistId, query: null,
-            $"Added {count} track(s) to \"{playlistTitle}\"", details: new { count, playlistTitle }, ct);
+            $"{SLSKDONET.Utils.CountFormat.Of(count, "track")} added to \"{playlistTitle}\"", details: new { count, playlistTitle }, ct);
 
     public Task LogSearchDispatchedAsync(string? trackHash, string query, string lane, CancellationToken ct = default) =>
         LogAsync(EngineDiagnosticEventType.SearchDispatched, trackHash, playlistId: null, query, $"Dispatched [{lane}] '{query}'", details: null, ct);

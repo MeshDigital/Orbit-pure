@@ -1006,7 +1006,7 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
 
     public string AutomixSelectionSummary => StagedAutomixTracks.Count == 0
         ? "No tracks staged for automix yet."
-        : $"{StagedAutomixTracks.Count} track(s) staged for mix-building.";
+        : $"{SLSKDONET.Utils.CountFormat.Of(StagedAutomixTracks.Count, "track")} staged for mix-building.";
 
     public bool CanCreateAutomix => StagedAutomixTracks.Count >= 2;
 
@@ -1037,7 +1037,7 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
 
         AutomixStatusMessage = StagedAutomixTracks.Count == 0
             ? "No analyzed tracks available for staging yet."
-            : $"Staged {StagedAutomixTracks.Count} analyzed track(s) for automix.";
+            : $"Staged {SLSKDONET.Utils.CountFormat.Of(StagedAutomixTracks.Count, "analyzed track", "analyzed tracks")} for automix.";
     }
 
     public void ClearAutomixStaging()
