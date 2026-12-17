@@ -16,7 +16,6 @@ public record ConnectionLifecycleStateChangedEvent(
     string Current,
     string Reason,
     string? CorrelationId = null);
-public record SharedFilesStatusEvent(int Count, string Directory);
 
 // Beta 2026: Network Resilience Events
 /// <summary>

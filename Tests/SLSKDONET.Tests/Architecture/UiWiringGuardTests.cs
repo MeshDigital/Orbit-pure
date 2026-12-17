@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -386,5 +391,329 @@ public class UiWiringGuardTests
             _fileMemberCache[text] = set;
             return set;
         }
+    }
+
+    // ─────────────────── EventBus & DI wiring guards (#792 / SW07) ───────────────────
+
+    private static readonly IReadOnlyDictionary<string, string> AllowedPublishedWithoutSubscriber =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<string, string> AllowedSubscribedWithoutPublisher =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["SLSKDONET.Models.PerformanceSessionRecordedEvent"] =
+                "PerformanceAnalystAgent is intentionally unregistered in App.Composition.cs until rebuild plan P6.1.",
+            ["SLSKDONET.Models.SetExportRequestedEvent"] =
+                "ExportAgent is intentionally unregistered in App.Composition.cs until rebuild plan P5.1.",
+        };
+
+    // Short list of concrete DI registrations that have no consumer yet or are redundant with direct instantiation.
+    // May only shrink (see #804 / SW19); every entry must explain why it is not requested via DI.
+    private static readonly IReadOnlyDictionary<string, string> AllowedUnrequestedConcreteServices =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["SLSKDONET.Engine.Analysis.AnalysisPipeline"] =
+                "Unreferenced concrete registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.AutoDownload.MatchScorer"] =
+                "Static helper methods only; redundant DI registration scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.DiscoveryBridgeService"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.DnBCueNamingService"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.DownloadLogService"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.DownloadOrchestrationService"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.DragAdornerService"] =
+                "Instantiated directly in QueuePanel.axaml.cs; redundant DI registration (#804).",
+            ["SLSKDONET.Services.Library.RekordboxExportExtensions"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.LibraryActions.LibraryActionProvider"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.PrefetchService"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.Services.ProtectedDataService"] =
+                "Instantiated directly in ConfigManager; redundant DI registration (#804).",
+            ["SLSKDONET.Services.SpotifyMetadataService"] =
+                "Redundant concrete registration alongside ISpotifyMetadataService (#804).",
+            ["SLSKDONET.Services.Video.YouTubeChapterExportService"] =
+                "Unreferenced service registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.ViewModels.BulkOperationViewModel"] =
+                "Unreferenced ViewModel registration; scheduled for cleanup in #804 (SW19).",
+            ["SLSKDONET.ViewModels.Setup.SetupWizardViewModel"] =
+                "Constructed via Func<SetupWizardMode, SetupWizardViewModel> factory; redundant AddTransient (#804).",
+            ["SLSKDONET.ViewModels.Workstation.CueEditorViewModel"] =
+                "Instantiated directly in WorkstationDeckViewModel; retired Workstation (#689).",
+        };
+
+    [Fact]
+    public void PublishedEvents_HaveAtLeastOneSubscriber()
+    {
+        var wiring = AssemblyWiringIndex.Load();
+        var publishedOnly = wiring.PublishedEvents
+            .Except(wiring.SubscribedEvents, StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        var unexpected = publishedOnly
+            .Where(e => !AllowedPublishedWithoutSubscriber.ContainsKey(e))
+            .ToList();
+        var stale = AllowedPublishedWithoutSubscriber.Keys
+            .Where(e => !publishedOnly.Contains(e, StringComparer.Ordinal))
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unexpected.Count == 0,
+            "Events published with no GetEvent<T>() subscriber anywhere in ORBIT.dll (connect or delete them):\n  " +
+            string.Join("\n  ", unexpected));
+        Assert.True(stale.Count == 0,
+            "Stale entries in AllowedPublishedWithoutSubscriber (now subscribed or removed — delete from allowlist):\n  " +
+            string.Join("\n  ", stale));
+    }
+
+    [Fact]
+    public void SubscribedEvents_HaveAtLeastOnePublisher()
+    {
+        var wiring = AssemblyWiringIndex.Load();
+        var subscribedOnly = wiring.SubscribedEvents
+            .Except(wiring.PublishedEvents, StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        var unexpected = subscribedOnly
+            .Where(e => !AllowedSubscribedWithoutPublisher.ContainsKey(e))
+            .ToList();
+        var stale = AllowedSubscribedWithoutPublisher.Keys
+            .Where(e => !subscribedOnly.Contains(e, StringComparer.Ordinal))
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unexpected.Count == 0,
+            "Events subscribed via GetEvent<T>() with no Publish<T>() anywhere in ORBIT.dll (wire or delete them):\n  " +
+            string.Join("\n  ", unexpected));
+        Assert.True(stale.Count == 0,
+            "Stale entries in AllowedSubscribedWithoutPublisher (now published or removed — delete from allowlist):\n  " +
+            string.Join("\n  ", stale));
+    }
+
+    [Fact]
+    public void RegisteredConcreteServices_AreRequestedSomewhere()
+    {
+        var wiring = AssemblyWiringIndex.Load();
+        var unrequested = wiring.RegisteredConcreteServices
+            .Where(s => !wiring.IsConcreteServiceRequested(s))
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        var unexpected = unrequested
+            .Where(s => !AllowedUnrequestedConcreteServices.ContainsKey(s))
+            .ToList();
+        var stale = AllowedUnrequestedConcreteServices.Keys
+            .Where(s => !unrequested.Contains(s, StringComparer.Ordinal))
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unexpected.Count == 0,
+            "Concrete services registered in DI with no constructor parameter, GetService/GetRequiredService<T>(), or typeof(T) resolution " +
+            "(resolve them on startup / from callers, or remove dead registrations):\n  " +
+            string.Join("\n  ", unexpected));
+        Assert.True(stale.Count == 0,
+            "Stale entries in AllowedUnrequestedConcreteServices (now requested or removed — delete from allowlist):\n  " +
+            string.Join("\n  ", stale));
+    }
+
+    private sealed class AssemblyWiringIndex
+    {
+        private static readonly Regex TypeofRegex = new(
+            @"\btypeof\s*\(\s*(?:global::)?(?:[\w]+\.)*([A-Za-z_]\w*)\s*\)",
+            RegexOptions.Compiled);
+
+        public HashSet<string> PublishedEvents { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> SubscribedEvents { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> RegisteredConcreteServices { get; } = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _ctorParamTypes = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _diResolvedTypes = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _typeofSimpleNames = new(StringComparer.Ordinal);
+
+        public bool IsConcreteServiceRequested(string fullName)
+        {
+            if (_ctorParamTypes.Contains(fullName) || _diResolvedTypes.Contains(fullName))
+                return true;
+
+            var simpleName = fullName.Contains('.', StringComparison.Ordinal)
+                ? fullName[(fullName.LastIndexOf('.') + 1)..]
+                : fullName;
+            return _typeofSimpleNames.Contains(simpleName);
+        }
+
+        public static AssemblyWiringIndex Load()
+        {
+            var index = new AssemblyWiringIndex();
+            var dllPath = typeof(SLSKDONET.App).Assembly.Location;
+            using var fs = File.OpenRead(dllPath);
+            using var pe = new PEReader(fs);
+            var mr = pe.GetMetadataReader();
+            var provider = new MetadataSignatureProvider();
+
+            var singleRegistrations = new HashSet<string>(StringComparer.Ordinal);
+            int msCount = mr.GetTableRowCount(TableIndex.MethodSpec);
+            for (int row = 1; row <= msCount; row++)
+            {
+                var ms = mr.GetMethodSpecification(MetadataTokens.MethodSpecificationHandle(row));
+                var (parentName, methodName) = ResolveMethodTarget(mr, ms.Method);
+                var args = ms.DecodeSignature(provider, null);
+                if (args.IsDefaultOrEmpty) continue;
+
+                if ((parentName == "IEventBus" || parentName == "EventBusService") && args.Length == 1)
+                {
+                    if (methodName == "Publish") index.PublishedEvents.Add(args[0]);
+                    else if (methodName == "GetEvent") index.SubscribedEvents.Add(args[0]);
+                }
+                else if (parentName == "ServiceCollectionServiceExtensions" && args.Length == 1 &&
+                    (methodName == "AddSingleton" || methodName == "AddTransient" || methodName == "AddScoped"))
+                {
+                    singleRegistrations.Add(args[0]);
+                }
+                else if ((parentName == "ServiceProviderServiceExtensions" ||
+                          parentName == "ActivatorUtilities" ||
+                          parentName == "IServiceProvider" ||
+                          parentName == "ServiceProviderKeyedServiceExtensions") &&
+                    (methodName == "GetService" ||
+                     methodName == "GetRequiredService" ||
+                     methodName == "GetServices" ||
+                     methodName == "GetKeyedService" ||
+                     methodName == "GetRequiredKeyedService" ||
+                     methodName == "CreateInstance"))
+                {
+                    index._diResolvedTypes.Add(args[0]);
+                }
+            }
+
+            var interfaceTypes = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var th in mr.TypeDefinitions)
+            {
+                var td = mr.GetTypeDefinition(th);
+                var tdFull = MetadataSignatureProvider.GetFullTypeName(mr, td);
+                if ((td.Attributes & TypeAttributes.Interface) != 0)
+                    interfaceTypes.Add(tdFull);
+
+                foreach (var mh in td.GetMethods())
+                {
+                    var md = mr.GetMethodDefinition(mh);
+                    if (mr.GetString(md.Name) != ".ctor") continue;
+                    var sig = md.DecodeSignature(provider, null);
+                    foreach (var p in sig.ParameterTypes)
+                    {
+                        if (!string.Equals(p, tdFull, StringComparison.Ordinal))
+                            index._ctorParamTypes.Add(p);
+                    }
+                }
+            }
+
+            foreach (var reg in singleRegistrations)
+            {
+                if (interfaceTypes.Contains(reg)) continue;
+                var simple = reg.Contains('.', StringComparison.Ordinal)
+                    ? reg[(reg.LastIndexOf('.') + 1)..]
+                    : reg;
+                if (simple.Length > 1 && simple[0] == 'I' && char.IsUpper(simple[1]))
+                    continue;
+                index.RegisteredConcreteServices.Add(reg);
+            }
+
+            ScanProductionTypeofCalls(index._typeofSimpleNames);
+            return index;
+        }
+
+        private static (string Parent, string Method) ResolveMethodTarget(MetadataReader mr, EntityHandle methodHandle)
+        {
+            if (methodHandle.Kind == HandleKind.MemberReference)
+            {
+                var mem = mr.GetMemberReference((MemberReferenceHandle)methodHandle);
+                var methodName = mr.GetString(mem.Name);
+                var parentName = mem.Parent.Kind switch
+                {
+                    HandleKind.TypeReference => mr.GetString(mr.GetTypeReference((TypeReferenceHandle)mem.Parent).Name),
+                    HandleKind.TypeDefinition => mr.GetString(mr.GetTypeDefinition((TypeDefinitionHandle)mem.Parent).Name),
+                    _ => string.Empty
+                };
+                return (parentName, methodName);
+            }
+            if (methodHandle.Kind == HandleKind.MethodDefinition)
+            {
+                var md = mr.GetMethodDefinition((MethodDefinitionHandle)methodHandle);
+                var methodName = mr.GetString(md.Name);
+                var parentName = mr.GetString(mr.GetTypeDefinition(md.GetDeclaringType()).Name);
+                return (parentName, methodName);
+            }
+            return (string.Empty, string.Empty);
+        }
+
+        private static void ScanProductionTypeofCalls(HashSet<string> target)
+        {
+            var root = RepoGuard.Root;
+            foreach (var file in RepoGuard.EnumerateFiles(root, "*.cs", skipTestData: true))
+            {
+                var rel = RepoGuard.Rel(file);
+                if (rel.Equals("App.Composition.cs", StringComparison.OrdinalIgnoreCase) ||
+                    rel.StartsWith("Tests/", StringComparison.Ordinal) ||
+                    rel.StartsWith("Tools/", StringComparison.Ordinal) ||
+                    rel.StartsWith("External/", StringComparison.Ordinal) ||
+                    rel.StartsWith("artifacts/", StringComparison.Ordinal) ||
+                    RepoGuard.IsLegacy(file))
+                {
+                    continue;
+                }
+
+                foreach (var line in File.ReadLines(file))
+                {
+                    var commentIdx = line.IndexOf("//", StringComparison.Ordinal);
+                    var code = commentIdx >= 0 ? line[..commentIdx] : line;
+                    foreach (Match m in TypeofRegex.Matches(code))
+                        target.Add(m.Groups[1].Value);
+                }
+            }
+        }
+    }
+
+    private sealed class MetadataSignatureProvider : ISignatureTypeProvider<string, object?>
+    {
+        public static string GetFullTypeName(MetadataReader reader, TypeDefinition td)
+        {
+            var name = reader.GetString(td.Name);
+            var declaring = td.GetDeclaringType();
+            if (!declaring.IsNil)
+                return GetFullTypeName(reader, reader.GetTypeDefinition(declaring)) + "+" + name;
+
+            var ns = reader.GetString(td.Namespace);
+            return string.IsNullOrEmpty(ns) ? name : ns + "." + name;
+        }
+
+        public string GetArrayType(string elementType, ArrayShape shape) => elementType + "[]";
+        public string GetByReferenceType(string elementType) => elementType + "&";
+        public string GetFunctionPointerType(MethodSignature<string> signature) => "fnptr";
+        public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) =>
+            genericType + "<" + string.Join(",", typeArguments) + ">";
+        public string GetGenericMethodParameter(object? genericContext, int index) => "!!" + index;
+        public string GetGenericTypeParameter(object? genericContext, int index) => "!" + index;
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+        public string GetPinnedType(string elementType) => elementType;
+        public string GetPointerType(string elementType) => elementType + "*";
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+        public string GetSZArrayType(string elementType) => elementType + "[]";
+
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+            GetFullTypeName(reader, reader.GetTypeDefinition(handle));
+
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+        {
+            var tr = reader.GetTypeReference(handle);
+            var ns = reader.GetString(tr.Namespace);
+            var name = reader.GetString(tr.Name);
+            return string.IsNullOrEmpty(ns) ? name : ns + "." + name;
+        }
+
+        public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+            "typespec";
     }
 }

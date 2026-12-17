@@ -39,7 +39,6 @@ public sealed class AnalyzeTrackStructureJob
     private readonly IEmbeddingExtractionService _embeddingExtractionService;
     private readonly EnergyAnalysisService _energyAnalysisService;
     private readonly Rekordbox.IRekordboxPssiService? _rekordboxPssi;
-    private readonly IEventBus _eventBus;
     private readonly ILogger<AnalyzeTrackStructureJob> _logger;
 
     public AnalyzeTrackStructureJob(
@@ -58,7 +57,7 @@ public sealed class AnalyzeTrackStructureJob
         _embeddingExtractionService = embeddingExtractionService;
         _energyAnalysisService = energyAnalysisService;
         _rekordboxPssi = rekordboxPssiService;
-        _eventBus = eventBus;
+        _ = eventBus;
         _logger = logger;
     }
 
@@ -84,7 +83,6 @@ public sealed class AnalyzeTrackStructureJob
             {
                 _logger.LogWarning(
                     "[AnalyzeTrackStructureJob] No audio features found for track {Hash}. Skipping.", trackUniqueHash);
-                PublishCompleted(trackUniqueHash, success: false, error: "No audio features available.");
                 return;
             }
 
@@ -270,9 +268,6 @@ public sealed class AnalyzeTrackStructureJob
                 _logger.LogWarning(ex, "[AnalyzeTrackStructureJob] Failed to sync embedding for {Hash}", trackUniqueHash);
             }
 
-            // Step 9: Publish completion event
-            PublishCompleted(trackUniqueHash, success: true);
-
             _logger.LogInformation(
                 "[AnalyzeTrackStructureJob] Finished for track {Hash} (cue generation: {GenerateCues}).",
                 trackUniqueHash, generateCues);
@@ -285,7 +280,6 @@ public sealed class AnalyzeTrackStructureJob
         catch (Exception ex)
         {
             _logger.LogError(ex, "[AnalyzeTrackStructureJob] Failed for track {Hash}", trackUniqueHash);
-            PublishCompleted(trackUniqueHash, success: false, error: ex.Message);
         }
     }
 
@@ -586,10 +580,5 @@ public sealed class AnalyzeTrackStructureJob
             sum += value * value;
 
         return (float)Math.Sqrt(sum);
-    }
-
-    private void PublishCompleted(string trackUniqueHash, bool success, string? error = null)
-    {
-        _eventBus.Publish(new TrackStructureAnalysisCompletedEvent(trackUniqueHash, success, error));
     }
 }

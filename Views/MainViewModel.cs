@@ -250,9 +250,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _disposables.Add(_eventBus.GetEvent<OpenFlowBuilderForPlaylistEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => HandleOpenFlowBuilderForPlaylist(evt))));
 
-        _disposables.Add(_eventBus.GetEvent<OpenSetProjectsRequestedEvent>()
-            .Subscribe(evt => Dispatcher.UIThread.Post(() => HandleOpenSetRequested(evt))));
-
         _disposables.Add(_eventBus.GetEvent<OpenLibraryForPlaylistEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => HandleOpenLibraryForPlaylist(evt))));
 
@@ -361,8 +358,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         });
         
         // Subscribe to EventBus events
-        // Subscribe to EventBus events
-        _disposables.Add(_eventBus.GetEvent<TrackUpdatedEvent>().Subscribe(evt => OnTrackUpdated(this, evt.Track)));
         _disposables.Add(_eventBus.GetEvent<ConnectionLifecycleStateChangedEvent>().Subscribe(HandleConnectionLifecycleChanged));
         _disposables.Add(_eventBus.GetEvent<TrackAddedEvent>().Subscribe(evt => OnTrackAdded(evt.TrackModel)));
         _disposables.Add(_eventBus.GetEvent<BatchTracksAddedEvent>().Subscribe(evt => OnBatchTracksAdded(evt.Tracks))); // Issue #4: Batch UI updates
@@ -1576,17 +1571,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.NavigateTo("CueForge");
     }
 
-    /// <summary>Shows the Sets page, opened on the requested set when one is given.</summary>
-    private void HandleOpenSetRequested(OpenSetProjectsRequestedEvent evt)
-    {
-        var alreadyShown = CurrentPageType == PageType.Sets;
-        if (evt.SetProjectId is Guid setId)
-            _setsViewModel?.RequestOpen(setId); // consumed by the page's load on attach
-        _navigationService.NavigateTo("Sets");
-        if (alreadyShown && _setsViewModel is not null)
-            _ = _setsViewModel.LoadAsync(); // no re-attach when already on the page
-    }
-
     private void NavigateToDecks() => NavigateToWorkstation();
 
     private void NavigateToTimeline() => NavigateToWorkstation();
@@ -1881,7 +1865,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public int FailedCount => AllGlobalTracks.Count(t => t.State == PlaylistTrackState.Failed);
     public int TodoCount => AllGlobalTracks.Count(t => t.State == PlaylistTrackState.Pending);
     
-    // In OnTrackUpdated, TodoCount changes will now also notify IsGlobalActivityActive
+    // TodoCount changes also notify IsGlobalActivityActive
     public double DownloadProgressPercentage
     {
         get
@@ -1894,19 +1878,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // Event Handlers for Global Status
-    private void OnTrackUpdated(object? sender, PlaylistTrackViewModel track)
-    {
-        // Trigger UI updates for aggregate stats on UI thread
-        global::Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
-        {
-            OnPropertyChanged(nameof(SuccessfulCount));
-            OnPropertyChanged(nameof(FailedCount));
-            OnPropertyChanged(nameof(TodoCount));
-            OnPropertyChanged(nameof(DownloadProgressPercentage));
-            OnPropertyChanged(nameof(IsGlobalActivityActive)); // Notify unified activity
-        });
-    }
-
     private void HandleConnectionLifecycleChanged(ConnectionLifecycleStateChangedEvent evt)
     {
         global::Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
