@@ -8,6 +8,8 @@ using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Engine.Analysis;
 using SLSKDONET.Engine.Analysis.GenreFusion;
+using SLSKDONET.Services;
+using SLSKDONET.Services.Enrichment;
 using SLSKDONET.Services.Library;
 using Xunit;
 
@@ -127,6 +129,45 @@ public sealed class LibraryGenreIndexTests
         Assert.Equal(GenreBucket.Dubstep, index.GetKey("t1")?.Bucket);
         Assert.Equal(GenreBucket.House, index.GetKey("t2")?.Bucket);
         Assert.Equal(1, changedCount);
+    }
+
+    [Fact]
+    public async Task TracksEnrichedEvent_RefreshesAffectedTracks_WithoutFullRebuild()
+    {
+        using var scope = new FreshDatabaseScope();
+        IDbContextFactory<AppDbContext> factory = new SimpleDbContextFactory();
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            await db.Database.EnsureCreatedAsync();
+            db.LibraryEntries.AddRange(
+                new LibraryEntryEntity { UniqueHash = "h1", Artist = "A", Title = "One", FilePath = "/1.flac", Genres = "" },
+                new LibraryEntryEntity { UniqueHash = "h2", Artist = "B", Title = "Two", FilePath = "/2.flac", Genres = "Techno" });
+            await db.SaveChangesAsync();
+        }
+
+        using var eventBus = new EventBusService();
+        using var index = new LibraryGenreIndex(factory, eventBus, NullLogger<LibraryGenreIndex>.Instance);
+        await index.BuildAsync();
+        Assert.Equal(GenreKey.Unclassified, index.GetKey("h1"));
+        Assert.Equal(GenreBucket.Techno, index.GetKey("h2")?.Bucket);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var e1 = await db.LibraryEntries.FirstAsync(e => e.UniqueHash == "h1");
+            e1.Genres = "Drum & Bass";
+            await db.SaveChangesAsync();
+        }
+
+        var changed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        index.Changed += (_, _) => changed.TrySetResult(true);
+
+        eventBus.Publish(new TracksEnrichedEvent(new[] { "h1" }));
+
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(GenreBucket.DrumAndBass, index.GetKey("h1")?.Bucket);
+        Assert.Equal(GenreBucket.Techno, index.GetKey("h2")?.Bucket);
     }
 
     private sealed class SimpleDbContextFactory : IDbContextFactory<AppDbContext>

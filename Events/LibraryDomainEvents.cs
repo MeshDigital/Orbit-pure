@@ -4,7 +4,6 @@ namespace SLSKDONET.Models;
 public record LibraryEntryAddedEvent(LibraryEntry Entry);
 public record LibraryEntryUpdatedEvent(LibraryEntry Entry);
 public record LibraryEntryDeletedEvent(string UniqueHash);
-public record LibraryMetadataEnrichedEvent(int Count);
 
 /// <summary>
 /// A playlist's track order was persisted (Reorder for better flow, Auto-Arrange, Automix,
