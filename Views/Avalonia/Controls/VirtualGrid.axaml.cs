@@ -507,7 +507,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
                     }
                     e.Handled = true;
                     return;
-                case Key.Space:
+                case Key.Space when e.KeyModifiers.HasFlag(KeyModifiers.Control):
                     var focusedItem = GetItemAt(currentIndex);
                     if (focusedItem != null)
                     {

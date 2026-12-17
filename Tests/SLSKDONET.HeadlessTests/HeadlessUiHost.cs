@@ -228,17 +228,63 @@ public sealed class HeadlessSession
         task.GetAwaiter().GetResult();
     }
 
-    public void PressKey(Key key, KeyModifiers modifiers = KeyModifiers.None, InputElement? target = null)
+    public void PressKey(Key key, KeyModifiers modifiers = KeyModifiers.None, InputElement? _ = null)
     {
-        var dest = target ?? (Window.FocusManager?.GetFocusedElement() as InputElement) ?? Window;
-        var args = new KeyEventArgs
-        {
-            RoutedEvent = InputElement.KeyDownEvent,
-            Key = key,
-            KeyModifiers = modifiers,
-            Source = dest,
-        };
-        dest.RaiseEvent(args);
+        var physical = ToPhysicalKey(key);
+        var rawMods = ToRawInputModifiers(modifiers);
+        Window.KeyPressQwerty(physical, rawMods);
+        PumpUi(3);
+        Window.KeyReleaseQwerty(physical, rawMods);
         PumpUi(5);
     }
+
+    public void ClickControl(Control control)
+    {
+        var center = new Point(control.Bounds.Width / 2, control.Bounds.Height / 2);
+        var pt = control.TranslatePoint(center, Window)
+            ?? throw new InvalidOperationException($"Control {control.GetType().Name} is not attached to MainWindow.");
+        Window.MouseDown(pt, MouseButton.Left, RawInputModifiers.None);
+        PumpUi(2);
+        Window.MouseUp(pt, MouseButton.Left, RawInputModifiers.None);
+        PumpUi(5);
+    }
+
+    private static RawInputModifiers ToRawInputModifiers(KeyModifiers modifiers)
+    {
+        var raw = RawInputModifiers.None;
+        if (modifiers.HasFlag(KeyModifiers.Control)) raw |= RawInputModifiers.Control;
+        if (modifiers.HasFlag(KeyModifiers.Shift)) raw |= RawInputModifiers.Shift;
+        if (modifiers.HasFlag(KeyModifiers.Alt)) raw |= RawInputModifiers.Alt;
+        if (modifiers.HasFlag(KeyModifiers.Meta)) raw |= RawInputModifiers.Meta;
+        return raw;
+    }
+
+    private static PhysicalKey ToPhysicalKey(Key key) => key switch
+    {
+        >= Key.A and <= Key.Z => (PhysicalKey)((int)PhysicalKey.A + (key - Key.A)),
+        >= Key.D0 and <= Key.D9 => (PhysicalKey)((int)PhysicalKey.Digit0 + (key - Key.D0)),
+        >= Key.NumPad0 and <= Key.NumPad9 => (PhysicalKey)((int)PhysicalKey.NumPad0 + (key - Key.NumPad0)),
+        >= Key.F1 and <= Key.F12 => (PhysicalKey)((int)PhysicalKey.F1 + (key - Key.F1)),
+        Key.Space => PhysicalKey.Space,
+        Key.Left => PhysicalKey.ArrowLeft,
+        Key.Right => PhysicalKey.ArrowRight,
+        Key.Up => PhysicalKey.ArrowUp,
+        Key.Down => PhysicalKey.ArrowDown,
+        Key.OemOpenBrackets => PhysicalKey.BracketLeft,
+        Key.OemCloseBrackets => PhysicalKey.BracketRight,
+        Key.OemComma => PhysicalKey.Comma,
+        Key.OemPeriod => PhysicalKey.Period,
+        Key.OemPlus => PhysicalKey.Equal,
+        Key.OemMinus => PhysicalKey.Minus,
+        Key.Escape => PhysicalKey.Escape,
+        Key.Enter => PhysicalKey.Enter,
+        Key.Tab => PhysicalKey.Tab,
+        Key.Back => PhysicalKey.Backspace,
+        Key.Delete => PhysicalKey.Delete,
+        Key.Home => PhysicalKey.Home,
+        Key.End => PhysicalKey.End,
+        Key.PageUp => PhysicalKey.PageUp,
+        Key.PageDown => PhysicalKey.PageDown,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Unsupported headless test key"),
+    };
 }

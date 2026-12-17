@@ -127,8 +127,8 @@ public partial class EditLabPage : UserControl
             case Key.Z when ctrlShift:
                 vm.RedoCommand.Execute().Subscribe();
                 break;
-            case Key.D when ctrl && vm.HasSelectedClip:
-                vm.DuplicateClipCommand.Execute().Subscribe();
+            case Key.D when ctrl:
+                if (vm.HasSelectedClip) vm.DuplicateClipCommand.Execute().Subscribe();
                 break;
             case Key.S when none && vm.HasSelectedClip:
                 vm.SplitClipCommand.Execute().Subscribe();

@@ -56,9 +56,7 @@ public class KeyboardProfile
     };
 
     // ── Orbit Default ──────────────────────────────────────────────────────────
-    // Single source of truth for global app shortcuts:
-    // Space=Play/Pause, Ctrl+F=Focus Search, Ctrl+1..5=Home/Search/Library/Downloads/Settings,
-    // Ctrl+F1=Keyboard shortcuts overlay.
+    // Single source of truth for global app shortcuts.
 
     private static KeyboardProfile CreateOrbitDefaultPreset()
     {
@@ -66,28 +64,71 @@ public class KeyboardProfile
         {
             // Playback
             Bind(Key.Space, KeyModifiers.None, 0, KeyboardAction.PlayPause),
+            Bind(Key.Left, KeyModifiers.None, 0, KeyboardAction.SeekBackward),
+            Bind(Key.Right, KeyModifiers.None, 0, KeyboardAction.SeekForward),
 
             // Search focus
             Bind(Key.F, KeyModifiers.Control, 0, KeyboardAction.SearchFocus),
 
-            // Global navigation Ctrl+1..5
+            // Global navigation
             Bind(Key.D1, KeyModifiers.Control, 0, KeyboardAction.NavigateHome),
             Bind(Key.D2, KeyModifiers.Control, 0, KeyboardAction.NavigateSearch),
             Bind(Key.D3, KeyModifiers.Control, 0, KeyboardAction.NavigateLibrary),
             Bind(Key.D4, KeyModifiers.Control, 0, KeyboardAction.NavigateDownloads),
             Bind(Key.D5, KeyModifiers.Control, 0, KeyboardAction.NavigateSettings),
+            Bind(Key.Left, KeyModifiers.Alt, 0, KeyboardAction.NavigateBack),
+            Bind(Key.Right, KeyModifiers.Alt, 0, KeyboardAction.NavigateForward),
 
-            // Keyboard overlay cheat-sheet
+            // Window & chrome
+            Bind(Key.P, KeyModifiers.Control, 0, KeyboardAction.TogglePlayer),
+            Bind(Key.N, KeyModifiers.Control, 0, KeyboardAction.ToggleNavigation),
+            Bind(Key.F10, KeyModifiers.None, 0, KeyboardAction.ToggleTheaterMode),
+            Bind(Key.F11, KeyModifiers.None, 0, KeyboardAction.ToggleTopBar),
+            Bind(Key.F12, KeyModifiers.None, 0, KeyboardAction.TogglePerformanceOverlay),
+            Bind(Key.F, KeyModifiers.Control | KeyModifiers.Shift, 0, KeyboardAction.SendFeedback),
             Bind(Key.F1, KeyModifiers.Control, 0, KeyboardAction.ShowKeyboardOverlay),
         };
 
         return new KeyboardProfile
         {
             Name = "Orbit Default",
-            Version = "1.0",
-            Description = "Default ORBIT shortcuts: Space=Play/Pause, Ctrl+F=Focus Search, Ctrl+1–5=Navigation, Ctrl+F1=Shortcuts.",
+            Version = "2.0",
+            Description = "Default ORBIT shortcuts: Space=Play/Pause, Left/Right=Seek 10s, Ctrl+F=Focus Search, Ctrl+1–5=Navigation, Alt+Left/Right=Back/Forward, Ctrl+F1=Shortcuts.",
             Bindings = bindings
         };
+    }
+
+    /// <summary>
+    /// Upgrades a v1.0 auto-saved profile loaded from disk so newly exposed window shortcuts
+    /// (Left/Right seek, Alt+arrows history, Ctrl+P/N, F10–F12, Ctrl+Shift+F) appear in
+    /// Settings → Shortcuts and the Ctrl+F1 overlay without overwriting customized keys.
+    /// </summary>
+    public static bool MigrateLegacyDefaults(KeyboardProfile profile)
+    {
+        if (!string.Equals(profile.Version, "1.0", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var defaults = CreateOrbitDefaultPreset().Bindings;
+        foreach (var def in defaults)
+        {
+            bool hasAction = profile.Bindings.Exists(b => b.Action == def.Action);
+            if (hasAction) continue;
+
+            bool keyClaimedByLiveAction = profile.Bindings.Exists(b =>
+                b.Deck == 0 && b.Matches(def.Key, def.Modifiers) && KeyboardActionInfo.IsLive(b.Action));
+            if (keyClaimedByLiveAction) continue;
+
+            profile.Bindings.Add(new KeyboardBinding
+            {
+                Key = def.Key,
+                Modifiers = def.Modifiers,
+                Deck = def.Deck,
+                Action = def.Action,
+            });
+        }
+
+        profile.Version = "2.0";
+        return true;
     }
 
     // ─── Factory helper ───────────────────────────────────────────────────────

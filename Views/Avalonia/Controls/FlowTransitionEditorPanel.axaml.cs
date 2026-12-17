@@ -56,6 +56,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
 
             if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None)
             {
+                if (IsKeyboardFocusedButton(e)) return;
                 // A clicked cue that is playing stops first; otherwise Space is the transition preview.
                 if (!mix.StopCuePrelisten())
                     mix.TogglePreviewCommand.Execute().Subscribe(_ => { }, _ => { });
@@ -100,6 +101,13 @@ namespace SLSKDONET.Views.Avalonia.Controls
                         : "beat";
             mix.NudgeActiveCueCommand.Execute(sign + unit).Subscribe();
             e.Handled = true;
+        }
+
+        private static bool IsKeyboardFocusedButton(KeyEventArgs e)
+        {
+            var focused = TopLevel.GetTopLevel(e.Source as Visual)?.FocusManager?.GetFocusedElement() as Control;
+            var btn = (focused as Button) ?? (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true);
+            return btn != null && btn.Classes.Contains(":focus-visible");
         }
 
         private static bool IsInside<T>(object? source) where T : Control

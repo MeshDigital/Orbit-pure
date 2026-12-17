@@ -44,6 +44,8 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
         action switch
         {
             KeyboardAction.PlayPause         => "Play / Pause",
+            KeyboardAction.SeekBackward      => "Seek Back 10s",
+            KeyboardAction.SeekForward       => "Seek Forward 10s",
             KeyboardAction.Cue               => "Cue",
             KeyboardAction.HotCue1           => "Hot Cue 1 (Jump)",
             KeyboardAction.HotCue2           => "Hot Cue 2 (Jump)",
@@ -104,6 +106,14 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
             KeyboardAction.NavigateSearch    => "Go to Search",
             KeyboardAction.NavigateSettings  => "Go to Settings",
             KeyboardAction.OpenSettings      => "Open Settings",
+            KeyboardAction.NavigateBack      => "Go Back",
+            KeyboardAction.NavigateForward   => "Go Forward",
+            KeyboardAction.TogglePlayer      => "Toggle Player Panel",
+            KeyboardAction.ToggleNavigation  => "Toggle Sidebar",
+            KeyboardAction.ToggleTheaterMode => "Theater Mode",
+            KeyboardAction.ToggleTopBar      => "Toggle Top Bar",
+            KeyboardAction.TogglePerformanceOverlay => "Performance Overlay",
+            KeyboardAction.SendFeedback      => "Send Feedback",
             KeyboardAction.ShowKeyboardOverlay => "Show Keyboard Overlay",
             _                                => action.ToString()
         };

@@ -47,29 +47,11 @@ public partial class CueForgePage : UserControl
         // Clicking anywhere that isn't a text field returns keyboard focus to the page, so the
         // shortcuts (Space, A, D, 1–8…) keep working after using a button or the waveform.
         AddHandler(PointerPressedEvent, OnAnyPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        // Space is the transport toggle here and must fire before a focused Button (Play, Add cue,
-        // …) turns it into a click. Tunnel phase runs before any child's bubbling handler.
-        AddHandler(KeyDownEvent, OnSpaceTunnel, RoutingStrategies.Tunnel);
     }
 
     public CueForgePage(CueForgeViewModel viewModel) : this()
     {
         DataContext = viewModel;
-    }
-
-    private void OnSpaceTunnel(object? sender, KeyEventArgs e)
-    {
-        // Space toggles transport in Cue Forge. Handled in the tunnel phase so a focused Button
-        // (Play, Add cue, …) can't swallow Space as its own click — pressing Space while listening
-        // always stops a cue prelisten or pauses the track, leaving the playhead where you want
-        // to drop a cue.
-        if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.None) return;
-        if (_vm is not { } vm || !vm.HasTrackLoaded) return;
-        if (e.Source is TextBox || IsTextInputFocused()) return;
-
-        if (vm.Session.StopPrelisten()) { e.Handled = true; return; }
-        vm.PlayPauseCommand.Execute().Subscribe();
-        e.Handled = true;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -98,6 +80,8 @@ public partial class CueForgePage : UserControl
         }
         // A stem model may have been downloaded, or lyrics turned on in Settings, since the page was last open.
         _vm?.RaiseVocalStatus();
+        if (_vm?.HasTrackLoaded == true)
+            Dispatcher.UIThread.Post(() => { if (!IsTextInputFocused()) Focus(); });
         _vm?.RaiseLyricsStatus();
         ApplyResponsiveLayout();
         // Opening the page shows the playing track; an explicit "open this track" from the Mix panel
@@ -237,6 +221,10 @@ public partial class CueForgePage : UserControl
         }
         else switch (e.Key)
         {
+            case Key.Space when none:
+                if (!vm.Session.StopPrelisten())
+                    vm.PlayPauseCommand.Execute().Subscribe();
+                break;
             case Key.Left or Key.Right when vm.Session.SelectedCue != null && (none || shift || ctrl):
                 string sign = e.Key == Key.Left ? "-" : "+";
                 string unit = ctrl ? "fine" : shift ? "bar" : "beat";
