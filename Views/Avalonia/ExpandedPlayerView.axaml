@@ -131,6 +131,7 @@
                                                 Preset="{Binding CurrentVisualizerPreset}"
                                                 EngineMode="{Binding VisualizerEngineMode}"
                                                 AlbumHue="{Binding AlbumArtHue}"
+                                                RotateWithinFitting="{Binding IsVisualAutoChangeOn}"
                                                 Opacity="0.95"
                                                 IsHitTestVisible="False"/>
 
@@ -162,6 +163,27 @@
                                                VerticalAlignment="Center" MinWidth="112" TextAlignment="Center"/>
                                     <Button Classes="glass" Padding="4" Command="{Binding CycleVisualizerPresetCommand}" ToolTip.Tip="Next visual (V)">
                                         <PathIcon Data="{StaticResource icon_chevron_right}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                                    </Button>
+                                    <!-- Change the visual by itself (#846); accent while on -->
+                                    <Button x:Name="VisualAutoChangeButton" Classes="glass" Classes.active="{Binding IsVisualAutoChangeOn}" Padding="4"
+                                            ToolTip.Tip="{Binding VisualAutoChangeLabel}">
+                                        <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="Don't change the visual" ToggleType="Radio" GroupName="VisualAutoChange"
+                                                          IsChecked="{Binding IsVisualAutoChangeOff, Mode=OneWay}"
+                                                          Command="{Binding SetVisualAutoChangeCommand}" CommandParameter="{x:Static vm:VisualAutoChange.Off}"/>
+                                                <MenuItem Header="Change it every new track" ToggleType="Radio" GroupName="VisualAutoChange"
+                                                          IsChecked="{Binding IsVisualAutoChangeEveryTrack, Mode=OneWay}"
+                                                          Command="{Binding SetVisualAutoChangeCommand}" CommandParameter="{x:Static vm:VisualAutoChange.EveryTrack}"/>
+                                                <MenuItem Header="Change it every 16 bars" ToggleType="Radio" GroupName="VisualAutoChange"
+                                                          IsChecked="{Binding IsVisualAutoChangeEvery16Bars, Mode=OneWay}"
+                                                          Command="{Binding SetVisualAutoChangeCommand}" CommandParameter="{x:Static vm:VisualAutoChange.Every16Bars}"/>
+                                                <MenuItem Header="Change it every 32 bars" ToggleType="Radio" GroupName="VisualAutoChange"
+                                                          IsChecked="{Binding IsVisualAutoChangeEvery32Bars, Mode=OneWay}"
+                                                          Command="{Binding SetVisualAutoChangeCommand}" CommandParameter="{x:Static vm:VisualAutoChange.Every32Bars}"/>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
                                     </Button>
                                 </StackPanel>
                             </Border>

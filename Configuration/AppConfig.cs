@@ -120,6 +120,10 @@ public class AppConfig
     public double ListeningEqMidDb { get; set; }
     public double ListeningEqHighDb { get; set; }
 
+    /// <summary>Full-screen player: change the visual by itself. Off / EveryTrack / Every16Bars /
+    /// Every32Bars (see ViewModels.VisualAutoChange, #846). Off by default.</summary>
+    public string VisualAutoChange { get; set; } = "Off";
+
     /// <summary>One of WaveOut / WasapiShared / WasapiExclusive / Asio — see <see cref="Services.Audio.AudioOutputMode"/>. Stored as a string so Configuration doesn't need a compile-time dependency on the Services.Audio enum.</summary>
     public string AudioOutputMode { get; set; } = "WasapiShared";
     /// <summary>Friendly device/driver name for the selected output mode; null = system default output device.</summary>

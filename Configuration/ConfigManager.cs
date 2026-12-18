@@ -200,6 +200,7 @@ public class ConfigManager
                 ListeningEqLowDb = double.TryParse(config["Playback:EqLowDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqLow) ? eqLow : 0,
                 ListeningEqMidDb = double.TryParse(config["Playback:EqMidDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqMid) ? eqMid : 0,
                 ListeningEqHighDb = double.TryParse(config["Playback:EqHighDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqHigh) ? eqHigh : 0,
+                VisualAutoChange = config["Playback:VisualAutoChange"] is { Length: > 0 } vac ? vac : "Off",
                 // WasapiExclusive is no longer offered (it locked the device and broke mixing) — heal it to Shared.
                 AudioOutputMode = config["Playback:AudioOutputMode"] is { Length: > 0 } outMode && outMode != "WasapiExclusive" ? outMode : "WasapiShared",
                 AudioOutputDeviceName = string.IsNullOrEmpty(config["Playback:AudioOutputDeviceName"]) ? null : config["Playback:AudioOutputDeviceName"],
@@ -460,6 +461,7 @@ public class ConfigManager
         iniContent.AppendLine(FormattableString.Invariant($"EqLowDb = {config.ListeningEqLowDb}"));
         iniContent.AppendLine(FormattableString.Invariant($"EqMidDb = {config.ListeningEqMidDb}"));
         iniContent.AppendLine(FormattableString.Invariant($"EqHighDb = {config.ListeningEqHighDb}"));
+        iniContent.AppendLine($"VisualAutoChange = {config.VisualAutoChange}");
         iniContent.AppendLine($"AudioOutputMode = {config.AudioOutputMode}");
         iniContent.AppendLine($"AudioOutputDeviceName = {config.AudioOutputDeviceName}");
         iniContent.AppendLine($"LoudnessNormalizationEnabled = {config.LoudnessNormalizationEnabled}");

@@ -63,6 +63,14 @@ public sealed class OrbitVisualizerCanvas : Control
     public static readonly StyledProperty<VisualizerEngineMode> EngineModeProperty =
         AvaloniaProperty.Register<OrbitVisualizerCanvas, VisualizerEngineMode>(nameof(EngineMode), VisualizerEngineMode.Standard);
 
+    /// <summary>With <see cref="VisualizerEngineMode.MetadataDriven"/>: keep <see cref="Preset"/> when it
+    /// fits the track, so "Change visual automatically" can rotate among the fitting visuals (#846).
+    /// Off: Auto always shows its first pick, as before.</summary>
+    public static readonly StyledProperty<bool> RotateWithinFittingProperty =
+        AvaloniaProperty.Register<OrbitVisualizerCanvas, bool>(nameof(RotateWithinFitting), false);
+
+    public bool RotateWithinFitting { get => GetValue(RotateWithinFittingProperty); set => SetValue(RotateWithinFittingProperty, value); }
+
     /// <summary>Primary hue derived from album art (0–360). -1 = derive from energy.</summary>
     public static readonly StyledProperty<float> AlbumHueProperty =
         AvaloniaProperty.Register<OrbitVisualizerCanvas, float>(nameof(AlbumHue), -1f);
@@ -264,14 +272,9 @@ public sealed class OrbitVisualizerCanvas : Control
         if (EngineMode == VisualizerEngineMode.Ambient) return VisualizerPreset.AmbientBreath;
         if (EngineMode != VisualizerEngineMode.MetadataDriven) return Preset;
 
-        var mood = MoodTag?.ToLowerInvariant() ?? "";
-        double energy = Energy;
-        if (mood.Contains("ambient") || mood.Contains("sleep") || mood.Contains("meditat")) return VisualizerPreset.AmbientBreath;
-        if (energy > 0.8) return Bpm > 140 ? VisualizerPreset.StarBurst : VisualizerPreset.NeonParticles;
-        if (energy > 0.6) return VisualizerPreset.CircularWave;
-        if (energy > 0.4) return VisualizerPreset.SpectrumBars;
-        if (mood.Contains("sad") || mood.Contains("dark") || mood.Contains("melanchol")) return VisualizerPreset.AuroraBands;
-        return VisualizerPreset.PlasmaMesh;
+        var fitting = VisualizerPresetPicker.Fitting(Energy, Bpm, MoodTag);
+        var preset = Preset;
+        return RotateWithinFitting && Array.IndexOf(fitting, preset) >= 0 ? preset : fitting[0];
     }
 
     private void StepParticles(double dt, float energy)
