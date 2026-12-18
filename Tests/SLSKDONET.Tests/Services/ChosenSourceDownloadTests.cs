@@ -363,6 +363,157 @@ public class ChosenSourceDownloadTests
             It.IsAny<bool>()), Times.Once);
     }
 
+    /// <summary>MPEG-1 Layer III, 320 kbps, 44.1 kHz frames (1044 bytes each), enough for a short file.</summary>
+    private static byte[] CreateMp3Bytes()
+    {
+        const int frameSize = 1044;
+        var bytes = new byte[frameSize * 120];
+        for (var offset = 0; offset + frameSize <= bytes.Length; offset += frameSize)
+        {
+            bytes[offset] = 0xFF;
+            bytes[offset + 1] = 0xFB;
+            bytes[offset + 2] = 0xE0;
+            bytes[offset + 3] = 0x00;
+        }
+        return bytes;
+    }
+
+    private static void SetupDownloadWrites(IsolatedEnv env, string username, string filename, byte[] payload) =>
+        env.Soulseek.Setup(s => s.DownloadAsync(
+                username,
+                filename,
+                It.IsAny<string>(),
+                It.IsAny<long?>(),
+                It.IsAny<IProgress<double>?>(),
+                It.IsAny<Action<TransferLifecycleUpdate>?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<long>(),
+                It.IsAny<bool>()))
+            .Returns(async (
+                string _,
+                string _,
+                string outputPath,
+                long? _,
+                IProgress<double>? _,
+                Action<TransferLifecycleUpdate>? lifecycle,
+                CancellationToken _,
+                long _,
+                bool _) =>
+            {
+                lifecycle?.Invoke(new TransferLifecycleUpdate(TransferLifecyclePhase.Transferring, Detail: "Transferring"));
+                await File.WriteAllBytesAsync(outputPath, payload);
+                return true;
+            });
+
+    [Fact]
+    public async Task EnqueueTrack_HandPickedFileOutsideQualityFilters_IsQueued()
+    {
+        // #842: the owner saw "MP3 320" in the result and chose it; a FLAC-only profile must not
+        // turn that choice into "Queue rejected".
+        using var env = new IsolatedEnv();
+        env.Config.PreferredFormats = new List<string> { "flac" };
+        env.Config.EnableMp3Fallback = false;
+        env.Config.PreferredMinBitrate = 900;
+        var chosen = MakeTrack("peer_mp3", @"@@music\Basstripper - In The City.mp3", size: 9_000_000, bitrate: 320);
+
+        Assert.True(env.DownloadManager.EnqueueTrack(chosen, priority: 0));
+        var ctx = await WaitForSingleQueuedAsync(env.DownloadManager);
+
+        Assert.Equal("peer_mp3", ctx.OverrideCandidate?.Username);
+        Assert.True(ctx.OverrideIsHandPicked);
+    }
+
+    [Fact]
+    public async Task ProcessTrack_HandPickedFileOutsideQualityFilters_RequestsThatUserAndFile_WithoutSearching()
+    {
+        using var env = new IsolatedEnv();
+        env.Config.PreferredFormats = new List<string> { "flac" };
+        env.Config.EnableMp3Fallback = false;
+        env.Config.PreferredMinBitrate = 900;
+        var mp3Bytes = CreateMp3Bytes();
+        var chosen = MakeTrack("peer_mp3", @"@@music\Basstripper - In The City.mp3", size: mp3Bytes.Length, bitrate: 320);
+        SetupDownloadWrites(env, "peer_mp3", chosen.Filename!, mp3Bytes);
+
+        Assert.True(env.DownloadManager.EnqueueTrack(chosen, priority: 0));
+        var ctx = await WaitForSingleQueuedAsync(env.DownloadManager);
+        await env.DownloadManager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        env.Soulseek.Verify(s => s.DownloadAsync(
+            "peer_mp3",
+            chosen.Filename!,
+            It.IsAny<string>(),
+            It.IsAny<long?>(),
+            It.IsAny<IProgress<double>?>(),
+            It.IsAny<Action<TransferLifecycleUpdate>?>(),
+            It.IsAny<CancellationToken>(),
+            It.IsAny<long>(),
+            It.IsAny<bool>()), Times.Once);
+        env.Soulseek.Verify(s => s.StreamResultsAsync(
+            It.IsAny<string>(),
+            It.IsAny<IEnumerable<string>?>(),
+            It.IsAny<(int?, int?)>(),
+            It.IsAny<DownloadMode>(),
+            It.IsAny<SearchExecutionProfile?>(),
+            It.IsAny<CancellationToken>(),
+            It.IsAny<SearchScopeKind>()), Times.Never);
+        Assert.False(ctx.IsUserBlacklisted("peer_mp3"));
+    }
+
+    [Fact]
+    public async Task ProcessTrack_AutomaticOverrideOutsideQualityFilters_IsRejected_WithQualityNotice()
+    {
+        // Picks ORBIT made itself (e.g. the Ghost orchestrator) still respect the filters, and the
+        // row says why instead of claiming the user didn't respond.
+        using var env = new IsolatedEnv();
+        env.Config.PreferredFormats = new List<string> { "flac" };
+        env.Config.EnableMp3Fallback = false;
+        env.Config.PreferredMinBitrate = 900;
+        env.Soulseek.Setup(s => s.StreamResultsAsync(
+                It.IsAny<string>(),
+                It.IsAny<IEnumerable<string>?>(),
+                It.IsAny<(int?, int?)>(),
+                It.IsAny<DownloadMode>(),
+                It.IsAny<SearchExecutionProfile?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<SearchScopeKind>()))
+            .Returns((string _, IEnumerable<string>? _, (int?, int?) _, DownloadMode _, SearchExecutionProfile? _, CancellationToken _, SearchScopeKind _) =>
+                YieldTracksAsync());
+
+        var detailEvents = new List<TrackDetailedStatusEvent>();
+        using var subDetail = env.EventBus.GetEvent<TrackDetailedStatusEvent>().Subscribe(e => detailEvents.Add(e));
+
+        await env.DownloadManager.QueueTracksAsync(new List<PlaylistTrack>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(),
+                TrackUniqueHash = $"auto-{Guid.NewGuid():N}",
+                Artist = "Shynee",
+                Title = "Basstripper - In The City",
+                Album = "City EP",
+                Priority = 0,
+                Status = TrackStatus.Missing,
+                ResolvedFilePath = Path.Combine(env.Config.DownloadDirectory!, "Basstripper - In The City.flac"),
+            },
+        });
+        var ctx = await WaitForSingleQueuedAsync(env.DownloadManager);
+        ctx.OverrideCandidate = MakeTrack("auto_peer", @"@@music\Basstripper - In The City.mp3", size: 9_000_000, bitrate: 320);
+
+        await env.DownloadManager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        env.Soulseek.Verify(s => s.DownloadAsync(
+            "auto_peer",
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<long?>(),
+            It.IsAny<IProgress<double>?>(),
+            It.IsAny<Action<TransferLifecycleUpdate>?>(),
+            It.IsAny<CancellationToken>(),
+            It.IsAny<long>(),
+            It.IsAny<bool>()), Times.Never);
+        Assert.Contains(detailEvents, e => e.Message.StartsWith("Chosen file doesn't match your quality settings", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void DownloadRowInfo_ChosenUserStates_ShowWaitingAndQueuedPosition()
     {

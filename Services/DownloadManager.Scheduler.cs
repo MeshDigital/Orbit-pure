@@ -523,14 +523,19 @@ public partial class DownloadManager
                 if (ctx.OverrideCandidate != null)
                 {
                     var chosen = ctx.OverrideCandidate;
+                    var handPicked = ctx.OverrideIsHandPicked;
                     ctx.OverrideCandidate = null;
+                    ctx.OverrideIsHandPicked = false;
                     ctx.CurrentUsername = chosen.Username;
                     ctx.Model.ChosenPeerFallbackMessage = null;
                     _logger.LogInformation("Requesting chosen file directly from {User} for {Title}", chosen.Username, ctx.Model.Title);
 
-                    var chosenValid = TryValidateTrackForQueue(
+                    // A hand-picked file skips the quality filters: the owner saw its format and
+                    // bitrate when choosing it (#842). The post-download checks still run.
+                    var chosenValidationReason = string.Empty;
+                    var chosenValid = handPicked || TryValidateTrackForQueue(
                         chosen,
-                        out var chosenValidationReason,
+                        out chosenValidationReason,
                         ctx.Model.MinBitrateOverride,
                         allowFallbackFormat: IsMp3FallbackAllowed(ctx.Model));
 
@@ -575,7 +580,9 @@ public partial class DownloadManager
                         ctx.BlacklistUser(chosen.Username);
                     }
 
-                    const string fallbackNotice = "Chosen user didn't respond, searching others";
+                    var fallbackNotice = chosenValid
+                        ? "Chosen user didn't respond, searching others"
+                        : $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others";
                     ctx.Model.ChosenSource = null;
                     ctx.CurrentUsername = null;
                     ctx.Model.ChosenPeerFallbackMessage = fallbackNotice;

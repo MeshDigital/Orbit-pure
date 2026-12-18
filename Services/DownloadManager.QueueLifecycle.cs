@@ -172,6 +172,7 @@ public partial class DownloadManager
                             existingCtx.Model.ChosenSource = track.ChosenSource;
                             existingCtx.Model.ChosenPeerFallbackMessage = null;
                             existingCtx.OverrideCandidate = track.ChosenSource;
+                            existingCtx.OverrideIsHandPicked = true;
                             existingCtx.CurrentUsername = track.ChosenSource.Username;
                             existingCtx.ClearBlacklistedUsers();
                         }
@@ -197,6 +198,7 @@ public partial class DownloadManager
                 if (track.ChosenSource != null)
                 {
                     ctx.OverrideCandidate = track.ChosenSource;
+                    ctx.OverrideIsHandPicked = true;
                     ctx.CurrentUsername = track.ChosenSource.Username;
                 }
                 _downloads.Add(ctx);
@@ -1381,6 +1383,7 @@ public partial class DownloadManager
         // Keep strict slot accounting: queue loop starts this within configured concurrency.
         // Preserve manual candidate intent by recording it for the next discovery/download cycle.
         ctx.OverrideCandidate = candidate;
+        ctx.OverrideIsHandPicked = true;
     }
 
     public async Task UpdateTrackFiltersAsync(string globalId, string formats, int minBitrate)
@@ -1417,7 +1420,11 @@ public partial class DownloadManager
 
     public bool EnqueueTrack(Track track, int priority = 0)
     {
-        if (!TryValidateTrackForQueue(track, out var reason))
+        // A file with a peer and remote path is one the owner picked by hand (Search results, a
+        // user's shared files): they saw its format and bitrate, so the quality filters don't
+        // overrule that choice (#842). Only anonymous tracks still go through the filters.
+        var isHandPicked = !string.IsNullOrWhiteSpace(track.Username) && !string.IsNullOrWhiteSpace(track.Filename);
+        if (!isHandPicked && !TryValidateTrackForQueue(track, out var reason))
         {
             _logger.LogWarning("Skipping queue add for track {Artist} - {Title}: {Reason}", track.Artist, track.Title, reason);
             // IsActive: false here meant ApplyGlobalStatusEvent's own "!evt.IsActive -> clear" guard

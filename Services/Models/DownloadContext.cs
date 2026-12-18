@@ -50,6 +50,15 @@ public class DownloadContext
     public ActiveTransferRegistry.TransferKey? ActiveTransferKey { get; set; }
     public Track? HedgeMatch { get; set; }
     public Track? OverrideCandidate { get; set; }
+
+    /// <summary>
+    /// True when <see cref="OverrideCandidate"/> is a file the owner picked by hand (Search, a
+    /// user's shared files, or a manual force from row details). The owner saw its format and
+    /// bitrate when choosing, so the automatic quality filters don't overrule it (#842).
+    /// Automatic picks (e.g. the Ghost orchestrator) leave this false and are still checked.
+    /// </summary>
+    public bool OverrideIsHandPicked { get; set; }
+
     public bool IsChosenSourceAttempt { get; set; }
     public bool HedgeAttempted { get; set; }
 
