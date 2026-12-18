@@ -1,29 +1,14 @@
 namespace SLSKDONET.Models;
 
 /// <summary>
-/// Different download modes.
+/// Download mode passed to search callers.
 /// </summary>
 public enum DownloadMode
 {
     /// <summary>
     /// Download individual files (default).
     /// </summary>
-    Normal,
-
-    /// <summary>
-    /// Download entire folder/album.
-    /// </summary>
-    Album,
-
-    /// <summary>
-    /// Find and download all distinct songs by artist/album.
-    /// </summary>
-    Aggregate,
-
-    /// <summary>
-    /// Combine Album and Aggregate modes.
-    /// </summary>
-    AlbumAggregate
+    Normal
 }
 
 /// <summary>
@@ -97,7 +82,8 @@ public class SearchQuery
     public int? Length { get; set; } // in seconds
     public bool ArtistMaybeWrong { get; set; }
     public int? AlbumTrackCount { get; set; }
-    public DownloadMode DownloadMode { get; set; } = DownloadMode.Normal;
+    /// <summary>Explanation when an album-list row could not be expanded into tracks.</summary>
+    public string? UnresolvedAlbumMessage { get; set; }
     
     // Spotify Metadata (Phase 0: Metadata Gravity Well)
     public string? SpotifyTrackId { get; set; }
@@ -124,9 +110,9 @@ public class SearchQuery
     /// - "title=Song,artist=Artist,length=180" (properties)
     /// - "Just a search string" (literal query)
     /// </summary>
-    public static SearchQuery Parse(string input, DownloadMode mode = DownloadMode.Normal)
+    public static SearchQuery Parse(string input)
     {
-        var query = new SearchQuery { DownloadMode = mode };
+        var query = new SearchQuery();
 
         // Check if it's property format: "title=X, artist=Y"
         if (input.Contains("="))

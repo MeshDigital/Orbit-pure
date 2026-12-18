@@ -313,7 +313,7 @@
             <Grid RowDefinitions="Auto,*" IsVisible="{Binding ShowTrackList}">
                 <controls:VirtualGridHeader Grid.Row="0" Margin="24,0,24,0">
                     <controls:VirtualGridHeader.HeaderContent>
-                        <Grid Classes="cols" ColumnDefinitions="40,3*,2*,2*,56,112" Height="32">
+                        <Grid Classes="cols" ColumnDefinitions="40,3*,2*,2*,56,148" Height="32">
                             <TextBlock Grid.Column="1" Classes="section" Text="TITLE"/>
                             <TextBlock Grid.Column="2" Classes="section" Text="ARTIST"/>
                             <TextBlock Grid.Column="3" Classes="section" Text="ALBUM"/>
@@ -328,13 +328,18 @@
                         <DataTemplate x:DataType="vm:SelectableTrack">
                             <Border Classes="track-row" Height="40" Background="Transparent"
                                     BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1" Padding="24,0">
-                                <Grid ColumnDefinitions="40,3*,2*,2*,56,112">
+                                <Grid ColumnDefinitions="40,3*,2*,2*,56,148">
                                     <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center"
                                               ToolTip.Tip="Include this track"/>
 
                                     <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" Margin="0,0,4,0" VerticalAlignment="Center">
                                         <TextBox Classes="inline-edit" Text="{Binding Title}"
+                                                 IsVisible="{Binding !IsUnresolvedAlbum}"
                                                  ToolTip.Tip="Click to correct the title"/>
+                                        <TextBlock Classes="caption warning" Text="{Binding UnresolvedAlbumMessage}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding IsUnresolvedAlbum}"
+                                                   ToolTip.Tip="{Binding UnresolvedAlbumMessage}"/>
                                         <PathIcon Grid.Column="1" Data="{StaticResource icon_alert}"
                                                   Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
                                                   Foreground="{StaticResource BrushWarning}" Margin="4,0,0,0"
@@ -359,6 +364,7 @@
 
                                     <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0"
                                                 VerticalAlignment="Center" Background="Transparent"
+                                                IsVisible="{Binding !IsUnresolvedAlbum}"
                                                 ToolTip.Tip="{Binding StatusTooltip}">
                                         <Ellipse Classes="status-dot"
                                                  Classes.accent="{Binding IsToneAccent}"
@@ -368,6 +374,12 @@
                                                  Classes.error="{Binding IsToneError}"/>
                                         <TextBlock Classes="caption" Text="{Binding StatusLabel}" VerticalAlignment="Center"/>
                                     </StackPanel>
+
+                                    <Button Grid.Column="5" Classes="secondary small" Content="Search this album"
+                                            Command="{Binding SearchAlbumCommand}"
+                                            IsVisible="{Binding IsUnresolvedAlbum}"
+                                            Margin="12,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                            ToolTip.Tip="Open Search with Album mode on for this album"/>
                                 </Grid>
                             </Border>
                         </DataTemplate>

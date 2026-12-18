@@ -192,7 +192,6 @@ public class CsvInputSource : IInputSource
                 AlbumTrackCount = int.TryParse(Get(CsvField.AlbumTrackCount), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) ? count : null,
                 ISRC = Get(CsvField.Isrc)?.ToUpperInvariant(),
                 SpotifyTrackId = ParseSpotifyTrackId(Get(CsvField.SpotifyId)),
-                DownloadMode = isAlbumList ? DownloadMode.Album : DownloadMode.Normal,
                 IsEnriched = false
             });
         }

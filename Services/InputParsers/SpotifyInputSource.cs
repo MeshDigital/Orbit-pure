@@ -254,7 +254,6 @@ public class SpotifyInputSource : IInputSource
 			Album = track.Album?.Name,
 			SourceTitle = sourceTitle,
 			TotalTracks = total,
-			DownloadMode = DownloadMode.Normal,
 			SpotifyTrackId = track.Id,
 			SpotifyAlbumId = track.Album?.Id,
 			SpotifyArtistId = track.Artists?.FirstOrDefault()?.Id,
@@ -282,7 +281,6 @@ public class SpotifyInputSource : IInputSource
             Album = album.Name, // Use FullAlbum name
             SourceTitle = album.Name,
             TotalTracks = total,
-            DownloadMode = DownloadMode.Normal,
             SpotifyTrackId = track.Id,
             SpotifyAlbumId = album.Id,
             SpotifyArtistId = track.Artists?.FirstOrDefault()?.Id,

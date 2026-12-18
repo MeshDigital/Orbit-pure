@@ -20,7 +20,7 @@ namespace SLSKDONET.Services.Enrichment.Providers;
 /// rules as MusicBrainzService apply; this class only adds limiter/breaker/cache plumbing.
 /// </para>
 /// </summary>
-public sealed class MusicBrainzProvider : IMetadataProvider
+public sealed class MusicBrainzProvider : IMetadataProvider, IAlbumTracklistLookup
 {
     public const string ProviderName = "musicbrainz";
     public const string ApiBase = "https://musicbrainz.org/ws/2";
@@ -139,6 +139,143 @@ public sealed class MusicBrainzProvider : IMetadataProvider
 
         Runtime.CountMatch();
         return ProviderLookup.Match(c);
+    }
+
+    /// <summary>Finds the best-matching MusicBrainz release for an album row and returns its ordered tracks.</summary>
+    public async Task<AlbumTracklistResult> LookupAlbumTracksAsync(string? artist, string album, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(album))
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+
+        var trimmedAlbum = album.Trim();
+        var trimmedArtist = string.IsNullOrWhiteSpace(artist) ? null : artist.Trim();
+        var lucene = trimmedArtist != null
+            ? $"release:\"{Escape(trimmedAlbum)}\" AND artist:\"{Escape(trimmedArtist)}\""
+            : $"release:\"{Escape(trimmedAlbum)}\"";
+        var searchKey = $"album-search:{(trimmedArtist ?? string.Empty).ToLowerInvariant()}|{trimmedAlbum.ToLowerInvariant()}";
+
+        var searchFetch = await GetAsync($"/release?query={Uri.EscapeDataString(lucene)}&limit=5&fmt=json", searchKey, ct).ConfigureAwait(false);
+        if (searchFetch.Kind == FetchKind.NotFound)
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+        if (searchFetch.Kind != FetchKind.Ok)
+            return new AlbumTracklistResult(AlbumLookupStatus.Unavailable, Error: searchFetch.Error ?? $"HTTP {searchFetch.StatusCode}");
+
+        using var docs = new DocumentBag();
+        if (docs.Parse(searchFetch.Body) is not { } searchRoot ||
+            !searchRoot.TryGetProperty("releases", out var releases) ||
+            releases.ValueKind != JsonValueKind.Array)
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+
+        var chosen = PickMatchingRelease(releases, trimmedArtist, trimmedAlbum);
+        if (chosen is not { } rel)
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+
+        var releaseId = DeezerProvider.Str(rel, "id");
+        if (string.IsNullOrWhiteSpace(releaseId))
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+
+        var fallbackTitle = DeezerProvider.Str(rel, "title") ?? trimmedAlbum;
+        var fallbackArtist = ArtistCredit(rel) ?? trimmedArtist ?? string.Empty;
+
+        var detailFetch = await GetAsync($"/release/{releaseId}?inc=recordings+artist-credits+isrcs&fmt=json", "release-tracks:" + releaseId, ct).ConfigureAwait(false);
+        if (detailFetch.Kind == FetchKind.NotFound)
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+        if (detailFetch.Kind != FetchKind.Ok)
+            return new AlbumTracklistResult(AlbumLookupStatus.Unavailable, Error: detailFetch.Error ?? $"HTTP {detailFetch.StatusCode}");
+
+        if (docs.Parse(detailFetch.Body) is not { } releaseDoc)
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+
+        var resolvedAlbum = DeezerProvider.Str(releaseDoc, "title") ?? fallbackTitle;
+        var resolvedArtist = ArtistCredit(releaseDoc) ?? fallbackArtist;
+        var tracks = ExtractReleaseTracks(releaseDoc, resolvedAlbum, resolvedArtist);
+        if (tracks.Count == 0)
+            return new AlbumTracklistResult(AlbumLookupStatus.NotFound);
+
+        Runtime.CountMatch();
+        return new AlbumTracklistResult(AlbumLookupStatus.Found, resolvedAlbum, resolvedArtist, tracks);
+    }
+
+    private static JsonElement? PickMatchingRelease(JsonElement releases, string? wantArtist, string wantAlbum)
+    {
+        var placeholderArtist = EnrichmentTrack.IsPlaceholderArtist(wantArtist);
+        var normalizedWantAlbum = Discovery.PlaylistDiscoveryService.NormalizeTitle(wantAlbum);
+        var candidates = new List<(JsonElement Element, int OfficialRank, double ScoreBucket, string Date)>();
+
+        foreach (var rel in releases.EnumerateArray())
+        {
+            var gotTitle = DeezerProvider.Str(rel, "title");
+            if (string.IsNullOrWhiteSpace(gotTitle)) continue;
+
+            double score;
+            bool accepted;
+            if (placeholderArtist)
+            {
+                var normalizedGotAlbum = Discovery.PlaylistDiscoveryService.NormalizeTitle(gotTitle);
+                score = normalizedWantAlbum == normalizedGotAlbum
+                    ? 1.0
+                    : Utils.StringDistanceUtils.GetNormalizedMatchScore(normalizedWantAlbum, normalizedGotAlbum);
+                accepted = EnrichmentMatch.Accept(score);
+            }
+            else
+            {
+                score = EnrichmentMatch.Score(wantArtist, wantAlbum, null, ArtistCredit(rel), gotTitle, null);
+                accepted = EnrichmentMatch.Accept(score);
+            }
+
+            if (!accepted) continue;
+
+            var officialRank = string.Equals(DeezerProvider.Str(rel, "status"), "Official", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+            var scoreBucket = Math.Round(score, 2);
+            var date = DeezerProvider.Str(rel, "date") is { Length: > 0 } d ? d : "9999";
+            candidates.Add((rel, officialRank, scoreBucket, date));
+        }
+
+        if (candidates.Count == 0) return null;
+        return candidates
+            .OrderBy(c => c.OfficialRank)
+            .ThenByDescending(c => c.ScoreBucket)
+            .ThenBy(c => c.Date, StringComparer.Ordinal)
+            .First()
+            .Element;
+    }
+
+    private static List<AlbumTrackEntry> ExtractReleaseTracks(JsonElement releaseDoc, string resolvedAlbum, string resolvedArtist)
+    {
+        var result = new List<AlbumTrackEntry>();
+        if (!releaseDoc.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var medium in media.EnumerateArray())
+        {
+            if (!medium.TryGetProperty("tracks", out var tracks) || tracks.ValueKind != JsonValueKind.Array)
+                continue;
+
+            foreach (var track in tracks.EnumerateArray())
+            {
+                var hasRec = track.TryGetProperty("recording", out var rec) && rec.ValueKind == JsonValueKind.Object;
+                var title = DeezerProvider.Str(track, "title") ?? (hasRec ? DeezerProvider.Str(rec, "title") : null);
+                if (string.IsNullOrWhiteSpace(title)) continue;
+
+                var artist = ArtistCredit(track) ?? (hasRec ? ArtistCredit(rec) : null) ?? resolvedArtist;
+                var lengthMs = DeezerProvider.Num(track, "length") ?? (hasRec ? DeezerProvider.Num(rec, "length") : null);
+                int? lengthSeconds = lengthMs is > 0 ? (int)Math.Round(lengthMs.Value / 1000.0) : null;
+
+                string? isrc = null;
+                if (hasRec && rec.TryGetProperty("isrcs", out var isrcs) && isrcs.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var code in isrcs.EnumerateArray())
+                    {
+                        var raw = code.GetString();
+                        if (!string.IsNullOrWhiteSpace(raw)) { isrc = raw.Trim(); break; }
+                    }
+                }
+
+                result.Add(new AlbumTrackEntry(title, artist, resolvedAlbum, lengthSeconds, isrc));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Cover Art Archive front cover (500 px) for a release MBID.</summary>

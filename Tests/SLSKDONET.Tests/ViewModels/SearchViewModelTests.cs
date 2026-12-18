@@ -289,12 +289,81 @@ public class SearchViewModelTests
         Assert.Single(vm.RecentSearches, q => q.Equals("query 5", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public void IsAlbumSearch_SyncsGroupAlbums_WithoutClearingOnUngroup()
+    {
+        var scheduler = UndisposedEventLoop();
+        using var _ = UseMainThreadScheduler(scheduler);
+
+        var vm = CreateViewModel((_, token) => FiniteTrackStream(Array.Empty<Track>(), token));
+
+        vm.IsAlbumSearch = true;
+        Assert.True(vm.IsAlbumMode);
+
+        vm.IsAlbumMode = false;
+        Assert.True(vm.IsAlbumSearch);
+
+        vm.IsAlbumSearch = false;
+        Assert.False(vm.IsAlbumMode);
+    }
+
+    [Fact]
+    public async Task ImportPreview_SearchAlbumRequested_OpensNetworkAlbumSearch()
+    {
+        var scheduler = UndisposedEventLoop();
+        using var _ = UseMainThreadScheduler(scheduler);
+
+        var queue = new Mock<SLSKDONET.Services.Import.IImportQueueGateway>();
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.LoadAllLibraryEntriesAsync()).ReturnsAsync(new List<LibraryEntry>());
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<PlaylistJob>());
+        var nav = new Mock<INavigationService>();
+        var preview = new ImportPreviewViewModel(
+            NullLogger<ImportPreviewViewModel>.Instance,
+            queue.Object,
+            nav.Object,
+            library.Object);
+        preview.RunOnUiThread = a => { a(); return Task.CompletedTask; };
+        preview.InitializeStreamingPreview("CSV", "CSV", Guid.NewGuid(), null);
+
+        var (vm, _) = CreateViewModelWithBus(
+            (_, token) => FiniteTrackStream(Array.Empty<Track>(), token),
+            importPreviewViewModel: preview,
+            navigationService: nav.Object);
+
+        await preview.AddTracksToPreviewAsync(new[]
+        {
+            new SearchQuery
+            {
+                Artist = "Unknown Producer",
+                Album = "Rare LP",
+                Title = null,
+                UnresolvedAlbumMessage = "No track list found on MusicBrainz."
+            }
+        });
+        preview.CompleteLoading();
+
+        vm.IsPeerScope = true;
+        preview.ImportedTracks[0].SearchAlbumCommand.Execute(null);
+
+        Assert.True(vm.IsNetworkScope);
+        Assert.True(vm.IsAlbumSearch);
+        Assert.True(vm.IsAlbumMode);
+        Assert.Equal("Unknown Producer Rare LP", vm.SearchQuery);
+        nav.Verify(n => n.NavigateTo("Search"), Times.Once);
+
+        vm.Dispose();
+    }
+
     private static SearchViewModel CreateViewModel(Func<string, CancellationToken, IAsyncEnumerable<Track>> streamFactory)
     {
         return CreateViewModelWithBus(streamFactory).vm;
     }
 
-    private static (SearchViewModel vm, EventBusService eventBus) CreateViewModelWithBus(Func<string, CancellationToken, IAsyncEnumerable<Track>> streamFactory)
+    private static (SearchViewModel vm, EventBusService eventBus) CreateViewModelWithBus(
+        Func<string, CancellationToken, IAsyncEnumerable<Track>> streamFactory,
+        ImportPreviewViewModel? importPreviewViewModel = null,
+        INavigationService? navigationService = null)
     {
         var config = new AppConfig
         {
@@ -359,10 +428,10 @@ public class SearchViewModelTests
             configManager: null!,
             importOrchestrator: null!,
             importProviders: Array.Empty<IImportProvider>(),
-            importPreviewViewModel: null!,
+            importPreviewViewModel: importPreviewViewModel!,
             userCollectionBrowser: null!,
             downloadManager: null!,
-            navigationService: null!,
+            navigationService: navigationService!,
             fileInteractionService: null!,
             clipboardService: null!,
             searchOrchestration: orchestration,

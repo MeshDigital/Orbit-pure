@@ -643,9 +643,13 @@ public partial class App
         services.AddSingleton<Services.Enrichment.IMetadataProvider>(sp => new Services.Enrichment.Providers.DeezerProvider(
             EnrichmentHttp(sp), sp.GetRequiredService<Services.Enrichment.IMetadataLookupCache>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Services.Enrichment.Providers.DeezerProvider>>()));
-        services.AddSingleton<Services.Enrichment.IMetadataProvider>(sp => new Services.Enrichment.Providers.MusicBrainzProvider(
+        services.AddSingleton(sp => new Services.Enrichment.Providers.MusicBrainzProvider(
             EnrichmentHttp(sp), sp.GetRequiredService<Services.Enrichment.IMetadataLookupCache>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Services.Enrichment.Providers.MusicBrainzProvider>>()));
+        services.AddSingleton<Services.Enrichment.IMetadataProvider>(sp =>
+            sp.GetRequiredService<Services.Enrichment.Providers.MusicBrainzProvider>());
+        services.AddSingleton<Services.Enrichment.IAlbumTracklistLookup>(sp =>
+            sp.GetRequiredService<Services.Enrichment.Providers.MusicBrainzProvider>());
         services.AddSingleton<Services.Enrichment.IMetadataProvider>(sp => new Services.Enrichment.Providers.DiscogsProvider(
             EnrichmentHttp(sp), sp.GetRequiredService<Services.Enrichment.IMetadataLookupCache>(),
             sp.GetRequiredService<Services.Enrichment.MetadataCredentialStore>(),

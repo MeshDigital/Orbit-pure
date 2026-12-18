@@ -44,6 +44,8 @@ public class Track : SLSKDONET.ViewModels.ISelectableItem
     public string? Artist { get; set; }
     public string? Title { get; set; }
     public string? Album { get; set; }
+    /// <summary>Explanation when an imported album-list row could not be expanded into tracks.</summary>
+    public string? UnresolvedAlbumMessage { get; set; }
 
     /// <summary>
     /// Raw artist string before any sanitization. Null when no cleaning was performed.

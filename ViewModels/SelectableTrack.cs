@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using SLSKDONET.Models;
@@ -16,6 +17,7 @@ public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
     public Track Model { get; }
     public Track Track => Model; // Alias for compatibility
     private readonly RelayCommand _restoreOriginalCommand;
+    private readonly RelayCommand _searchAlbumCommand;
 
     // ─── Selection ────────────────────────────────────────────────────────────
 
@@ -39,6 +41,9 @@ public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
 
     /// <summary>Raised after the user edits Artist or Title, so the import preview can re-match the row.</summary>
     public Action? OnIdentityChanged { get; set; }
+
+    /// <summary>Raised when the user asks to open Search for an unresolved album row.</summary>
+    public Action<SelectableTrack>? OnSearchAlbumRequested { get; set; }
 
     // ─── Import preview status ────────────────────────────────────────────────
 
@@ -133,7 +138,10 @@ public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
                 OnPropertyChanged(nameof(IsCleaned));
                 OnPropertyChanged(nameof(CleanBadgeVisible));
                 OnPropertyChanged(nameof(CleanTooltip));
+                OnPropertyChanged(nameof(IsUnresolvedAlbum));
+                OnPropertyChanged(nameof(AlbumSearchQuery));
                 _restoreOriginalCommand.RaiseCanExecuteChanged();
+                _searchAlbumCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -156,7 +164,10 @@ public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
                 OnPropertyChanged(nameof(IsCleaned));
                 OnPropertyChanged(nameof(CleanBadgeVisible));
                 OnPropertyChanged(nameof(CleanTooltip));
+                OnPropertyChanged(nameof(IsUnresolvedAlbum));
+                OnPropertyChanged(nameof(AlbumSearchQuery));
                 _restoreOriginalCommand.RaiseCanExecuteChanged();
+                _searchAlbumCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -251,6 +262,13 @@ public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
     // ─── Proxied / computed pass-through ─────────────────────────────────────
 
     public string? Album => Model.Album;
+    public bool IsUnresolvedAlbum =>
+        string.IsNullOrWhiteSpace(Title) &&
+        !string.IsNullOrWhiteSpace(Model.Album) &&
+        !string.IsNullOrWhiteSpace(Model.UnresolvedAlbumMessage);
+    public string? UnresolvedAlbumMessage => Model.UnresolvedAlbumMessage;
+    public string AlbumSearchQuery => string.Join(" ", new[] { Artist, Album }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
+    public ICommand SearchAlbumCommand => _searchAlbumCommand;
     public bool IsInLibrary => Model.IsInLibrary;
     public bool IsMissingFromLibrary => !Model.IsInLibrary && !Model.IsPossibleDuplicate;
 
@@ -297,6 +315,7 @@ public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
         Model.IsSelected = isSelected;
         _restoreOriginalCommand = new RelayCommand(RestoreOriginal, () => HasAnyChange);
         RestoreOriginalCommand = _restoreOriginalCommand;
+        _searchAlbumCommand = new RelayCommand(() => OnSearchAlbumRequested?.Invoke(this), () => IsUnresolvedAlbum);
     }
 
     // Constructor for SpotifyImportViewModel compatibility
