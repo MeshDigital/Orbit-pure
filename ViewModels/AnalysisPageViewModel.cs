@@ -531,9 +531,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         _configManager = configManager;
         _componentManager = componentManager;
 
-        if (_libraryService is null)
-            LoadMockData();
-        else
+        if (_libraryService is not null)
             _ = LoadLibraryAsync();
 
         // Throttled UI refresh logic

@@ -23,7 +23,7 @@ public sealed class ComponentPlatformTests : IDisposable
 
     private System.Collections.Generic.IReadOnlyList<ComponentDefinition> Catalog(string rid) =>
         ComponentCatalog.Build(new DefaultToolLocator(baseDirectory: _dir, rid: rid, isWindows: rid.StartsWith("win"), isMacOS: rid.StartsWith("osx"), pathEnv: "", fileExists: _ => false),
-            ffmpeg: null, baseDirectory: _dir);
+            ffmpeg: null, baseDirectory: _dir, modelsDirectory: Path.Combine(_dir, "models"));
 
     [Theory]
     [InlineData("osx-arm64")]
@@ -84,6 +84,32 @@ public sealed class ComponentPlatformTests : IDisposable
 
         var manager = new ComponentManager(new[] { cueDetr });
         Assert.Equal(ComponentState.NotInstalled, manager.StateOf(cueDetr));
+    }
+
+    [Fact]
+    public void OptionalModelComponents_ReportNotInstalled_WhenIsolatedModelsDirectoryIsEmpty()
+    {
+        var catalog = Catalog("win-x64");
+        var manager = new ComponentManager(catalog);
+
+        foreach (var id in new[] { "stems-gpu", "stems-standard", "stems-hq", "clap-genre", "cue-detr" })
+        {
+            var component = catalog.Single(c => c.Id == id);
+            Assert.Equal(ComponentState.NotInstalled, manager.StateOf(component));
+        }
+    }
+
+    [Fact]
+    public void CueDetr_BecomesInstalled_WhenModelExistsInIsolatedModelsDirectory()
+    {
+        var modelsDir = Directory.CreateDirectory(Path.Combine(_dir, "models")).FullName;
+        var cueDetr = Catalog("win-x64").Single(c => c.Id == "cue-detr");
+        var manager = new ComponentManager(new[] { cueDetr });
+
+        Assert.Equal(ComponentState.NotInstalled, manager.StateOf(cueDetr));
+
+        File.WriteAllBytes(Path.Combine(modelsDir, "cue-detr.onnx"), new byte[] { 1, 2, 3 });
+        Assert.Equal(ComponentState.Installed, manager.StateOf(cueDetr));
     }
 
     [Fact]

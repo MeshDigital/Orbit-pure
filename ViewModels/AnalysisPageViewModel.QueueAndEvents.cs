@@ -973,7 +973,7 @@ public partial class AnalysisPageViewModel
         }
     }
 
-    private void HookTrack(AnalysisTrackItem track)
+    internal void HookTrack(AnalysisTrackItem track)
     {
         Observable.FromEventPattern<PropertyChangedEventHandler, PropertyChangedEventArgs>(
                 h => track.PropertyChanged += h,
@@ -1030,98 +1030,4 @@ public partial class AnalysisPageViewModel
         this.RaisePropertyChanged(nameof(InteractionPerformanceDisplay));
         this.RaisePropertyChanged(nameof(PerformanceDiagnosticsSummary));
     }
-
-    /// <summary>
-    /// Loads 10 mock tracks (3 with complete AnalysisData, 7 without)
-    /// as per the Phase 1 requirement.
-    /// </summary>
-    private void LoadMockData()
-    {
-        // 3 tracks with pre-computed analysis data
-        var analysed = new[]
-        {
-            new AnalysisTrackItem(
-                "track-001", "Disclosure", "Latch",
-                album: "Settle", bpm: 122.0, musicalKey: "4A",
-                analysisData: new AnalysisData
-                {
-                    Mechanics = new() { Bpm = 122.0, KeyScale = "4A", TonalProbability = 0.92 },
-                    Affective = new() { Arousal = 0.65, Valence = 0.70 },
-                    Moods = new() { Happy = 80, Sad = 10, Aggressive = 15, Relaxed = 30, Party = 75 },
-                    Genres = new()
-                    {
-                        new() { Label = "House",    Confidence = 0.85 },
-                        new() { Label = "UK Garage", Confidence = 0.55 },
-                        new() { Label = "Electronic", Confidence = 0.40 }
-                    },
-                    Stems = new() { AreGenerated = false }
-                }),
-
-            new AnalysisTrackItem(
-                "track-002", "Aphex Twin", "Windowlicker",
-                album: "Windowlicker EP", bpm: 138.0, musicalKey: "1A",
-                analysisData: new AnalysisData
-                {
-                    Mechanics = new() { Bpm = 138.0, KeyScale = "1A", TonalProbability = 0.61 },
-                    Affective = new() { Arousal = 0.82, Valence = -0.25 },
-                    Moods = new() { Happy = 30, Sad = 20, Aggressive = 70, Relaxed = 5, Party = 60 },
-                    Genres = new()
-                    {
-                        new() { Label = "IDM",      Confidence = 0.90 },
-                        new() { Label = "Techno",   Confidence = 0.50 },
-                        new() { Label = "Ambient",  Confidence = 0.20 }
-                    },
-                    Stems = new()
-                    {
-                        AreGenerated = true,
-                        VocalsPath  = "/stems/windowlicker_vocals.flac",
-                        DrumsPath   = "/stems/windowlicker_drums.flac",
-                        BassPath    = "/stems/windowlicker_bass.flac",
-                        OtherPath   = "/stems/windowlicker_other.flac"
-                    }
-                }),
-
-            new AnalysisTrackItem(
-                "track-003", "Four Tet", "Baby",
-                album: "There Is Love in You", bpm: 106.0, musicalKey: "11B",
-                analysisData: new AnalysisData
-                {
-                    Mechanics = new() { Bpm = 106.0, KeyScale = "11B", TonalProbability = 0.88 },
-                    Affective = new() { Arousal = 0.30, Valence = 0.55 },
-                    Moods = new() { Happy = 65, Sad = 15, Aggressive = 5, Relaxed = 75, Party = 40 },
-                    Genres = new()
-                    {
-                        new() { Label = "Electronica", Confidence = 0.82 },
-                        new() { Label = "House",       Confidence = 0.45 },
-                        new() { Label = "Ambient",     Confidence = 0.35 }
-                    },
-                    Stems = new() { AreGenerated = false }
-                })
-        };
-
-        // 7 tracks without analysis data yet
-        var unanalysed = new[]
-        {
-            new AnalysisTrackItem("track-004", "Bicep",        "Glue",     album: "Bicep",       bpm: 123.0, musicalKey: "7A"),
-            new AnalysisTrackItem("track-005", "Jon Hopkins",  "Emerald",  album: "Immunity",    bpm: 130.0, musicalKey: "9B"),
-            new AnalysisTrackItem("track-006", "Bonobo",       "Kiara",    album: "Black Sands", bpm: 118.0, musicalKey: "2A"),
-            new AnalysisTrackItem("track-007", "Jamie xx",     "Loud Places", album: "In Colour", bpm: 124.0),
-            new AnalysisTrackItem("track-008", "Floating Points", "Silhouettes", album: "Elaenia", bpm: 116.0),
-            new AnalysisTrackItem("track-009", "Caribou",      "Can't Do Without You", album: "Our Love", bpm: 128.0, musicalKey: "6B"),
-            new AnalysisTrackItem("track-010", "Nicolas Jaar", "Space Is Only Noise", album: "Space Is Only Noise", bpm: 98.0)
-        };
-
-        foreach (var t in analysed)
-        {
-            HookTrack(t);
-            LibraryTracks.Add(t);
-        }
-
-        foreach (var t in unanalysed)
-        {
-            HookTrack(t);
-            LibraryTracks.Add(t);
-        }
-    }
-
 }

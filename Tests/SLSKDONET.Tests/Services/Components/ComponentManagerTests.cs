@@ -146,7 +146,7 @@ public sealed class ComponentManagerTests : IDisposable
     public void TheCatalogPinsEveryDownload()
     {
         var tools = new SLSKDONET.Services.Platform.DefaultToolLocator(baseDirectory: _dir, rid: "win-x64", isWindows: true, isMacOS: false, pathEnv: "", fileExists: _ => false);
-        var catalog = ComponentCatalog.Build(tools, ffmpeg: null, baseDirectory: _dir);
+        var catalog = ComponentCatalog.Build(tools, ffmpeg: null, baseDirectory: _dir, modelsDirectory: Path.Combine(_dir, "models"));
 
         foreach (var download in catalog.SelectMany(c => c.Downloads))
         {

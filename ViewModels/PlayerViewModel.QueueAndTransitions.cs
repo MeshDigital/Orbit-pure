@@ -14,8 +14,6 @@ using SLSKDONET.Services.Entertainment;
 using SLSKDONET.Services.Similarity;
 using SLSKDONET.Views;
 
-// using DraggingService; // TODO: Fix drag-drop library reference
-
 using System.Reactive; // Added for ReactiveCommand<Unit, Unit>
 using System.Reactive.Linq;
 using System.Reactive.Disposables;

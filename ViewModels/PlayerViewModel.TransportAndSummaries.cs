@@ -14,8 +14,6 @@ using SLSKDONET.Services.Entertainment;
 using SLSKDONET.Services.Similarity;
 using SLSKDONET.Views;
 
-// using DraggingService; // TODO: Fix drag-drop library reference
-
 using System.Reactive; // Added for ReactiveCommand<Unit, Unit>
 using System.Reactive.Linq;
 using System.Reactive.Disposables;
@@ -643,22 +641,5 @@ namespace SLSKDONET.ViewModels
                 Serilog.Log.Warning(ex, "[PlayerViewModel] Failed to load queue");
             }
         }
-
-        // Drag & Drop
-        // TODO: Fix drag-drop library reference
-        /*
-        public DraggingServiceDropEvent OnDropQueue => (DraggingServiceDropEventsArgs args) => {
-            var droppedTracks = DragContext.Current as List<PlaylistTrackViewModel>;
-            if (droppedTracks != null && droppedTracks.Any())
-            {
-                Dispatcher.UIThread.Post(() => {
-                    foreach (var track in droppedTracks)
-                    {
-                        AddToQueue(track);
-                    }
-                });
-            }
-        };
-        */
     }
 }
