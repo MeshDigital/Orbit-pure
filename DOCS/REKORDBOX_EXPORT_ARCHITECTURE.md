@@ -110,6 +110,6 @@ first-export and merge-mode paths described above.
 
 ## Related
 
-- [RECENT_CHANGES.md](../RECENT_CHANGES.md) — 2026-07-31 and 2026-08-01 entries have the
+- [RECENT_CHANGES.md](archive/RECENT_CHANGES.md) — 2026-07-31 and 2026-08-01 entries have the
   original implementation narrative, test coverage list, and verification notes
 - [ARCHITECTURE.md](../ARCHITECTURE.md) → "Rekordbox Export Pipeline" — condensed summary version of this document

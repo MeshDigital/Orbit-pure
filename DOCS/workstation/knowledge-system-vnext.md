@@ -11,7 +11,7 @@ Status date: 2026-10-30 (status header 2026-11-02)
 | K5 Story Graph UI | **Replaced** by the Sets page (lane + Plan B alternates, D1/D3) |
 | K6 Transition Lab UI | **Retired**; becomes the shared transition editor (D4, rebuild Phase 3) |
 | K7 copilot wiring + export | Not wired yet (rebuild Phases 4–5, DJ-initiated only, D6) |
-Supersedes: nothing. **Layers on top of** [`WORKSTATION_COCKPIT_FOUNDATION.md`](../WORKSTATION_COCKPIT_FOUNDATION.md) (the canonical functional/UI spec) without deleting it.
+Supersedes: nothing. **Layers on top of** [`WORKSTATION_COCKPIT_FOUNDATION.md`](../archive/plans/WORKSTATION_COCKPIT_FOUNDATION.md) (the canonical functional/UI spec) without deleting it.
 Audience: engineers extending the Workstation and the set-prep / transition intelligence surfaces.
 
 > **Relationship to the canonical spec.** The cockpit spec defines *what the Workstation

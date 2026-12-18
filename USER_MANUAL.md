@@ -208,7 +208,7 @@ ORBIT applies an automatic **safety gate** to every file before it enters your l
 1. **Format check** — ensures the declared format matches the file's actual content.
 2. **Bitrate plausibility** — FLAC files with suspiciously low bitrates (< 400 kbps) are flagged as possible MP3-to-FLAC re-encodes.
 3. **Spectral analysis** (requires FFmpeg) — detects high-frequency cutoffs characteristic of lossy encoding hidden inside lossless containers.
-4. **Essentia audio features** (optional) — extracts BPM, key, energy, and other DJ-relevant metadata automatically after download.
+4. **In-process audio analysis** — extracts BPM, key, energy, loudness, and optional AI genre/mood/cues automatically after download.
 
 Files that fail the safety gate are held in **Quarantine** and not added to the library until you review and approve them manually.
 
@@ -227,7 +227,7 @@ Files that fail the safety gate are held in **Quarantine** and not added to the 
 | **Quality** | Standard minimum bitrate | Default: 256 kbps |
 | **Quality** | Desperate minimum bitrate | Default: 128 kbps |
 | **Quality** | Fake-lossless rejection | Enable/disable the spectral safety gate |
-| **Dependencies** | FFmpeg / Essentia | Shows detected versions; **Re-check** button |
+| **Components / Audio** | FFmpeg / AI models | Shows installed status; download or re-check in **Settings → Advanced → Components** |
 | **Library** | Upgrade Scout | Background search for better-quality copies of existing tracks |
 
 ---

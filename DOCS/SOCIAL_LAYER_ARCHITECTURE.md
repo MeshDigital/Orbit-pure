@@ -157,6 +157,6 @@ systems. Also mirrored as real OS-level Windows Action Center toasts
 
 ## Related
 
-- [RECENT_CHANGES.md](../RECENT_CHANGES.md) — 2026-07-30/07-31 entries have the original
+- [RECENT_CHANGES.md](archive/RECENT_CHANGES.md) — 2026-07-30/07-31 entries have the original
   implementation narrative and live-verification notes
 - [ARCHITECTURE.md](../ARCHITECTURE.md) → "Social & Serving Layer" — condensed summary version of this document

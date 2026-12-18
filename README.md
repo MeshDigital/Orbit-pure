@@ -2,7 +2,7 @@
 
 ORBIT is a music library and DJ prep tool. It finds tracks on Soulseek, checks that what it downloads is actually the right file at the quality it claims to be (real FFT-based fake-lossless detection, not a heuristic), and analyzes everything it collects (BPM, key, energy, phrase structure, cue points, genre/mood via an in-process ONNX classifier) so you can build sets without needing Mixed In Key or a separate prep step in Rekordbox.
 
-Think of it as: search + downloads + a music library + a lightweight DJ workstation, in one app.
+Think of it as: search + downloads + a music library + Cue Forge, Auto-Mix, and Edit Lab, in one app.
 
 ## Support
 
@@ -30,7 +30,7 @@ Older and pre-release builds (alpha/beta) live on the [releases page](https://gi
 - **Search & download** — searches Soulseek, filters out fake/mislabeled files (wrong bitrate, wrong duration, upscaled lossy-to-"lossless" fakes) before they ever hit your library, and shows you *why* a result was rejected instead of just hiding it.
 - **A real library** — playlists organized into folders, ratings, duplicate detection, drag-and-drop between playlists, sortable columns.
 - **Playback** — gapless/crossfade transitions between tracks, pitch control.
-- **DJ prep (Workstation)** — waveform view, hot cues, loops, energy/phrase analysis, harmonic (Camelot key) matching for finding compatible tracks, and export to Rekordbox XML.
+- **DJ prep (Cue Forge, Auto-Mix, Edit Lab)** — waveform view, hot cues, loops, energy/phrase analysis, stem separation, harmonic (Camelot key) matching for finding compatible tracks, transition planning, and export to Rekordbox XML.
 - **Smart playlists** — build playlists from BPM/energy/mood criteria, or ask it to find tracks similar to one you already have.
 - **Social** — every peer you've downloaded from becomes a contact: see their shared library, online status, and download history, and chat with them 1:1 or in public rooms (images supported). A notification center keeps you posted on new messages and finished downloads.
 - **Playlist sync** — re-check an imported Spotify (or other) playlist for newly added tracks and queue just the new ones, without re-downloading what you already have.
@@ -53,7 +53,9 @@ dotnet run
 
 On first launch, add your Soulseek account details in Settings.
 
-Optional: the Settings page can install an additional AI phrase-detection engine for cue placement. It's off by default and only installs anything (Conda, plus its own environment) after you explicitly confirm.
+Optional: **Settings → Advanced → Components** (or the first-run wizard's Downloads step) lets you download optional in-process ONNX models — LAION CLAP genre/mood classification, CUE-DETR AI cue suggestions, and HTDemucs stem separation — plus `fpcalc`. Nothing installs until you confirm, and every download is SHA-256 verified.
+
+See [WORKSPACE_SETUP_GUIDE.md](WORKSPACE_SETUP_GUIDE.md) to set up your dev environment, [ARCHITECTURE.md](ARCHITECTURE.md) for system internals, and [DOCUMENTATION_INDEX.md](DOCUMENTATION_INDEX.md) for the full map.
 
 ---
 

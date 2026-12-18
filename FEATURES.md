@@ -1,6 +1,6 @@
 # 🎵 ORBIT-Pure Features
 
-## High-Fidelity P2P Music Workstation
+## High-Fidelity P2P Music Library & DJ Prep Tool
 
 ORBIT-Pure combines Soulseek network integration with professional audio analysis tools, prioritizing **audio integrity**, **metadata accuracy**, and **performance optimization** for music professionals, DJs, and audio engineers.
 
@@ -34,7 +34,7 @@ ORBIT-Pure combines Soulseek network integration with professional audio analysi
 - **Playlist Reordering**: drag a playlist onto another to insert it before or after, with a drop
   line showing the target; the manual order persists across restarts. Select All spans the whole
   filtered playlist, not just loaded rows.
-- **Workstation Relink**: Locate re-points a moved file in every playlist, restores Downloaded
+- **Relink Missing Files**: Locate re-points a moved file in every playlist, restores Downloaded
   status and keeps the track's cues, beat grid and analysis.
 
 ### Enhanced Export Capabilities
@@ -71,11 +71,9 @@ ORBIT-Pure combines Soulseek network integration with professional audio analysi
 - **Waveform Visualization**: Interactive seekbar with detailed audio representation
 
 ### Advanced Audio Analysis
-- **Real AI Genre & Mood Classification**: genre (87-class MTG-Jamendo taxonomy) and 5-way mood
-  scoring (Happy/Sad/Relaxed/Party/Aggressive) computed in-process via ONNX Runtime
-  (DiscogsEffnet embeddings + classifier heads), shown as ranked confidence bars in the Track
-  Inspector rather than a single winner-takes-all label — replaces a previously silently-dead
-  Essentia TensorFlow layer that produced empty results for every track
+- **Real AI Genre & Mood Classification**: genre (87-class taxonomy / LAION CLAP) and 5-way mood
+  scoring (Happy/Sad/Relaxed/Party/Aggressive) computed in-process via ONNX Runtime,
+  shown as ranked confidence bars in the Track Inspector rather than a single winner-takes-all label
   (see [ARCHITECTURE.md](ARCHITECTURE.md) → Real-Time Genre, Mood & Embeddings)
 - **Stem Separation**: Demucs v4 4-stem separation (ONNX Runtime, DirectML or CPU) with model-version-aware caching
 - **Stem Cache Versioning**: Cache keys include model tag (e.g. `spleeter-5stems!{hash}_{start}_{dur}_{stem}.wav`); `PurgeStaleEntriesAsync` auto-evicts stems from superseded models on upgrade
@@ -135,7 +133,7 @@ ORBIT-Pure combines Soulseek network integration with professional audio analysi
 
 ## 🎚️ DJ & Production Tools
 
-### Creative Workstation Features
+### DJ Prep Features (Cue Forge, Auto-Mix, Edit Lab)
 - **Harmonic Mixing**: Camelot wheel-based key compatibility recommendations
 - **Tempo Matching**: BPM synchronization with ±6% tolerance ranges
 - **Energy Flow**: Directional mixing guidance (build → peak → cooldown)
@@ -143,7 +141,7 @@ ORBIT-Pure combines Soulseek network integration with professional audio analysi
 - **Direct Player Handoff**: The current track can jump straight from the player into Cue Forge, Auto-Mix, Stems, or Edit Lab for faster prep
 - **Search-to-Playlist Staging**: Multi-selected Soulseek search results can be added directly to any playlist with **Add to playlist…**
 - **Live Prep Visibility**: Player track details surface cue, stem, transition, and analysis-lane readiness summaries
-- **Session Persistence**: Workstation state (loaded tracks, deck positions, active mode, timeline zoom/offset) is autosaved to `%APPDATA%\Antigravity\workstation-session.json` using atomic temp-file swap writes — survives crashes, power loss, and normal app close; fully restored on next launch including cue points and stem preferences
+- **Cue & Transition Prep Persistence**: Track cue points, mix points, transition presets, and Edit Lab projects persist automatically in SQLite across restarts
 - **Analyse Track**: Single-track audio analysis trigger from the library right-click context menu (`🔬 Analyse Track`)
 
 - **Edit Lab**: stem-based DJ edits. Layer vocals/drums/bass/other from any number of tracks on a bar grid, with switchable auto tempo/key matching and per-clip overrides, editable templates, live preview, and rendering to WAV/FLAC as a new library track with provenance
@@ -193,7 +191,7 @@ Smart order picks what plays next out of the queue instead of following track or
   - **Off**
   - **Auto**: DnB for drum & bass, hardstyle and techno; Long Blend for house, tech house and trance; Quick Mix for hip-hop, pop and R&B
 - **Manual cues are kept**: background re-analysis never adds auto cues back to a track where you placed drops yourself.
-- **Fine-tune by ear**: ← → move the selected cue 1 beat, Shift 1 bar, Ctrl 10 ms; every press replays from the cue. In Flow Builder a playing mix pauses while you audition and resumes when the cues are saved
+- **Fine-tune by ear**: ← → move the selected cue 1 beat, Shift 1 bar, Ctrl 10 ms; every press replays from the cue. In Auto-Mix a playing mix pauses while you audition and resumes when the cues are saved
 - **Precise beat grids**: BPM and grid are fitted to the beat tracker's ticks (no more whole-number or wrongly doubled BPMs), the downbeat comes from the bass structure, and Rekordbox's own grid is used for tracks it has analysed
 - **Cue accuracy benchmark**: `Tests/CueBenchmark` scores auto cues against hand-placed Rekordbox cues, Rekordbox's own analysis, or your own hand-set drops
 
@@ -298,7 +296,7 @@ Smart order picks what plays next out of the queue instead of following track or
 
 ### External Tools
 - **Rekordbox**: Native XML export for professional DJ workflows
-- **Audio Analysis**: Essentia framework for ML-powered music analysis
+- **Audio Analysis**: In-process DSP (`InProcessTempoKeyEngine`) + ONNX Runtime (`musicalkeycnn.onnx`, optional CLAP / CUE-DETR models)
 - **Stem Separation**: Optional AI-powered vocal isolation
 - **Spectral Analysis**: NWaves library for detailed frequency analysis
 
@@ -348,5 +346,4 @@ Smart order picks what plays next out of the queue instead of following track or
 
 ---
 
-*ORBIT-Pure represents the evolution from basic file sharing to professional music workstation, combining network efficiency with audio integrity verification and comprehensive analysis tools.*</content>
-<parameter name="filePath">c:\Users\quint\OneDrive\Documenten\GitHub\ORBIT-Pure\FEATURES.md
+*ORBIT-Pure combines Soulseek file sharing with audio integrity verification and local DJ prep tools (Cue Forge, Auto-Mix, and Edit Lab).*
