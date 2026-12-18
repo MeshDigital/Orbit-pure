@@ -74,6 +74,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
     private readonly SemaphoreSlim _commandLock = new(1, 1);
     private string? _lastPassword;
     private volatile bool _manualDisconnect;
+    private volatile bool _kickedByServer;
     private int _reconnectRetryCount;
     private int _quickRetryCount;
     private DateTime _coolingUntilUtc = DateTime.MinValue;
@@ -157,10 +158,15 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
         if (_state == ConnectionLifecycleState.CoolingDown)
         {
             var remaining = _coolingUntilUtc - DateTime.UtcNow;
-            _logger.LogWarning(
-                "Lifecycle: connect request rejected — CoolingDown ({Remaining:F0}s remaining). corr={Corr}",
-                Math.Max(0, remaining.TotalSeconds), correlationId ?? "-");
-            return;
+            if (remaining > TimeSpan.Zero)
+            {
+                _logger.LogWarning(
+                    "Lifecycle: connect request rejected — CoolingDown ({Remaining:F0}s remaining). corr={Corr}",
+                    remaining.TotalSeconds, correlationId ?? "-");
+                return;
+            }
+
+            TryTransition(ConnectionLifecycleState.Disconnected, "cooldown expired (manual reconnect)", correlationId);
         }
 
         await _commandLock.WaitAsync(ct);
@@ -184,6 +190,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
                 _lastPassword = password;
 
             _manualDisconnect = false;
+            _kickedByServer = false;
             TryTransition(ConnectionLifecycleState.Connecting, "connect requested", correlationId);
 
             try
@@ -308,12 +315,21 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
         }
         else if (isDisconnecting)
         {
+            if (_kickedByServer && _state == ConnectionLifecycleState.CoolingDown)
+                return;
+
             TryTransition(
                 ConnectionLifecycleState.Disconnecting,
                 ComposeDisconnectReason("soulseek reported Disconnecting", consume: false));
         }
         else if (isDisconnected)
         {
+            if (_kickedByServer && _state == ConnectionLifecycleState.CoolingDown)
+            {
+                Interlocked.Exchange(ref _lastDisconnectStatusReason, null);
+                return;
+            }
+
             // Include Disconnecting: an unplanned server drop fires Disconnecting then Disconnected
             // in rapid succession, so by the time we reach isDisconnected the state has already
             // moved to Disconnecting — excluding it means the reconnect loop never fires.
@@ -352,7 +368,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
                 }
             }
 
-            if (wasActive && AutoReconnectEnabled && !_manualDisconnect)
+            if (wasActive && AutoReconnectEnabled && !_manualDisconnect && !_kickedByServer)
             {
                 CancelActiveConnectAttempt("soulseek reported disconnected");
                 StartAutoReconnectLoop(correlationId: null);
@@ -377,7 +393,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
                 ConnectionLifecycleState.Disconnected,
                 ComposeDisconnectReason("soulseek reported not connected", consume: true));
 
-            if (wasActive && AutoReconnectEnabled && !_manualDisconnect)
+            if (wasActive && AutoReconnectEnabled && !_manualDisconnect && !_kickedByServer)
             {
                 CancelActiveConnectAttempt("soulseek reported not connected");
                 StartAutoReconnectLoop(correlationId: null);
@@ -447,29 +463,17 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
         if (!string.Equals(evt.Status, "kicked", StringComparison.OrdinalIgnoreCase))
             return;
 
+        _kickedByServer = true;
         _coolingUntilUtc = DateTime.UtcNow.AddSeconds(KickCooldownSeconds);
-        TryTransition(ConnectionLifecycleState.CoolingDown, "kicked from server");
-
-        // Wake up after cooldown and restart reconnect loop if eligible
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var wait = _coolingUntilUtc - DateTime.UtcNow;
-                if (wait > TimeSpan.Zero)
-                    await Task.Delay(wait);
-
-                if (_state == ConnectionLifecycleState.CoolingDown && !_manualDisconnect && AutoReconnectEnabled)
-                {
-                    TryTransition(ConnectionLifecycleState.Disconnected, "cooldown expired");
-                    StartAutoReconnectLoop(correlationId: null);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error during cooldown expiry restart");
-            }
-        });
+        CancelActiveConnectAttempt("kicked from server");
+        TryTransition(
+            ConnectionLifecycleState.CoolingDown,
+            "kicked from server (another Soulseek client may have signed in with your account)");
+        _eventBus.Publish(new NotificationEvent(
+            "Disconnected from Soulseek",
+            "You were kicked from the Soulseek server — usually because another app signed in with the same account. Auto-reconnect is paused; reconnect manually when ready.",
+            NotificationType.Warning,
+            TimeSpan.FromSeconds(15)));
     }
 
     private string ComposeDisconnectReason(string fallback, bool consume)
@@ -499,7 +503,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
 
     private void TriggerHostSignalRecovery(string reason)
     {
-        if (_disposed || _manualDisconnect)
+        if (_disposed || _manualDisconnect || _kickedByServer)
             return;
 
         var now = DateTime.UtcNow;
@@ -559,7 +563,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
 
             TryTransition(ConnectionLifecycleState.Disconnected, $"host signal reset: {reason}", correlationId: "host-signal");
 
-            if (AutoReconnectEnabled && !_manualDisconnect)
+            if (AutoReconnectEnabled && !_manualDisconnect && !_kickedByServer)
             {
                 StartAutoReconnectLoop("host-signal");
             }
@@ -583,7 +587,8 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
             {
                 while (_state != ConnectionLifecycleState.LoggedIn
                     && AutoReconnectEnabled
-                    && !_manualDisconnect)
+                    && !_manualDisconnect
+                    && !_kickedByServer)
                 {
                     // Wait out any active cooldown
                     if (_state == ConnectionLifecycleState.CoolingDown)
@@ -640,7 +645,7 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
 
                     await Task.Delay(delayMs);
 
-                    if (_state == ConnectionLifecycleState.LoggedIn || !AutoReconnectEnabled || _manualDisconnect)
+                    if (_state == ConnectionLifecycleState.LoggedIn || !AutoReconnectEnabled || _manualDisconnect || _kickedByServer)
                         break;
 
                     // Wait for a usable network interface before hitting the server.
@@ -649,12 +654,12 @@ public sealed class ConnectionLifecycleService : IConnectionLifecycleService, ID
                     if (!NetworkInterface.GetIsNetworkAvailable())
                     {
                         _logger.LogInformation("Lifecycle: no network available — holding reconnect until connectivity returns.");
-                        while (!NetworkInterface.GetIsNetworkAvailable() && AutoReconnectEnabled && !_manualDisconnect)
+                        while (!NetworkInterface.GetIsNetworkAvailable() && AutoReconnectEnabled && !_manualDisconnect && !_kickedByServer)
                             await Task.Delay(2_000);
                         // Brief additional settle time after the adapter comes back
                         await Task.Delay(3_000);
                         _logger.LogInformation("Lifecycle: network restored — proceeding with reconnect.");
-                        if (!AutoReconnectEnabled || _manualDisconnect) break;
+                        if (!AutoReconnectEnabled || _manualDisconnect || _kickedByServer) break;
                     }
 
                     await RequestConnectAsync(

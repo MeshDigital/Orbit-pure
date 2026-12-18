@@ -382,7 +382,7 @@ public class ConnectionViewModel : INotifyPropertyChanged, IDisposable
                 case "CoolingDown":
                     IsConnected = false;
                     IsInitializing = false;
-                    StatusText = "Disconnected by server — cooling down before reconnect...";
+                    StatusText = "Kicked by server (signed in elsewhere?) — reconnect manually when ready.";
                     break;
 
                 case "Disconnecting":

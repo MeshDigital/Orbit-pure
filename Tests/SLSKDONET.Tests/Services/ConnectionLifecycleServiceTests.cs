@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.Views;
 using Xunit;
 
 namespace SLSKDONET.Tests.Services;
@@ -286,6 +287,33 @@ public class ConnectionLifecycleServiceTests
         Assert.Equal(ConnectionLifecycleState.LoggedIn, service.CurrentState);
         // No new transition events published
         Assert.Empty(captured);
+
+        service.Dispose();
+        eventBus.Dispose();
+    }
+
+    [Fact]
+    public async Task KickedEvent_WhenLoggedInWithAutoReconnect_PausesReconnectAndNotifiesPlainly()
+    {
+        var (service, eventBus, soulseek) = CreateService();
+        service.AutoReconnectEnabled = true;
+        var notifications = new List<NotificationEvent>();
+        eventBus.GetEvent<NotificationEvent>().Subscribe(n => notifications.Add(n));
+
+        await DriveToLoggedIn(service, eventBus, soulseek);
+        soulseek.Invocations.Clear();
+
+        eventBus.Publish(new SoulseekConnectionStatusEvent("kicked", "test", "kicked from server"));
+        eventBus.Publish(new SoulseekStateChangedEvent("Disconnected", false));
+
+        Assert.Equal(ConnectionLifecycleState.CoolingDown, service.CurrentState);
+        Assert.Contains(notifications, n =>
+            n.Type == NotificationType.Warning &&
+            n.Message.Contains("same account", StringComparison.OrdinalIgnoreCase) &&
+            n.Message.Contains("paused", StringComparison.OrdinalIgnoreCase));
+
+        await Task.Delay(100);
+        soulseek.Verify(s => s.ConnectAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 
         service.Dispose();
         eventBus.Dispose();

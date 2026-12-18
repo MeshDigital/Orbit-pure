@@ -694,13 +694,13 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             var runtime = CreateRuntimeNetworkConfigSnapshot();
             var clientOptions = CreateClientOptions();
             var effectiveMessageTimeout = GetEffectiveMessageTimeout(runtime.ConnectTimeout);
-            var client = new SoulseekClient(minorVersion: _config.SoulseekMinorVersion, options: clientOptions);
+            var client = new SoulseekClient(minorVersion: AppConfig.SoulseekMinorVersion, options: clientOptions);
             _client = client;
             _lastAppliedRuntimeNetworkConfig = runtime;
 
             _logger.LogInformation(
                 "Soulseek client configured: minorVersion={MinorVersion}, messageTimeout={MessageTimeout}ms, listenPort={ListenPort}, maxSearches={MaxSearches}, maxDownloads={MaxDownloads}",
-                _config.SoulseekMinorVersion,
+                AppConfig.SoulseekMinorVersion,
                 effectiveMessageTimeout,
                 runtime.ListenPort,
                 1,
