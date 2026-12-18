@@ -47,6 +47,8 @@ try
     if (only == "lyrics") LyricsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "app") AppSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "downloads") DownloadsSnapshots.Run(output, temp, width, height, Save, Pump);
+    // Opt-in and online: a real Soulseek search and download on a throwaway profile (see LiveSnapshots).
+    if (only == "live") LiveSnapshots.Run(output, width, height, Save, Pump);
     if (only is null or "cueforge")
     {
         CueForgeSnapshots.Render(output, width, height, (c, t, p, w, h, a, p2) => Snap(c, t, p, w, h, a, p2));
