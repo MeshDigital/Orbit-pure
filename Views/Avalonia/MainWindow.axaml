@@ -232,7 +232,7 @@
                                 ToolTip.Tip="Fullscreen player">
                             <PathIcon Data="{StaticResource icon_expand}"/>
                         </Button>
-                        <Button Classes="ghost small" Command="{Binding Sidebar.SwitchToPlayerCommand}"
+                        <Button Classes="ghost small" Command="{Binding PlayerViewModel.OpenPlayerViewCommand}"
                                 Padding="8,2" MaxWidth="260" HorizontalContentAlignment="Left"
                                 ToolTip.Tip="Open Now Playing">
                             <StackPanel Spacing="0">
@@ -888,7 +888,8 @@
         </Grid>
 
         <!-- Bottom Player Drawer -->
-        <Border Grid.Row="2"
+        <Border x:Name="BottomPlayerDrawer"
+                Grid.Row="2"
                 Background="{StaticResource BrushBg2}"
                 BorderBrush="{StaticResource BrushBorder0}"
                 BorderThickness="0,1,0,0"
