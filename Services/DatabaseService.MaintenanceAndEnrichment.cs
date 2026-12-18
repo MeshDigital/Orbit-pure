@@ -608,7 +608,7 @@ public partial class DatabaseService
             // bias on breakbeat/DNB content (see TagBPM's doc comment). Every other analysis field
             // below is untouched; only BPM was diagnosed as wrong.
             if (row.ManualBPM is null && row.TagBPM is null) row.BPM = features.Bpm;
-            row.MusicalKey = features.Key;
+            row.MusicalKey = SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(features.Key, features.Scale);
             row.Energy = features.Energy;
             row.Danceability = features.Danceability;
             row.Valence = features.Valence;
@@ -634,7 +634,7 @@ public partial class DatabaseService
             // bias on breakbeat/DNB content (see TagBPM's doc comment). Every other analysis field
             // below is untouched; only BPM was diagnosed as wrong.
             if (row.ManualBPM is null && row.TagBPM is null) row.BPM = features.Bpm;
-            row.MusicalKey = features.Key;
+            row.MusicalKey = SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(features.Key, features.Scale);
             row.Energy = features.Energy;
             row.Danceability = features.Danceability;
             row.Valence = features.Valence;
@@ -660,7 +660,7 @@ public partial class DatabaseService
             // bias on breakbeat/DNB content (see TagBPM's doc comment). Every other analysis field
             // below is untouched; only BPM was diagnosed as wrong.
             if (row.ManualBPM is null && row.TagBPM is null) row.BPM = features.Bpm;
-            row.MusicalKey = features.Key;
+            row.MusicalKey = SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(features.Key, features.Scale);
             row.Energy = features.Energy;
             row.Danceability = features.Danceability;
             row.Valence = features.Valence;

@@ -128,7 +128,7 @@ public partial class LibraryService
             ReleaseDate = entity.ReleaseDate,
 
             // Musical Intelligence (Fallback to AudioFeatures if direct columns are not populated)
-            MusicalKey = !string.IsNullOrEmpty(entity.MusicalKey) ? entity.MusicalKey : entity.AudioFeatures?.Key,
+            MusicalKey = !string.IsNullOrEmpty(entity.MusicalKey) ? entity.MusicalKey : SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(entity.AudioFeatures?.Key, entity.AudioFeatures?.Scale),
             BPM = entity.BPM > 0 ? entity.BPM : (entity.AudioFeatures?.Bpm > 0 ? (double?)entity.AudioFeatures.Bpm : null),
             CuePointsJson = !string.IsNullOrWhiteSpace(entity.TechnicalDetails?.CuePointsJson)
                 ? entity.TechnicalDetails!.CuePointsJson
@@ -381,7 +381,7 @@ public partial class LibraryService
             Danceability = entity.Danceability > 0 ? entity.Danceability : (entity.AudioFeatures?.Danceability > 0 ? (double?)entity.AudioFeatures.Danceability : null),
             Valence = entity.Valence > 0 ? entity.Valence : (entity.AudioFeatures?.Valence > 0 ? (double?)entity.AudioFeatures.Valence : null),
             BPM = entity.BPM > 0 ? entity.BPM : (entity.AudioFeatures?.Bpm > 0 ? (double?)entity.AudioFeatures.Bpm : null),
-            MusicalKey = !string.IsNullOrEmpty(entity.MusicalKey) ? entity.MusicalKey : entity.AudioFeatures?.Key,
+            MusicalKey = !string.IsNullOrEmpty(entity.MusicalKey) ? entity.MusicalKey : SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(entity.AudioFeatures?.Key, entity.AudioFeatures?.Scale),
             Label = entity.Label,
             Comments = entity.Comments,
             MoodTag = !string.IsNullOrEmpty(entity.MoodTag) ? entity.MoodTag : entity.AudioFeatures?.MoodTag,

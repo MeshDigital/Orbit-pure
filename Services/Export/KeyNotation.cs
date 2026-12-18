@@ -107,6 +107,34 @@ public static class KeyNotation
         return Lookup.TryGetValue(normalized, out info);
     }
 
+    /// <summary>
+    /// One key string for an analysis result, which keeps the tonic ("D#") and the mode ("minor")
+    /// apart: "D#m" for minor, "D#" for major. A bare tonic on its own reads as major everywhere,
+    /// so copying <c>Key</c> without <c>Scale</c> turns every minor track major (#864). A key
+    /// that already says its mode ("Am", "8A", "1m") or an unknown scale is returned unchanged.
+    /// </summary>
+    public static string? FromTonicAndScale(string? tonic, string? scale)
+    {
+        if (string.IsNullOrWhiteSpace(tonic)) return tonic;
+        var key = tonic.Trim();
+        if (!IsBareTonic(key)) return key;
+
+        bool? minor = scale?.Trim().ToLowerInvariant() switch
+        {
+            "minor" or "min" or "m" => true,
+            "major" or "maj" => false,
+            _ => null,
+        };
+        if (minor is null) return key;
+
+        return TryParse(minor.Value ? key + "m" : key, out var info) ? info.Musical : key;
+    }
+
+    private static bool IsBareTonic(string key) =>
+        key.Length is 1 or 2
+        && char.ToUpperInvariant(key[0]) is >= 'A' and <= 'G'
+        && (key.Length == 1 || key[1] is '#' or 'b');
+
     public static string? ToCamelot(string? text) => TryParse(text, out var k) ? k.Camelot : null;
     public static string? ToOpenKey(string? text) => TryParse(text, out var k) ? k.OpenKey : null;
     public static string? ToMusical(string? text) => TryParse(text, out var k) ? k.Musical : null;

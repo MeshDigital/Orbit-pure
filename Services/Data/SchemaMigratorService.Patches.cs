@@ -3155,6 +3155,35 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 51. Minor keys stored as major (#864): analysis keeps the tonic ("D#") and the mode
+            // ("minor") apart, and the copy to the track rows dropped the mode, so a bare "D#"
+            // read as D# major. Repairs only rows whose key is still exactly the tonic analysis
+            // stored for that track, so manual and tag keys stay. Idempotent: a repaired "D#m"
+            // no longer equals the tonic.
+            if (TableExists("audio_features") && ColumnExists("audio_features", "Scale"))
+            {
+                foreach (var (table, hashColumn) in new[]
+                         {
+                             ("LibraryEntries", "UniqueHash"),
+                             ("PlaylistTracks", "TrackUniqueHash"),
+                             ("Tracks", "GlobalId"),
+                         })
+                {
+                    if (!TableExists(table) || !ColumnExists(table, "MusicalKey") || !ColumnExists(table, hashColumn))
+                        continue;
+                    command.CommandText = $@"UPDATE ""{table}""
+                        SET ""MusicalKey"" = ""MusicalKey"" || 'm'
+                        WHERE (""MusicalKey"" GLOB '[A-G]' OR ""MusicalKey"" GLOB '[A-G][#b]')
+                          AND EXISTS (SELECT 1 FROM ""audio_features"" af
+                                      WHERE af.""TrackUniqueHash"" = ""{table}"".""{hashColumn}""
+                                        AND af.""Key"" = ""{table}"".""MusicalKey""
+                                        AND lower(af.""Scale"") = 'minor');";
+                    var repaired = await command.ExecuteNonQueryAsync();
+                    if (repaired > 0)
+                        _logger.LogInformation("Patching Data: {Count} minor keys in {Table} were stored as major; repaired (#864).", repaired, table);
+                }
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)
