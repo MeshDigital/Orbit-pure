@@ -146,6 +146,22 @@ static class AppSnapshots
                     }
                 }
                 break;
+            case "Search":
+                // Results from users with and without a free upload slot (#848: said in words).
+                var search = provider.GetRequiredService<SearchViewModel>();
+                yield return ("results", () =>
+                {
+                    var peers = new[] { ("dnb_vault", true, 0), ("night_shift", false, 12), ("liquid_lab", true, 3), ("slowpoke", false, 148) };
+                    foreach (var (user, free, queue) in peers)
+                        search.AddSearchResultForTest(new Track
+                        {
+                            Artist = "Sub Focus", Title = "Solar System", Album = "Evolve",
+                            Filename = $@"@@{user}\music\Sub Focus - Solar System.flac", Format = "flac",
+                            Username = user, Bitrate = 950, Size = 42_000_000, Length = 300,
+                            HasFreeUploadSlot = free, QueueLength = queue, UploadSpeed = 1_153_434,
+                        });
+                });
+                break;
             case "CueForge":
                 yield return ("loaded", () => _ = provider.GetRequiredService<CueForgeViewModel>().LoadTrackAsync("t0", "Solar System", "Sub Focus", autoMeasureVocals: false));
                 break;

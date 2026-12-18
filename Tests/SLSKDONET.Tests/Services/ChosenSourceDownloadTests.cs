@@ -514,6 +514,40 @@ public class ChosenSourceDownloadTests
         Assert.Contains(detailEvents, e => e.Message.StartsWith("Chosen file doesn't match your quality settings", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true, 0, "Free slot")]
+    [InlineData(false, 12, "No free slot, queue 12")]
+    public void DownloadDetails_ChosenUser_ShowTheirSlotsWhenPicked(bool freeSlot, int queue, string expected)
+    {
+        // #848: the details of a download from one chosen user say whether that user had a free
+        // upload slot, in words.
+        var chosen = MakeTrack("peer_alpha", @"@@music\Basstripper - In The City.flac");
+        chosen.HasFreeUploadSlot = freeSlot;
+        chosen.QueueLength = queue;
+        using var track = new UnifiedTrackViewModel(
+            new PlaylistTrack
+            {
+                Id = Guid.NewGuid(),
+                TrackUniqueHash = "hash-slots",
+                Artist = "Shynee",
+                Title = "Basstripper - In The City",
+                Status = TrackStatus.Missing,
+                ChosenSource = chosen,
+            },
+            (DownloadManager)RuntimeHelpers.GetUninitializedObject(typeof(DownloadManager)),
+            new EventBusService(),
+            (ArtworkCacheService)RuntimeHelpers.GetUninitializedObject(typeof(ArtworkCacheService)),
+            Mock.Of<ILibraryService>(),
+            (DatabaseService)RuntimeHelpers.GetUninitializedObject(typeof(DatabaseService)),
+            new AppConfig());
+
+        var facts = DownloadRowInfo.Facts(track, DownloadRowStatus.Queued, "35 MB", DateTime.Now);
+        Assert.Contains(("Their slots when picked", expected), facts);
+
+        var done = DownloadRowInfo.Facts(track, DownloadRowStatus.Completed, "35 MB", DateTime.Now);
+        Assert.DoesNotContain(done, f => f.Label == "Their slots when picked");
+    }
+
     [Fact]
     public void DownloadRowInfo_ChosenUserStates_ShowWaitingAndQueuedPosition()
     {

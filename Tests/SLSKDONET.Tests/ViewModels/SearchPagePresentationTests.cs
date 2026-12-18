@@ -107,6 +107,26 @@ public class SearchPagePresentationTests
     }
 
     [Fact]
+    public void ResultRow_PeerLine_SaysFreeSlotOrQueueInWords()
+    {
+        // #848: the coloured dot alone was missed; the peer line spells out whether a download
+        // starts right away.
+        var free = new AnalyzedSearchResultViewModel(new SearchResult(new Track
+        {
+            Filename = "x.flac", Username = "peer", HasFreeUploadSlot = true, QueueLength = 0, UploadSpeed = 1_153_434,
+        }));
+        var busy = new AnalyzedSearchResultViewModel(new SearchResult(new Track
+        {
+            Filename = "x.flac", Username = "peer", HasFreeUploadSlot = false, QueueLength = 12, UploadSpeed = 1_153_434,
+        }));
+
+        Assert.Equal("Free slot", free.PeerSlotText);
+        Assert.Equal($"{free.UploadSpeedDisplay} · Free slot", free.PeerStatsText);
+        Assert.Equal("Queue 12", busy.PeerSlotText);
+        Assert.Equal($"{busy.UploadSpeedDisplay} · Queue 12", busy.PeerStatsText);
+    }
+
+    [Fact]
     public void ResultRow_RaisesMatchChangesWhenRankIsRefreshed()
     {
         var track = new Track { Filename = "x.mp3", CurrentRank = 40 };
