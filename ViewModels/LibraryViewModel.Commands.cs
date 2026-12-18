@@ -217,6 +217,8 @@ public partial class LibraryViewModel
     {
         var willCollapse = !IsNavigationCollapsed;
         IsNavigationCollapsed = !IsNavigationCollapsed;
+        _autoCollapsedNavForNarrowWidth = false;
+        _userExpandedNavAtNarrowWidth = !willCollapse && _lastLibraryPageWidth > 0 && _lastLibraryPageWidth < AutoCollapseNavPanelPageWidth;
         _ = PersistNavigationCollapsedStateAsync();
 
         if (willCollapse)

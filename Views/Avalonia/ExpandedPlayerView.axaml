@@ -102,21 +102,6 @@
                                  Opacity="0.8"/>
         <Border Background="{StaticResource BrushScrim}"/>
 
-        <!-- Full-bleed visualizer -->
-        <controls:OrbitVisualizerCanvas SpectrumData="{Binding SpectrumData}"
-                                        WaveformData="{Binding WaveformSamples}"
-                                        VuLeft="{Binding VuLeft}"
-                                        VuRight="{Binding VuRight}"
-                                        Energy="{Binding CurrentTrack.Energy, FallbackValue=0.5}"
-                                        Bpm="{Binding CurrentTrack.BPM, FallbackValue=120}"
-                                        BeatPulse="{Binding BeatPulse}"
-                                        MoodTag="{Binding CurrentTrack.MoodTag}"
-                                        IsPlaying="{Binding IsPlaying}"
-                                        Preset="{Binding CurrentVisualizerPreset}"
-                                        EngineMode="{Binding VisualizerEngineMode}"
-                                        AlbumHue="{Binding AlbumArtHue}"
-                                        Opacity="0.95"/>
-
         <!-- Soft vignette so text stays readable over busy presets -->
         <Border IsHitTestVisible="False" Opacity="0.6">
             <Border.Background>
@@ -130,23 +115,42 @@
         <Grid ColumnDefinitions="*,Auto">
 
             <!-- ── Main column ─────────────────────────────────────────── -->
-            <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
+            <Grid x:Name="MainColumn" Grid.Column="0" RowDefinitions="Auto,*,Auto" ClipToBounds="True">
+
+                <!-- Visualizer stays inside the main column so it never bleeds behind Up next. -->
+                <controls:OrbitVisualizerCanvas Grid.Row="0" Grid.RowSpan="3"
+                                                SpectrumData="{Binding SpectrumData}"
+                                                WaveformData="{Binding WaveformSamples}"
+                                                VuLeft="{Binding VuLeft}"
+                                                VuRight="{Binding VuRight}"
+                                                Energy="{Binding CurrentTrack.Energy, FallbackValue=0.5}"
+                                                Bpm="{Binding CurrentTrack.BPM, FallbackValue=120}"
+                                                BeatPulse="{Binding BeatPulse}"
+                                                MoodTag="{Binding CurrentTrack.MoodTag}"
+                                                IsPlaying="{Binding IsPlaying}"
+                                                Preset="{Binding CurrentVisualizerPreset}"
+                                                EngineMode="{Binding VisualizerEngineMode}"
+                                                AlbumHue="{Binding AlbumArtHue}"
+                                                Opacity="0.95"
+                                                IsHitTestVisible="False"/>
 
                 <!-- Top bar -->
                 <Panel x:Name="Chrome" Grid.Row="0" Classes="fadeable">
-                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="24,16,24,0">
-                        <Button Grid.Column="0" Classes="glass" Command="{Binding ToggleExpandedPlayerCommand}"
+                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto" Margin="24,16,24,0">
+                        <Button Grid.Row="0" Grid.Column="0" Classes="glass" Command="{Binding ToggleExpandedPlayerCommand}"
                                 ToolTip.Tip="Close (Esc)">
                             <PathIcon Data="{StaticResource icon_chevron_down}"/>
                         </Button>
 
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
+                        <StackPanel x:Name="NowPlayingHeader" Grid.Row="0" Grid.ColumnSpan="3"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2"
+                                    IsHitTestVisible="False">
                             <TextBlock Classes="section" Text="NOW PLAYING" HorizontalAlignment="Center"/>
                             <TextBlock Classes="caption mono" Text="{Binding QueuePositionText}" HorizontalAlignment="Center"
                                        IsVisible="{Binding QueuePositionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <!-- Visualizer preset stepper -->
                             <Border Background="{StaticResource BrushGlass}" CornerRadius="{StaticResource RadiusLg}" Padding="2" Margin="0,0,8,0">
                                 <StackPanel Orientation="Horizontal">

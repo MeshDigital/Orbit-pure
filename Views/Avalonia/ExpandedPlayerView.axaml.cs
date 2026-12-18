@@ -24,6 +24,8 @@ public partial class ExpandedPlayerView : UserControl
 
     private readonly Slider? _seekSlider;
     private readonly ListBox? _queueList;
+    private readonly Grid? _mainColumn;
+    private readonly StackPanel? _nowPlayingHeader;
     private readonly Panel?[] _fadeables;
     private readonly DispatcherTimer _idleTimer;
     private PlayerViewModel? _vm;
@@ -45,7 +47,12 @@ public partial class ExpandedPlayerView : UserControl
         InitializeComponent();
         _seekSlider = this.FindControl<Slider>("SeekSlider");
         _queueList = this.FindControl<ListBox>("QueueList");
+        _mainColumn = this.FindControl<Grid>("MainColumn");
+        _nowPlayingHeader = this.FindControl<StackPanel>("NowPlayingHeader");
         _fadeables = new[] { this.FindControl<Panel>("Chrome"), this.FindControl<Panel>("Transport"), this.FindControl<Panel>("QueueColumn") };
+
+        if (_mainColumn != null)
+            _mainColumn.SizeChanged += (_, e) => UpdateNowPlayingHeaderPlacement(e.NewSize.Width);
 
         _idleTimer = new DispatcherTimer { Interval = IdleDelay };
         _idleTimer.Tick += (_, _) =>
@@ -88,6 +95,14 @@ public partial class ExpandedPlayerView : UserControl
         _lastPointerPosition = position;
         _hasPointerPosition = true;
         WakeChrome();
+    }
+
+    private void UpdateNowPlayingHeaderPlacement(double mainColumnWidth)
+    {
+        if (_nowPlayingHeader == null || mainColumnWidth <= 0) return;
+        bool dropRow = mainColumnWidth < 960;
+        Grid.SetRow(_nowPlayingHeader, dropRow ? 1 : 0);
+        _nowPlayingHeader.Margin = dropRow ? new Thickness(0, 8, 0, 0) : default;
     }
 
     protected override void OnDataContextChanged(EventArgs e)

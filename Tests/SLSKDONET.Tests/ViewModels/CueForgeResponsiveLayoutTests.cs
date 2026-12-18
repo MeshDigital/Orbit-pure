@@ -37,4 +37,16 @@ public class CueForgeResponsiveLayoutTests
     {
         Assert.Equal(0, CueForgeResponsiveLayout.HeightAction(1200, wasAutomaticallyCollapsed: false));
     }
+
+    [Theory]
+    [InlineData(636, true)]
+    [InlineData(816, true)]
+    [InlineData(859, true)]
+    [InlineData(860, false)]
+    [InlineData(936, false)]
+    [InlineData(0, false)]
+    public void CompactToolbar_UsesOverflowMenuOnlyBelowThreshold(double width, bool expected)
+    {
+        Assert.Equal(expected, CueForgeResponsiveLayout.UseCompactToolbar(width));
+    }
 }

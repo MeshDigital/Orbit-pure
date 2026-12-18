@@ -360,6 +360,10 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
 
     private const double CollapsedNavPanelWidth = 60;
     private double _lastExpandedNavPanelWidth = 340;
+    private double _lastLibraryPageWidth;
+    private bool _autoCollapsedNavForNarrowWidth;
+    private bool _userExpandedNavAtNarrowWidth;
+    private bool _isCompactSelectionBar;
 
     /// <summary>User-drag-resizable width of the playlist navigation panel (All Tracks/Liked Songs/Folders/Projects).</summary>
     private double _libraryNavPanelWidth = 340;
@@ -370,6 +374,8 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public const double NavPanelMinExpandedWidth = 260, NavPanelAbsoluteMaxWidth = 560, NavPanelMaxShare = 0.32;
+    public const double AutoCollapseNavPanelPageWidth = 740, AutoRestoreNavPanelPageWidth = 770;
+    public const double CompactSelectionBarWidth = 520;
 
     /// <summary>The widest the playlist panel may be on a Library page this wide: at most a third of
     /// the page, never under its 260 px readable minimum or over 560 px. Without the page-relative cap
@@ -388,11 +394,57 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         private set => SetProperty(ref _libraryNavPanelMaxWidth, value);
     }
 
+    public bool IsCompactSelectionBar
+    {
+        get => _isCompactSelectionBar;
+        private set => SetProperty(ref _isCompactSelectionBar, value);
+    }
+
+    public static bool ShouldUseCompactSelectionBar(double paneWidth) =>
+        paneWidth > 0 && paneWidth < CompactSelectionBarWidth;
+
+    /// <summary>Determines automatic collapse/restore for narrow Library windows while respecting manual expansion.</summary>
+    public static (bool IsCollapsed, bool AutoCollapsed, bool UserExpandedAtNarrow) ResolveAutoNavCollapse(
+        double pageWidth, bool currentCollapsed, bool wasAutoCollapsed, bool userExpandedAtNarrow)
+    {
+        if (pageWidth > 0 && pageWidth < AutoCollapseNavPanelPageWidth)
+        {
+            if (!currentCollapsed && !userExpandedAtNarrow)
+                return (true, true, false);
+            return (currentCollapsed, wasAutoCollapsed, userExpandedAtNarrow);
+        }
+
+        if (pageWidth >= AutoRestoreNavPanelPageWidth)
+            return wasAutoCollapsed ? (false, false, false) : (currentCollapsed, false, false);
+
+        return (currentCollapsed, wasAutoCollapsed, userExpandedAtNarrow);
+    }
+
     /// <summary>Set by LibraryPage when it is resized.</summary>
     public void OnLibraryPageResized(double pageWidth)
     {
+        _lastLibraryPageWidth = pageWidth;
         var max = FitNavPanelMaxWidth(pageWidth);
         if (Math.Abs(max - _libraryNavPanelMaxWidth) >= 1) LibraryNavPanelMaxWidth = max;
+
+        var (nextCollapsed, nextAuto, nextUserExpanded) = ResolveAutoNavCollapse(
+            pageWidth, IsNavigationCollapsed, _autoCollapsedNavForNarrowWidth, _userExpandedNavAtNarrowWidth);
+        _autoCollapsedNavForNarrowWidth = nextAuto;
+        _userExpandedNavAtNarrowWidth = nextUserExpanded;
+        if (nextCollapsed != IsNavigationCollapsed)
+        {
+            IsNavigationCollapsed = nextCollapsed;
+            if (nextCollapsed)
+                CollapseNavPanelWidth();
+            else
+                ExpandNavPanelWidth();
+        }
+    }
+
+    /// <summary>Set by LibraryPage when the track-list column is resized.</summary>
+    public void OnTrackListPaneResized(double paneWidth)
+    {
+        IsCompactSelectionBar = ShouldUseCompactSelectionBar(paneWidth);
     }
 
     public double LibrarySmartInsertMinConfidence

@@ -621,7 +621,7 @@
                       ToolTip.Tip="Drag to resize the playlist panel"/>
 
         <!-- ═══ MAIN CONTENT ═══ -->
-        <Grid Grid.Column="2" RowDefinitions="Auto,*">
+        <Grid Grid.Column="2" RowDefinitions="Auto,*" SizeChanged="OnTrackListPaneSizeChanged">
 
             <!-- Playlist header: one 56px row. Title and counts left; Discover, Shuffle and the one
                  primary action (Play) right. Lives above the ContentControl's re-scoped Tracks
@@ -794,8 +794,10 @@
                         </Button>
                         <Button Classes="primary small" Content="Play" Command="{Binding Tracks.Operations.PlayTrackCommand}"
                                 ToolTip.Tip="Play the lead selected track"/>
-                        <Button Classes="secondary small" Content="Add to queue" Command="{Binding Tracks.Operations.AddSelectedToQueueCommand}"/>
-                        <Button Classes="secondary small" Content="Add to playlist…" Command="{Binding BatchAddToPlaylistCommand}"/>
+                        <Button Classes="secondary small" Content="Add to queue" Command="{Binding Tracks.Operations.AddSelectedToQueueCommand}"
+                                IsVisible="{Binding !IsCompactSelectionBar}"/>
+                        <Button Classes="secondary small" Content="Add to playlist…" Command="{Binding BatchAddToPlaylistCommand}"
+                                IsVisible="{Binding !IsCompactSelectionBar}"/>
                         <Button Classes="ghost small" ToolTip.Tip="More actions for the selection">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <TextBlock Text="More"/>
@@ -803,6 +805,11 @@
                             </StackPanel>
                             <Button.Flyout>
                                 <MenuFlyout Placement="TopEdgeAlignedRight">
+                                    <MenuItem Header="Add to queue" Command="{Binding Tracks.Operations.AddSelectedToQueueCommand}"
+                                              IsVisible="{Binding IsCompactSelectionBar}"/>
+                                    <MenuItem Header="Add to playlist…" Command="{Binding BatchAddToPlaylistCommand}"
+                                              IsVisible="{Binding IsCompactSelectionBar}"/>
+                                    <Separator IsVisible="{Binding IsCompactSelectionBar}"/>
                                     <MenuItem Header="Edit tags…" Command="{Binding BatchTagEditCommand}"/>
                                     <MenuItem Header="Analyse" Command="{Binding BatchQueueAnalysisCommand}"
                                               ToolTip.Tip="Queue the selected tracks for audio analysis"/>

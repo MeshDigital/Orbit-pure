@@ -607,8 +607,8 @@ public sealed class OrbitVisualizerCanvas : Control
             int bars = Math.Clamp((int)(w / 14), 32, _f.Levels.Length);
             float gap = Math.Max(2, w / bars * 0.22f);
             float barW = w / bars - gap;
-            float baseY = h * 0.68f;
-            float maxH = h * (0.45f + _f.Bass * 0.15f + _f.Overall * 0.08f);
+            float baseY = h * 0.78f;
+            float maxH = h * (0.40f + _f.Bass * 0.14f + _f.Overall * 0.08f);
             float lift = 1f + _f.Beat * 0.18f + _f.Bass * 0.25f;
 
             using var glow = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, ImageFilter = SKImageFilter.CreateBlur(10, 10) };
