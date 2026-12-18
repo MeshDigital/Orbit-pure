@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -9,8 +10,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.ReactiveUI;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using SLSKDONET.Data;
 using SLSKDONET.Services;
@@ -192,6 +195,8 @@ public sealed class HeadlessSession
         MainVm.ConnectionViewModel.IsLoginOverlayVisible = false;
 
         Router.Attach(Window);
+        foreach (var tcc in Window.GetVisualDescendants().OfType<TransitioningContentControl>())
+            tcc.PageTransition = null;
         PumpUi(15);
     }
 
@@ -199,11 +204,15 @@ public sealed class HeadlessSession
     {
         Mapping.LoadProfile(KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault));
         MainVm.KeyboardOverlay.Hide();
+        MainVm.ConnectionViewModel.IsLoginOverlayVisible = false;
+        MainVm.Sidebar.CloseCommand.Execute().Subscribe();
+        MainVm.PlayerViewModel.IsExpandedPlayerOpen = false;
         MainVm.PlayerViewModel.IsPlaying = false;
         MainVm.PlayerViewModel.CurrentTrack = null;
         MainVm.PlayerViewModel.IsPlayerVisible = true;
         Navigation.NavigateTo("Home");
         PumpUi(10);
+        Window.UpdateLayout();
     }
 
     public void PumpUi(int iterations = 10)
@@ -240,15 +249,80 @@ public sealed class HeadlessSession
         PumpUi(5);
     }
 
+    public void FlushRenderFrames(int frames = 2)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            bool frameDone = false;
+            Window.RequestAnimationFrame(_ => frameDone = true);
+            var deadline = DateTime.UtcNow.AddMilliseconds(250);
+            while (!frameDone && DateTime.UtcNow < deadline)
+            {
+                Dispatcher.UIThread.RunJobs();
+                if (!frameDone)
+                    Thread.Sleep(5);
+            }
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
     public void ClickControl(Control control)
     {
+        PumpUi(5);
+        Window.UpdateLayout();
+        FlushRenderFrames(2);
+        Window.UpdateLayout();
+        if (control.Bounds.Width <= 0 || control.Bounds.Height <= 0)
+            throw new InvalidOperationException($"Control {control.GetType().Name} has empty bounds ({control.Bounds}).");
         var center = new Point(control.Bounds.Width / 2, control.Bounds.Height / 2);
         var pt = control.TranslatePoint(center, Window)
             ?? throw new InvalidOperationException($"Control {control.GetType().Name} is not attached to MainWindow.");
-        Window.MouseDown(pt, MouseButton.Left, RawInputModifiers.None);
-        PumpUi(2);
-        Window.MouseUp(pt, MouseButton.Left, RawInputModifiers.None);
-        PumpUi(5);
+
+        var hit = Window.InputHitTest(pt) as Visual;
+        bool hitInsideControl = hit != null &&
+            (ReferenceEquals(hit, control) || hit.GetVisualAncestors().Any(a => ReferenceEquals(a, control)));
+        if (!hitInsideControl)
+        {
+            var chain = hit == null
+                ? "<null>"
+                : string.Join(" -> ", new[] { hit }.Concat(hit.GetVisualAncestors())
+                    .Select(v => $"{v.GetType().Name}(Name='{v.Name}',Z={v.ZIndex},Vis={v.IsVisible})"));
+            var tip = ToolTip.GetTip(control);
+            throw new InvalidOperationException(
+                $"InputHitTest at {pt} for {control.GetType().Name} (Tip='{tip}', Bounds={control.Bounds}, Win={Window.Bounds}) hit {chain} instead.");
+        }
+
+        int buttonClicks = 0;
+        var button = control as Button;
+        EventHandler<RoutedEventArgs>? onClick = null;
+        if (button != null)
+        {
+            onClick = (_, _) => buttonClicks++;
+            button.AddHandler(Button.ClickEvent, onClick);
+        }
+
+        try
+        {
+            Window.MouseMove(pt, RawInputModifiers.None);
+            PumpUi(1);
+            Window.MouseDown(pt, MouseButton.Left, RawInputModifiers.None);
+            PumpUi(2);
+            Window.MouseUp(pt, MouseButton.Left, RawInputModifiers.None);
+            PumpUi(5);
+        }
+        finally
+        {
+            if (button != null && onClick != null)
+                button.RemoveHandler(Button.ClickEvent, onClick);
+        }
+
+        if (button != null && button.IsEffectivelyEnabled && buttonClicks == 0)
+        {
+            var tip = ToolTip.GetTip(control);
+            var hitAfter = Window.InputHitTest(pt) as Visual;
+            throw new InvalidOperationException(
+                $"ClickControl fired 0 Button.ClickEvent(s) on {button.GetType().Name} (Tip='{tip}', Bounds={button.Bounds}, IsPointerOver={button.IsPointerOver}, Enabled={button.IsEffectivelyEnabled}) at {pt}; InputHitTest={hitAfter?.GetType().Name}.");
+        }
     }
 
     private static RawInputModifiers ToRawInputModifiers(KeyModifiers modifiers)

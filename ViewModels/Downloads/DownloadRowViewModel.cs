@@ -404,12 +404,27 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
                 if (!string.IsNullOrWhiteSpace(track.FailureReason) && track.FailureReason != track.FailureDisplayMessage) parts.Add(track.FailureReason!);
                 return (label, string.Join("\n", parts), DownloadStatusTone.Error);
             default:
+                var waitingPeer = !string.IsNullOrWhiteSpace(track.PeerName)
+                    ? track.PeerName
+                    : track.Model.ChosenSource?.Username;
                 return track.State switch
                 {
                     PlaylistTrackState.Paused => ("Paused", "Paused. Resume to put it back in the queue.", DownloadStatusTone.Warning),
-                    PlaylistTrackState.WaitingForConnection => ("Connecting", "Waiting for the peer to connect", DownloadStatusTone.Neutral),
-                    PlaylistTrackState.Queued => (track.RemoteQueuePosition > 0 ? $"Peer queue #{track.RemoteQueuePosition}" : "In peer queue",
+                    PlaylistTrackState.WaitingForConnection => (
+                        "Waiting",
+                        !string.IsNullOrWhiteSpace(waitingPeer) ? $"Waiting for {waitingPeer}" : "Waiting for the peer to connect",
+                        DownloadStatusTone.Info),
+                    PlaylistTrackState.Queued => (
+                        !string.IsNullOrWhiteSpace(waitingPeer)
+                            ? (track.RemoteQueuePosition > 0
+                                ? $"Queued at {waitingPeer}, position {track.RemoteQueuePosition}"
+                                : $"Waiting for {waitingPeer}")
+                            : (track.RemoteQueuePosition > 0 ? $"Peer queue #{track.RemoteQueuePosition}" : "In peer queue"),
                         track.StatusText, DownloadStatusTone.Neutral),
+                    PlaylistTrackState.Pending when !string.IsNullOrWhiteSpace(track.Model.ChosenSource?.Username) => (
+                        "Waiting",
+                        $"Waiting for {track.Model.ChosenSource.Username}",
+                        DownloadStatusTone.Info),
                     _ => ("Queued", "Waiting for a free download slot", DownloadStatusTone.Neutral),
                 };
         }

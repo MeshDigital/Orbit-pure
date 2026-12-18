@@ -247,7 +247,9 @@ public partial class DownloadManager
 
                     foreach (var ctx in _downloads)
                     {
-                        if (ctx.State == PlaylistTrackState.Searching || ctx.State == PlaylistTrackState.Downloading)
+                        if (ctx.State is PlaylistTrackState.Searching
+                            or PlaylistTrackState.Downloading
+                            or PlaylistTrackState.WaitingForConnection)
                         {
                             activeByPriority[ctx.Model.Priority] = activeByPriority.GetValueOrDefault(ctx.Model.Priority) + 1;
                         }
@@ -363,7 +365,18 @@ public partial class DownloadManager
                 nextContext = confirmedContext;
 
                 // Transition state via update method
-                await UpdateStateAsync(nextContext, PlaylistTrackState.Searching);
+                if (nextContext.OverrideCandidate != null)
+                {
+                    nextContext.CurrentUsername = nextContext.OverrideCandidate.Username;
+                    await UpdateStateAsync(
+                        nextContext,
+                        PlaylistTrackState.WaitingForConnection,
+                        $"Waiting for {nextContext.OverrideCandidate.Username}");
+                }
+                else
+                {
+                    await UpdateStateAsync(nextContext, PlaylistTrackState.Searching);
+                }
 
                 // Advance the slot counter so retry-gated tracks count down correctly.
                 Interlocked.Increment(ref _schedulerSlot);
@@ -436,6 +449,9 @@ public partial class DownloadManager
         return true;
     }
 
+    internal Task ProcessTrackForTestAsync(DownloadContext ctx, CancellationToken ct)
+        => ProcessTrackAsync(ctx, ct);
+
     private async Task ProcessTrackAsync(DownloadContext ctx, CancellationToken ct)
     {
         ctx.CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -506,12 +522,75 @@ public partial class DownloadManager
 
                 if (ctx.OverrideCandidate != null)
                 {
-                    bestMatch = ctx.OverrideCandidate;
+                    var chosen = ctx.OverrideCandidate;
+                    var handPicked = ctx.OverrideIsHandPicked;
                     ctx.OverrideCandidate = null;
-                    discoveryResult = new DownloadDiscoveryService.DiscoveryResult(bestMatch, null, null);
-                    _logger.LogInformation("Using manual override candidate for {Title}", ctx.Model.Title);
+                    ctx.OverrideIsHandPicked = false;
+                    ctx.CurrentUsername = chosen.Username;
+                    ctx.Model.ChosenPeerFallbackMessage = null;
+                    _logger.LogInformation("Requesting chosen file directly from {User} for {Title}", chosen.Username, ctx.Model.Title);
+
+                    // A hand-picked file skips the quality filters: the owner saw its format and
+                    // bitrate when choosing it (#842). The post-download checks still run.
+                    var chosenValidationReason = string.Empty;
+                    var chosenValid = handPicked || TryValidateTrackForQueue(
+                        chosen,
+                        out chosenValidationReason,
+                        ctx.Model.MinBitrateOverride,
+                        allowFallbackFormat: IsMp3FallbackAllowed(ctx.Model));
+
+                    bool chosenSucceeded = false;
+                    if (!chosenValid)
+                    {
+                        _logger.LogWarning("Rejected chosen candidate before download for {Title}: {Reason}. Candidate: {Filename}",
+                            ctx.Model.Title, chosenValidationReason, chosen.Filename);
+                    }
+                    else
+                    {
+                        ctx.IsChosenSourceAttempt = true;
+                        try
+                        {
+                            chosenSucceeded = await DownloadFileAsync(ctx, chosen, trackCt);
+                        }
+                        catch (OperationCanceledException) when (
+                            trackCt.IsCancellationRequested
+                            || !_soulseek.IsLoggedIn
+                            || ctx.State is PlaylistTrackState.Paused or PlaylistTrackState.Cancelled or PlaylistTrackState.WaitingForConnection)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex) when (_soulseek.IsLoggedIn)
+                        {
+                            _logger.LogWarning(ex, "Chosen user {User} failed for {Title}; falling back to network search", chosen.Username, ctx.Model.Title);
+                            chosenSucceeded = false;
+                        }
+                        finally
+                        {
+                            ctx.IsChosenSourceAttempt = false;
+                        }
+                    }
+
+                    if (chosenSucceeded || ctx.State is PlaylistTrackState.Completed or PlaylistTrackState.Paused or PlaylistTrackState.Cancelled)
+                    {
+                        return;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(chosen.Username))
+                    {
+                        ctx.BlacklistUser(chosen.Username);
+                    }
+
+                    var fallbackNotice = chosenValid
+                        ? "Chosen user didn't respond, searching others"
+                        : $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others";
+                    ctx.Model.ChosenSource = null;
+                    ctx.CurrentUsername = null;
+                    ctx.Model.ChosenPeerFallbackMessage = fallbackNotice;
+                    _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, fallbackNotice, false, ctx.CorrelationId));
+                    await UpdateStateAsync(ctx, PlaylistTrackState.Searching, fallbackNotice);
                 }
-                else if (_preSearchTasks.TryRemove(ctx.GlobalId, out var existingTask))
+
+                if (_preSearchTasks.TryRemove(ctx.GlobalId, out var existingTask))
                 {
                     _logger.LogDebug("⚡ Using Pre-Search result for {Title}", ctx.Model.Title);
                     discoveryResult = await existingTask; // Await the already running task
@@ -953,7 +1032,9 @@ public partial class DownloadManager
     private Dictionary<int, int> GetActiveDownloadsByPriority()
     {
         var activeDownloads = _downloads
-            .Where(d => d.State == PlaylistTrackState.Searching || d.State == PlaylistTrackState.Downloading)
+            .Where(d => d.State is PlaylistTrackState.Searching
+                or PlaylistTrackState.Downloading
+                or PlaylistTrackState.WaitingForConnection)
             .GroupBy(d => d.Model.Priority)
             .ToDictionary(g => g.Key, g => g.Count());
 

@@ -54,6 +54,13 @@ public class AnalysisQueueService : IDisposable
 
     internal TimeSpan IndexRetryTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// Test hook: raised with the track hash once a request found no file and is about to wait for
+    /// <see cref="FileIngestionCompletedEvent"/>. Lets tests index the track at exactly that point
+    /// instead of guessing with a sleep.
+    /// </summary>
+    internal Action<string>? WaitingForIndexForTest { get; set; }
+
     private bool _isStealthMode;
     private int _queuedCount;
     private int _processedCount;
@@ -453,6 +460,7 @@ public class AnalysisQueueService : IDisposable
             string? ingestedPath = null;
             try
             {
+                WaitingForIndexForTest?.Invoke(trackHash);
                 ingestedPath = await waiter.Task.WaitAsync(IndexRetryTimeout, _dispatchCts.Token).ConfigureAwait(false);
             }
             catch (TimeoutException)
