@@ -338,6 +338,7 @@ namespace SLSKDONET.ViewModels
                     RaiseCurrentTrackSummaryProperties();
                     ResetAndLoadBeatGrid(value);
                     Lyrics?.SetTrack(value?.Model);
+                    OnTrackChangedForAutoVisual();
                 }
             }
         }
@@ -1112,6 +1113,8 @@ namespace SLSKDONET.ViewModels
                 _playerService.SetListeningEq(_isListeningEqEnabled, (float)_listeningEqLowDb, (float)_listeningEqMidDb, (float)_listeningEqHighDb);
             }
 
+            InitAutoVisuals();
+
             // Waveform appearance — read-only pass-through to AppConfig, same convention as every
             // other settings-backed value in this app (applies on next view load, no live cross-VM
             // push notification, matching how other settings toggles already behave here).
@@ -1364,7 +1367,11 @@ namespace SLSKDONET.ViewModels
             Observable.FromEventPattern<long>(h => _playerService.TimeChanged += h, h => _playerService.TimeChanged -= h)
                 .Sample(TimeSpan.FromMilliseconds(250)) // 4fps for time text is plenty
                 .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(e => CurrentTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs))
+                .Subscribe(e =>
+                {
+                    CurrentTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs);
+                    OnPlaybackTimeForAutoVisual(e.EventArgs);
+                })
                 .DisposeWith(_disposables);
 
             // Separate, faster-sampled subscription to the same event, purely for beat-pulse
