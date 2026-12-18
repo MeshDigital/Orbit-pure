@@ -549,6 +549,21 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     public ObservableCollection<PlaylistJob> Playlists { get; } = new();
 
+    /// <summary>Picker entry listing every track in the library (A–Z by artist), so a track that is
+    /// in no playlist (e.g. downloaded on its own from Search) can still be opened here (#847).</summary>
+    public static readonly Guid AllTracksListId = new("5f1c2a0e-7d4b-4c41-9a63-0c847a11a001");
+
+    /// <summary>Picker entry listing the newest library tracks first (#847).</summary>
+    public static readonly Guid RecentlyAddedListId = new("5f1c2a0e-7d4b-4c41-9a63-0c847a11a002");
+
+    /// <summary>How many tracks "Recently added" shows.</summary>
+    internal const int RecentlyAddedCount = 200;
+
+    private readonly PlaylistJob _recentlyAddedList = new() { Id = RecentlyAddedListId, SourceTitle = "Recently added" };
+    private readonly PlaylistJob _allTracksList = new() { Id = AllTracksListId, SourceTitle = "All tracks" };
+
+    private static bool IsLibraryList(Guid id) => id == AllTracksListId || id == RecentlyAddedListId;
+
     private PlaylistJob? _selectedPlaylist;
     public PlaylistJob? SelectedPlaylist
     {
@@ -561,7 +576,15 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     }
 
     private readonly List<CueBrowserItem> _allPlaylistTracks = new();
-    public ObservableCollection<CueBrowserItem> BrowserTracks { get; } = new();
+
+    private ObservableCollection<CueBrowserItem> _browserTracks = new();
+    /// <summary>The rows of the docked list. Replaced as a whole on every reload or filter change,
+    /// so "All tracks" on a large library is one list change instead of one per row.</summary>
+    public ObservableCollection<CueBrowserItem> BrowserTracks
+    {
+        get => _browserTracks;
+        private set => this.RaiseAndSetIfChanged(ref _browserTracks, value);
+    }
 
     private bool _isBrowserOpen = true;
     /// <summary>The docked track browser on the left (playlist + its tracks, current one highlighted).</summary>
@@ -596,7 +619,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             int idx = _allPlaylistTracks.FindIndex(t => string.Equals(t.GlobalId, TrackHash, StringComparison.OrdinalIgnoreCase));
             if (string.IsNullOrEmpty(TrackHash)) return $"{Utils.CountFormat.N(_allPlaylistTracks.Count)} tracks";
             return idx < 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{_allPlaylistTracks.Count} tracks · the open track isn't in this playlist")
+                ? string.Create(CultureInfo.InvariantCulture, $"{_allPlaylistTracks.Count} tracks · the open track isn't in this list")
                 : string.Create(CultureInfo.InvariantCulture, $"Track {idx + 1} of {_allPlaylistTracks.Count}");
         }
     }
@@ -623,12 +646,28 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         try
         {
             var ids = await _libraryService.GetPlaylistIdsContainingTrackAsync(trackHash);
+            PlaylistJob? match = null;
+            var hasLibraryLists = false;
             await _ui(() =>
             {
-                var match = Playlists.Where(p => ids.Contains(p.Id)).OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+                match = Playlists.Where(p => !IsLibraryList(p.Id) && ids.Contains(p.Id))
+                    .OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+                hasLibraryLists = Playlists.Contains(_allTracksList);
                 if (match != null) SelectedPlaylist = match;
-                else RaiseBrowserPosition();
+                else if (!hasLibraryLists) RaiseBrowserPosition();
             });
+            if (match != null || !hasLibraryLists) return;
+
+            // In no playlist (e.g. a single download from Search, #847): show it in "Recently
+            // added" when it's among the newest tracks, otherwise in "All tracks".
+            var recent = await LoadLibraryListAsync(RecentlyAddedListId);
+            var target = recent.Any(t => string.Equals(t.GlobalId, trackHash, StringComparison.OrdinalIgnoreCase))
+                ? _recentlyAddedList
+                : _allTracksList;
+            if (ReferenceEquals(SelectedPlaylist, target))
+                await LoadPlaylistBrowserAsync(target.Id); // re-read: the track may be new since the last read
+            else
+                await _ui(() => SelectedPlaylist = target);
         }
         catch (Exception ex)
         {
@@ -742,16 +781,19 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             await _ui(() =>
             {
                 Playlists.Clear();
+                // The whole library first, so tracks that are in no playlist can be reached (#847).
+                Playlists.Add(_recentlyAddedList);
+                Playlists.Add(_allTracksList);
                 foreach (var job in jobs.OrderByDescending(j => j.CreatedAt))
                     Playlists.Add(job);
-                if (Playlists.Count == 0) BrowserStatus = "No playlists yet. Import or create one in the Library.";
             });
-            // Open on a playlist that holds the open track; otherwise the newest one.
+            // Open on a playlist that holds the open track; otherwise the newest playlist, or
+            // "Recently added" when there are no playlists yet.
             if (TrackHash is { } open) await SelectPlaylistContainingAsync(open);
             await _ui(() =>
             {
-                if (Playlists.Count > 0 && SelectedPlaylist == null)
-                    SelectedPlaylist = Playlists[0];
+                if (SelectedPlaylist == null)
+                    SelectedPlaylist = Playlists.FirstOrDefault(p => !IsLibraryList(p.Id)) ?? _recentlyAddedList;
             });
         }
         catch (Exception ex)
@@ -774,19 +816,26 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(HasBrowserStatus));
         try
         {
-            var tracks = await _libraryService.GetPagedPlaylistTracksAsync(
-                playlistId, skip: 0, take: 2000, downloadedOnly: true);
+            List<CueBrowserItem> items;
+            if (IsLibraryList(playlistId))
+            {
+                items = await LoadLibraryListAsync(playlistId);
+            }
+            else
+            {
+                var tracks = await _libraryService.GetPagedPlaylistTracksAsync(
+                    playlistId, skip: 0, take: 2000, downloadedOnly: true);
+                items = tracks
+                    .Where(t => !string.IsNullOrEmpty(t.TrackUniqueHash))
+                    .Select(t => new CueBrowserItem
+                    {
+                        GlobalId = t.TrackUniqueHash,
+                        Title    = string.IsNullOrEmpty(t.Title) ? "Unknown" : t.Title,
+                        Artist   = t.Artist ?? ""
+                    })
+                    .ToList();
+            }
             if (version != _browserLoadVersion) return;
-
-            var items = tracks
-                .Where(t => !string.IsNullOrEmpty(t.TrackUniqueHash))
-                .Select(t => new CueBrowserItem
-                {
-                    GlobalId = t.TrackUniqueHash,
-                    Title    = string.IsNullOrEmpty(t.Title) ? "Unknown" : t.Title,
-                    Artist   = t.Artist ?? ""
-                })
-                .ToList();
 
             _allPlaylistTracks.Clear();
             _allPlaylistTracks.AddRange(items);
@@ -799,6 +848,25 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             BrowserStatus = "Couldn't load this playlist's tracks. See the log for details.";
             this.RaisePropertyChanged(nameof(HasBrowserStatus));
         }
+    }
+
+    /// <summary>"All tracks" (A–Z by artist, then title) or "Recently added" (newest first) from the
+    /// library index, which only holds tracks with a file.</summary>
+    private async Task<List<CueBrowserItem>> LoadLibraryListAsync(Guid listId)
+    {
+        if (_libraryService == null) return new List<CueBrowserItem>();
+        var entries = (IEnumerable<LibraryEntry>?)await _libraryService.LoadAllLibraryEntriesAsync()
+                      ?? Enumerable.Empty<LibraryEntry>();
+        entries = entries.Where(e => !string.IsNullOrEmpty(e.UniqueHash));
+        entries = listId == RecentlyAddedListId
+            ? entries.OrderByDescending(e => e.AddedAt).Take(RecentlyAddedCount)
+            : entries.OrderBy(e => e.Artist, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase);
+        return entries.Select(e => new CueBrowserItem
+        {
+            GlobalId = e.UniqueHash,
+            Title    = string.IsNullOrEmpty(e.Title) ? "Unknown" : e.Title,
+            Artist   = e.Artist ?? ""
+        }).ToList();
     }
 
     /// <summary>A playlist was reordered somewhere in the app (see
@@ -826,13 +894,16 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             _suppressBrowserSelection = true;
             try
             {
-                BrowserTracks.Clear();
-                foreach (var t in filtered) BrowserTracks.Add(t);
+                // One new collection instead of a Clear + Add per row: "All tracks" can be tens of
+                // thousands of rows.
+                BrowserTracks = new ObservableCollection<CueBrowserItem>(filtered);
             }
             finally { _suppressBrowserSelection = false; }
 
+            var isLibraryList = SelectedPlaylist is { } list && IsLibraryList(list.Id);
             BrowserStatus = filtered.Count > 0 ? ""
-                : _allPlaylistTracks.Count == 0 ? "No downloaded tracks in this playlist."
+                : _allPlaylistTracks.Count == 0
+                    ? (isLibraryList ? "No tracks in the library yet." : "No downloaded tracks in this playlist.")
                 : "No tracks match the filter.";
             this.RaisePropertyChanged(nameof(HasBrowserStatus));
             RaiseBrowserPosition();
