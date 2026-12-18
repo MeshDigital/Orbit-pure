@@ -77,6 +77,9 @@ public sealed class SearchChosenResultDownloadHeadlessTests
                 searchVm.SelectedResults.Add(rowVm);
                 s.PumpUi(10);
 
+                s.Window.UpdateLayout();
+                s.PumpUi(5);
+
                 var downloadButton = searchPage.GetVisualDescendants()
                     .OfType<Button>()
                     .FirstOrDefault(b => string.Equals(ToolTip.GetTip(b)?.ToString(), "Queue the selected files (Enter)", StringComparison.Ordinal)
@@ -121,6 +124,7 @@ public sealed class SearchChosenResultDownloadHeadlessTests
                 {
                     s.WaitFor(downloadManager.DeleteTrackFromDiskAndHistoryAsync(queuedCtx.GlobalId));
                 }
+                s.WaitFor(downloadManager.StopAsync());
                 searchVm.ResetState();
                 s.Reset();
             }
