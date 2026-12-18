@@ -167,7 +167,15 @@ public partial class DownloadManager
                         existingCtx.NextRetryTime = null;
                         existingCtx.RetryAfterSlot = null; // Clear slot gate on explicit retry
                         existingCtx.FailureReason = null;
-
+                        if (track.ChosenSource != null)
+                        {
+                            existingCtx.Model.ChosenSource = track.ChosenSource;
+                            existingCtx.Model.ChosenPeerFallbackMessage = null;
+                            existingCtx.OverrideCandidate = track.ChosenSource;
+                            existingCtx.OverrideIsHandPicked = true;
+                            existingCtx.CurrentUsername = track.ChosenSource.Username;
+                            existingCtx.ClearBlacklistedUsers();
+                        }
 
                         queued++;
                         continue;
@@ -187,6 +195,12 @@ public partial class DownloadManager
                 }
 
                 var ctx = new DownloadContext(track);
+                if (track.ChosenSource != null)
+                {
+                    ctx.OverrideCandidate = track.ChosenSource;
+                    ctx.OverrideIsHandPicked = true;
+                    ctx.CurrentUsername = track.ChosenSource.Username;
+                }
                 _downloads.Add(ctx);
 
                 existingMap[track.TrackUniqueHash] = ctx;
@@ -1369,6 +1383,7 @@ public partial class DownloadManager
         // Keep strict slot accounting: queue loop starts this within configured concurrency.
         // Preserve manual candidate intent by recording it for the next discovery/download cycle.
         ctx.OverrideCandidate = candidate;
+        ctx.OverrideIsHandPicked = true;
     }
 
     public async Task UpdateTrackFiltersAsync(string globalId, string formats, int minBitrate)
@@ -1405,7 +1420,11 @@ public partial class DownloadManager
 
     public bool EnqueueTrack(Track track, int priority = 0)
     {
-        if (!TryValidateTrackForQueue(track, out var reason))
+        // A file with a peer and remote path is one the owner picked by hand (Search results, a
+        // user's shared files): they saw its format and bitrate, so the quality filters don't
+        // overrule that choice (#842). Only anonymous tracks still go through the filters.
+        var isHandPicked = !string.IsNullOrWhiteSpace(track.Username) && !string.IsNullOrWhiteSpace(track.Filename);
+        if (!isHandPicked && !TryValidateTrackForQueue(track, out var reason))
         {
             _logger.LogWarning("Skipping queue add for track {Artist} - {Title}: {Reason}", track.Artist, track.Title, reason);
             // IsActive: false here meant ApplyGlobalStatusEvent's own "!evt.IsActive -> clear" guard
@@ -1416,16 +1435,41 @@ public partial class DownloadManager
             return false;
         }
 
+        var chosenFormat = (track.Format ?? track.GetExtension())?.Trim().TrimStart('.').ToLowerInvariant();
+        Track? chosenSource = null;
+        if (!string.IsNullOrWhiteSpace(track.Username) && !string.IsNullOrWhiteSpace(track.Filename))
+        {
+            chosenSource = new Track
+            {
+                Username = track.Username,
+                Filename = track.Filename,
+                Size = track.Size,
+                Bitrate = track.Bitrate,
+                Format = chosenFormat,
+                BitDepth = track.BitDepth,
+                SampleRate = track.SampleRate,
+                Length = track.Length,
+                Artist = track.Artist,
+                Title = track.Title,
+                Album = track.Album,
+                HasFreeUploadSlot = track.HasFreeUploadSlot,
+                QueueLength = track.QueueLength,
+            };
+        }
+
         var playlistTrack = new PlaylistTrack
         {
              Id = Guid.NewGuid(),
              Artist = track.Artist ?? "Unknown",
              Title = track.Title ?? "Unknown",
              Album = track.Album ?? "Unknown",
+             Format = chosenFormat,
+             Bitrate = track.Bitrate,
              Status = TrackStatus.Missing,
              Priority = priority,
              ResolvedFilePath = _pathProvider.GetTrackPath(track),
-             TrackUniqueHash = track.UniqueHash
+             TrackUniqueHash = track.UniqueHash,
+             ChosenSource = chosenSource,
         };
 
         QueueTracks(new List<PlaylistTrack> { playlistTrack });
