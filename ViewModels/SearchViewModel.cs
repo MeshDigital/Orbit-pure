@@ -1249,6 +1249,14 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         }
     }
 
+    internal void AddSearchResultForTest(Track track)
+    {
+        var vm = new AnalyzedSearchResultViewModel(new SearchResult(track));
+        ApplyActiveDownloadStatus(vm.RawResult);
+        _searchResults.Add(vm);
+        RaiseResultStateChanged();
+    }
+
     public void ResetState()
     {
         ExecuteCancelSearch();

@@ -426,6 +426,10 @@ public class UserCollectionViewModel : ReactiveObject
         foreach (var file in files)
         {
             attempted++;
+            if (string.IsNullOrWhiteSpace(file.Track.Username) && !string.IsNullOrWhiteSpace(CurrentUsername))
+            {
+                file.Track.Username = CurrentUsername;
+            }
             if (_downloadManager.EnqueueTrack(file.Track))
             {
                 queued++;
