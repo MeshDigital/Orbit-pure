@@ -319,7 +319,7 @@ static void Snap(Control content, Task load, string? path, int width, int height
 
 static void Save(Window window, string path)
 {
-    var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame rendered.");
+    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame rendered.");
     frame.Save(path);
     Console.WriteLine(path);
 }
