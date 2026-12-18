@@ -63,8 +63,12 @@ namespace SLSKDONET.ViewModels
             ? (QueueLength > 0 ? $"Free slot, queue {QueueLength}" : "Free slot")
             : $"No free slot, queue {QueueLength}";
 
-        /// <summary>Second line of the peer column: "1.2 MB/s · Q 3".</summary>
-        public string PeerStatsText => $"{UploadSpeedDisplay} · Q {QueueLength}";
+        /// <summary>"Free slot" (the download starts right away) or "Queue 12" — in words, because
+        /// the coloured dot alone was easy to miss (#848).</summary>
+        public string PeerSlotText => SlotFree ? "Free slot" : $"Queue {QueueLength}";
+
+        /// <summary>Second line of the peer column: "1.2 MB/s · Free slot" or "1.2 MB/s · Queue 3".</summary>
+        public string PeerStatsText => $"{UploadSpeedDisplay} · {PeerSlotText}";
 
         // Quality tier (format + bitrate) — a small fixed-width badge on the row.
         public string FormatLabel => string.IsNullOrWhiteSpace(_result.FileFormat) ? "?" : _result.FileFormat;

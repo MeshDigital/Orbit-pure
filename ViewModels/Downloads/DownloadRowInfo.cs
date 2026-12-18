@@ -211,6 +211,9 @@ public static class DownloadRowInfo
         }
         Add("Size", size);
         Add("From", track.PeerName ?? track.LastPeerName);
+        // A file picked from one user: their upload slot and queue as shown when it was picked (#848).
+        if (status != DownloadRowStatus.Completed && track.Model.ChosenSource is { Username.Length: > 0 } chosen)
+            Add("Their slots when picked", chosen.HasFreeUploadSlot ? "Free slot" : $"No free slot, queue {chosen.QueueLength}");
         if (track.RemoteQueuePosition > 0) Add("Place in peer's queue", $"#{track.RemoteQueuePosition}");
         Add("Playlist", track.Model.SourcePlaylistName);
         if (status == DownloadRowStatus.Completed)
