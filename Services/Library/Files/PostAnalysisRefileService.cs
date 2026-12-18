@@ -82,7 +82,7 @@ public sealed class PostAnalysisRefileService : IDisposable
         Title = entry.Title,
         Album = entry.Album,
         BPM = features is { Bpm: > 0 } ? features.Bpm : null,
-        MusicalKey = features is { Key.Length: > 0 } ? features.Key : null,
+        MusicalKey = features is { Key.Length: > 0 } ? SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(features.Key, features.Scale) : null,
         Energy = features is not null ? features.Energy : null,
         Filename = Path.GetFileName(entry.FilePath),
         Length = entry.DurationSeconds,

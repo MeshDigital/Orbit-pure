@@ -120,7 +120,7 @@ public static class ExportTrackProjectionBuilder
     {
         var path = effectivePath ?? track.ResolvedFilePath ?? string.Empty;
         var bpm = features?.Bpm > 0 ? features.Bpm : (track.BPM ?? 0);
-        var key = !string.IsNullOrWhiteSpace(features?.Key) ? features.Key : track.MusicalKey;
+        var key = !string.IsNullOrWhiteSpace(features?.Key) ? KeyNotation.FromTonicAndScale(features.Key, features.Scale) : track.MusicalKey;
         var energy = features?.Energy > 0 ? features.Energy : track.Energy;
         var durationSec = track.CanonicalDuration.HasValue && track.CanonicalDuration.Value > 0
             ? track.CanonicalDuration.Value / 1000.0

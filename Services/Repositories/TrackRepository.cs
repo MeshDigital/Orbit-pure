@@ -1380,7 +1380,7 @@ public class TrackRepository : ITrackRepository
             Valence = (e.AudioFeatures?.Valence > 0) ? e.AudioFeatures.Valence : e.Valence,
             Arousal = (e.AudioFeatures?.Arousal > 0) ? (double?)e.AudioFeatures.Arousal : null,
             IsDjTool = e.AudioFeatures?.IsDjTool ?? false,
-            MusicalKey = !string.IsNullOrEmpty(e.AudioFeatures?.Key) ? e.AudioFeatures.Key : e.MusicalKey,
+            MusicalKey = !string.IsNullOrEmpty(e.AudioFeatures?.Key) ? SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(e.AudioFeatures.Key, e.AudioFeatures.Scale) : e.MusicalKey,
             CanonicalDuration = e.DurationSeconds * 1000,
             SortOrder = 0,
             AddedAt = e.AddedAt,
@@ -1893,7 +1893,7 @@ public class TrackRepository : ITrackRepository
             {
                 entry.BPM = entity.Bpm;
                 entry.Energy = entity.Energy;
-                entry.MusicalKey = entity.Key;
+                entry.MusicalKey = SLSKDONET.Services.Export.KeyNotation.FromTonicAndScale(entity.Key, entity.Scale);
                 entry.IsEnriched = true;
             }
 
