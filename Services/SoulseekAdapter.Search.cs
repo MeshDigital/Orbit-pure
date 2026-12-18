@@ -678,7 +678,9 @@ public partial class SoulseekAdapter
     internal static (string Artist, string Title, string Album) ParsePathMetadata(string path)
     {
         var pathSegments = SplitPath(path);
-        var rawFilename = Path.GetFileNameWithoutExtension(path);
+        // Soulseek paths use '\', which Path only treats as a separator on Windows: take the last
+        // segment ourselves so macOS and Linux read the same filename.
+        var rawFilename = Path.GetFileNameWithoutExtension(pathSegments.Count > 0 ? pathSegments[^1] : path);
         // Scene-style names use underscores for spaces: "01_artist_-_title".
         var spaced = rawFilename.Contains(' ') ? rawFilename : rawFilename.Replace('_', ' ');
         var titleSource = CleanTitleToken(spaced);
