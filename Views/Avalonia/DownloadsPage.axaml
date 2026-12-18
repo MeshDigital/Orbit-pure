@@ -564,7 +564,7 @@
                         <RadioButton Classes="chip" GroupName="dl-status" IsChecked="{Binding FilterFailed, Mode=TwoWay}"
                                      ToolTip.Tip="Failed, stalled, cancelled, or on hold after repeated searches">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="Failed"/>
+                                <TextBlock Text="Needs attention"/>
                                 <TextBlock Classes="seg-count" Text="{Binding AttentionRows.Count}"/>
                             </StackPanel>
                         </RadioButton>
