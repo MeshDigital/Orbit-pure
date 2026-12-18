@@ -1847,7 +1847,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
             GlobalSpeed = NumFormat.Speed(totalSpeedBytes);
             Overview.Tick(totalSpeedBytes);
             Overview.Update(DownloadingCount, MaxConcurrentDownloads, SearchingCount, RemoteQueuedCount,
-                Math.Max(0, QueuedCount - RemoteQueuedCount), IsEngineHealthy, DateTime.UtcNow);
+                Math.Max(0, QueuedCount - RemoteQueuedCount), IsEngineHealthy, DateTime.UtcNow, TotalFailedCount + UnfindableTracks.Count);
 
             foreach (var lane in _byPeerGroups)
                 lane.Share = totalSpeedBytes <= 0 ? 0 : Math.Clamp(lane.TotalSpeed / totalSpeedBytes, 0, 1);

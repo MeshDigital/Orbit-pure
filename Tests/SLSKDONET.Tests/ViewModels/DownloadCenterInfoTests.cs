@@ -105,6 +105,29 @@ public class DownloadCenterInfoTests
         Assert.Equal("Waiting for the engine", overview.TimeLeft);
     }
 
+    [Fact]
+    public void Overview_CountsStalledRowsAsNeedingAttention_NotAsNoneFailed()
+    {
+        // #867, from the live test drive: two finished, three stalled. A stall is not a failure the
+        // session counted, and the card said "none failed" next to the chip's 3.
+        var overview = new DownloadOverviewViewModel();
+        overview.Session.Completed("a", 26_100_000, Now);
+        overview.Session.Completed("b", 12_500_000, Now);
+
+        overview.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 3);
+        Assert.Equal("36.8 MB · 3 need attention", overview.Outcome);
+
+        overview.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 1);
+        Assert.Equal("36.8 MB · 1 needs attention", overview.Outcome);
+
+        overview.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 0);
+        Assert.Equal("36.8 MB · none failed", overview.Outcome);
+
+        var fresh = new DownloadOverviewViewModel();
+        fresh.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 2);
+        Assert.Equal("2 need attention", fresh.Outcome); // nothing finished yet, but something to look at
+    }
+
     // ── Rows ───────────────────────────────────────────────────────────────────────────────
 
     [Theory]

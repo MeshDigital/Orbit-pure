@@ -56,7 +56,10 @@ public sealed class DownloadOverviewViewModel : ReactiveObject
 
     /// <param name="waiting">Tracks that will start by themselves (not paused).</param>
     /// <param name="engineRuns">Running, not paused, and connected.</param>
-    public void Update(int downloading, int slots, int searching, int atPeers, int waiting, bool engineRuns, DateTime nowUtc)
+    /// <param name="needsAttention">Rows in the list's "Needs attention" group: failed, stalled or
+    /// cancelled and not cleared. A stall is not a failure the session counted, so without this the
+    /// card said "none failed" next to three stalled rows (#867).</param>
+    public void Update(int downloading, int slots, int searching, int atPeers, int waiting, bool engineRuns, DateTime nowUtc, int needsAttention = 0)
     {
         Slots = $"{downloading} of {slots}";
         SlotsUsed = slots <= 0 ? 0 : Math.Clamp((double)downloading / slots, 0, 1);
@@ -76,7 +79,8 @@ public sealed class DownloadOverviewViewModel : ReactiveObject
         HasOutcome = Session.SuccessRate is not null;
         SuccessRate = Session.SuccessRate ?? 0;
         var size = Session.CompletedBytes > 0 ? $"{NumFormat.Size(Session.CompletedBytes)} · " : string.Empty;
-        Outcome = !HasOutcome ? "Nothing finished yet"
+        Outcome = needsAttention > 0 ? $"{size}{CountFormat.N(needsAttention)} {(needsAttention == 1 ? "needs" : "need")} attention"
+            : !HasOutcome ? "Nothing finished yet"
             : Session.FailedCount == 0 ? $"{size}none failed"
             : $"{size}{CountFormat.N(Session.FailedCount)} failed";
     }
