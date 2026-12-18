@@ -645,6 +645,65 @@ public class CueForgeViewModelEditingTests
 
     // ── Track browser ──────────────────────────────────────────────────────────
 
+    private static Mock<ILibraryService> LibraryWithLooseTracks(List<PlaylistJob> playlists, params LibraryEntry[] entries)
+    {
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(playlists);
+        library.Setup(l => l.GetPagedPlaylistTracksAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<bool?>(),
+                It.IsAny<IEnumerable<string>?>(), It.IsAny<string?>(), It.IsAny<TrackSortColumn>(), It.IsAny<bool>(), It.IsAny<string?>()))
+            .ReturnsAsync(new List<PlaylistTrack> { new() { TrackUniqueHash = "in-playlist", Title = "In a playlist", Artist = "A" } });
+        library.Setup(l => l.GetPlaylistIdsContainingTrackAsync(It.IsAny<string>())).ReturnsAsync(new List<Guid>());
+        library.Setup(l => l.LoadAllLibraryEntriesAsync()).ReturnsAsync(entries.ToList());
+        return library;
+    }
+
+    [Fact]
+    public async Task OpeningATrackInNoPlaylist_ShowsItInRecentlyAdded_Selected()
+    {
+        // #847: a track downloaded on its own from Search is in no playlist; Cue Forge's own list
+        // must still show it, selected, so previous/next work around it.
+        var playlist = new PlaylistJob { Id = Guid.NewGuid(), SourceTitle = "Sunday set", CreatedAt = DateTime.UtcNow };
+        var library = LibraryWithLooseTracks(new List<PlaylistJob> { playlist },
+            new LibraryEntry { UniqueHash = "old", Title = "Old one", Artist = "B", AddedAt = DateTime.UtcNow.AddDays(-30) },
+            new LibraryEntry { UniqueHash = Hash, Title = "Title", Artist = "Artist", AddedAt = DateTime.UtcNow });
+
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; });
+        Assert.Equal(new[] { "Recently added", "All tracks", "Sunday set" }, vm.Playlists.Select(p => p.SourceTitle));
+        Assert.Same(playlist, vm.SelectedPlaylist); // nothing open yet: still the newest playlist
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+
+        Assert.Equal("Recently added", vm.SelectedPlaylist?.SourceTitle);
+        Assert.Equal(new[] { Hash, "old" }, vm.BrowserTracks.Select(t => t.GlobalId)); // newest first
+        Assert.Equal(Hash, vm.CurrentBrowserItem?.GlobalId);
+        Assert.Equal("Track 1 of 2", vm.BrowserPosition);
+
+        vm.BrowserQuery = "old";
+        Assert.Equal(new[] { "old" }, vm.BrowserTracks.Select(t => t.GlobalId));
+    }
+
+    [Fact]
+    public async Task OpeningAnOlderTrackInNoPlaylist_ShowsItInAllTracks_Selected()
+    {
+        var entries = Enumerable.Range(0, 250)
+            .Select(i => new LibraryEntry { UniqueHash = $"new-{i}", Title = $"New {i}", Artist = "Z", AddedAt = DateTime.UtcNow.AddMinutes(-i) })
+            .Append(new LibraryEntry { UniqueHash = Hash, Title = "Title", Artist = "Artist", AddedAt = DateTime.UtcNow.AddYears(-1) })
+            .ToArray();
+        var library = LibraryWithLooseTracks(new List<PlaylistJob>(), entries);
+
+        var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
+            ui: a => { a(); return Task.CompletedTask; });
+        Assert.Equal("Recently added", vm.SelectedPlaylist?.SourceTitle); // no playlists: the library
+
+        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+
+        Assert.Equal("All tracks", vm.SelectedPlaylist?.SourceTitle);
+        Assert.Equal(251, vm.BrowserTracks.Count);
+        Assert.Equal(Hash, vm.BrowserTracks[0].GlobalId); // A–Z by artist: "Artist" before "Z"
+        Assert.Equal(Hash, vm.CurrentBrowserItem?.GlobalId);
+    }
+
     [Fact]
     public async Task OpeningATrack_SwitchesTheBrowserToAPlaylistThatHoldsIt()
     {
