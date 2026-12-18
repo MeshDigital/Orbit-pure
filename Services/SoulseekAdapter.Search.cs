@@ -681,6 +681,17 @@ public partial class SoulseekAdapter
         // Soulseek paths use '\', which Path only treats as a separator on Windows: take the last
         // segment ourselves so macOS and Linux read the same filename.
         var rawFilename = Path.GetFileNameWithoutExtension(pathSegments.Count > 0 ? pathSegments[^1] : path);
+
+        // "Artist_Album_NN_Title" with spaces inside the fields (#869): underscores separate the
+        // fields here, they don't stand for spaces.
+        if (rawFilename.Contains(' ') && UnderscoreFields.Match(rawFilename) is { Success: true } fields)
+        {
+            var fieldArtist = CleanTrackToken(fields.Groups["artist"].Value);
+            var fieldTitle = CleanTitleToken(fields.Groups["title"].Value);
+            if (fieldArtist.Length > 0 && fieldTitle.Length > 0)
+                return (fieldArtist, fieldTitle, CleanTitleToken(fields.Groups["album"].Value));
+        }
+
         // Scene-style names use underscores for spaces: "01_artist_-_title".
         var spaced = rawFilename.Contains(' ') ? rawFilename : rawFilename.Replace('_', ' ');
         var titleSource = CleanTitleToken(spaced);
@@ -708,7 +719,11 @@ public partial class SoulseekAdapter
         if (filenameParts.Length >= 2)
         {
             var filenameArtist = CleanTrackToken(filenameParts[0]);
-            var filenameTitle = CleanTitleToken(string.Join(" - ", filenameParts.Skip(1)));
+            // "Artist - Album - Title": the middle part is the album when the folder says so (#869).
+            // Without that, a third part belongs to the title ("Title - Original Mix").
+            var titleStart = filenameParts.Length >= 3 && album.Length > 0
+                && string.Equals(CleanTrackToken(filenameParts[1]), album, StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+            var filenameTitle = CleanTitleToken(string.Join(" - ", filenameParts.Skip(titleStart)));
             if (!string.IsNullOrWhiteSpace(filenameTitle))
             {
                 if (!string.IsNullOrWhiteSpace(filenameArtist))
@@ -725,6 +740,10 @@ public partial class SoulseekAdapter
 
         return (artist, title, album);
     }
+
+    private static readonly Regex UnderscoreFields = new(
+        @"^(?<artist>[^_]+)_(?<album>[^_]+)_\d{1,3}_(?<title>[^_]+)$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     // Bracket groups that say nothing about which version a track is: format, bitrate, bit depth,
     // sample rate, year, or a website. "(Extended Mix)", "(VIP)", "(feat. X)" don't match.
