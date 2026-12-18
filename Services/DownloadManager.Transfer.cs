@@ -36,7 +36,9 @@ namespace SLSKDONET.Services;
 /// </summary>
 public partial class DownloadManager
 {
-    private async Task DownloadFileAsync(DownloadContext ctx, Track bestMatch, CancellationToken ct)
+    internal TimeSpan SamePeerRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    private async Task<bool> DownloadFileAsync(DownloadContext ctx, Track bestMatch, CancellationToken ct)
     {
         await UpdateStateAsync(ctx, PlaylistTrackState.Downloading);
         _peerReliability.RecordDownloadStarted(bestMatch.Username);
@@ -118,7 +120,7 @@ public partial class DownloadManager
                 ctx.Model.ResolvedFilePath = finalPath;
                 ctx.Progress = 100;
                 await UpdateStateAsync(ctx, PlaylistTrackState.Completed, wasAlreadyPresent: true);
-                return;
+                return true;
             }
             else
             {
@@ -491,7 +493,8 @@ public partial class DownloadManager
                 }
 
                 _auditLogger.Log(ctx.GlobalId, $"Transfer attempt {attempt}/{maxSameUserAttempts} failed from {bestMatch.Username} — retrying the same peer immediately.", isError: true);
-                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                if (SamePeerRetryDelay > TimeSpan.Zero)
+                    await Task.Delay(SamePeerRetryDelay, ct);
             }
         }
         finally
@@ -598,7 +601,7 @@ public partial class DownloadManager
                             _prefetchVerifier.CleanupStagingFile(finalPath);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
-                            return;
+                            return false;
                         }
                     }
                     else
@@ -611,7 +614,7 @@ public partial class DownloadManager
                             File.Delete(finalPath);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
-                            return;
+                            return false;
                         }
 
                         var isValidSize = await SLSKDONET.Services.IO.FileVerificationHelper.VerifyFileSizeAsync(finalPath, 10 * 1024);
@@ -622,7 +625,7 @@ public partial class DownloadManager
                             File.Delete(finalPath);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
-                            return;
+                            return false;
                         }
                     }
 
@@ -638,9 +641,10 @@ public partial class DownloadManager
 
                     await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                     if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
-                    return;
+                    return false;
                 }
 
+                ctx.Model.ChosenPeerFallbackMessage = null;
                 ctx.Model.ResolvedFilePath = finalPath;
                 ctx.Progress = 100;
                 ctx.BytesReceived = bestMatch.Size ?? 0;  // Handle nullable size
@@ -711,7 +715,7 @@ public partial class DownloadManager
                                 NotificationType.Information));
                             _auditLogger.Log(ctx.GlobalId,
                                 $"• Duplicate: same audio as {duplicate.FilePath} (kept {finalPath})", isError: false);
-                            return;
+                            return true;
                         }
                     }
                 }
@@ -719,6 +723,7 @@ public partial class DownloadManager
                 await _libraryService.SaveOrUpdateLibraryEntryAsync(libraryEntry);
                 _logger.LogInformation("📚 Added to library: {Artist} - {Title}", ctx.Model.Artist, ctx.Model.Title);
                 _auditLogger.Log(ctx.GlobalId, $"Added to library: {ctx.Model.Artist} - {ctx.Model.Title} | Format: {libraryEntry.Format} | Bitrate: {libraryEntry.Bitrate}kbps");
+                return true;
             }
             catch (Exception renameEx)
             {
@@ -727,10 +732,17 @@ public partial class DownloadManager
                 await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
                     DownloadFailureReason.AtomicRenameFailed);
                 if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
+                return false;
             }
         }
         else
         {
+            if (ctx.IsChosenSourceAttempt)
+            {
+                _auditLogger.Log(ctx.GlobalId, $"Chosen user {bestMatch.Username} did not complete transfer; falling back to network search.", isError: true);
+                return false;
+            }
+
             // A peer-side transfer failure (disconnected, cancelled, network hiccup) went straight
             // to a terminal Failed with zero retry — unlike every other failure path in this file
             // (a search miss gets MaxSearchAttempts in-session retries, a stall blacklists the peer
@@ -762,6 +774,8 @@ public partial class DownloadManager
                     DownloadFailureReason.TransferFailed);
                 if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
             }
+
+            return false;
         }
     }
 
@@ -826,8 +840,7 @@ public partial class DownloadManager
 
         try
         {
-            await DownloadFileAsync(ctx, hedgeMatch, ct);
-            return true;
+            return await DownloadFileAsync(ctx, hedgeMatch, ct);
         }
         catch (Exception ex)
         {

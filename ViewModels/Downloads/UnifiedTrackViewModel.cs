@@ -286,6 +286,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
         // Keep UI visibility state consistent with persisted soft-clear flag.
         IsClearedFromDownloadCenter = Model.IsClearedFromDownloadCenter;
+        if (!string.IsNullOrWhiteSpace(model.ChosenSource?.Username))
+        {
+            PeerName = model.ChosenSource.Username;
+            LastPeerName = model.ChosenSource.Username;
+        }
 
         // Parse Cues
         if (!string.IsNullOrEmpty(Model.CuePointsJson))
@@ -432,6 +437,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(e =>
             {
+                if (!string.IsNullOrWhiteSpace(e.PeerUsername))
+                {
+                    PeerName = e.PeerUsername;
+                    LastPeerName = e.PeerUsername;
+                }
                 RemoteQueuePosition = e.Position;
                 this.RaisePropertyChanged(nameof(StatusText));
             })
@@ -1482,15 +1492,33 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             this.RaisePropertyChanged(nameof(HasShieldSanitized));
         }
         
-        // Capture Peer Name if provided in the event or available from manager
-        if (e.State == PlaylistTrackState.Downloading)
+        // Capture Peer Name across downloading and waiting/queued states
+        if (e.State is PlaylistTrackState.Downloading
+            or PlaylistTrackState.Queued
+            or PlaylistTrackState.WaitingForConnection
+            or PlaylistTrackState.Pending)
         {
-            PeerName = e.PeerName; // Assuming TrackStateChangedEvent now has PeerName
-            if (!string.IsNullOrWhiteSpace(e.PeerName)) LastPeerName = e.PeerName;
+            var effectivePeer = !string.IsNullOrWhiteSpace(e.PeerName)
+                ? e.PeerName
+                : Model.ChosenSource?.Username;
+            if (!string.IsNullOrWhiteSpace(effectivePeer))
+            {
+                PeerName = effectivePeer;
+                LastPeerName = effectivePeer;
+            }
+            else if (e.State != PlaylistTrackState.Queued)
+            {
+                PeerName = null;
+            }
         }
         else
         {
-            PeerName = null; // Clear peer name when not downloading
+            PeerName = null; // Clear peer name when not downloading or waiting on a peer
+        }
+
+        if (e.State == PlaylistTrackState.Searching && !string.IsNullOrWhiteSpace(Model.ChosenPeerFallbackMessage))
+        {
+            this.RaisePropertyChanged(nameof(StatusText));
         }
         
         // Phase 0.5: Populate Search Diagnostics
