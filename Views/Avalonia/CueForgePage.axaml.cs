@@ -106,6 +106,14 @@ public partial class CueForgePage : UserControl
 
     private void ApplyResponsiveLayout()
     {
+        bool compactToolbar = CueForgeResponsiveLayout.UseCompactToolbar(WorkspaceGrid.Bounds.Width);
+        ToolbarBorder.Classes.Set("compact-toolbar", compactToolbar);
+        DropRulesHost.Classes.Set("compact-toolbar", compactToolbar);
+        LayersButton.IsVisible = !compactToolbar;
+        PreparationButton.IsVisible = !compactToolbar;
+        DockToggleButton.IsVisible = !compactToolbar;
+        ToolbarOverflowButton.IsVisible = compactToolbar;
+
         bool tabs = CueForgeResponsiveLayout.UseTabs(WorkspaceGrid.Bounds.Width);
         if (tabs != _usingTabs)
         {
@@ -173,6 +181,18 @@ public partial class CueForgePage : UserControl
         PreparationSplitterRow.Height = open ? new GridLength(6) : new GridLength(0);
         PreparationColumns.IsVisible = open && !_usingTabs;
         PreparationTabs.IsVisible = open && _usingTabs;
+    }
+
+    private void OnOverflowLayersClick(object? sender, RoutedEventArgs e)
+    {
+        PreparationButton.Flyout?.Hide();
+        LayersButton.Flyout?.ShowAt(ToolbarOverflowButton);
+    }
+
+    private void OnOverflowPreparationClick(object? sender, RoutedEventArgs e)
+    {
+        LayersButton.Flyout?.Hide();
+        PreparationButton.Flyout?.ShowAt(ToolbarOverflowButton);
     }
 
     private void OnAnyPointerPressed(object? sender, PointerPressedEventArgs e)

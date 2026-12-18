@@ -34,7 +34,7 @@ public static class TrackListColumnLayout
     /// follows, the search box narrows and the Mix label hides. Unknown width (0) shows the full
     /// toolbar. The More filters button is always shown (vocals filter, vocal scan), so the chip
     /// threshold includes its ~36 px.</summary>
-    public const double TierChipsMinWidth = 916, StatusSegmentMinWidth = 560;
+    public const double TierChipsMinWidth = 916, StatusSegmentMinWidth = 650;
 
     public static (bool TierChips, bool StatusSegment) FitToolbar(double availableWidth) =>
         availableWidth <= 0 ? (true, true) : (availableWidth >= TierChipsMinWidth, availableWidth >= StatusSegmentMinWidth);

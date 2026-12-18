@@ -71,6 +71,116 @@
             <Setter Property="Padding" Value="8,0"/>
             <Setter Property="MinHeight" Value="32"/>
         </Style>
+        <Style Selector="Border#ToolbarBorder">
+            <Setter Property="Padding" Value="16,4"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar">
+            <Setter Property="Padding" Value="10,4"/>
+        </Style>
+        <Style Selector="StackPanel#TransportGroup">
+            <Setter Property="Spacing" Value="4"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar StackPanel#TransportGroup">
+            <Setter Property="Spacing" Value="2"/>
+        </Style>
+        <Style Selector="StackPanel#PlaceGroup">
+            <Setter Property="Spacing" Value="4"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar StackPanel#PlaceGroup">
+            <Setter Property="Spacing" Value="2"/>
+        </Style>
+        <Style Selector="Border#TransportPlaceDivider">
+            <Setter Property="Margin" Value="8,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar Border#TransportPlaceDivider">
+            <Setter Property="Margin" Value="2,0"/>
+        </Style>
+        <Style Selector="Border#PlaceGridDivider">
+            <Setter Property="Margin" Value="8,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar Border#PlaceGridDivider">
+            <Setter Property="Margin" Value="4,0"/>
+        </Style>
+        <Style Selector="StackPanel#BeatJumpGroup">
+            <Setter Property="Margin" Value="8,0,0,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar StackPanel#BeatJumpGroup">
+            <Setter Property="Margin" Value="2,0,0,0"/>
+        </Style>
+        <Style Selector="ComboBox#BeatJumpCombo">
+            <Setter Property="Width" Value="64"/>
+        </Style>
+        <Style Selector="StackPanel#PositionGroup">
+            <Setter Property="Margin" Value="8,0,0,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar StackPanel#PositionGroup">
+            <Setter Property="Margin" Value="2,0,0,0"/>
+        </Style>
+        <Style Selector="TextBlock#BarBeatLabel">
+            <Setter Property="Width" Value="72"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.compact-toolbar TextBlock#BarBeatLabel">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost">
+            <Setter Property="Margin" Value="24,0,24,8"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar">
+            <Setter Property="Margin" Value="12,0,12,8"/>
+        </Style>
+        <Style Selector="Border#DropRulesBorder">
+            <Setter Property="Padding" Value="12,8"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar Border#DropRulesBorder">
+            <Setter Property="Padding" Value="8,6"/>
+        </Style>
+        <Style Selector="StackPanel.drop-cluster">
+            <Setter Property="Margin" Value="0,2,8,2"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar StackPanel.drop-cluster">
+            <Setter Property="Margin" Value="0,2,4,2"/>
+        </Style>
+        <Style Selector="ToggleButton.drop-bar">
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar ToggleButton.drop-bar">
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+        </Style>
+        <Style Selector="ComboBox#DropCountdownModeCombo">
+            <Setter Property="Width" Value="112"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar ComboBox#DropCountdownModeCombo">
+            <Setter Property="Width" Value="84"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
+        <Style Selector="ComboBox#SelectedRuleGenreCombo">
+            <Setter Property="MinWidth" Value="160"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar ComboBox#SelectedRuleGenreCombo">
+            <Setter Property="MinWidth" Value="124"/>
+        </Style>
+        <Style Selector="ComboBox#OutBarsPresetCombo">
+            <Setter Property="MinWidth" Value="92"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar ComboBox#OutBarsPresetCombo">
+            <Setter Property="MinWidth" Value="74"/>
+        </Style>
+        <Style Selector="TextBox#PostDropBarsBox">
+            <Setter Property="Width" Value="96"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar TextBox#PostDropBarsBox">
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="MinWidth" Value="88"/>
+        </Style>
+        <Style Selector="TextBlock#AfterDropLabel">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style Selector="StackPanel#DropRulesHost.compact-toolbar TextBlock#AfterDropLabel">
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="Auto,*">
@@ -233,11 +343,11 @@
         </Border>
 
         <!-- ═══ Toolbar: the one action row ═══ -->
-        <Border Grid.Column="1" Grid.Row="1" Classes="toolbar" Padding="16,4" IsEnabled="{Binding HasTrackLoaded}">
+        <Border x:Name="ToolbarBorder" Grid.Column="1" Grid.Row="1" Classes="toolbar" IsEnabled="{Binding HasTrackLoaded}">
             <!-- Keep controls reachable: groups wrap onto a second row instead of scrolling out of sight. -->
             <WrapPanel Orientation="Horizontal">
                 <!-- Transport -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <StackPanel x:Name="TransportGroup" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Classes="icon" Command="{Binding PreviousCueCommand}" ToolTip.Tip="Previous cue (Up)">
                         <PathIcon Data="{StaticResource icon_skip_previous}" Width="16" Height="16"/>
                     </Button>
@@ -253,12 +363,12 @@
                     <Button Classes="secondary small" Content="Cue" Command="{Binding CueButtonCommand}"
                             ToolTip.Tip="CDJ cue (C): while playing, return to the cue point and stop; while stopped, set the cue point at the playhead"/>
                     <!-- Beat jump: check that [IN -16] + 16 bars lands on the drop without listening through the build -->
-                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <StackPanel x:Name="BeatJumpGroup" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Classes="icon small" Command="{Binding BeatJumpCommand}" ToolTip.Tip="Beat jump back ([)">
                             <Button.CommandParameter><x:Int32>-1</x:Int32></Button.CommandParameter>
                             <PathIcon Data="{StaticResource icon_chevron_left}" Width="12" Height="12"/>
                         </Button>
-                        <ComboBox Classes="small" Width="64" ItemsSource="{x:Static vm:CueForgeViewModel.BeatJumpSizes}"
+                        <ComboBox x:Name="BeatJumpCombo" Classes="small" ItemsSource="{x:Static vm:CueForgeViewModel.BeatJumpSizes}"
                                   SelectedItem="{Binding BeatJumpBars}" ToolTip.Tip="Beat jump size (bars)">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="x:Int32">
@@ -271,9 +381,9 @@
                             <PathIcon Data="{StaticResource icon_chevron_right}" Width="12" Height="12"/>
                         </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <StackPanel x:Name="PositionGroup" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                         <TextBlock Classes="mono" Text="{Binding CurrentPlayPositionDisplay}" VerticalAlignment="Center"/>
-                        <TextBlock Classes="caption" Text="{Binding CurrentBarBeatDisplay}" VerticalAlignment="Center" Width="72" Margin="8,0,0,0"/>
+                        <TextBlock x:Name="BarBeatLabel" Classes="caption" Text="{Binding CurrentBarBeatDisplay}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsInVocalRegion}"
                                 ToolTip.Tip="Vocals at the playhead: avoid starting a mix here">
@@ -282,10 +392,10 @@
                     </StackPanel>
                 </StackPanel>
 
-                <Border Grid.Column="1" Classes="divider vertical" Height="20" Margin="8,0"/>
+                <Border x:Name="TransportPlaceDivider" Grid.Column="1" Classes="divider vertical" Height="20"/>
 
                 <!-- Place -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <StackPanel x:Name="PlaceGroup" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Classes="ghost small" Command="{Binding Session.AddCueAtPlayheadCommand}"
                             ToolTip.Tip="Add a cue at the playhead, snapped when Snap is on (A). Takes the next free pad.">
                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -311,7 +421,7 @@
                     </Button>
                 </StackPanel>
 
-                <Border Grid.Column="3" Classes="divider vertical" Height="20" Margin="8,0"/>
+                <Border x:Name="PlaceGridDivider" Grid.Column="3" Classes="divider vertical" Height="20"/>
 
                 <!-- Grid + view -->
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -485,7 +595,20 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
-                    <ToggleButton Classes="chip" Content="Dock" IsChecked="{Binding IsPreparationDockOpen}" ToolTip.Tip="Show or hide the cue preparation panels"/>
+                    <ToggleButton x:Name="DockToggleButton" Classes="chip" Content="Dock" IsChecked="{Binding IsPreparationDockOpen}" ToolTip.Tip="Show or hide the cue preparation panels"/>
+                    <Button x:Name="ToolbarOverflowButton" Classes="ghost small" IsVisible="False"
+                            ToolTip.Tip="Layers, preparation and dock"
+                            AutomationProperties.Name="More cue tools">
+                        <PathIcon Data="{StaticResource cf_more}" Width="14" Height="14"/>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Layers…" Click="OnOverflowLayersClick"/>
+                                <MenuItem Header="Preparation…" Click="OnOverflowPreparationClick"/>
+                                <Separator/>
+                                <MenuItem Header="Show preparation dock" ToggleType="CheckBox" IsChecked="{Binding IsPreparationDockOpen, Mode=TwoWay}"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </WrapPanel>
         </Border>
@@ -715,87 +838,93 @@
                 </Grid>
             </Border>
 
-            <StackPanel Grid.Row="3" Margin="24,0,24,8" Spacing="8">
+            <StackPanel x:Name="DropRulesHost" Grid.Row="3" Spacing="8">
                 <!-- Always-visible Auto-Cue & Drop Countdown Rules bar right below the waveform -->
-                <Border Padding="12,8" Classes="inset">
+                <Border x:Name="DropRulesBorder" Classes="inset">
                     <StackPanel Spacing="4">
                         <WrapPanel Orientation="Horizontal">
-                            <TextBlock Classes="section" Text="DROP RULES" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox Classes="small" Width="112" Margin="0,0,8,0"
-                                      ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}"
-                                      SelectedItem="{Binding Session.DropCountdownMode}"
-                                      ToolTip.Tip="Which cues go around a drop. Auto: every genre has its own rule. The others use one rule for every genre."/>
-                            <ComboBox Classes="small" MinWidth="160" Margin="0,0,8,0"
-                                      ItemsSource="{Binding Session.RuleGenreOptions}"
-                                      SelectedItem="{Binding Session.SelectedRuleGenre}"
-                                      IsVisible="{Binding Session.IsGenreRule}"
-                                      ToolTip.Tip="Whose rule to use and change. &quot;Track&quot; follows each track's genre; pick a genre to use its rule for every track in the set you're cueing."/>
-                            <ToggleButton Classes="chip small" Content="−64" Margin="0,0,4,0"
-                                          IsChecked="{Binding Session.HasBar64, Mode=OneWay}"
-                                          Command="{Binding Session.ToggleCountdownBarCommand}"
-                                          ToolTip.Tip="Toggle a countdown cue 64 bars before each drop">
-                                <ToggleButton.CommandParameter><x:Int32>64</x:Int32></ToggleButton.CommandParameter>
-                            </ToggleButton>
-                            <ToggleButton Classes="chip small" Content="−32" Margin="0,0,4,0"
-                                          IsChecked="{Binding Session.HasBar32, Mode=OneWay}"
-                                          Command="{Binding Session.ToggleCountdownBarCommand}"
-                                          ToolTip.Tip="Toggle a countdown cue 32 bars before each drop">
-                                <ToggleButton.CommandParameter><x:Int32>32</x:Int32></ToggleButton.CommandParameter>
-                            </ToggleButton>
-                            <ToggleButton Classes="chip small" Content="−16" Margin="0,0,4,0"
-                                          IsChecked="{Binding Session.HasBar16, Mode=OneWay}"
-                                          Command="{Binding Session.ToggleCountdownBarCommand}"
-                                          ToolTip.Tip="Toggle a countdown cue 16 bars before each drop">
-                                <ToggleButton.CommandParameter><x:Int32>16</x:Int32></ToggleButton.CommandParameter>
-                            </ToggleButton>
-                            <ToggleButton Classes="chip small" Content="−8" Margin="0,0,4,0"
-                                          IsChecked="{Binding Session.HasBar8, Mode=OneWay}"
-                                          Command="{Binding Session.ToggleCountdownBarCommand}"
-                                          ToolTip.Tip="Toggle a countdown cue 8 bars before each drop">
-                                <ToggleButton.CommandParameter><x:Int32>8</x:Int32></ToggleButton.CommandParameter>
-                            </ToggleButton>
-                            <ToggleButton Classes="chip small" Content="−4" Margin="0,0,8,0"
-                                          IsChecked="{Binding Session.HasBar4, Mode=OneWay}"
-                                          Command="{Binding Session.ToggleCountdownBarCommand}"
-                                          ToolTip.Tip="Toggle a countdown cue 4 bars before each drop">
-                                <ToggleButton.CommandParameter><x:Int32>4</x:Int32></ToggleButton.CommandParameter>
-                            </ToggleButton>
-                            <TextBox Classes="small" Width="116" Margin="0,0,8,0"
-                                     Text="{Binding Session.CustomCountdownBars}"
-                                     IsVisible="{Binding Session.IsCustomTemplate}"
-                                     Watermark="e.g. 32,16,8"
-                                     ToolTip.Tip="Or type any custom bar offsets before each drop (comma-separated)."/>
-                            <Button Classes="ghost small" Content="Reset" Margin="0,0,4,0"
-                                    Command="{Binding Session.ResetGenreRuleCommand}" IsVisible="{Binding Session.HasOwnGenreRule}"
-                                    ToolTip.Tip="Back to the built-in rule for this genre"/>
-                            <Border Classes="divider vertical" Height="16" Margin="4,0,8,0"/>
-                            <TextBlock Classes="section" Text="AFTER DROP" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox Classes="small" MinWidth="92" Margin="0,0,4,0"
-                                      ItemsSource="{x:Static vm:CueEditorSession.OutBarsPresets}"
-                                      SelectedItem="{Binding Session.SelectedOutBarsPreset}"
-                                      ToolTip.Tip="Bars after the last drop where [OUT] is placed (default +32 bars)."/>
-                            <TextBox Classes="small" Width="56" Margin="0,0,4,0"
-                                     Text="{Binding Session.CustomOutBars}"
-                                     IsVisible="{Binding Session.IsCustomOutBars}"
-                                     Watermark="bars"
-                                     ToolTip.Tip="Custom number of bars after the last drop for [OUT] (4–128)."/>
-                            <TextBox Classes="small" Width="96" Margin="0,0,8,0"
-                                     Text="{Binding Session.PostDropBars}"
-                                     Watermark="e.g. 16, 32"
-                                     ToolTip.Tip="Optional comma-separated bar offsets after each drop placed as memory cues (e.g. 16,32 → [D1 +16], [D1 +32]). Leave empty for none."/>
-                            <Border Classes="divider vertical" Height="16" Margin="4,0,8,0"/>
-                            <Button Classes="secondary small" Margin="0,0,4,0"
-                                    Command="{Binding AutoGenerateCuesCommand}"
-                                    ToolTip.Tip="Find the drops and place the cues around them by these rules. Your own cues are kept; Ctrl+Z undoes. Detection profiles are under Preparation.">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <PathIcon Data="{StaticResource sparkles_regular}" Width="12" Height="12"/>
-                                    <TextBlock Text="Generate" IsVisible="{Binding !IsGenerating}"/>
-                                    <TextBlock Text="Generating…" IsVisible="{Binding IsGenerating}"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="ghost small" Content="Clear"
-                                    Command="{Binding ClearCuesCommand}"
-                                    ToolTip.Tip="Clear all cues and reset the waveform view (Ctrl+Z undoes)."/>
+                            <StackPanel Classes="drop-cluster" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Classes="section" Text="DROP RULES" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ComboBox x:Name="DropCountdownModeCombo" Classes="small"
+                                          ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}"
+                                          SelectedItem="{Binding Session.DropCountdownMode}"
+                                          ToolTip.Tip="Which cues go around a drop. Auto: every genre has its own rule. The others use one rule for every genre."/>
+                                <ComboBox x:Name="SelectedRuleGenreCombo" Classes="small"
+                                          ItemsSource="{Binding Session.RuleGenreOptions}"
+                                          SelectedItem="{Binding Session.SelectedRuleGenre}"
+                                          IsVisible="{Binding Session.IsGenreRule}"
+                                          ToolTip.Tip="Whose rule to use and change. &quot;Track&quot; follows each track's genre; pick a genre to use its rule for every track in the set you're cueing."/>
+                            </StackPanel>
+                            <StackPanel Classes="drop-cluster" Orientation="Horizontal" VerticalAlignment="Center">
+                                <ToggleButton Classes="chip small drop-bar" Content="−64"
+                                              IsChecked="{Binding Session.HasBar64, Mode=OneWay}"
+                                              Command="{Binding Session.ToggleCountdownBarCommand}"
+                                              ToolTip.Tip="Toggle a countdown cue 64 bars before each drop">
+                                    <ToggleButton.CommandParameter><x:Int32>64</x:Int32></ToggleButton.CommandParameter>
+                                </ToggleButton>
+                                <ToggleButton Classes="chip small drop-bar" Content="−32"
+                                              IsChecked="{Binding Session.HasBar32, Mode=OneWay}"
+                                              Command="{Binding Session.ToggleCountdownBarCommand}"
+                                              ToolTip.Tip="Toggle a countdown cue 32 bars before each drop">
+                                    <ToggleButton.CommandParameter><x:Int32>32</x:Int32></ToggleButton.CommandParameter>
+                                </ToggleButton>
+                                <ToggleButton Classes="chip small drop-bar" Content="−16"
+                                              IsChecked="{Binding Session.HasBar16, Mode=OneWay}"
+                                              Command="{Binding Session.ToggleCountdownBarCommand}"
+                                              ToolTip.Tip="Toggle a countdown cue 16 bars before each drop">
+                                    <ToggleButton.CommandParameter><x:Int32>16</x:Int32></ToggleButton.CommandParameter>
+                                </ToggleButton>
+                                <ToggleButton Classes="chip small drop-bar" Content="−8"
+                                              IsChecked="{Binding Session.HasBar8, Mode=OneWay}"
+                                              Command="{Binding Session.ToggleCountdownBarCommand}"
+                                              ToolTip.Tip="Toggle a countdown cue 8 bars before each drop">
+                                    <ToggleButton.CommandParameter><x:Int32>8</x:Int32></ToggleButton.CommandParameter>
+                                </ToggleButton>
+                                <ToggleButton Classes="chip small drop-bar" Content="−4"
+                                              IsChecked="{Binding Session.HasBar4, Mode=OneWay}"
+                                              Command="{Binding Session.ToggleCountdownBarCommand}"
+                                              ToolTip.Tip="Toggle a countdown cue 4 bars before each drop">
+                                    <ToggleButton.CommandParameter><x:Int32>4</x:Int32></ToggleButton.CommandParameter>
+                                </ToggleButton>
+                                <TextBox Classes="small" Width="116" Margin="4,0,0,0"
+                                         Text="{Binding Session.CustomCountdownBars}"
+                                         IsVisible="{Binding Session.IsCustomTemplate}"
+                                         Watermark="e.g. 32,16,8"
+                                         ToolTip.Tip="Or type any custom bar offsets before each drop (comma-separated)."/>
+                                <Button Classes="ghost small" Content="Reset" Margin="4,0,0,0"
+                                        Command="{Binding Session.ResetGenreRuleCommand}" IsVisible="{Binding Session.HasOwnGenreRule}"
+                                        ToolTip.Tip="Back to the built-in rule for this genre"/>
+                            </StackPanel>
+                            <StackPanel Classes="drop-cluster" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="AfterDropLabel" Classes="section" Text="AFTER DROP" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="OutBarsPresetCombo" Classes="small" Margin="0,0,4,0"
+                                          ItemsSource="{x:Static vm:CueEditorSession.OutBarsPresets}"
+                                          SelectedItem="{Binding Session.SelectedOutBarsPreset}"
+                                          ToolTip.Tip="Bars after the last drop where [OUT] is placed (default +32 bars)."/>
+                                <TextBox Classes="small" Width="56" Margin="0,0,4,0"
+                                         Text="{Binding Session.CustomOutBars}"
+                                         IsVisible="{Binding Session.IsCustomOutBars}"
+                                         Watermark="bars"
+                                         ToolTip.Tip="Custom number of bars after the last drop for [OUT] (4–128)."/>
+                                <TextBox x:Name="PostDropBarsBox" Classes="small"
+                                         Text="{Binding Session.PostDropBars}"
+                                         Watermark="e.g. 16, 32"
+                                         ToolTip.Tip="Optional comma-separated bar offsets after each drop placed as memory cues (e.g. 16,32 → [D1 +16], [D1 +32]). Leave empty for none."/>
+                            </StackPanel>
+                            <StackPanel Classes="drop-cluster" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,2">
+                                <Button Classes="secondary small" Margin="0,0,4,0"
+                                        Command="{Binding AutoGenerateCuesCommand}"
+                                        ToolTip.Tip="Find the drops and place the cues around them by these rules. Your own cues are kept; Ctrl+Z undoes. Detection profiles are under Preparation.">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <PathIcon Data="{StaticResource sparkles_regular}" Width="12" Height="12"/>
+                                        <TextBlock Text="Generate" IsVisible="{Binding !IsGenerating}"/>
+                                        <TextBlock Text="Generating…" IsVisible="{Binding IsGenerating}"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="ghost small" Content="Clear"
+                                        Command="{Binding ClearCuesCommand}"
+                                        ToolTip.Tip="Clear all cues and reset the waveform view (Ctrl+Z undoes)."/>
+                            </StackPanel>
                         </WrapPanel>
                         <TextBlock Classes="caption muted" Text="{Binding Session.DropRulesSummary}"/>
                     </StackPanel>

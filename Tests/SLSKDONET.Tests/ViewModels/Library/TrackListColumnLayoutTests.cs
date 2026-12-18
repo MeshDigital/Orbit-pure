@@ -116,4 +116,41 @@ public class TrackListColumnLayoutTests
         Assert.Equal(SLSKDONET.ViewModels.LibraryViewModel.NavPanelAbsoluteMaxWidth, SLSKDONET.ViewModels.LibraryViewModel.FitNavPanelMaxWidth(4000));
         Assert.Equal(SLSKDONET.ViewModels.LibraryViewModel.NavPanelAbsoluteMaxWidth, SLSKDONET.ViewModels.LibraryViewModel.FitNavPanelMaxWidth(0));
     }
+
+    [Fact]
+    public void LibraryAutoNavCollapse_CollapsesWhenNarrow_RestoresWhenWide_AndRespectsManualChoice()
+    {
+        // Wide initially -> narrow auto-collapses without marking user-expanded.
+        var (c1, a1, u1) = SLSKDONET.ViewModels.LibraryViewModel.ResolveAutoNavCollapse(696, false, false, false);
+        Assert.True(c1);
+        Assert.True(a1);
+        Assert.False(u1);
+
+        // Restores once page passes hysteresis restore threshold (>= 770).
+        var (c2, a2, _) = SLSKDONET.ViewModels.LibraryViewModel.ResolveAutoNavCollapse(816, c1, a1, u1);
+        Assert.False(c2);
+        Assert.False(a2);
+
+        // User already manually collapsed at wide width -> stays collapsed even after widening.
+        var (c3, a3, _) = SLSKDONET.ViewModels.LibraryViewModel.ResolveAutoNavCollapse(816, true, false, false);
+        Assert.True(c3);
+        Assert.False(a3);
+
+        // User manually expanded while narrow -> stays expanded while narrow.
+        var (c4, a4, u4) = SLSKDONET.ViewModels.LibraryViewModel.ResolveAutoNavCollapse(696, false, false, true);
+        Assert.False(c4);
+        Assert.False(a4);
+        Assert.True(u4);
+    }
+
+    [Theory]
+    [InlineData(447, true)]
+    [InlineData(519, true)]
+    [InlineData(520, false)]
+    [InlineData(632, false)]
+    [InlineData(0, false)]
+    public void SelectionBar_CompactsOnlyBelowThreshold(double paneWidth, bool expectedCompact)
+    {
+        Assert.Equal(expectedCompact, SLSKDONET.ViewModels.LibraryViewModel.ShouldUseCompactSelectionBar(paneWidth));
+    }
 }

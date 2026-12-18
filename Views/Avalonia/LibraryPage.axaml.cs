@@ -58,6 +58,11 @@ public partial class LibraryPage : UserControl
         (DataContext as LibraryViewModel)?.OnLibraryPageResized(e.NewSize.Width);
     }
 
+    private void OnTrackListPaneSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        (DataContext as LibraryViewModel)?.OnTrackListPaneResized(e.NewSize.Width);
+    }
+
     /// <summary>Below this width the playlist header drops its action labels (icon buttons with
     /// tooltips remain), so the title and counts keep room to trim instead of being overlapped.</summary>
     internal const double NarrowPlaylistHeaderWidth = 560;
