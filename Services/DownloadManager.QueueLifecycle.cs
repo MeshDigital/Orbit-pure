@@ -664,6 +664,10 @@ public partial class DownloadManager
             var queuedHash = string.IsNullOrWhiteSpace(ctx.Model.TrackUniqueHash)
                 ? ctx.GlobalId
                 : ctx.Model.TrackUniqueHash;
+            if (string.IsNullOrWhiteSpace(ctx.Model.TrackUniqueHash))
+            {
+                ctx.Model.TrackUniqueHash = queuedHash;
+            }
 
             await LogIngestionLifecycleAsync(
                 ctx.Model.PlaylistId,
@@ -683,6 +687,7 @@ public partial class DownloadManager
                 ctx.Model.ResolvedFilePath,
                 DateTime.UtcNow));
 
+            var shouldRequestAnalysis = false;
             if (ctx.Model.AvailabilityState == TrackAvailabilityState.Ghost ||
                 ctx.Model.AvailabilityState == TrackAvailabilityState.QueuedForDownload ||
                 ctx.Model.AvailabilityState == TrackAvailabilityState.Downloading)
@@ -708,21 +713,29 @@ public partial class DownloadManager
                     _logger.LogWarning(ex, "Failed to update AvailabilityState to LocalUnanalyzed in DB for {Id}", ctx.Model.Id);
                 }
 
+                shouldRequestAnalysis = true;
+            }
+
+            // Index into LibraryEntries before requesting analysis so single downloads (not in PlaylistTracks)
+            // exist in the library when AnalysisQueueService and AnalysisPageViewModel look them up (#843).
+            await _libraryService.AddTrackToLibraryIndexAsync(ctx.Model, ctx.Model.ResolvedFilePath);
+
+            if (shouldRequestAnalysis)
+            {
                 // Settings → Library / setup wizard: "Analyse new downloads automatically".
                 if (_config.AnalyzeNewDownloads)
                 {
                     _eventBus.Publish(new TrackAnalysisRequestedEvent(
                         queuedHash,
                         AnalysisTier.Tier1,
-                        IsHighPriority: true));
+                        IsHighPriority: true,
+                        FilePath: ctx.Model.ResolvedFilePath));
                 }
                 else
                 {
                     _logger.LogDebug("Auto-analysis of new downloads is off; {Track} stays unanalysed until queued manually", ctx.Model.Title);
                 }
             }
-
-            await _libraryService.AddTrackToLibraryIndexAsync(ctx.Model, ctx.Model.ResolvedFilePath);
 
             // Phase 6: Reciprocal Sharing Growth
             // As new downloads land in the library/download folders, refresh the outgoing share count

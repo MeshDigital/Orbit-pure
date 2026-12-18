@@ -41,14 +41,18 @@ public class AnalysisQueueService : IDisposable
     private readonly AudioCorruptionScannerService? _corruptionScanner;
     private readonly AppConfig? _config;
     private readonly IDisposable _requestSubscription;
+    private readonly IDisposable? _ingestionCompletedSubscription;
     private readonly SemaphoreSlim _parallelismGate;
     private readonly SemaphoreSlim _dispatchSignal = new(0);
     private readonly CancellationTokenSource _dispatchCts = new();
     private readonly Task _dispatchLoopTask;
     private readonly ConcurrentDictionary<string, byte> _activeTrackHashes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _scheduledTrackHashes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<string?>> _pendingIndexWaiters = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<TrackAnalysisRequestedEvent> _highPriorityQueue = new();
     private readonly ConcurrentQueue<TrackAnalysisRequestedEvent> _normalPriorityQueue = new();
+
+    internal TimeSpan IndexRetryTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
     private bool _isStealthMode;
     private int _queuedCount;
@@ -97,6 +101,10 @@ public class AnalysisQueueService : IDisposable
             .GetEvent<TrackAnalysisRequestedEvent>()
             .Subscribe(OnAnalysisRequested);
 
+        _ingestionCompletedSubscription = _eventBus
+            .GetEvent<FileIngestionCompletedEvent>()
+            ?.Subscribe(OnFileIngestionCompleted);
+
         _dispatchLoopTask = Task.Run(() => RunDispatchLoopAsync(_dispatchCts.Token));
 
         _logger.LogInformation(
@@ -130,6 +138,15 @@ public class AnalysisQueueService : IDisposable
         _logger.LogInformation("Analysis queue performance mode set to: {Mode}", mode);
 
         PublishStatus(mode);
+    }
+
+    private void OnFileIngestionCompleted(FileIngestionCompletedEvent evt)
+    {
+        if (!string.IsNullOrWhiteSpace(evt.TrackUniqueHash) &&
+            _pendingIndexWaiters.TryRemove(evt.TrackUniqueHash, out var waiter))
+        {
+            waiter.TrySetResult(evt.FilePath);
+        }
     }
 
     private void OnAnalysisRequested(TrackAnalysisRequestedEvent evt)
@@ -262,24 +279,7 @@ public class AnalysisQueueService : IDisposable
                 await Task.Delay(StealthModeThrottleDelay).ConfigureAwait(false);
             }
 
-            await using var db = await _dbFactory.CreateDbContextAsync().ConfigureAwait(false);
-
-            var filePath = await db.PlaylistTracks
-                .AsNoTracking()
-                .Where(t => t.TrackUniqueHash == evt.TrackGlobalId)
-                .Select(t => t.ResolvedFilePath)
-                .FirstOrDefaultAsync()
-                .ConfigureAwait(false);
-
-            if (string.IsNullOrWhiteSpace(filePath))
-            {
-                filePath = await db.LibraryEntries
-                    .AsNoTracking()
-                    .Where(t => t.UniqueHash == evt.TrackGlobalId)
-                    .Select(t => t.FilePath)
-                    .FirstOrDefaultAsync()
-                    .ConfigureAwait(false);
-            }
+            var filePath = await ResolveTrackFilePathWithRetryAsync(evt.TrackGlobalId, evt.FilePath).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
@@ -294,6 +294,11 @@ public class AnalysisQueueService : IDisposable
                 PublishProgress(evt.TrackGlobalId, "File not found", 100);
                 _eventBus.Publish(new TrackAnalysisFailedEvent(evt.TrackGlobalId, message));
                 _eventBus.Publish(new TrackAnalysisCompletedEvent(evt.TrackGlobalId, false, message));
+                _eventBus.Publish(new ToastRequestedEvent(
+                    "Analysis skipped — file not found",
+                    "Could not find the audio file to analyse. Check that the track is still in your library.",
+                    Views.NotificationType.Warning,
+                    TimeSpan.FromSeconds(6)));
                 completedOrFailed = true;
                 return;
             }
@@ -431,6 +436,71 @@ public class AnalysisQueueService : IDisposable
     }
 
     /// <summary>Remembers the integrity check, so the Analysis page can list damaged files without a separate scan.</summary>
+    private async Task<string?> ResolveTrackFilePathWithRetryAsync(string trackHash, string? fallbackPath)
+    {
+        var resolved = await ResolveTrackFilePathAsync(trackHash, fallbackPath).ConfigureAwait(false);
+        if (resolved != null) return resolved;
+
+        var waiter = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingIndexWaiters[trackHash] = waiter;
+        try
+        {
+            // Re-check after registering the waiter so an ingestion event that landed right before
+            // registration cannot leave us waiting until IndexRetryTimeout.
+            resolved = await ResolveTrackFilePathAsync(trackHash, fallbackPath).ConfigureAwait(false);
+            if (resolved != null) return resolved;
+
+            string? ingestedPath = null;
+            try
+            {
+                ingestedPath = await waiter.Task.WaitAsync(IndexRetryTimeout, _dispatchCts.Token).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // intentional: retry window elapsed without FileIngestionCompletedEvent; proceed to one final DB check below.
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+
+            return await ResolveTrackFilePathAsync(trackHash, ingestedPath ?? fallbackPath).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pendingIndexWaiters.TryRemove(trackHash, out _);
+        }
+    }
+
+    private async Task<string?> ResolveTrackFilePathAsync(string trackHash, string? fallbackPath)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync().ConfigureAwait(false);
+
+        var filePath = await db.PlaylistTracks
+            .AsNoTracking()
+            .Where(t => t.TrackUniqueHash == trackHash)
+            .Select(t => t.ResolvedFilePath)
+            .FirstOrDefaultAsync()
+            .ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+            return filePath;
+
+        filePath = await db.LibraryEntries
+            .AsNoTracking()
+            .Where(t => t.UniqueHash == trackHash)
+            .Select(t => t.FilePath)
+            .FirstOrDefaultAsync()
+            .ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+            return filePath;
+
+        return !string.IsNullOrWhiteSpace(fallbackPath) && File.Exists(fallbackPath)
+            ? fallbackPath
+            : null;
+    }
+
     private Task SaveFileStatusAsync(string trackGlobalId, Data.Entities.CorruptionStatus status, string? details) =>
         status == Data.Entities.CorruptionStatus.Unknown
             ? Task.CompletedTask
@@ -534,6 +604,12 @@ public class AnalysisQueueService : IDisposable
     public void Dispose()
     {
         _requestSubscription.Dispose();
+        _ingestionCompletedSubscription?.Dispose();
+        foreach (var pair in _pendingIndexWaiters)
+        {
+            if (_pendingIndexWaiters.TryRemove(pair.Key, out var waiter))
+                waiter.TrySetCanceled();
+        }
         _dispatchCts.Cancel();
         try
         {

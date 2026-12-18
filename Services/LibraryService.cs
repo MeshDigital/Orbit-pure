@@ -399,7 +399,7 @@ public partial class LibraryService : ILibraryService
 
             var entry = new LibraryEntry
             {
-                UniqueHash = track.TrackUniqueHash,
+                UniqueHash = hash,
                 Artist = track.Artist,
                 Title = track.Title,
                 Album = track.Album,
