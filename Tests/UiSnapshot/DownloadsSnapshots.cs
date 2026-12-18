@@ -202,7 +202,7 @@ static class DownloadsSnapshots
 
     internal static string Cover(string path, Color color)
     {
-        var bmp = new RenderTargetBitmap(new PixelSize(300, 300));
+        using var bmp = new RenderTargetBitmap(new PixelSize(300, 300));
         using (var ctx = bmp.CreateDrawingContext())
         {
             ctx.FillRectangle(new SolidColorBrush(color), new Rect(0, 0, 300, 300));
