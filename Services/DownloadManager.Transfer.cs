@@ -78,27 +78,7 @@ public partial class DownloadManager
         ctx.StallCount = 0;
         ctx.CurrentSpeed = 0;
 
-        // Phase 2.5: Use PathProviderService for consistent folder structure
-        // Create a temporary track object to combine DB (enriched) metadata with search result (technical) info
-        var namingTrack = new Track
-        {
-            Artist = ctx.Model.Artist,
-            Title = ctx.Model.Title,
-            Album = ctx.Model.Album,
-            Bitrate = bestMatch.Bitrate,
-            BPM = ctx.Model.BPM,
-            MusicalKey = ctx.Model.MusicalKey,
-            Energy = ctx.Model.Energy,
-            Filename = bestMatch.Filename, // For {filename} variable
-            Username = bestMatch.Username, // For {user} variable
-            Length = ctx.Model.CanonicalDuration // For {length} variable
-        };
-        var templatePath = _pathProvider.GetTrackPath(namingTrack);
-        // LF3 (#345): Inbox mode lands the verified download in Inbox/ for review instead of the
-        // template path; "File to library" re-files it later via the single move path (LF2).
-        var finalPath = _config.DownloadCommitMode == "Inbox"
-            ? Path.Combine(DownloadDirectory ?? "Downloads", "Inbox", Path.GetFileName(templatePath))
-            : templatePath;
+        var finalPath = ResolveFinalPath(ctx, bestMatch);
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
         ctx.Model.ResolvedFilePath = finalPath; // Set early so UI can probe the path (will look for .part)
 
@@ -578,6 +558,8 @@ public partial class DownloadManager
 
                     _logger.LogInformation("Atomic move complete: {Part} â†’ {Final}",
                         Path.GetFileName(partPath), Path.GetFileName(finalPath));
+
+                    finalPath = await AdoptEmbeddedNamesAsync(ctx, bestMatch, finalPath);
                 }
 
                 _eventBus.Publish(new Events.TrackDetailedStatusEvent(
@@ -943,6 +925,87 @@ public partial class DownloadManager
                       (e.Error.Contains("Timeout", StringComparison.OrdinalIgnoreCase) ||
                        e.Error.Contains("stalled", StringComparison.OrdinalIgnoreCase));
         _peerReliability.RecordDownloadFailed(e.Username, stalled: isStall);
+    }
+
+    /// <summary>
+    /// Where a download is filed: the naming template applied to the track's names and the chosen
+    /// file (Phase 2.5), or Inbox/ in Inbox mode (LF3, #345).
+    /// </summary>
+    private string ResolveFinalPath(DownloadContext ctx, Track bestMatch)
+    {
+        var namingTrack = new Track
+        {
+            Artist = ctx.Model.Artist,
+            Title = ctx.Model.Title,
+            Album = ctx.Model.Album,
+            Bitrate = bestMatch.Bitrate,
+            BPM = ctx.Model.BPM,
+            MusicalKey = ctx.Model.MusicalKey,
+            Energy = ctx.Model.Energy,
+            Filename = bestMatch.Filename, // For {filename} variable
+            Username = bestMatch.Username, // For {user} variable
+            Length = ctx.Model.CanonicalDuration // For {length} variable
+        };
+        var templatePath = _pathProvider.GetTrackPath(namingTrack);
+        return _config.DownloadCommitMode == "Inbox"
+            ? Path.Combine(DownloadDirectory ?? "Downloads", "Inbox", Path.GetFileName(templatePath))
+            : templatePath;
+    }
+
+    /// <summary>
+    /// #861: a file picked from Search was named from the peer's folders and filename, which are a
+    /// guess. When the downloaded file has its own artist and title tags, those name the track and
+    /// the file is moved to the path the template gives for them. Without readable tags, or when the
+    /// new path is taken, the file stays where it is under the guessed names.
+    /// </summary>
+    private async Task<string> AdoptEmbeddedNamesAsync(DownloadContext ctx, Track bestMatch, string path)
+    {
+        if (!ctx.Model.NamesFromFilePath)
+            return path;
+
+        SLSKDONET.Services.Audio.AudioFileFacts facts;
+        try
+        {
+            facts = SLSKDONET.Services.Audio.AudioTagReader.Read(path);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogInformation(ex, "No readable tags in {File}; keeping the names from the search result", Path.GetFileName(path));
+            return path;
+        }
+
+        var artist = facts.Artist?.Trim();
+        var title = facts.Title?.Trim();
+        if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(title))
+            return path;
+
+        var album = string.IsNullOrWhiteSpace(facts.Album) ? ctx.Model.Album : facts.Album.Trim();
+        if (artist == ctx.Model.Artist && title == ctx.Model.Title && album == ctx.Model.Album)
+            return path;
+
+        _logger.LogInformation("Naming {Guess} by its tags: {Artist} - {Title}", $"{ctx.Model.Artist} - {ctx.Model.Title}", artist, title);
+        ctx.Model.Artist = artist;
+        ctx.Model.Title = title;
+        ctx.Model.Album = album;
+
+        var newPath = ResolveFinalPath(ctx, bestMatch);
+        if (string.Equals(newPath, path, StringComparison.OrdinalIgnoreCase))
+            return path;
+        if (File.Exists(newPath))
+        {
+            _logger.LogWarning("Keeping {File}: {Taken} already exists", Path.GetFileName(path), newPath);
+            return path;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
+        if (!await _fileWriteService.MoveAtomicAsync(path, newPath))
+        {
+            _logger.LogWarning("Could not rename {File} to {NewFile}; it keeps its first name", path, newPath);
+            return path;
+        }
+
+        ctx.Model.ResolvedFilePath = newPath;
+        return newPath;
     }
 
 }

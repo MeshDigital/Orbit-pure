@@ -342,6 +342,12 @@ public class PlaylistTrack
     /// </summary>
     public string? ChosenPeerFallbackMessage { get; set; }
 
+    /// <summary>
+    /// Artist and title were read from a search result's remote path, not from a playlist, so the
+    /// downloaded file's own tags name it better and it is filed under those (#861). Not persisted.
+    /// </summary>
+    public bool NamesFromFilePath { get; set; }
+
     public double Duration => (CanonicalDuration ?? 0) / 1000.0;
 }
 
