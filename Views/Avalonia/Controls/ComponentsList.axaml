@@ -9,7 +9,7 @@
     <UserControl.Resources>
         <DataTemplate x:Key="ComponentRow" x:DataType="comp:ComponentRowViewModel">
             <Grid Classes="row" ColumnDefinitions="*,Auto">
-                <StackPanel Classes="label" Spacing="4">
+                <StackPanel Classes="label" Spacing="4" Margin="0,0,12,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Ellipse Classes="status-dot" VerticalAlignment="Center"
                                  Classes.success="{Binding IsReady}"
@@ -20,19 +20,20 @@
                         <TextBlock Classes="caption mono" Text="{Binding SizeText}" VerticalAlignment="Center"
                                    IsVisible="{Binding !IsReady}"/>
                     </StackPanel>
-                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Purpose}"/>
-                    <TextBlock Classes="caption" TextWrapping="Wrap">
-                        <Run Text="Used for: "/><Run Text="{Binding Unlocks}"/>
-                    </TextBlock>
-                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Estimate}" IsVisible="{Binding HasEstimate}"/>
-                    <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Source}"/>
+                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Summary}"/>
+                    <StackPanel Spacing="2" Margin="0,4,0,0" IsVisible="{Binding IsDetailsExpanded}">
+                        <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Purpose}"/>
+                        <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Estimate}" IsVisible="{Binding HasEstimate}"/>
+                        <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Source}"/>
+                        <TextBlock Classes="caption mono muted" TextWrapping="Wrap" Text="{Binding ChecksumSummary}" IsVisible="{Binding HasChecksums}"/>
+                    </StackPanel>
                     <ProgressBar Classes="meter" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
                                  IsVisible="{Binding IsInstalling}"/>
                     <TextBlock Classes="caption warning" TextWrapping="Wrap" Text="{Binding ManualHint}" IsVisible="{Binding ShowManualHint}"/>
                     <TextBlock Classes="caption error" TextWrapping="Wrap" Text="{Binding Message}" IsVisible="{Binding HasMessage}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <Button Classes="primary small" Content="Download" Command="{Binding InstallCommand}"
+                    <Button Classes="secondary small" Content="Download" Command="{Binding InstallCommand}"
                             IsVisible="{Binding ShowInstall}"
                             ToolTip.Tip="Download it into ORBIT's own folder; the file is checked against its published checksum before use"/>
                     <Button Classes="secondary small" Content="Cancel" Command="{Binding CancelCommand}"
@@ -40,21 +41,49 @@
                     <Button Classes="ghost small" Content="Remove" Command="{Binding RemoveCommand}"
                             IsVisible="{Binding ShowRemove}"
                             ToolTip.Tip="Delete the downloaded files (you can download them again any time)"/>
+                    <Button Classes="ghost small" Content="{Binding DetailsLabel}" Command="{Binding ToggleDetailsCommand}"
+                            ToolTip.Tip="Show source, speed estimate and SHA-256 checksum details"/>
                 </StackPanel>
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
 
     <StackPanel Spacing="16">
-        <StackPanel Spacing="8">
-            <TextBlock Classes="section" Text="DOWNLOADS"/>
+        <Border Classes="card" IsVisible="{Binding HasRecommendedPending}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Classes="label" Margin="0,0,16,0" VerticalAlignment="Center">
+                    <TextBlock Classes="body" FontWeight="SemiBold" Text="Recommended setup"/>
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="Installs audio decoding plus AI genre, mood, and cue detection. You can cancel any download individually."/>
+                </StackPanel>
+                <Button Grid.Column="1" Classes="primary" Content="{Binding DownloadRecommendedLabel}"
+                        Command="{Binding DownloadRecommendedCommand}" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <StackPanel Spacing="8" IsVisible="{Binding HasRecommended}">
+            <TextBlock Classes="section" Text="RECOMMENDED"/>
             <Border Classes="card">
-                <ItemsControl ItemsSource="{Binding Downloadable}" ItemTemplate="{StaticResource ComponentRow}">
+                <ItemsControl ItemsSource="{Binding Recommended}" ItemTemplate="{StaticResource ComponentRow}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 </ItemsControl>
             </Border>
         </StackPanel>
-        <StackPanel Spacing="8">
+
+        <StackPanel Spacing="8" IsVisible="{Binding HasOptional}">
+            <StackPanel Spacing="2">
+                <TextBlock Classes="section" Text="OPTIONAL"/>
+                <TextBlock Classes="caption muted" TextWrapping="Wrap"
+                           Text="ORBIT works without the optional ones — add them any time for stem separation or AcoustID fingerprinting."/>
+            </StackPanel>
+            <Border Classes="card">
+                <ItemsControl ItemsSource="{Binding Optional}" ItemTemplate="{StaticResource ComponentRow}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+
+        <StackPanel Spacing="8" IsVisible="{Binding HasIncluded}">
             <TextBlock Classes="section" Text="INCLUDED WITH ORBIT"/>
             <Border Classes="card">
                 <ItemsControl ItemsSource="{Binding Included}" ItemTemplate="{StaticResource ComponentRow}">

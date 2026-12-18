@@ -300,7 +300,7 @@ public sealed class AudioStepViewModel : SetupStepViewModel
 
     public bool ModelsAllPresent => Models.Total > 0 && Models.AllPresent;
     public bool ModelsIncomplete => !ModelsAllPresent;
-    public string ModelsText => $"{Models.Present} of {Models.Total} models present";
+    public string ModelsText => Models.Total == 0 ? "Unavailable" : ModelsAllPresent ? "Ready" : $"{Models.Present} of {Models.Total} ready";
     public string ModelsMissingText => !IsAiAllowed
         ? "Switched off on this PC (see THIS PC above). BPM, key and cues still work."
         : Models.Missing.Count == 0
