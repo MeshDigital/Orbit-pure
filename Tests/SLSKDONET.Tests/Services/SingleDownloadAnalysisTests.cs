@@ -229,14 +229,24 @@ public class SingleDownloadAnalysisTests
                 audioAnalysisMock.Object,
                 structureJob,
                 corruptionScanner: null,
-                config: config);
+                config: config)
+            {
+                // Long enough that a slow CI runner can't time the wait out; only the ingestion
+                // event below may end it.
+                IndexRetryTimeout = TimeSpan.FromSeconds(30),
+            };
+
+            // Index the track only once the queue has really missed it and started waiting, so the
+            // test always goes down the retry path (a fixed sleep raced on slow runners).
+            var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            analysisQueue.WaitingForIndexForTest = h => { if (h == hash) waiting.TrySetResult(); };
 
             using var subDone = eventBus.GetEvent<TrackAnalysisCompletedEvent>()
                 .Subscribe(e => { if (e.TrackGlobalId == hash) completed.TrySetResult(e); });
 
             eventBus.Publish(new TrackAnalysisRequestedEvent(hash, AnalysisTier.Tier1, IsHighPriority: true));
 
-            await Task.Delay(35);
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(30));
             await using (var db = new AppDbContext())
             {
                 db.LibraryEntries.Add(new LibraryEntryEntity
@@ -253,7 +263,7 @@ public class SingleDownloadAnalysisTests
             }
             eventBus.Publish(new FileIngestionCompletedEvent(hash, Guid.NewGuid(), tempFile, DateTime.UtcNow));
 
-            var evt = await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var evt = await completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
             Assert.True(evt.Success, evt.ErrorMessage);
             audioAnalysisMock.Verify(a => a.AnalyzeFileAsync(
                 tempFile, hash,
