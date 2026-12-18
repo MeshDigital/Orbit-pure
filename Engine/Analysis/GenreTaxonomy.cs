@@ -296,7 +296,7 @@ public static class GenreTaxonomy
             }
             catch (System.Text.Json.JsonException)
             {
-                // Fall through to delimiter split
+                // intentional: non-JSON genre tag string falls through to delimiter split below.
             }
         }
 

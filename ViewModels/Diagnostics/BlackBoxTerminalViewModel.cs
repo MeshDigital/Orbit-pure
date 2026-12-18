@@ -129,11 +129,11 @@ namespace SLSKDONET.ViewModels.Diagnostics
             }
             catch (OperationCanceledException)
             {
-                // Clean exit
+                // intentional: tailing stops cleanly on dispose/cancellation.
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Silent catch for background thread safety
+                Serilog.Log.Warning(ex, "BlackBox terminal log tailing stopped unexpectedly for {TrackHash}", _trackHash);
             }
         }
 

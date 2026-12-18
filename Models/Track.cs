@@ -14,7 +14,7 @@ public enum TrackAvailabilityState
 /// <summary>
 /// Represents a music track found on Soulseek.
 /// </summary>
-public class Track
+public class Track : SLSKDONET.ViewModels.ISelectableItem
 {
     private TrackAvailabilityState _availabilityState = TrackAvailabilityState.Ghost;
     

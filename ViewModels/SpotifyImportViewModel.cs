@@ -1012,9 +1012,10 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
             {
                 currentUserId = (await client.UserProfile.Current())?.Id;
             }
-            catch
+            catch (Exception ex)
             {
                 // Non-fatal: still load playlists even if profile lookup fails.
+                _logger.LogDebug(ex, "Spotify profile lookup failed; loading playlists without ownership badge");
             }
 
             var page = await client.Playlists.CurrentUsers();

@@ -316,9 +316,10 @@ public sealed partial class YouTubeImportProvider : IStreamingImportProvider
                     return t.GetString();
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Non-fatal: fall back to playlist ID title
+            Serilog.Log.Debug(ex, "YouTube playlist title lookup failed for {PlaylistId}; falling back to ID", playlistId);
         }
         return null;
     }

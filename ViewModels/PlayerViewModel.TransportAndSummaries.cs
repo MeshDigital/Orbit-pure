@@ -553,7 +553,7 @@ namespace SLSKDONET.ViewModels
             }
             catch (OperationCanceledException)
             {
-                // Dismissed early or a new error occurred — no action needed.
+                // intentional: dismissed early or a new error superseded this auto-clear timer.
             }
         }
 

@@ -567,7 +567,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private void NavigateToSettings()
     {
         // Safety: ensure Spotify auth UI isn't stuck disabled on arrival
-        try { SettingsViewModel.IsAuthenticating = false; } catch {}
+        try { SettingsViewModel.IsAuthenticating = false; }
+        catch (Exception ex) { _logger.LogDebug(ex, "Resetting SettingsViewModel.IsAuthenticating during navigation failed"); }
         _navigationService.NavigateTo("Settings");
     }
 
@@ -629,7 +630,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Called when a resize drag ends, so dragging doesn't write the config on every pixel.</summary>
     public void SaveContextPanelWidth()
     {
-        try { _configManager.Save(_config); } catch { /* the width is a convenience; keep it in memory */ }
+        try { _configManager.Save(_config); }
+        catch (Exception ex)
+        {
+            // The width is a UI convenience; keep it in memory when config persistence fails.
+            _logger.LogDebug(ex, "Failed to persist context panel width to config");
+        }
     }
 
     private const double MiniNavSidebarWidth = 56;

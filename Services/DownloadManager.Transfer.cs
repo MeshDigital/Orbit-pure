@@ -783,7 +783,7 @@ public partial class DownloadManager
         }
         catch (OperationCanceledException)
         {
-            // Expected when heartbeat is cancelled
+            // intentional: expected when the heartbeat timer is cancelled after transfer exit.
         }
         catch (Exception ex)
         {
@@ -896,7 +896,10 @@ public partial class DownloadManager
                             _ = Task.Run(async () =>
                             {
                                 try { await TryRunHedgeFailoverAsync(ctx, _globalCts.Token, "stalled"); }
-                                catch (OperationCanceledException) { }
+                                catch (OperationCanceledException)
+                                {
+                                    // intentional: download queue shutdown cancels pending hedge failover.
+                                }
                                 catch (Exception ex) { _logger.LogError(ex, "Hedge failover failed for track {Title}", ctx.Model.Title); }
                             });
                         }

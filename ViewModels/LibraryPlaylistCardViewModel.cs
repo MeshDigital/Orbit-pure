@@ -192,11 +192,13 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
                 await Dispatcher.UIThread.InvokeAsync(() => CoverBitmap = bmp);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Non-fatal — placeholder will remain visible
+            if (System.Threading.Interlocked.Exchange(ref _loggedCoverLoadFailure, 1) == 0)
+                Serilog.Log.Debug(ex, "Cover bitmap load failed for playlist {PlaylistId}; showing placeholder", _playlist.Id);
         }
     }
+    private static int _loggedCoverLoadFailure;
 
     private void OnPlaylistPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

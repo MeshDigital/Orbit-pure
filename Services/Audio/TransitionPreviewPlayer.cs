@@ -259,7 +259,7 @@ namespace SLSKDONET.Services.Audio
             if (deleteRenderedFile && _renderedTempPath != null)
             {
                 try { File.Delete(_renderedTempPath); }
-                catch { /* best-effort cleanup of a one-shot preview render */ }
+                catch { /* intentional: best-effort cleanup of a one-shot preview render */ }
                 _renderedTempPath = null;
             }
         }

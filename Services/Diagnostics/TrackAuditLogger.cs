@@ -86,7 +86,7 @@ public class TrackAuditLogger : ITrackAuditLogger, IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown
+            // intentional: normal logger worker shutdown.
         }
         catch (Exception ex)
         {

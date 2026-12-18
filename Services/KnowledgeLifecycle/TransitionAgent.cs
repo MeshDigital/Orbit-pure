@@ -88,7 +88,10 @@ public sealed class TransitionAgent : IKnowledgeAgent, IDisposable
         if (_idleLoop is not null)
         {
             try { await _idleLoop.ConfigureAwait(false); }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // intentional: normal disposal cancellation.
+            }
             _idleLoop = null;
         }
     }

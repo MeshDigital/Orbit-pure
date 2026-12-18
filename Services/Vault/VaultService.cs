@@ -312,7 +312,7 @@ public sealed class VaultService
         {
             int tracks = 0, playlists = 0, cues = 0;
             try { (tracks, playlists, cues) = CountSnapshot(path); }
-            catch (SqliteException) { /* listed anyway; restoring it runs the integrity check and refuses */ }
+            catch (SqliteException) { /* intentional: listed anyway; restoring it runs the integrity check and refuses if corrupt */ }
             return new VaultSnapshotInfo(path, File.GetLastWriteTimeUtc(path), isLatest, tracks, playlists, cues);
         }
     }

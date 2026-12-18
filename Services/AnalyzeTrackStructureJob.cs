@@ -201,7 +201,11 @@ public sealed class AnalyzeTrackStructureJob
                         if (!string.IsNullOrWhiteSpace(features.BeatGridJson) && features.BeatGridJson != "[]")
                         {
                             try { rbBeatGrid = JsonSerializer.Deserialize<List<double>>(features.BeatGridJson); }
-                            catch { /* fall back to constant-BPM conversion inside AnalyzeAsync */ }
+                            catch (JsonException ex)
+                            {
+                                // intentional: malformed cached beatgrid falls back to constant-BPM conversion in AnalyzeAsync.
+                                _logger.LogDebug(ex, "Ignoring malformed BeatGridJson for track {Hash}", features.TrackUniqueHash);
+                            }
                         }
                         var rbSegments = await _rekordboxPssi.AnalyzeAsync(
                             audioPath, features.Bpm, rbDownbeat, rbBeatGrid, cancellationToken);

@@ -260,7 +260,10 @@ public sealed class PlaylistDiscoveryViewModel : ReactiveObject, IDisposable
             SaveEntry(entry);
             ShowEntry(entry);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            // intentional: discovery panel navigated away or cancelled refresh.
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Discover] Loading suggestions failed for {Id}", playlistId);
@@ -481,7 +484,7 @@ public sealed class PlaylistDiscoveryViewModel : ReactiveObject, IDisposable
     private void DeletePreviewTemp()
     {
         if (_previewTempFile == null) return;
-        try { File.Delete(_previewTempFile); } catch { /* still open by the player; temp dir cleans up */ }
+        try { File.Delete(_previewTempFile); } catch { /* intentional: still open by the player; temp dir cleans up later */ }
         _previewTempFile = null;
     }
 

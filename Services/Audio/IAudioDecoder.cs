@@ -119,7 +119,7 @@ public sealed class CrossPlatformAudioDecoder : IAudioDecoder
                                             or DllNotFoundException
                                             or PlatformNotSupportedException)
             {
-                // Fall through to FFmpeg pipe.
+                // intentional: codec/OS reader unavailable or unsupported; falls through to FFmpeg pipe.
             }
         }
 

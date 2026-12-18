@@ -126,7 +126,7 @@ public sealed class UpdateCheckService : IUpdateCheckService
         }
         catch (OperationCanceledException)
         {
-            // App shutting down mid-check — nothing to log.
+            // intentional: app shutting down mid-check — nothing to log.
         }
         catch (Exception ex)
         {

@@ -21,7 +21,7 @@ public class BitmapValueConverter : IValueConverter
             }
             catch
             {
-                // Ignore errors, return null (fallback to placeholder)
+                // intentional: corrupt/missing thumbnail returns null so XAML fallback placeholder renders.
             }
         }
 
@@ -34,7 +34,7 @@ public class BitmapValueConverter : IValueConverter
             }
             catch
             {
-                // Ignore errors (e.g. malformed/unsupported image bytes), return null
+                // intentional: malformed/unsupported image bytes returns null so fallback placeholder renders.
             }
         }
 

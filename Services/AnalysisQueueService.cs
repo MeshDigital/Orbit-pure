@@ -544,11 +544,11 @@ public class AnalysisQueueService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Expected during shutdown.
+            // intentional: shutdown cancellation stops the dispatch loop.
         }
         catch (AggregateException ex) when (ex.InnerException is OperationCanceledException)
         {
-            // Expected during shutdown.
+            // intentional: shutdown cancellation wrapped by Task.Wait.
         }
         _dispatchCts.Dispose();
         _dispatchSignal.Dispose();

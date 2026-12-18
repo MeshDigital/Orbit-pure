@@ -613,6 +613,7 @@ public class SearchOrchestrationService
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                // intentional: caller cancelled the federated search stream.
             }
             catch (Exception ex)
             {
@@ -649,6 +650,7 @@ public class SearchOrchestrationService
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                // intentional: caller cancelled the federated search stream.
             }
         }
 

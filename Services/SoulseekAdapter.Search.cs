@@ -560,10 +560,11 @@ public partial class SoulseekAdapter
             }
             catch (OperationCanceledException) when (capException != null)
             {
+                // intentional: search stream was cancelled internally because capException tripped; rethrown below.
             }
             catch (OperationCanceledException)
             {
-                // Normal cancellation, ignore
+                // intentional: caller cancelled the search normally.
             }
             catch (Exception ex)
             {
@@ -632,7 +633,7 @@ public partial class SoulseekAdapter
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // Targeted timeout — normal when the known-good peer no longer has the file or is slow.
+            // intentional: targeted timeout when the known-good peer no longer has the file or is slow.
         }
 
         return results;

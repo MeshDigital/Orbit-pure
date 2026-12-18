@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SLSKDONET.Services;
@@ -79,5 +81,36 @@ public class PeerReliabilityServiceTests
         Assert.False(scores.ContainsKey("search-only"));
         Assert.False(scores.ContainsKey("unknown-b"));
         Assert.Single(scores);
+    }
+
+    [Fact]
+    public void Constructor_WhenDatabaseLoadFails_LogsWarningInsteadOfSwallowing()
+    {
+        var messages = new List<(LogLevel Level, string Message, Exception? Exception)>();
+        var logger = new RecordingLogger<PeerReliabilityService>(messages);
+
+        var sut = new PeerReliabilityService(null!, logger);
+
+        Assert.Null(sut.TryGetReliabilityScore("any-peer"));
+        Assert.Contains(messages, m =>
+            m.Level == LogLevel.Warning &&
+            m.Message.Contains("peer reliability history", StringComparison.OrdinalIgnoreCase) &&
+            m.Exception is not null);
+    }
+
+    private sealed class RecordingLogger<T>(List<(LogLevel Level, string Message, Exception? Exception)> sink) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            sink.Add((logLevel, formatter(state, exception), exception));
+        }
     }
 }

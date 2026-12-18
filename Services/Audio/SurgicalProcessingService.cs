@@ -188,7 +188,7 @@ namespace SLSKDONET.Services.Audio
             finally
             {
                 TryDelete(trimmedPath);
-                try { Directory.Delete(separationOutputDir, recursive: true); } catch { /* best effort cleanup */ }
+                try { Directory.Delete(separationOutputDir, recursive: true); } catch { /* intentional: best-effort temp folder cleanup */ }
             }
         }
 
@@ -382,7 +382,7 @@ namespace SLSKDONET.Services.Audio
             }
             catch (OperationCanceledException)
             {
-                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { /* already exited */ }
+                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { /* intentional: process already exited */ }
                 throw;
             }
 
@@ -399,8 +399,8 @@ namespace SLSKDONET.Services.Audio
         private static void TryDelete(string path)
         {
             try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException) { /* intentional: best-effort temp cleanup; file may still be locked */ }
+            catch (UnauthorizedAccessException) { /* intentional: best-effort temp cleanup; permission/handle held */ }
         }
     }
 }

@@ -290,7 +290,7 @@ public sealed class AudioIngestionPipeline
         }
         catch
         {
-            // Ignore platform-specific or permission errors setting priority class
+            // intentional: ignore platform-specific or permission errors when lowering process priority
         }
         process.BeginErrorReadLine();
 
@@ -302,7 +302,7 @@ public sealed class AudioIngestionPipeline
         {
             // Issue #47: kill the subprocess so it does not continue consuming CPU/RAM
             // after the analysis job is cancelled.
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { /* already exited */ }
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { /* intentional: process already exited */ }
             throw;
         }
 
@@ -377,7 +377,7 @@ public sealed class AudioIngestionPipeline
             }
             catch
             {
-                // Ignore invalid characters in path variable entries
+                // intentional: ignore malformed PATH entries during executable lookup
             }
         }
         return false;
@@ -386,7 +386,7 @@ public sealed class AudioIngestionPipeline
     private static void TryDelete(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException) { /* intentional: best-effort temp file cleanup */ }
+        catch (UnauthorizedAccessException) { /* intentional: best-effort temp file cleanup */ }
     }
 }

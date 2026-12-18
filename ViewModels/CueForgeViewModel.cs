@@ -1163,7 +1163,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             }
             catch (OperationCanceledException)
             {
-                // another track was opened: nothing to show for this one
+                // intentional: another track was opened, cancelling stale vocal-section load.
             }
             catch (Exception ex)
             {

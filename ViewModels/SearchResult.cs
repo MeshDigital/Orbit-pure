@@ -6,7 +6,7 @@ using SLSKDONET.Utils;
 
 namespace SLSKDONET.ViewModels;
 
-public class SearchResult : INotifyPropertyChanged
+public class SearchResult : INotifyPropertyChanged, ISelectableItem
 {
     public Track Model { get; }
 

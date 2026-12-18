@@ -227,7 +227,7 @@ public sealed class PlaylistReadinessViewModel : INotifyPropertyChanged
         }
         catch (OperationCanceledException)
         {
-            // Superseded by a newer refresh.
+            // intentional: superseded by a newer refresh.
         }
         catch (Exception ex)
         {

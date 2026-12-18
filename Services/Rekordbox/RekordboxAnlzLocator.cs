@@ -68,16 +68,17 @@ public static class RekordboxAnlzLocator
                     if (Directory.Exists(candidate))
                         roots.Add(candidate);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // One inaccessible drive must not abort discovery of the rest.
+                    // intentional: one inaccessible drive must not abort discovery of the rest.
+                    System.Diagnostics.Debug.WriteLine($"RekordboxAnlzLocator drive probe skipped: {ex.Message}");
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // DriveInfo.GetDrives() itself failing leaves roots as whatever the local-cache probe
-            // above already found — still a valid, usable result.
+            // intentional: DriveInfo.GetDrives() failing leaves roots as whatever the local-cache probe already found.
+            System.Diagnostics.Debug.WriteLine($"RekordboxAnlzLocator GetDrives failed: {ex.Message}");
         }
 
         _cachedRoots = roots;

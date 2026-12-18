@@ -67,7 +67,10 @@ public sealed class CueLayoutRepairService
                 await Task.Delay(StartDelay, ct).ConfigureAwait(false); // after the beat-grid pass and startup DB traffic
                 await RunAsync(ct).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // intentional: app shutdown cancels background cue-layout repair pass.
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[CueLayoutRepair] Pass failed; it will retry on next launch.");

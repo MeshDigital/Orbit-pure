@@ -120,7 +120,10 @@ public partial class DownloadManager
                     await _searchSemaphore.WaitAsync(_globalCts.Token);
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // intentional: app shutdown cancels lane reduction wait.
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error during search lane reduction");

@@ -111,7 +111,12 @@ public sealed class TransitionPlanService
                 if (curve[i] > peak * 0.05f)
                     return Math.Min(duration, i + 1.0);
         }
-        catch (JsonException) { }
+        catch (JsonException ex)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _loggedMalformedCurveJson, 1) == 0)
+                Serilog.Log.Debug(ex, "TransitionPlanService ignored malformed energy curve JSON");
+        }
         return null;
     }
+    private static int _loggedMalformedCurveJson;
 }

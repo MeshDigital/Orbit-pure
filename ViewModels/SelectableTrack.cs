@@ -11,7 +11,7 @@ namespace SLSKDONET.ViewModels;
 /// Wrapper for Track model to handle UI selection state and notifications.
 /// Supports in-place editing of Artist/Title and "Restore Original" for over-cleaned imports.
 /// </summary>
-public class SelectableTrack : INotifyPropertyChanged
+public class SelectableTrack : INotifyPropertyChanged, ISelectableItem
 {
     public Track Model { get; }
     public Track Track => Model; // Alias for compatibility

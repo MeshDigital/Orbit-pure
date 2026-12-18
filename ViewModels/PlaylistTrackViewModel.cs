@@ -22,7 +22,7 @@ public sealed record GenreScore(string Label, double Confidence);
 /// ViewModel representing a track in the download queue.
 /// Manages state, progress, and updates for the UI.
 /// </summary>
-public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.ILibraryNode, IDisposable, IPlaceholderRow
+public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.ILibraryNode, IDisposable, IPlaceholderRow, ISelectableItem
 {
     private PlaylistTrackState _state;
     private double _progress;
@@ -1208,6 +1208,9 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         private set => SetProperty(ref _hasStems, value);
     }
 
+    private static int _loggedStemProbeFailure;
+    private static int _loggedFileSizeProbeFailure;
+
     private async Task CheckStemsAsync()
     {
         if (string.IsNullOrEmpty(Model.ResolvedFilePath))
@@ -1225,7 +1228,11 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
                 OnPropertyChanged(nameof(HasStems));
             });
         }
-        catch { /* Fail silently */ }
+        catch (Exception ex)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _loggedStemProbeFailure, 1) == 0)
+                Serilog.Log.Debug(ex, "Stem availability probe failed for {Path}", Model.ResolvedFilePath);
+        }
     }
     // AlbumArtPath and Progress are already present in this class.
 
@@ -1814,7 +1821,11 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
                 FileSizeBytes = fileInfo.Length;
             }
         }
-        catch { /* Fail silently */ }
+        catch (Exception ex)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _loggedFileSizeProbeFailure, 1) == 0)
+                Serilog.Log.Debug(ex, "Failed to read file size for {Path}", Model.ResolvedFilePath);
+        }
     }
 
     private void AnalyzeTrack()

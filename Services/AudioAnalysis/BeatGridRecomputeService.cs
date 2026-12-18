@@ -69,7 +69,10 @@ public sealed class BeatGridRecomputeService
                 await Task.Delay(StartDelay, ct).ConfigureAwait(false); // stay clear of startup DB contention
                 await RunAsync(ct).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // intentional: app shutdown cancels background beatgrid repair pass.
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[BeatGridRecompute] Pass failed; it will retry on next launch.");

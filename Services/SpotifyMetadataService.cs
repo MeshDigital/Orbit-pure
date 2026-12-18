@@ -317,9 +317,9 @@ public class SpotifyMetadataService : ISpotifyMetadataService
 
             await context.SaveChangesAsync();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Ignore cache write failures
+            _logger.LogDebug(ex, "Failed to persist Spotify metadata cache entry for key {CacheKey}", key);
         }
     }
 
