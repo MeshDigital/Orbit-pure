@@ -193,8 +193,6 @@
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                     <MenuItem Header="Open full now playing view" Command="{Binding OpenPlayerViewCommand}"/>
-                                    <MenuItem Header="{Binding $parent[Window].DataContext.MovePlayerDockLabel}"
-                                              Command="{Binding $parent[Window].DataContext.TogglePlayerLocationCommand}"/>
                                     <Separator/>
                                     <MenuItem Header="Analyze track" Command="{Binding AnalyzeCurrentTrackCommand}"/>
                                     <MenuItem Header="Extract stems" Command="{Binding SeparateCurrentTrackStemsCommand}"/>

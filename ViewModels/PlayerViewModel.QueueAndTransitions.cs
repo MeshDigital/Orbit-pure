@@ -439,6 +439,7 @@ namespace SLSKDONET.ViewModels
         {
             CurrentQueueIndex = index;
             CurrentTrack = track;
+            IsPlayerVisible = true;
             ConsumeShufflePick(index);
 
             // CurrentFilePath prefers this cached path over CurrentTrack's, and it used to be set

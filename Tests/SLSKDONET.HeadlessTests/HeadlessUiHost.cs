@@ -200,6 +200,8 @@ public sealed class HeadlessSession
         Mapping.LoadProfile(KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault));
         MainVm.KeyboardOverlay.Hide();
         MainVm.PlayerViewModel.IsPlaying = false;
+        MainVm.PlayerViewModel.CurrentTrack = null;
+        MainVm.PlayerViewModel.IsPlayerVisible = true;
         Navigation.NavigateTo("Home");
         PumpUi(10);
     }

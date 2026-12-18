@@ -481,14 +481,7 @@ namespace SLSKDONET.ViewModels
             }
         }
         
-        // Player Dock Location
-        private PlayerDockLocation _currentDockLocation = PlayerDockLocation.RightSidebar;
-        public PlayerDockLocation CurrentDockLocation
-        {
-            get => _currentDockLocation;
-            set => SetProperty(ref _currentDockLocation, value);
-        }
-        
+        // Queue Visibility
         private bool _isPlayerVisible = true;
         public bool IsPlayerVisible
         {
@@ -1217,12 +1210,6 @@ namespace SLSKDONET.ViewModels
 
                 Dispatcher.UIThread.Post(() =>
                 {
-                    // Starting a whole playlist's worth of playback is exactly a "Mix session" —
-                    // default to the bottom playbar (Spotify-style) instead of leaving whatever
-                    // dock the player happened to be in, so the Up Next/Mix-badge queue strip is
-                    // immediately visible without the user having to switch layouts themselves.
-                    CurrentDockLocation = PlayerDockLocation.BottomBar;
-
                     _suppressSave = true;
                     try
                     {

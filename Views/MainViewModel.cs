@@ -193,6 +193,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         
         // Setup Global Shell Fallbacks
         _rightPanelService.SetFallback(PlayerViewModel, "NOW PLAYING", "");
+        PlayerViewModel.PropertyChanged += OnPlayerViewModelPropertyChanged;
         
         // Listen to Global Shell Context Calls
         _disposables.Add(ReactiveUI.MessageBus.Current.Listen<SLSKDONET.Events.OpenInspectorEvent>()
@@ -227,16 +228,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             .Subscribe(isOpen =>
             {
                 OnPropertyChanged(nameof(IsGlobalSidebarOpen));
-            }));
-
-        _disposables.Add(_rightPanelService
-            .WhenAnyValue(service => service.CurrentPanelVm)
-            .Subscribe(vm =>
-            {
-                if (_rightPanelService.IsPanelOpen && ReferenceEquals(vm, PlayerViewModel) && !IsPlayerSidebarVisible)
-                {
-                    IsPlayerSidebarVisible = true;
-                }
             }));
 
         // The Workstation is retired (its jobs live in Cue Forge, Transitions and Edit Lab): stem
@@ -299,31 +290,13 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         });
         TogglePlayerCommand = new RelayCommand(() =>
         {
-            if (IsPlayerSidebarVisible && IsGlobalSidebarOpen && ReferenceEquals(Sidebar.CurrentContent, PlayerViewModel))
+            if (PlayerViewModel.HasCurrentTrack)
             {
-                IsPlayerSidebarVisible = false;
-                IsGlobalSidebarOpen = false;
+                PlayerViewModel.IsPlayerVisible = !PlayerViewModel.IsPlayerVisible;
                 return;
             }
 
-            IsPlayerSidebarVisible = true;
-            IsGlobalSidebarOpen = true;
-            _rightPanelService.OpenPanel(PlayerViewModel, "NOW PLAYING", "");
-        });
-        TogglePlayerLocationCommand = new RelayCommand(() =>
-        {
-            IsPlayerAtBottom = !IsPlayerAtBottom;
-
-            if (IsPlayerAtBottom)
-            {
-                IsPlayerSidebarVisible = false;
-                IsGlobalSidebarOpen = false;
-            }
-            else if (IsPlayerSidebarVisible)
-            {
-                IsGlobalSidebarOpen = true;
-                _rightPanelService.OpenPanel(PlayerViewModel, "NOW PLAYING", "");
-            }
+            PlayerViewModel.OpenPlayerViewCommand.Execute(null);
         });
         ZoomInCommand = new RelayCommand(ZoomIn);
         ZoomOutCommand = new RelayCommand(ZoomOut);
@@ -351,20 +324,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _disposables.Add(_eventBus.GetEvent<TrackAddedEvent>().Subscribe(evt => OnTrackAdded(evt.TrackModel)));
         _disposables.Add(_eventBus.GetEvent<BatchTracksAddedEvent>().Subscribe(evt => OnBatchTracksAdded(evt.Tracks))); // Issue #4: Batch UI updates
         _disposables.Add(_eventBus.GetEvent<TrackRemovedEvent>().Subscribe(evt => OnTrackRemoved(evt.TrackGlobalId)));
-
-        // Starting a whole playlist's worth of playback (the playlist header's own Play button,
-        // or any other PlayAlbumRequestEvent publisher) is exactly a "Mix session" — default to
-        // the bottom playbar like Spotify, instead of leaving whatever dock the player happened to
-        // already be in. PlayerViewModel.CurrentDockLocation is a separate, effectively unused
-        // legacy enum that MainWindow.axaml's actual bottom-bar visibility never reads — the real
-        // switch is IsPlayerAtBottom (see TogglePlayerLocationCommand above for its side effects,
-        // mirrored here).
-        _disposables.Add(_eventBus.GetEvent<PlayAlbumRequestEvent>().Subscribe(_ =>
-        {
-            IsPlayerAtBottom = true;
-            IsPlayerSidebarVisible = false;
-            IsGlobalSidebarOpen = false;
-        }));
 
 
         // Phase 12.7: Context Menu Requests
@@ -535,6 +494,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             AllGlobalTracks.Clear();
 
             // Explicitly dispose injected ViewModels that implement IDisposable
+            PlayerViewModel.PropertyChanged -= OnPlayerViewModelPropertyChanged;
             PlayerViewModel?.Dispose();
             LibraryViewModel?.Dispose();
             SearchViewModel?.Dispose();
@@ -719,14 +679,13 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 {
                     IsNavigationCollapsed = true;
                     IsTopCommandBarVisible = false;
-                    IsPlayerSidebarVisible = false;
                 }
                 else
                 {
                     IsNavigationCollapsed = false;
                     IsTopCommandBarVisible = true;
-                    IsPlayerSidebarVisible = true;
                 }
+                OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
             }
         }
     }
@@ -895,39 +854,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set => SetProperty(ref _isMobileMode, value);
     }
 
-    private bool _isPlayerSidebarVisible = true;
-    public bool IsPlayerSidebarVisible
-    {
-        get => _isPlayerSidebarVisible;
-        set
-        {
-            if (SetProperty(ref _isPlayerSidebarVisible, value))
-            {
-                OnPropertyChanged(nameof(IsPlayerInSidebar));
-                OnPropertyChanged(nameof(IsPlayerAtBottomVisible));
-                OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
-            }
-        }
-    }
-
-    public string MovePlayerDockLabel => IsPlayerAtBottom ? "Move player to the side" : "Move player to the bottom";
-
-    private bool _isPlayerAtBottom;
-    public bool IsPlayerAtBottom
-    {
-        get => _isPlayerAtBottom;
-        set
-        {
-            if (SetProperty(ref _isPlayerAtBottom, value))
-            {
-                OnPropertyChanged(nameof(MovePlayerDockLabel));
-                OnPropertyChanged(nameof(IsPlayerInSidebar));
-                OnPropertyChanged(nameof(IsPlayerAtBottomVisible));
-                OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
-            }
-        }
-    }
-
 
 
 
@@ -1074,24 +1000,25 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool HasETA => !string.IsNullOrEmpty(AnalysisETA);
 
 
-    // CurrentPageType != PageType.TheaterMode used to be checked here too, but ResolvePageType
-    // never actually produces PageType.TheaterMode (Theater Mode is an IsZenMode overlay toggle,
-    // not a navigable page) — that half of each condition was always true and dead. Removed;
-    // IsZenMode's own IsNavigationCollapsed/IsPlayerSidebarVisible toggling (see the IsZenMode
-    // setter) is what actually hides player chrome during theater/zen mode.
-    public bool IsPlayerInSidebar => !IsPlayerAtBottom && IsPlayerSidebarVisible && CurrentPageType != PageType.NowPlaying;
-    public bool IsPlayerAtBottomVisible => IsPlayerAtBottom && CurrentPageType != PageType.NowPlaying;
-
     /// <summary>
-    /// Single collapsed condition for the Bottom Player Drawer's IsVisible — replaces a
-    /// MultiBinding+BoolConverters.And over IsPlayerAtBottomVisible/PlayerViewModel.IsPlayerVisible
-    /// that, in this XAML file's compiled-binding setup, never actually toggled the Border visible
-    /// even once every logged underlying value was confirmed true (including 1.5s later, ruling
-    /// out a race) — the ViewModel state was always correct, only the MultiBinding never reflected
-    /// it in the view. A single plain bool binding is the safer, provenly-working pattern already
-    /// used everywhere else in this file.
+    /// Shows the bottom player bar whenever a track is loaded unless hidden by the user (Ctrl+P),
+    /// in zen mode, or already on the full Now Playing view.
     /// </summary>
-    public bool ShowBottomPlayerDrawer => IsPlayerAtBottomVisible && PlayerViewModel.IsPlayerVisible;
+    public bool ShowBottomPlayerDrawer =>
+        CurrentPageType != PageType.NowPlaying
+        && !IsZenMode
+        && PlayerViewModel.IsPlayerVisible
+        && PlayerViewModel.HasCurrentTrack;
+
+    private void OnPlayerViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PlayerViewModel.IsPlayerVisible)
+            or nameof(PlayerViewModel.HasCurrentTrack)
+            or nameof(PlayerViewModel.CurrentTrack))
+        {
+            OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+        }
+    }
 
     // Phase 12.4: explicit nav-state flags for import/search overlays
     public bool IsAcquireOverlayActive => IsAcquireOverlayPage(CurrentPageType);
@@ -1387,7 +1314,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         => KeyboardOverlay.Toggle(mapping);
     public ICommand ToggleNavigationCommand { get; }
     public ICommand TogglePlayerCommand { get; }
-    public ICommand TogglePlayerLocationCommand { get; }
     public ICommand ZoomInCommand { get; }
     public ICommand ZoomOutCommand { get; }
     public ICommand ToggleZenModeCommand { get; }
@@ -1477,8 +1403,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             // Player visibility is now computed based on CurrentPageType
-            OnPropertyChanged(nameof(IsPlayerInSidebar));
-            OnPropertyChanged(nameof(IsPlayerAtBottomVisible));
             OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
             OnPropertyChanged(nameof(IsGlobalSidebarOpen));
             
