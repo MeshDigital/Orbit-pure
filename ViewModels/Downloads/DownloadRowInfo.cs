@@ -56,7 +56,11 @@ public static class DownloadRowInfo
         switch (status)
         {
             case DownloadRowStatus.Downloading:
-                if (track.BytesReceived <= 0) return "Starting the transfer";
+                if (track.BytesReceived <= 0)
+                {
+                    var peerDisplay = PeerDisplayName(track);
+                    return peerDisplay != null ? $"Waiting for {peerDisplay}" : "Starting the transfer";
+                }
                 return Join(Transferred(track),
                     track.TransferTimeLeft is { } left ? $"{TimeLeft(left)} left" : track.CurrentSpeedBytes <= 0 ? "no data" : null);
 
@@ -66,6 +70,8 @@ public static class DownloadRowInfo
             case DownloadRowStatus.Searching:
                 var offers = Offers(track);
                 var refused = track.SearchFilteredCount;
+                if (offers == 0 && !string.IsNullOrWhiteSpace(track.Model.ChosenPeerFallbackMessage))
+                    return track.Model.ChosenPeerFallbackMessage!;
                 return Join(
                     offers == 0 ? "No offers yet" : CountFormat.Of(offers, "offer"),
                     refused > 0 ? $"{CountFormat.N(refused)} rejected" : null,
@@ -96,10 +102,34 @@ public static class DownloadRowInfo
                     : playlist ?? string.Empty;
 
             default:
-                return track.State == PlaylistTrackState.Paused
-                    ? "Skipped until you resume it"
-                    : playlist ?? "Waiting for a free slot";
+                if (track.State == PlaylistTrackState.Paused)
+                    return "Skipped until you resume it";
+
+                var chosenPeer = PeerDisplayName(track);
+                if (track.State == PlaylistTrackState.Queued)
+                {
+                    if (chosenPeer != null && track.RemoteQueuePosition > 0)
+                        return $"Queued at {chosenPeer}, position {track.RemoteQueuePosition}";
+                    if (chosenPeer != null)
+                        return $"Waiting for {chosenPeer}";
+                }
+                else if (chosenPeer != null &&
+                         (track.State == PlaylistTrackState.WaitingForConnection ||
+                          !string.IsNullOrWhiteSpace(track.Model.ChosenSource?.Username)))
+                {
+                    return $"Waiting for {chosenPeer}";
+                }
+
+                return playlist ?? "Waiting for a free slot";
         }
+    }
+
+    private static string? PeerDisplayName(UnifiedTrackViewModel track)
+    {
+        var peer = !string.IsNullOrWhiteSpace(track.PeerName)
+            ? track.PeerName
+            : track.Model.ChosenSource?.Username;
+        return string.IsNullOrWhiteSpace(peer) ? null : peer;
     }
 
     /// <summary>

@@ -329,6 +329,19 @@ public class PlaylistTrack
     public bool VocalQuickScanned { get; set; }
     public bool VocalsOnlyInIntro { get; set; }
 
+    /// <summary>
+    /// Transient chosen search/share source (<see cref="Track"/> with peer username, remote file
+    /// path, and size) carried from Search or Users into DownloadManager so ORBIT asks that peer
+    /// directly before falling back to a network search (#842). Not persisted to SQLite.
+    /// </summary>
+    public Track? ChosenSource { get; set; }
+
+    /// <summary>
+    /// Transient notice shown on a Download Center row when <see cref="ChosenSource"/> failed and
+    /// ORBIT fell back to searching other peers (#842).
+    /// </summary>
+    public string? ChosenPeerFallbackMessage { get; set; }
+
     public double Duration => (CanonicalDuration ?? 0) / 1000.0;
 }
 

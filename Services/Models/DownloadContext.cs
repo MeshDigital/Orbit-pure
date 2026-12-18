@@ -50,6 +50,7 @@ public class DownloadContext
     public ActiveTransferRegistry.TransferKey? ActiveTransferKey { get; set; }
     public Track? HedgeMatch { get; set; }
     public Track? OverrideCandidate { get; set; }
+    public bool IsChosenSourceAttempt { get; set; }
     public bool HedgeAttempted { get; set; }
 
     // Phase 2.5: Resumable Download Tracking

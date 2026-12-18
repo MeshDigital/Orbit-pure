@@ -167,7 +167,14 @@ public partial class DownloadManager
                         existingCtx.NextRetryTime = null;
                         existingCtx.RetryAfterSlot = null; // Clear slot gate on explicit retry
                         existingCtx.FailureReason = null;
-
+                        if (track.ChosenSource != null)
+                        {
+                            existingCtx.Model.ChosenSource = track.ChosenSource;
+                            existingCtx.Model.ChosenPeerFallbackMessage = null;
+                            existingCtx.OverrideCandidate = track.ChosenSource;
+                            existingCtx.CurrentUsername = track.ChosenSource.Username;
+                            existingCtx.ClearBlacklistedUsers();
+                        }
 
                         queued++;
                         continue;
@@ -187,6 +194,11 @@ public partial class DownloadManager
                 }
 
                 var ctx = new DownloadContext(track);
+                if (track.ChosenSource != null)
+                {
+                    ctx.OverrideCandidate = track.ChosenSource;
+                    ctx.CurrentUsername = track.ChosenSource.Username;
+                }
                 _downloads.Add(ctx);
 
                 existingMap[track.TrackUniqueHash] = ctx;
@@ -1416,16 +1428,41 @@ public partial class DownloadManager
             return false;
         }
 
+        var chosenFormat = (track.Format ?? track.GetExtension())?.Trim().TrimStart('.').ToLowerInvariant();
+        Track? chosenSource = null;
+        if (!string.IsNullOrWhiteSpace(track.Username) && !string.IsNullOrWhiteSpace(track.Filename))
+        {
+            chosenSource = new Track
+            {
+                Username = track.Username,
+                Filename = track.Filename,
+                Size = track.Size,
+                Bitrate = track.Bitrate,
+                Format = chosenFormat,
+                BitDepth = track.BitDepth,
+                SampleRate = track.SampleRate,
+                Length = track.Length,
+                Artist = track.Artist,
+                Title = track.Title,
+                Album = track.Album,
+                HasFreeUploadSlot = track.HasFreeUploadSlot,
+                QueueLength = track.QueueLength,
+            };
+        }
+
         var playlistTrack = new PlaylistTrack
         {
              Id = Guid.NewGuid(),
              Artist = track.Artist ?? "Unknown",
              Title = track.Title ?? "Unknown",
              Album = track.Album ?? "Unknown",
+             Format = chosenFormat,
+             Bitrate = track.Bitrate,
              Status = TrackStatus.Missing,
              Priority = priority,
              ResolvedFilePath = _pathProvider.GetTrackPath(track),
-             TrackUniqueHash = track.UniqueHash
+             TrackUniqueHash = track.UniqueHash,
+             ChosenSource = chosenSource,
         };
 
         QueueTracks(new List<PlaylistTrack> { playlistTrack });
