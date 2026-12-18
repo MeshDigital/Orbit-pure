@@ -536,6 +536,13 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         _disposables.Add(_eventBus.GetEvent<TrackMetadataUpdatedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(async () => await OnTrackMetadataUpdatedAsync(evt.TrackGlobalId))));
 
+        // The picker list is loaded once, so follow playlists made or deleted elsewhere (Library,
+        // Import, Intake) instead of showing "No playlists found yet" until a manual refresh (#865).
+        _disposables.Add(_eventBus.GetEvent<ProjectAddedEvent>()
+            .Subscribe(evt => _ = OnPlaylistAddedAsync(evt.ProjectId)));
+        _disposables.Add(_eventBus.GetEvent<ProjectDeletedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => OnPlaylistDeleted(evt.ProjectId))));
+
         CloseTransitionEditorCommand = ReactiveCommand.CreateFromTask(CloseTransitionEditorAsync);
         PreviousTransitionCommand = ReactiveCommand.Create(
             () => { if (HasPreviousTransition) OpenTransition(Tracks[_activeTransitionIndex - 1]); },
@@ -727,6 +734,45 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
     // ── Command implementations ───────────────────────────────────────────────
 
+    private const string NoPlaylistsText = "No playlists found yet.";
+
+    private async Task OnPlaylistAddedAsync(Guid playlistId)
+    {
+        try
+        {
+            var job = await _library.FindPlaylistJobAsync(playlistId);
+            if (job == null) return;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (Playlists.Any(p => p.Id == job.Id)) return;
+                Playlists.Insert(0, job); // the list is newest first, like LoadAllPlaylistJobsAsync
+                if (StatusText == NoPlaylistsText) StatusText = string.Empty;
+            });
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "[FlowBuilder] Couldn't add the new playlist {PlaylistId} to the picker", playlistId);
+        }
+    }
+
+    private void OnPlaylistDeleted(Guid playlistId)
+    {
+        var gone = Playlists.FirstOrDefault(p => p.Id == playlistId);
+        if (gone == null) return;
+        Playlists.Remove(gone);
+
+        if (SelectedPlaylist?.Id == playlistId)
+        {
+            SelectedPlaylist = null;
+            Tracks.Clear();
+            StatusText = $"\"{gone.SourceTitle}\" was deleted.";
+        }
+        else if (Playlists.Count == 0)
+        {
+            StatusText = NoPlaylistsText;
+        }
+    }
+
     private async Task LoadPlaylistsAsync()
     {
         IsLoading = true;
@@ -760,7 +806,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
                 else
                 {
                     SelectedPlaylist = null;
-                    StatusText = "No playlists found yet.";
+                    StatusText = NoPlaylistsText;
                 }
             });
         }
