@@ -1470,6 +1470,7 @@ public partial class DownloadManager
              ResolvedFilePath = _pathProvider.GetTrackPath(track),
              TrackUniqueHash = track.UniqueHash,
              ChosenSource = chosenSource,
+             NamesFromFilePath = isHandPicked,
         };
 
         QueueTracks(new List<PlaylistTrack> { playlistTrack });

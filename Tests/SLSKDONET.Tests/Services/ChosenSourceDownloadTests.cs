@@ -459,6 +459,85 @@ public class ChosenSourceDownloadTests
         Assert.False(ctx.IsUserBlacklisted("peer_mp3"));
     }
 
+    /// <summary><see cref="CreateMp3Bytes"/> with ID3 artist, title and album tags.</summary>
+    private static byte[] CreateTaggedMp3Bytes(string artist, string title, string album)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"orbit-tagged-{Guid.NewGuid():N}.mp3");
+        try
+        {
+            File.WriteAllBytes(path, CreateMp3Bytes());
+            using (var file = TagLib.File.Create(path))
+            {
+                file.Tag.Performers = new[] { artist };
+                file.Tag.Title = title;
+                file.Tag.Album = album;
+                file.Save();
+            }
+            return File.ReadAllBytes(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static Track MakeGuessedTrack(string username, string filename, long size) => new()
+    {
+        // What the search parser guessed from a peer's folders (#861).
+        Artist = "DNB albums FLAC",
+        Title = "basstripper_-_in_the_city",
+        Album = "Basstripper",
+        Username = username,
+        Filename = filename,
+        Size = size,
+        Bitrate = 320,
+        Format = "mp3",
+        Length = 240,
+        HasFreeUploadSlot = true,
+    };
+
+    [Fact]
+    public async Task HandPickedDownload_WithTags_IsNamedAndFiledByItsTags()
+    {
+        using var env = new IsolatedEnv();
+        var bytes = CreateTaggedMp3Bytes("Basstripper", "In The City", "In The City / Wasted");
+        var chosen = MakeGuessedTrack("peer_tags", @"@@share\DNB albums FLAC\Basstripper\01_basstripper_-_in_the_city.mp3", bytes.Length);
+        SetupDownloadWrites(env, "peer_tags", chosen.Filename!, bytes);
+
+        Assert.True(env.DownloadManager.EnqueueTrack(chosen, priority: 0));
+        var ctx = await WaitForSingleQueuedAsync(env.DownloadManager);
+        var guessedPath = ctx.Model.ResolvedFilePath;
+        await env.DownloadManager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        Assert.Equal(PlaylistTrackState.Completed, ctx.State);
+        Assert.Equal("Basstripper", ctx.Model.Artist);
+        Assert.Equal("In The City", ctx.Model.Title);
+        Assert.Equal("In The City / Wasted", ctx.Model.Album);
+        var filed = ctx.Model.ResolvedFilePath!;
+        Assert.True(File.Exists(filed), $"The download should be at {filed}.");
+        Assert.Contains("Basstripper", Path.GetFileName(filed));
+        Assert.Contains("In The City", Path.GetFileName(filed));
+        Assert.DoesNotContain("DNB albums FLAC", filed);
+        Assert.False(guessedPath != null && File.Exists(guessedPath) && guessedPath != filed, "No copy stays under the guessed name.");
+    }
+
+    [Fact]
+    public async Task HandPickedDownload_WithoutTags_KeepsTheNamesFromTheSearchResult()
+    {
+        using var env = new IsolatedEnv();
+        var bytes = CreateMp3Bytes();
+        var chosen = MakeGuessedTrack("peer_notags", @"@@share\DNB albums FLAC\Basstripper\01_basstripper_-_in_the_city.mp3", bytes.Length);
+        SetupDownloadWrites(env, "peer_notags", chosen.Filename!, bytes);
+
+        Assert.True(env.DownloadManager.EnqueueTrack(chosen, priority: 0));
+        var ctx = await WaitForSingleQueuedAsync(env.DownloadManager);
+        await env.DownloadManager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        Assert.Equal(PlaylistTrackState.Completed, ctx.State);
+        Assert.Equal("DNB albums FLAC", ctx.Model.Artist);
+        Assert.True(File.Exists(ctx.Model.ResolvedFilePath!));
+    }
+
     [Fact]
     public async Task ProcessTrack_AutomaticOverrideOutsideQualityFilters_IsRejected_WithQualityNotice()
     {

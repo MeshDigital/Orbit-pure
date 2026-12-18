@@ -635,66 +635,8 @@ public partial class SoulseekAdapter
         var bitDepthAttr = file.Attributes?.FirstOrDefault(a => a.Type == FileAttributeType.BitDepth);
         var bitDepth = bitDepthAttr?.Value;
 
-        var pathSegments = file.Filename
-            .Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(segment => segment.Trim())
-            .Where(segment => !string.IsNullOrWhiteSpace(segment))
-            .ToList();
-
-        var rawFilename = Path.GetFileNameWithoutExtension(file.Filename);
-        var cleanFilename = CleanTrackToken(rawFilename);
-
-        string artist = "Unknown Artist";
-        string title = cleanFilename;
-        string album = string.Empty;
-
-        // Path-first intelligence: treat directory chain as primary metadata source.
-        if (pathSegments.Count >= 2)
-        {
-            var parentAlbum = CleanTrackToken(pathSegments[^2]);
-            if (IsLikelyMetadataSegment(parentAlbum))
-            {
-                album = parentAlbum;
-            }
-        }
-
-        if (pathSegments.Count >= 3)
-        {
-            var parentArtist = CleanTrackToken(pathSegments[^3]);
-            if (IsLikelyMetadataSegment(parentArtist))
-            {
-                artist = parentArtist;
-            }
-        }
-
-        // Safe filename fallback: only split when explicit artist-title delimiter exists.
-        var filenameParts = Regex.Split(cleanFilename, @"\s[-–—]\s", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-        if (filenameParts.Length >= 2)
-        {
-            var filenameArtist = CleanTrackToken(filenameParts[0]);
-            var filenameTitle = CleanTrackToken(string.Join(" - ", filenameParts.Skip(1)));
-
-            if (!string.IsNullOrWhiteSpace(filenameTitle))
-            {
-                // If path artist is unavailable or generic, trust filename artist.
-                if (artist == "Unknown Artist" || !IsLikelyMetadataSegment(artist))
-                {
-                    artist = string.IsNullOrWhiteSpace(filenameArtist) ? artist : filenameArtist;
-                }
-
-                title = filenameTitle;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            title = rawFilename;
-        }
-
-        if (string.IsNullOrWhiteSpace(album) && pathSegments.Count >= 2)
-        {
-            album = CleanTrackToken(pathSegments[^2]);
-        }
+        var pathSegments = SplitPath(file.Filename);
+        var (artist, title, album) = ParsePathMetadata(file.Filename);
 
         var track = new Track
         {
@@ -712,7 +654,7 @@ public partial class SoulseekAdapter
             Size = file.Size,
             Length = length,
             SoulseekFile = file,
-            
+
             HasFreeUploadSlot = response.HasFreeUploadSlot,
             QueueLength = response.QueueLength,
             UploadSpeed = response.UploadSpeed
@@ -721,12 +663,95 @@ public partial class SoulseekAdapter
         return track;
     }
 
+    private static List<string> SplitPath(string path) => path
+        .Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries)
+        .Select(segment => segment.Trim())
+        .Where(segment => !string.IsNullOrWhiteSpace(segment))
+        .ToList();
+
+    /// <summary>
+    /// Artist, title and album read from a result's remote path (#861). A filename that says
+    /// "Artist - Title" names the track itself, so it is trusted over the folders above it, which
+    /// are often genre, label or "shared" folders. The folder two levels up is the artist only when
+    /// the filename doesn't name one. Version text ("(Extended Mix)", "(VIP)") stays in the title.
+    /// </summary>
+    internal static (string Artist, string Title, string Album) ParsePathMetadata(string path)
+    {
+        var pathSegments = SplitPath(path);
+        // Soulseek paths use '\', which Path only treats as a separator on Windows: take the last
+        // segment ourselves so macOS and Linux read the same filename.
+        var rawFilename = Path.GetFileNameWithoutExtension(pathSegments.Count > 0 ? pathSegments[^1] : path);
+        // Scene-style names use underscores for spaces: "01_artist_-_title".
+        var spaced = rawFilename.Contains(' ') ? rawFilename : rawFilename.Replace('_', ' ');
+        var titleSource = CleanTitleToken(spaced);
+
+        string artist = "Unknown Artist";
+        string title = titleSource;
+        string album = string.Empty;
+
+        if (pathSegments.Count >= 2)
+        {
+            var parentAlbum = CleanTrackToken(pathSegments[^2]);
+            if (IsLikelyMetadataSegment(parentAlbum))
+                album = parentAlbum;
+        }
+
+        if (pathSegments.Count >= 3)
+        {
+            var parentArtist = CleanTrackToken(pathSegments[^3]);
+            if (IsLikelyMetadataSegment(parentArtist))
+                artist = parentArtist;
+        }
+
+        // Only split on an explicit artist-title delimiter.
+        var filenameParts = Regex.Split(titleSource, @"\s[-–—]\s", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        if (filenameParts.Length >= 2)
+        {
+            var filenameArtist = CleanTrackToken(filenameParts[0]);
+            var filenameTitle = CleanTitleToken(string.Join(" - ", filenameParts.Skip(1)));
+            if (!string.IsNullOrWhiteSpace(filenameTitle))
+            {
+                if (!string.IsNullOrWhiteSpace(filenameArtist))
+                    artist = filenameArtist;
+                title = filenameTitle;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+            title = rawFilename;
+
+        if (string.IsNullOrWhiteSpace(album) && pathSegments.Count >= 2)
+            album = CleanTrackToken(pathSegments[^2]);
+
+        return (artist, title, album);
+    }
+
+    // Bracket groups that say nothing about which version a track is: format, bitrate, bit depth,
+    // sample rate, year, or a website. "(Extended Mix)", "(VIP)", "(feat. X)" don't match.
+    private static readonly Regex NoiseBracketGroup = new(
+        @"\s*[\[(]\s*(?:flac|mp3|wav|aiff?|alac|m4a|aac|ogg|opus|wma|lossless|hi-?res|hq|web|vinyl|cdq?|digital(?:\s+media)?|free(?:\s+download)?|"
+        + @"\d{1,4}\s*(?:k|kbps|kbit)?|\d{2}\s*-?\s*bits?(?:\s*[/ ,-]?\s*\d{2,3}(?:[.,]\d)?\s*k?hz)?|\d{2,3}(?:[.,]\d)?\s*k?hz|"
+        + @"(?:www\.)?[\w-]+\.(?:com|net|org|ru|info|to|cc|me|co\.uk))\s*[\])]",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    /// <summary>Like <see cref="CleanTrackToken"/>, but keeps version text in brackets.</summary>
+    private static string CleanTitleToken(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        var cleaned = Regex.Replace(value, @"^(?:\d{1,3}|0\d{3})[\s\-_.]+", string.Empty, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        cleaned = NoiseBracketGroup.Replace(cleaned, " ");
+        cleaned = Regex.Replace(cleaned, @"\s{2,}", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        return cleaned.Trim();
+    }
+
     private static string CleanTrackToken(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return string.Empty;
 
-        var cleaned = Regex.Replace(value, @"^\d{1,3}[\s\-_.]+", string.Empty, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        var cleaned = Regex.Replace(value, @"^(?:\d{1,3}|0\d{3})[\s\-_.]+", string.Empty, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         cleaned = Regex.Replace(cleaned, @"\[[^\]]*\]|\([^\)]*\)", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         cleaned = Regex.Replace(cleaned, @"\s{2,}", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         return cleaned.Trim();
