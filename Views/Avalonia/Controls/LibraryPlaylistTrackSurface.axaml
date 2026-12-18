@@ -103,7 +103,8 @@
                                   Cursor="SizeWestEast" DragDelta="OnTrackColumnResizeDelta" DragCompleted="OnTrackColumnResizeCompleted"
                                   ToolTip.Tip="Drag to resize Energy"/>
                 </Panel>
-                <TextBlock Grid.Column="5" Classes="col" Text="BPM / KEY"/>
+                <TextBlock Grid.Column="5" Classes="col" Text="BPM / KEY"
+                           ToolTip.Tip="Keys that mix well with the selected track are highlighted."/>
                 <Panel Grid.Column="6" Width="{Binding FormatColumnWidth}" IsVisible="{Binding ShowFormatColumn}">
                     <TextBlock Classes="col" Text="FORMAT"/>
                     <Thumb Tag="Format" Width="6" HorizontalAlignment="Right" Background="Transparent"

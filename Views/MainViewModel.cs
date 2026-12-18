@@ -504,7 +504,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         // Navigate to Home page by default
         NavigateToHome();
 
-        // Phase 7: Spotify Silent Refresh
         _ = InitializeSpotifyAsync();
     }
 
@@ -1315,16 +1314,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         get => (TodoCount > 0) || (AnalysisQueueCount > 0) || IsInitializing;
     }
 
-    // Phase 7: Spotify Hub Properties
     private bool _isSpotifyAuthenticated;
     public bool IsSpotifyAuthenticated
     {
         get => _isSpotifyAuthenticated;
         set => SetProperty(ref _isSpotifyAuthenticated, value);
     }
-
-    // TODO: Phase 7 - Spotify Hub
-
 
     // Event-Driven Collection
     public System.Collections.ObjectModel.ObservableCollection<ToastNotificationViewModel> Toasts { get; } = new();

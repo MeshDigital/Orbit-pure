@@ -651,14 +651,14 @@
                 </Border.Styles>
                 <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                     <Border Grid.Column="0" Width="40" Height="40" CornerRadius="{StaticResource RadiusMd}"
-                            Background="{Binding SelectedProject.SourceTitle, Converter={StaticResource UsernameToColorConverter}}">
+                            Background="{Binding HeaderSourceTitle, Converter={StaticResource UsernameToColorConverter}}">
                         <PathIcon Data="{StaticResource icon_music}" Width="18" Height="18" Foreground="{StaticResource BrushText0}" Opacity="0.85"/>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0" Margin="12,0">
                         <TextBlock Text="{Binding HeaderTitle}" Classes="h2" TextTrimming="CharacterEllipsis" MaxLines="1"
                                    ToolTip.Tip="{Binding HeaderTitle}"/>
                         <!-- Runs on one line: whitespace between them would render as extra spaces. -->
-                        <TextBlock Classes="mono" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="Tracks on disk"><Run Text="{Binding HeaderCountsText, Mode=OneWay}"/><Run Text="{Binding SelectedProject.FailedCountSuffix}" Foreground="{StaticResource BrushError}"/></TextBlock>
+                        <TextBlock Classes="mono" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="Tracks on disk"><Run Text="{Binding HeaderCountsText, Mode=OneWay}"/><Run Text="{Binding HeaderFailedCountSuffix}" Foreground="{StaticResource BrushError}"/></TextBlock>
                     </StackPanel>
                     <WrapPanel Classes="actions">
                         <!-- Mix readiness badge (#526): "Ready 42/45" with clickable list of unready tracks & Prep for Mix -->
@@ -873,7 +873,13 @@
     <!-- Library folders -->
     <Border IsVisible="{Binding IsSourcesOpen}" Background="{StaticResource BrushScrim}">
         <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="600">
-            <views:LibrarySourcesView DataContext="{Binding LibrarySourcesViewModel}"/>
+            <ContentControl Content="{Binding ActiveLibrarySourcesViewModel}">
+                <ContentControl.DataTemplates>
+                    <DataTemplate DataType="vm:LibrarySourcesViewModel">
+                        <views:LibrarySourcesView/>
+                    </DataTemplate>
+                </ContentControl.DataTemplates>
+            </ContentControl>
             <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" Classes="icon small"
                     Command="{Binding OpenSourcesCommand}" CommandParameter="Close" ToolTip.Tip="Close">
                 <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
@@ -923,7 +929,13 @@
     <!-- Library health -->
     <Border IsVisible="{Binding IsLibraryHealthVisible}" Background="{StaticResource BrushScrim}">
         <Grid HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="720">
-            <views:LibraryHealthView DataContext="{Binding LibraryHealthViewModel}"/>
+            <ContentControl Content="{Binding ActiveLibraryHealthViewModel}">
+                <ContentControl.DataTemplates>
+                    <DataTemplate DataType="liblib:LibraryHealthViewModel">
+                        <views:LibraryHealthView/>
+                    </DataTemplate>
+                </ContentControl.DataTemplates>
+            </ContentControl>
             <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" Classes="icon small"
                     Command="{Binding CloseLibraryHealthCommand}" ToolTip.Tip="Close">
                 <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>

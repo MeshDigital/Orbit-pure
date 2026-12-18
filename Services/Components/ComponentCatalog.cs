@@ -119,14 +119,17 @@ public static class ComponentCatalog
         new(HtDemucsBase + repo + "/resolve/main/" + file, DemucsModelManager.KnownSha256[file].ToLowerInvariant(), DemucsFileBytes, file);
 
     /// <summary>The components for this PC.</summary>
-    public static IReadOnlyList<ComponentDefinition> Build(IToolLocator tools, FfmpegInstallerService? ffmpeg, string? baseDirectory = null)
+    public static IReadOnlyList<ComponentDefinition> Build(IToolLocator tools, FfmpegInstallerService? ffmpeg, string? baseDirectory = null, string? modelsDirectory = null)
     {
         var baseDir = baseDirectory ?? AppContext.BaseDirectory;
+        var modelsDir = modelsDirectory ?? ModelsDirectory;
         var bundledModels = ModelFiles.BundledDirectory(baseDir);
         var legacyModels = ModelFiles.LegacyEssentiaModelsDirectory(baseDir);
+        var demucsDirs = modelsDirectory is null
+            ? new[] { bundledModels, legacyModels, modelsDir, DemucsModelManager.GetUserModelDirectory() }
+            : new[] { bundledModels, legacyModels, modelsDir };
         bool ModelFile(string dir, string name) => File.Exists(Path.Combine(dir, name));
-        bool DemucsSet(Func<string, bool> has) =>
-            new[] { bundledModels, legacyModels, ModelsDirectory, DemucsModelManager.GetUserModelDirectory() }.Any(dir => has(dir));
+        bool DemucsSet(Func<string, bool> has) => demucsDirs.Any(has);
 
         var list = new List<ComponentDefinition>
         {
@@ -158,7 +161,7 @@ public static class ComponentCatalog
                 Source = "Demucs v4 htdemucs (Meta, MIT); external-STFT ONNX export by ORBIT",
                 Estimate = "About 10 seconds per 4-minute track on a GPU",
                 Kind = ComponentKind.Download,
-                InstallDirectory = ModelsDirectory,
+                InstallDirectory = modelsDir,
                 Downloads = new[] { HtDemucsGpuFile },
                 IsPresent = () => DemucsSet(dir => ModelFile(dir, DemucsModelManager.HtDemucsExtStftFileName)),
             },
@@ -171,7 +174,7 @@ public static class ComponentCatalog
                 Source = "Demucs v4 htdemucs (Meta, MIT); ONNX export by StemSplit on Hugging Face",
                 Estimate = "About 1 minute per 4-minute track on the processor",
                 Kind = ComponentKind.Download,
-                InstallDirectory = ModelsDirectory,
+                InstallDirectory = modelsDir,
                 Downloads = new[] { Demucs("htdemucs-onnx", DemucsModelManager.HtDemucsFileName) },
                 IsPresent = () => DemucsSet(dir => ModelFile(dir, DemucsModelManager.HtDemucsFileName)),
             },
@@ -184,7 +187,7 @@ public static class ComponentCatalog
                 Source = "Demucs v4 htdemucs_ft (Meta, MIT); ONNX export by StemSplit on Hugging Face",
                 Estimate = "About 4 minutes per 4-minute track on the processor",
                 Kind = ComponentKind.Download,
-                InstallDirectory = ModelsDirectory,
+                InstallDirectory = modelsDir,
                 Downloads = DemucsModelManager.HtDemucsFtFiles.Select(f => Demucs("htdemucs-ft-onnx", f.FileName)).ToArray(),
                 IsPresent = () => DemucsSet(dir => DemucsModelManager.HtDemucsFtFiles.All(f => ModelFile(dir, f.FileName))),
             },
@@ -210,10 +213,10 @@ public static class ComponentCatalog
                 Source = "LAION CLAP (laion/clap-htsat-unfused, Apache-2.0); audio-only ONNX export by ORBIT",
                 Estimate = "Under 1 second per track",
                 Kind = ComponentKind.Download,
-                InstallDirectory = ModelsDirectory,
+                InstallDirectory = modelsDir,
                 Downloads = ClapModelFiles,
                 RestartToUse = true,
-                IsPresent = () => ClapModelFiles.All(f => ModelFiles.Exists(f.TargetFileName, baseDir)),
+                IsPresent = () => ClapModelFiles.All(f => ModelFiles.Exists(f.TargetFileName, baseDir, modelsDir)),
             },
             new()
             {
@@ -223,10 +226,10 @@ public static class ComponentCatalog
                 Unlocks = "AI cue suggestions in Cue Forge and Prep for Mix",
                 Source = "CUE-DETR (ETH Zürich DISCO, MIT), converted to ONNX",
                 Kind = ComponentKind.Download,
-                InstallDirectory = ModelsDirectory,
+                InstallDirectory = modelsDir,
                 Downloads = new[] { CueDetrFile },
                 RestartToUse = false,
-                IsPresent = () => ModelFiles.Exists("cue-detr.onnx", baseDir),
+                IsPresent = () => ModelFiles.Exists("cue-detr.onnx", baseDir, modelsDir),
             },
         };
         return list;

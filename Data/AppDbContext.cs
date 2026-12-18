@@ -155,11 +155,13 @@ public class AppDbContext : DbContext
         // Phase 0B: Map PlaylistJobEntity to "Projects" table (terminology unification)
         modelBuilder.Entity<PlaylistJobEntity>().ToTable("Projects");
 
-        // Configure PlaylistJob -> PlaylistTrack relationship
+        // Configure PlaylistJob -> PlaylistTrack relationship. Optional so soft-delete query
+        // filter on PlaylistJobEntity does not suppress tracks on ignored-filter queries.
         modelBuilder.Entity<PlaylistJobEntity>()
             .HasMany(j => j.Tracks)
             .WithOne(t => t.Job)
             .HasForeignKey(t => t.PlaylistId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Cascade);
 
         // Phase 0: Composite Indexing for Library Performance
@@ -262,11 +264,12 @@ public class AppDbContext : DbContext
 
         // Phase 1C: Implement Global Query Filter for Soft Deletes
         modelBuilder.Entity<PlaylistJobEntity>().HasQueryFilter(j => !j.IsDeleted);
-        // Playlist Activity Logs
+        // Playlist Activity Logs (optional navigation to match PlaylistJobEntity global query filter)
         modelBuilder.Entity<PlaylistJobEntity>()
             .HasMany<PlaylistActivityLogEntity>()
             .WithOne(l => l.Job)
             .HasForeignKey(l => l.PlaylistId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Cascade);
 
         // Phase 1: Enrichment Task Indexes

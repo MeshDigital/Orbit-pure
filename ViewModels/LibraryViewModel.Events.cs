@@ -294,6 +294,7 @@ public partial class LibraryViewModel
         // silently never updated again, since ProjectListViewModel's own notification obviously
         // can't know about this outer wrapper. Only surfaced once something (the playlist header)
         // actually needed live updates through the wrapper instead of the direct path.
+        UpdateSubscribedHeaderProject(project);
         OnPropertyChanged(nameof(SelectedProject));
         RaiseHeaderChanged();
         if (Tracks.HasGenreFilter)

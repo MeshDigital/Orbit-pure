@@ -108,8 +108,15 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     public bool IsSourcesOpen
     {
         get => _isSourcesOpen;
-        set { _isSourcesOpen = value; OnPropertyChanged(); }
+        set
+        {
+            if (SetProperty(ref _isSourcesOpen, value))
+                OnPropertyChanged(nameof(ActiveLibrarySourcesViewModel));
+        }
     }
+
+    public LibrarySourcesViewModel? ActiveLibrarySourcesViewModel =>
+        IsSourcesOpen ? LibrarySourcesViewModel : null;
 
     private System.Collections.ObjectModel.ObservableCollection<PlaylistJob> _deletedProjects = new();
     public System.Collections.ObjectModel.ObservableCollection<PlaylistJob> DeletedProjects
@@ -166,6 +173,33 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     public string HeaderCountsText => HeaderDownloadedCount < HeaderTotalTracks
         ? $"{Utils.CountFormat.N(HeaderDownloadedCount)} of {Utils.CountFormat.N(HeaderTotalTracks)} tracks"
         : HeaderTotalTracks == 1 ? "1 track" : $"{Utils.CountFormat.N(HeaderTotalTracks)} tracks";
+
+    public string? HeaderSourceTitle => SelectedProject?.SourceTitle;
+    public string HeaderFailedCountSuffix => SelectedProject?.FailedCountSuffix ?? string.Empty;
+
+    private PlaylistJob? _subscribedHeaderProject;
+
+    private void UpdateSubscribedHeaderProject(PlaylistJob? project)
+    {
+        if (ReferenceEquals(_subscribedHeaderProject, project))
+            return;
+        if (_subscribedHeaderProject != null)
+            _subscribedHeaderProject.PropertyChanged -= OnSubscribedHeaderProjectPropertyChanged;
+        _subscribedHeaderProject = project;
+        if (_subscribedHeaderProject != null)
+            _subscribedHeaderProject.PropertyChanged += OnSubscribedHeaderProjectPropertyChanged;
+    }
+
+    private void OnSubscribedHeaderProjectPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PlaylistJob.SourceTitle)
+            or nameof(PlaylistJob.FailedCountSuffix)
+            or nameof(PlaylistJob.TotalTracks)
+            or nameof(PlaylistJob.SuccessfulCount))
+        {
+            RaiseHeaderChanged();
+        }
+    }
 
     /// <summary>
     /// Selects All tracks, applies <paramref name="key"/> as the active genre filter,
@@ -233,6 +267,8 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HeaderTotalTracks));
         OnPropertyChanged(nameof(HeaderDownloadedCount));
         OnPropertyChanged(nameof(HeaderCountsText));
+        OnPropertyChanged(nameof(HeaderSourceTitle));
+        OnPropertyChanged(nameof(HeaderFailedCountSuffix));
     }
 
     private async Task RefreshGenreHeaderCountsAsync(Services.Library.GenreKey? key)
@@ -648,8 +684,15 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     public bool IsLibraryHealthVisible
     {
         get => _isLibraryHealthVisible;
-        set { SetProperty(ref _isLibraryHealthVisible, value); }
+        set
+        {
+            if (SetProperty(ref _isLibraryHealthVisible, value))
+                OnPropertyChanged(nameof(ActiveLibraryHealthViewModel));
+        }
     }
+
+    public Library.LibraryHealthViewModel? ActiveLibraryHealthViewModel =>
+        IsLibraryHealthVisible ? LibraryHealthViewModel : null;
 
     private double _sidebarWidth = 420;
     public double SidebarWidth
@@ -809,6 +852,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         InitializeCommands();
 
         // Wire up events
+        UpdateSubscribedHeaderProject(Projects.SelectedProject);
         Projects.ProjectSelected += OnProjectSelected;
         SmartPlaylists.SmartPlaylistSelected += OnSmartPlaylistSelected;
         Tracks.SelectedTracks.CollectionChanged += OnTrackSelectionChanged;
@@ -1033,6 +1077,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
             {
                 _disposables.Dispose();
 
+                UpdateSubscribedHeaderProject(null);
                 Projects.ProjectSelected -= OnProjectSelected;
                 SmartPlaylists.SmartPlaylistSelected -= OnSmartPlaylistSelected;
                 Tracks.SelectedTracks.CollectionChanged -= OnTrackSelectionChanged;

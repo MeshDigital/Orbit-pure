@@ -380,7 +380,7 @@
                     </Panel>
                     <Button Grid.Column="6" Classes="sort" Margin="8,0"
                             Command="{Binding SortByColumnCommand}" CommandParameter="{x:Static models:TrackSortColumn.Bpm}"
-                            ToolTip.Tip="Sort by BPM. Select a track to highlight harmonically compatible keys.">
+                            ToolTip.Tip="Sort by BPM. Keys that mix well with the selected track are highlighted.">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Classes="col" Text="BPM · KEY"/>
                             <PathIcon Data="{StaticResource icon_chevron_up}" IsVisible="{Binding IsSortedByBpmAscending}"/>
