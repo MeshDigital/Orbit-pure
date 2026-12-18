@@ -102,6 +102,24 @@
                                  Opacity="0.8"/>
         <Border Background="{StaticResource BrushScrim}"/>
 
+        <!-- Full-bleed visualizer. "Up next" lies over its right edge on its own scrim, so the
+             visual never stops short of the window edge (#845); the controls column below still
+             keeps the header clear of Up next in small windows (#802). -->
+        <controls:OrbitVisualizerCanvas SpectrumData="{Binding SpectrumData}"
+                                        WaveformData="{Binding WaveformSamples}"
+                                        VuLeft="{Binding VuLeft}"
+                                        VuRight="{Binding VuRight}"
+                                        Energy="{Binding CurrentTrack.Energy, FallbackValue=0.5}"
+                                        Bpm="{Binding CurrentTrack.BPM, FallbackValue=120}"
+                                        BeatPulse="{Binding BeatPulse}"
+                                        MoodTag="{Binding CurrentTrack.MoodTag}"
+                                        IsPlaying="{Binding IsPlaying}"
+                                        Preset="{Binding CurrentVisualizerPreset}"
+                                        EngineMode="{Binding VisualizerEngineMode}"
+                                        AlbumHue="{Binding AlbumArtHue}"
+                                        Opacity="0.95"
+                                        IsHitTestVisible="False"/>
+
         <!-- Soft vignette so text stays readable over busy presets -->
         <Border IsHitTestVisible="False" Opacity="0.6">
             <Border.Background>
@@ -116,23 +134,6 @@
 
             <!-- ── Main column ─────────────────────────────────────────── -->
             <Grid x:Name="MainColumn" Grid.Column="0" RowDefinitions="Auto,*,Auto" ClipToBounds="True">
-
-                <!-- Visualizer stays inside the main column so it never bleeds behind Up next. -->
-                <controls:OrbitVisualizerCanvas Grid.Row="0" Grid.RowSpan="3"
-                                                SpectrumData="{Binding SpectrumData}"
-                                                WaveformData="{Binding WaveformSamples}"
-                                                VuLeft="{Binding VuLeft}"
-                                                VuRight="{Binding VuRight}"
-                                                Energy="{Binding CurrentTrack.Energy, FallbackValue=0.5}"
-                                                Bpm="{Binding CurrentTrack.BPM, FallbackValue=120}"
-                                                BeatPulse="{Binding BeatPulse}"
-                                                MoodTag="{Binding CurrentTrack.MoodTag}"
-                                                IsPlaying="{Binding IsPlaying}"
-                                                Preset="{Binding CurrentVisualizerPreset}"
-                                                EngineMode="{Binding VisualizerEngineMode}"
-                                                AlbumHue="{Binding AlbumArtHue}"
-                                                Opacity="0.95"
-                                                IsHitTestVisible="False"/>
 
                 <!-- Top bar -->
                 <Panel x:Name="Chrome" Grid.Row="0" Classes="fadeable">
