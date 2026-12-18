@@ -278,9 +278,21 @@ public sealed class HeadlessSession
         var pt = control.TranslatePoint(center, Window)
             ?? throw new InvalidOperationException($"Control {control.GetType().Name} is not attached to MainWindow.");
 
+        // Hit testing reads the rendered scene, which lags behind the visual tree until a render frame
+        // has committed it. A control that just became visible (an overlay opening) can be missed on a
+        // slow CI runner, so give the renderer more frames before deciding the click is blocked.
         var hit = Window.InputHitTest(pt) as Visual;
-        bool hitInsideControl = hit != null &&
-            (ReferenceEquals(hit, control) || hit.GetVisualAncestors().Any(a => ReferenceEquals(a, control)));
+        bool HitInside(Visual? v) => v != null &&
+            (ReferenceEquals(v, control) || v.GetVisualAncestors().Any(a => ReferenceEquals(a, control)));
+        bool hitInsideControl = HitInside(hit);
+        var hitDeadline = DateTime.UtcNow.AddSeconds(3);
+        while (!hitInsideControl && DateTime.UtcNow < hitDeadline)
+        {
+            FlushRenderFrames(1);
+            Window.UpdateLayout();
+            hit = Window.InputHitTest(pt) as Visual;
+            hitInsideControl = HitInside(hit);
+        }
         if (!hitInsideControl)
         {
             var chain = hit == null
