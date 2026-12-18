@@ -1170,6 +1170,10 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         ResultsPerSecond = 0;
         TotalResultsReceived = 0;
         LastResultAtUtc = null;
+        // Peers of this search only: the set used to outlive every search, which read as
+        // "Found 51 files from 56 peers" by the second one (#870).
+        _respondedPeers.Clear();
+        PeersResponded = 0;
     }
 
     private void ApplyActiveDownloadStatus(SearchResult result)

@@ -156,6 +156,31 @@ public class SearchViewModelTests
     }
 
     [Fact]
+    public async Task ANewSearch_StartsCountingPeersFromZero()
+    {
+        // #870, from the live test drive: "Found 51 files from 56 peers". The peer set was never
+        // cleared, so each search added its peers to every earlier search's.
+        var scheduler = UndisposedEventLoop();
+        using var _ = UseMainThreadScheduler(scheduler);
+
+        var vm = CreateViewModel((_, token) => FiniteTrackStream(new[] { CreateTrack("peer-first") }, token));
+
+        vm.SearchQuery = "Artist Track";
+        await WaitForTaskAsync(InvokeUnifiedSearchAsync(vm), TimeSpan.FromSeconds(5));
+        Assert.Equal((1, 1), (vm.TotalResultsReceived, vm.PeersResponded));
+
+        // Every new search starts with this reset. (Running a second full search here hangs on
+        // the test's event-loop scheduler while the first search's idle timer is replaced; in the
+        // app both run on the UI thread.)
+        typeof(SearchViewModel).GetMethod("ResetTelemetry", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(vm, null);
+
+        Assert.Equal((0, 0), (vm.TotalResultsReceived, vm.PeersResponded));
+        var peers = (System.Collections.Generic.HashSet<string>)typeof(SearchViewModel)
+            .GetField("_respondedPeers", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!;
+        Assert.Empty(peers); // else the next search's "from N peers" includes this one's
+    }
+
+    [Fact]
     public async Task Search_KeepsStripFilters_AndRecordsRecentSearch()
     {
         var scheduler = UndisposedEventLoop();
