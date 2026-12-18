@@ -2,7 +2,7 @@
 
 ## System Overview
 
-ORBIT-Pure is a high-fidelity P2P music workstation that combines Soulseek network integration with professional audio analysis tools. The system prioritizes audio integrity, metadata accuracy, and performance optimization for music professionals.
+ORBIT-Pure is a desktop P2P music manager and DJ prep tool (Cue Forge, Auto-Mix, Edit Lab) built with .NET 10 and Avalonia that combines Soulseek acquisition with audio integrity checks and local analysis. The system prioritizes audio integrity, metadata accuracy, and performance optimization for music professionals.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -57,7 +57,7 @@ ORBIT-Pure is a high-fidelity P2P music workstation that combines Soulseek netwo
         │  ┌─────────────────────────────────────────────┐   │
         │  │         External Dependencies               │   │
         │  │  • SQLite Database (WAL Mode)              │   │
-        │  │  • Essentia (Audio Analysis)               │   │
+        │  │  • In-Process DSP & ONNX Runtime           │   │
         │  │  • NWaves (Spectral Processing)            │   │
         │  │  • FFmpeg (Media Processing)               │   │
         │  └─────────────────────────────────────────────┘   │
@@ -147,9 +147,9 @@ test DB is built with `EnsureCreated()` from the model, so ordinary tests never 
 
 ### Library Ingestion Pipeline
 ```
-Audio File → Spectral Analysis → Metadata Extraction → Integrity Verification → Database Storage
-     ↓             ↓              ↓                    ↓              ↓
-  File System   NWaves/Essentia   Multiple APIs      Forensic Rules   SQLite WAL
+Audio File → Spectral & DSP/ONNX → Metadata Enrichment → Integrity Verification → Database Storage
+     ↓                ↓                    ↓                    ↓                     ↓
+  File System   InProcessTempoKey / ONNX  Multiple APIs      Forensic Rules      SQLite WAL
 ```
 
 ### Search & Discovery Flow
@@ -469,80 +469,36 @@ through the **Glass Box** status stream powered by `AnalysisQueueService`.
 - **Hardware Acceleration First** – inference prefers the DirectML GPU execution
   provider and falls back to the ONNX CPU provider transparently.
 
-### Data Models (`Data/Essentia/EssentiaModels.cs`)
+### Core Audio Analysis (`Services/AudioAnalysis/`)
 
-Essentia's JSON output is deserialized into a typed hierarchy:
+BPM, beatgrids, Camelot key, loudness, and energy metrics are computed in-process in C# without an external Essentia CLI subprocess:
 
-```
-EssentiaOutput
-├── RhythmData   – BPM, danceability, onset rate, BPM histogram (Phase 13A)
-├── TonalData    – key/scale (EDMA + Krumhansl), chord extraction
-├── LowLevelData – loudness, spectral centroid/complexity, RMS
-└── HighLevelData (Phase 13C)
-    ├── VoiceInstrumental  → ModelPrediction { Value, Probability, All.Voice/Instrumental }
-    ├── Danceability       → ModelPrediction { Value, Probability, All.Danceable/NotDanceable }
-    ├── MoodHappy          → ModelPrediction { Value, Probability }
-    ├── MoodAggressive     → ModelPrediction
-    ├── MoodSad            → ModelPrediction
-    ├── MoodRelaxed        → ModelPrediction
-    ├── MoodParty          → ModelPrediction
-    └── MoodElectronic     → ModelPrediction
-```
+- **`InProcessTempoKeyEngine.cs`** + **`BpmDetectionService.cs` / `KeyDetectionService.cs`** — multi-feature onset/beat tracking (`BeatGridFitter`) and in-process key classification via bundled `Tools/Models/musicalkeycnn.onnx` (MIT).
+- **`IntegratedLoudnessMeter.cs`** + **`EnergyAnalysisService.cs`** — ITU-R BS.1770 LUFS, true peak, dynamic range, and 1–10 energy scoring.
+- **`CueDetrService.cs`** + **`CuePointDetectionService.cs`** — optional CUE-DETR ONNX transformer cue suggestions merged with structural drop detection (`StructuralAnalysisEngine`).
+- **`ModelFiles.cs`** (`Services/Components/ModelFiles.cs`) — resolves ONNX model paths across `Tools/Models`, legacy `Tools/Essentia/models`, and user downloads under **Settings → Advanced → Components**.
 
-`ModelPrediction.Probability` is the raw confidence score from the TensorFlow model,
-stored verbatim so downstream features can apply their own thresholds.
+### Real-Time Genre, Mood & Embeddings (ONNX, in-process) {#real-time-genre-mood--embeddings-onnx-in-process-discogseffnet}
 
-> **Known gap (as of 2026-08):** the bundled `essentia_streaming_extractor_music.exe` binary
-> silently produces an *empty* `highlevel` JSON section regardless of `profile.yaml`'s
-> `tensorflow_models` directive — confirmed empirically, not a config error. Every field under
-> `HighLevelData` above (`MoodHappy`, `VoiceInstrumental`, etc.) is effectively dead in practice.
-> Real genre/mood/embedding data now comes from the separate in-process ONNX pipeline described
-> below, not from this Essentia code path — see [Real-Time Genre, Mood & Embeddings](#real-time-genre-mood--embeddings-onnx-in-process-discogseffnet).
-
-### Real-Time Genre, Mood & Embeddings (ONNX, in-process, DiscogsEffnet) {#real-time-genre-mood--embeddings-onnx-in-process-discogseffnet}
-
-Because Essentia's TensorFlow layer is dead in this build (see caveat above), genre
-classification, mood scoring, and similarity embeddings are computed directly in C# via ONNX
-Runtime — in-process, no external service — rather than by re-enabling or replacing the Essentia
-binary. This mirrors the existing ONNX DirectML stem-separation provider's approach rather than
-introducing a new dependency shape (e.g. a Python microservice), since optional external
-dependencies have repeatedly gone unset-up in this codebase (EDMFormer, a Python phrase
-service, was removed on 2026-09-28 for exactly that reason).
+Genre classification, mood scoring, and audio similarity embeddings run directly in C# via `Microsoft.ML.OnnxRuntime` (DirectML GPU on Windows, CPU elsewhere) with no external Python or Essentia subprocess:
 
 ```
-PCM samples (16 kHz mono)
+PCM samples
     │
     ▼
-EffnetMelSpectrogramExtractor          Engine/Analysis/EffnetMelSpectrogramExtractor.cs
-    │  512-sample frames, 256 hop, 96 Slaney-scale mel bands,
-    │  power spectrum, log(10000·x + 1) compression, 128-frame patches
-    ▼
-DiscogsEffnetEmbeddingExtractor        Services/Similarity/DiscogsEffnetEmbeddingExtractor.cs
-    │  discogs-effnet-bsdynamic-1.onnx → 1280-D embedding (+ 400-class style prediction)
-    │  shared embedding reused for similarity search AND the classifier heads below
+ClapAudioEmbeddingExtractor / DiscogsEffnetEmbeddingExtractor
+    │  CLAP (512-D semantic audio embedding) or Discogs-Effnet mel-spectrogram embeddings
+    │  shared embedding reused for similarity search AND classifier heads
     ▼
 EffnetClassifierHeadService            Services/Similarity/EffnetClassifierHeadService.cs
-    ├── mtg_jamendo_genre-discogs-effnet-1.onnx   → 87-class genre distribution
-    └── mood_{happy,sad,relaxed,party,aggressive}-discogs-effnet-1.onnx
-                                                    → 5 independent binary mood scores
+    ├── genre / style classification (87-class MTG-Jamendo / Discogs taxonomy)
+    └── mood_{happy,sad,relaxed,party,aggressive} scores
 ```
 
-- The base embedding model and each classifier head are separate small ONNX models under
-  `Tools/Essentia/models/`, all consuming the DirectML execution provider like the stem
-  separator does.
-- Genre output feeds `AudioAnalysisService.InferAndApplyGenreAsync` as a new, highest-weighted
-  candidate source (0.85) in the pre-existing multi-source fusion scorer — it doesn't replace
-  that mechanism, so a future working Essentia binary would just add a second corroborating vote.
-- Mood is stored two ways on `AudioFeaturesEntity`: a winner-takes-all `MoodTag`/`MoodConfidence`
-  pair (same convention the dead Essentia path would have used), and the full per-dimension
-  breakdown (`MoodHappy`/`MoodRelaxed`/`MoodParty`/`MoodAggressive`, plus the pre-existing
-  `Sadness`) for UI surfaces that want the whole distribution rather than one label.
-- Validated empirically against a real known-genre track (top prediction matched) before being
-  wired into the production analysis pipeline — mel-spectrogram preprocessing has no unit-testable
-  ground truth of its own, so this was the practical gate.
-- Surfaced in the Track Inspector's "GENRE & MOOD" section (`Views/Avalonia/Controls/LibraryTrackInspector.axaml`)
-  as ranked confidence bars, not badges — the panel's existing bar/percentage visual language,
-  not a new pattern.
+- Model weights are resolved through `Services/Components/ModelFiles.cs` (`Settings → Advanced → Components` downloads optional CLAP / CUE-DETR / HTDemucs models with SHA-256 verification; `Tools/Models/musicalkeycnn.onnx` ships with the app).
+- Genre output feeds `AudioAnalysisService.InferAndApplyGenreAsync` alongside metadata sources (Spotify, MusicBrainz, Discogs) in the multi-source fusion scorer.
+- Mood is stored both as `MoodTag`/`MoodConfidence` on `AudioFeaturesEntity` and as per-dimension scores for UI surfaces that display ranked distributions.
+- Surfaced in the Track Inspector's "GENRE & MOOD" section (`Views/Avalonia/Controls/LibraryTrackInspector.axaml`) as ranked confidence bars rather than coloured pills.
 
 ### Stem Separation (`Services/StemSeparationService.cs`)
 
@@ -615,7 +571,10 @@ dependency and handles the GPU ↔ CPU fallback at the ONNX Runtime level.
 
 ### Related Files
 
-- `Data/Essentia/EssentiaModels.cs`
+- `Services/AudioAnalysis/InProcessTempoKeyEngine.cs`
+- `Services/AudioAnalysis/MusicalKeyCnn.cs`
+- `Services/AudioAnalysis/CueDetrService.cs`
+- `Services/Components/ModelFiles.cs`
 - `Services/StemSeparationService.cs`
 - `Services/Audio/Separation/IStemSeparator.cs`
 - `Services/Audio/Separation/DemucsOnnxSeparator.cs`
@@ -747,8 +706,8 @@ earlier parallel implementations were consolidated away — see `RECENT_CHANGES.
 - **[DOCUMENTATION_INDEX.md](DOCUMENTATION_INDEX.md)**: Full documentation index
 - **[DOCS/REACTIVE_SEARCH_RUNTIME_TECHNICAL_2026-03-22.md](DOCS/REACTIVE_SEARCH_RUNTIME_TECHNICAL_2026-03-22.md)**: Deep technical guide for the reactive search runtime
 - **[DOCS/SEARCH_STREAM_FIREHOSE_HARDENING_PLAN_2026-03-22.md](DOCS/archive/plans/SEARCH_STREAM_FIREHOSE_HARDENING_PLAN_2026-03-22.md)**: Search firehose hardening plan and acceptance criteria
-- **[BETA_TESTER_GUIDE.md](BETA_TESTER_GUIDE.md)**: Comprehensive testing guide
-- **[RECENT_CHANGES.md](RECENT_CHANGES.md)**: Development changelog — the most up-to-date doc in the repo
+- **[DOCS/archive/BETA_TESTER_GUIDE.md](DOCS/archive/BETA_TESTER_GUIDE.md)**: Historical beta testing guide
+- **[DOCS/releases/v0.5.3.md](DOCS/releases/v0.5.3.md)**: Current release notes (see `DOCS/archive/RECENT_CHANGES.md` for older dev logs)
 - **[DOCS/OPEN_WORK_PLAN_2026-09-27.md](DOCS/OPEN_WORK_PLAN_2026-09-27.md)**: Current open-work plan and backlog
 
 ---

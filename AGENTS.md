@@ -2,7 +2,7 @@
 
 Single source of truth for all coding agents (Claude Code via `@AGENTS.md`, Antigravity/Gemini, GitHub Copilot). If another doc contradicts this file, `AGENTS.md` wins — fix the mirror.
 
-ORBIT is an **Avalonia** (.NET 10) desktop music manager / DJ prep workstation (Soulseek acquisition, library, analysis, Cue Forge, Flow Builder, workstation). It is moving from rapid prototyping to a production-grade pro-audio tool (Rekordbox / Ableton / Linear level of restraint). Main project: `SLSKDONET.csproj`. Tests: `Tests/SLSKDONET.Tests`.
+ORBIT is an **Avalonia** (.NET 10) desktop music manager / DJ prep tool (Soulseek acquisition, library, analysis, Cue Forge, Auto-Mix, Edit Lab). It is moving from rapid prototyping to a production-grade pro-audio tool (Rekordbox / Ableton / Linear level of restraint). Main project: `SLSKDONET.csproj`. Tests: `Tests/SLSKDONET.Tests`.
 
 ## Hard stops
 1. **Never commit, push, or force-push directly to `master`.** Work on a branch in a worktree and merge via PR after CI passes.

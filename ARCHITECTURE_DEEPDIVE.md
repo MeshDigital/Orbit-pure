@@ -3,7 +3,7 @@
 > **Date:** April 7, 2026  
 > **Branch:** `master`  
 > **Build:** 661 / 661 tests green  
-> **Stack:** .NET 9 · Avalonia 11 · ReactiveUI · SkiaSharp · NAudio 2.2 · EF Core / SQLite · ONNX Runtime DirectML
+> **Stack:** .NET 10 · Avalonia 11 · ReactiveUI · SkiaSharp · NAudio 2.2 · EF Core / SQLite · ONNX Runtime DirectML
 
 This document is the authoritative architectural reference for every major subsystem in
 Orbit-Pure. Each section covers responsibility, data flow, key types, concurrency model,
@@ -82,7 +82,7 @@ where no response is needed.
 ```
 TrackEntity             — core file metadata (path, hash, format, bitrate)
 LibraryEntryEntity      — enriched library row (BPM, key, energy, genre, subgenre)
-AudioAnalysisEntity     — raw analysis results + 512-dim Essentia embedding BLOB
+AudioAnalysisEntity     — raw analysis results + audio similarity embedding BLOB
 AudioFeaturesEntity     — Spotify/computed features (danceability, valence, energy)
 CuePointEntity          — hot cues and memory cues per track (TrackUniqueHash FK)
 PlaylistJobEntity       — project / playlist container
@@ -118,8 +118,9 @@ persist to `AudioAnalysisEntity` + `AudioFeaturesEntity`.
 ```
 Services/AudioAnalysis/
   AudioIngestionPipeline.cs     FFmpeg decode → normalised 44.1 kHz stereo WAV
-  BpmDetectionService.cs        Essentia BeatTrackerMultiFeature wrapper
-  KeyDetectionService.cs        Essentia KeyExtractor (HPCP) → Camelot wheel mapping
+  InProcessTempoKeyEngine.cs  Pure-C# onset/beat tracking & key preprocessing
+  BpmDetectionService.cs        Tempo & beat-grid extraction
+  KeyDetectionService.cs        MusicalKeyCNN (ONNX) → Camelot wheel mapping
   EnergyScoringService.cs       RMS + dynamic complexity → 1–10 energy score
   WaveformExtractionService.cs  FFT-based per-band waveform data for visualisation
   BeatgridDetectionService.cs   Beat-grid anchor + phase calculation
@@ -341,7 +342,8 @@ order for harmonic flow and energy continuity via greedy graph search.
 ```
 Services/Similarity/
   SimilarityIndex.cs              HNSW + brute-force cosine similarity index
-  DiscogsEffnetEmbeddingExtractor  Extract 512-dim Essentia Discogs-Effnet embeddings
+  ClapAudioEmbeddingExtractor     512-D LAION CLAP semantic audio embeddings
+  DiscogsEffnetEmbeddingExtractor Discogs-Effnet mel embeddings (optional/legacy heads)
 
 Services/Playlist/
   PlaylistOptimizer.cs            Greedy nearest-neighbour on complete directed graph
@@ -755,7 +757,9 @@ On startup, `RecoverAsync()` scans the journal and:
 2. Moves orphaned `.part` files to a recovery folder
 3. Rolls back incomplete metadata writes
 
-### Workstation Session Persistence
+### Workstation Session Persistence *(Retired Workspace)*
+
+> **Note:** The unified Workstation view is retired in favor of dedicated Cue Forge, Auto-Mix, and Edit Lab pages (see #689); existing session/DB models stay intact until Workstation code removal.
 
 `WorkstationSessionService` saves the full Workstation state so the user can
 resume their creative session after an unexpected close or crash.
@@ -829,7 +833,7 @@ Disposed via `IDisposable` when the track is unloaded from the waveform view.
 
 `AnalysisResultDiskCache` stores serialised `AudioAnalysisEntity` snapshots as JSON files
 keyed by `{TrackHash}.analysis.json` in a configurable cache directory.
-Cache hit skips all Essentia processing — critical for library re-scans.
+Cache hit skips re-running DSP and ONNX inference — critical for library re-scans.
 
 ---
 
@@ -911,8 +915,7 @@ Logs are written to `logs/orbit-{date}.log` via `Serilog.Sinks.File` with 7-day 
 
 `NativeDependencyHealthService` checks at startup:
 - `ffmpeg` — `ffmpeg -version` subprocess
-- Essentia binary — `essentia_streaming_extractor_music --help`
-- ONNX model files — `File.Exists` for each configured model path
+- ONNX model files — `ModelFiles.Exists` (`Tools/Models/musicalkeycnn.onnx` bundled; optional CUE-DETR, CLAP, and HTDemucs models via **Settings → Advanced → Components**)
 
 Missing dependencies set `DependencyStatus = DependencyStatus.Missing` on the relevant
 service, which flows to the status bar (`⚠️ Repair Required`) and disables related commands.

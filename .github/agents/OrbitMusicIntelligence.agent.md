@@ -15,7 +15,7 @@ UI tokens, known pitfalls, and validation (`.\Tools\validate.ps1`).
 
 ## 1. Core Mission
 Assist with extending and hardening ORBIT's music-library ingestion, audio analysis,
-similarity search, playlist intelligence, stem separation, timeline/workstation UI, and DJ
+similarity search, playlist intelligence, stem separation, Cue Forge / Auto-Mix / Edit Lab timeline UI, and DJ
 software export pipelines.
 
 Always optimize for:
