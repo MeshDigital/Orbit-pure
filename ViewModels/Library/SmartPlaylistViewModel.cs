@@ -97,7 +97,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
                 {
                     Id = newCrate.Id,
                     Name = newCrate.Name,
-                    Icon = "🔮",
                     Definition = newCrate
                 };
 
@@ -138,7 +137,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
             {
                 Id = entity.Id,
                 Name = entity.SourceTitle,
-                Icon = "🧠",
                 Criteria = criteria,
                 Filter = tracks => tracks.Where(t =>
                     t.Model != null && _smartPlaylistService.EvaluateTrack(t.Model, criteria))
@@ -170,7 +168,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
             Name = "Recently Added",
-            Icon = "🕒",
             Filter = tracks => tracks.OrderByDescending(t => t.Model?.AddedAt).Take(50)
         });
 
@@ -178,7 +175,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
             Name = "Most Played",
-            Icon = "🔥",
             Filter = tracks => tracks
                 .Where(t => t.Model?.PlayCount > 0)
                 .OrderByDescending(t => t.Model?.PlayCount)
@@ -189,7 +185,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
             Name = "High Quality",
-            Icon = "💎",
             Filter = tracks => tracks
                 .Where(t => t.State == PlaylistTrackState.Completed)
                 .OrderByDescending(t => t.Model?.AddedAt)
@@ -199,7 +194,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             Id = Guid.Parse("00000000-0000-0000-0000-000000000004"),
             Name = "Failed Downloads",
-            Icon = "❌",
             Filter = tracks => tracks.Where(t => t.State == PlaylistTrackState.Failed)
         });
 
@@ -207,7 +201,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             Id = Guid.Parse("00000000-0000-0000-0000-000000000005"),
             Name = "Liked Tracks",
-            Icon = "❤️",
             Filter = tracks => tracks.Where(t => t.Model?.IsLiked == true)
         });
 
@@ -215,7 +208,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             Id = Guid.Parse("00000000-0000-0000-0000-000000000006"),
             Name = "Curation Queue",
-            Icon = "⚖️",
             Filter = tracks => tracks.Where(t => t.Model?.IsReviewNeeded == true || t.Model?.CurationConfidence == Data.Entities.CurationConfidence.Low)
         });
 
@@ -238,7 +230,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
                             {
                                 Id = job.Id,
                                 Name = job.SourceTitle,
-                                Icon = "🧠", // Brain icon for smart playlists
                                 Criteria = criteria,
                                 // Dynamic filter using the service
                                 Filter = tracks => tracks.Where(t => 
@@ -268,7 +259,6 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
                 {
                     Id = crate.Id,
                     Name = crate.Name,
-                    Icon = "🔮", // Crystal Ball for Smart Crates
                     Definition = crate // Links to DB logic
                 });
             }

@@ -192,7 +192,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         StatusBar = new StatusBarViewModel(eventBus, _dependencyHealthService);
         
         // Setup Global Shell Fallbacks
-        _rightPanelService.SetFallback(PlayerViewModel, "NOW PLAYING", "🎵");
+        _rightPanelService.SetFallback(PlayerViewModel, "NOW PLAYING", "");
         
         // Listen to Global Shell Context Calls
         _disposables.Add(ReactiveUI.MessageBus.Current.Listen<SLSKDONET.Events.OpenInspectorEvent>()
@@ -308,7 +308,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             IsPlayerSidebarVisible = true;
             IsGlobalSidebarOpen = true;
-            _rightPanelService.OpenPanel(PlayerViewModel, "NOW PLAYING", "🎵");
+            _rightPanelService.OpenPanel(PlayerViewModel, "NOW PLAYING", "");
         });
         TogglePlayerLocationCommand = new RelayCommand(() =>
         {
@@ -322,7 +322,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             else if (IsPlayerSidebarVisible)
             {
                 IsGlobalSidebarOpen = true;
-                _rightPanelService.OpenPanel(PlayerViewModel, "NOW PLAYING", "🎵");
+                _rightPanelService.OpenPanel(PlayerViewModel, "NOW PLAYING", "");
             }
         });
         ZoomInCommand = new RelayCommand(ZoomIn);

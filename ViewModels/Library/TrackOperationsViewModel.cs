@@ -116,7 +116,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
 
     // Phase 10.5: Dependency Warning Property
     public bool AreDependenciesHealthy => _dependencyHealthService.IsHealthy;
-    public string DependencyWarningMessage => AreDependenciesHealthy ? string.Empty : "⚠️ CORE TOOLS MISSING: Analysis Disabled";
+    public string DependencyWarningMessage => AreDependenciesHealthy ? string.Empty : "CORE TOOLS MISSING: Analysis Disabled";
 
     public TrackOperationsViewModel(
         ILogger<TrackOperationsViewModel> logger,

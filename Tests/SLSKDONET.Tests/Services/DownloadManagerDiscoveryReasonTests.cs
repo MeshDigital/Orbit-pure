@@ -35,7 +35,7 @@ public class DownloadManagerDiscoveryReasonTests
             matchReason: "strong fit • trusted peer • score 92",
             scoreBreakdown: null);
 
-        Assert.Equal("🛡 Shield sanitized · strong fit • trusted peer • score 92", result);
+        Assert.Equal("Shield sanitized · strong fit • trusted peer • score 92", result);
     }
 
     [Fact]
@@ -46,6 +46,6 @@ public class DownloadManagerDiscoveryReasonTests
             matchReason: null,
             scoreBreakdown: null);
 
-        Assert.Equal("🛡 Shield sanitized search", result);
+        Assert.Equal("Shield sanitized search", result);
     }
 }

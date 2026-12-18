@@ -95,7 +95,7 @@ public static class TrackMatchScorer
             0f, 1f);
 
         // ── Drop verdict label ────────────────────────────────────────────
-        string dropLabel = doubleDropScore >= 0.75f ? "⚡ Double drop ready"
+        string dropLabel = doubleDropScore >= 0.75f ? "Double drop ready"
                          : doubleDropScore >= 0.50f ? "Drop compatible"
                          : string.Empty;
 

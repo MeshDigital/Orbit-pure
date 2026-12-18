@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using SLSKDONET.Engine.Cueing;
+using SLSKDONET.Models;
 
 namespace SLSKDONET.Services.Rekordbox;
 
@@ -77,6 +80,43 @@ public static class RekordboxCueColors
         "#AA72FF", // 0x3c
         "#8272FF", // 0x3d
         "#6473FF", // 0x3e
+    };
+
+    /// <summary>Rekordbox loop cue colour (index 38, orange).</summary>
+    public static string LoopHex => HexForIndex(38)!;
+
+    /// <summary>Rekordbox default hot cue colour (index 22, green).</summary>
+    public static string DefaultHotCueHex => HexForIndex(22)!;
+
+    /// <summary>ORBIT's eight hot-cue palette swatches (Rekordbox cue table entries).</summary>
+    public static IReadOnlyList<string> HotCueSwatches { get; } = new[]
+    {
+        HexForIndex(42)!,
+        HexForIndex(38)!,
+        HexForIndex(30)!,
+        HexForIndex(22)!,
+        HexForIndex(18)!,
+        HexForIndex(1)!,
+        HexForIndex(60)!,
+        HexForIndex(49)!,
+    };
+
+    /// <summary>Rekordbox cue colour hex string for a structural cue role (cue export data, not UI chrome).</summary>
+    public static string HexForRole(CueRole role) => role switch
+    {
+        CueRole.Drop or CueRole.Climax          => "#FF0000", // Red
+        CueRole.Build                           => "#FF6600", // Orange
+        CueRole.Breakdown or CueRole.Breakdown2 => "#8800FF", // Purple
+        CueRole.Intro                           => "#00CCFF", // Cyan
+        CueRole.Outro                           => "#0044FF", // Blue
+        CueRole.KickIn                          => "#FFFF00", // Yellow
+        CueRole.Vocals                          => "#FF66AA", // Pink
+        CueRole.Bridge                          => "#00FF88", // Green
+        CueRole.IntroEnd                        => SectionMarkers.IntroEndColor,
+        CueRole.OutroStart                      => SectionMarkers.OutroColor,
+        CueRole.MixIn                           => "#00CCFF", // Cyan: reusable entry point
+        CueRole.MixOut                          => "#0044FF", // Blue: reusable exit point
+        _                                       => "#FFFFFF", // White
     };
 
     /// <summary>"#RRGGBB" for a colour index, or null for 0 / unknown.</summary>

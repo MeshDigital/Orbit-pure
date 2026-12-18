@@ -45,7 +45,7 @@ public partial class DownloadManager
 
         _eventBus.Publish(new Events.TrackDetailedStatusEvent(
             ctx.GlobalId,
-            $"📥 Transfer started | user:{bestMatch.Username} | file:{bestMatch.Filename} | bitrate:{bestMatch.Bitrate}kbps | format:{bestMatch.Format ?? "unknown"}",
+            $"Transfer started | user:{bestMatch.Username} | file:{bestMatch.Filename} | bitrate:{bestMatch.Bitrate}kbps | format:{bestMatch.Format ?? "unknown"}",
             false,
             ctx.CorrelationId));
 
@@ -192,7 +192,7 @@ public partial class DownloadManager
 
             _eventBus.Publish(new Events.TrackDetailedStatusEvent(
                 ctx.GlobalId,
-                $"♻️ Resuming transfer | user:{bestMatch.Username} | file:{bestMatch.Filename} | offset:{FormatBytes(startPosition)}",
+                $"Resuming transfer | user:{bestMatch.Username} | file:{bestMatch.Filename} | offset:{FormatBytes(startPosition)}",
                 false,
                 ctx.CorrelationId));
         }
@@ -490,7 +490,7 @@ public partial class DownloadManager
                     break;
                 }
 
-                _auditLogger.Log(ctx.GlobalId, $"⚠️ Transfer attempt {attempt}/{maxSameUserAttempts} failed from {bestMatch.Username} — retrying the same peer immediately.", isError: true);
+                _auditLogger.Log(ctx.GlobalId, $"Transfer attempt {attempt}/{maxSameUserAttempts} failed from {bestMatch.Username} — retrying the same peer immediately.", isError: true);
                 await Task.Delay(TimeSpan.FromSeconds(2), ct);
             }
         }
@@ -579,7 +579,7 @@ public partial class DownloadManager
 
                 _eventBus.Publish(new Events.TrackDetailedStatusEvent(
                     ctx.GlobalId,
-                    $"✅ Transfer finalized | user:{bestMatch.Username} | file:{Path.GetFileName(finalPath)} | total:{FormatBytes(finalPartSize)}",
+                    $"Transfer finalized | user:{bestMatch.Username} | file:{Path.GetFileName(finalPath)} | total:{FormatBytes(finalPartSize)}",
                     false,
                     ctx.CorrelationId));
 
@@ -594,7 +594,7 @@ public partial class DownloadManager
                         if (verification != VerificationResult.Success && verification != VerificationResult.Disabled)
                         {
                             _logger.LogWarning("Strict verification failed for {Path}: {Result}", finalPath, verification);
-                            _auditLogger.Log(ctx.GlobalId, $"❌ Validation failure: Strict verification failed: {verification}", isError: true);
+                            _auditLogger.Log(ctx.GlobalId, $"Validation failure: Strict verification failed: {verification}", isError: true);
                             _prefetchVerifier.CleanupStagingFile(finalPath);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
@@ -607,7 +607,7 @@ public partial class DownloadManager
                         if (!isValidAudio)
                         {
                             _logger.LogWarning("Downloaded file failed audio format verification: {Path}", finalPath);
-                            _auditLogger.Log(ctx.GlobalId, $"❌ Validation failure: Downloaded file failed audio format verification: {finalPath}", isError: true);
+                            _auditLogger.Log(ctx.GlobalId, $"Validation failure: Downloaded file failed audio format verification: {finalPath}", isError: true);
                             File.Delete(finalPath);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
@@ -618,7 +618,7 @@ public partial class DownloadManager
                         if (!isValidSize)
                         {
                             _logger.LogWarning("Downloaded file too small (< 10KB): {Path}", finalPath);
-                            _auditLogger.Log(ctx.GlobalId, $"❌ Validation failure: Downloaded file too small (< 10KB): {finalPath}", isError: true);
+                            _auditLogger.Log(ctx.GlobalId, $"Validation failure: Downloaded file too small (< 10KB): {finalPath}", isError: true);
                             File.Delete(finalPath);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
@@ -627,12 +627,12 @@ public partial class DownloadManager
                     }
 
                     _logger.LogInformation("✅ File verification passed: {Path}", finalPath);
-                    _auditLogger.Log(ctx.GlobalId, $"✅ File verification passed: {finalPath}");
+                    _auditLogger.Log(ctx.GlobalId, $"File verification passed: {finalPath}");
                 }
                 catch (Exception verifyEx)
                 {
                     _logger.LogError(verifyEx, "File verification error for {Path}", finalPath);
-                    _auditLogger.Log(ctx.GlobalId, $"❌ File verification error for {finalPath}: {verifyEx.Message}", isError: true);
+                    _auditLogger.Log(ctx.GlobalId, $"File verification error for {finalPath}: {verifyEx.Message}", isError: true);
 
                     try { File.Delete(finalPath); } catch (IOException ex) { _logger.LogDebug(ex, "Best-effort failed-download file cleanup failed for {Path}", finalPath); }
 
@@ -718,12 +718,12 @@ public partial class DownloadManager
 
                 await _libraryService.SaveOrUpdateLibraryEntryAsync(libraryEntry);
                 _logger.LogInformation("📚 Added to library: {Artist} - {Title}", ctx.Model.Artist, ctx.Model.Title);
-                _auditLogger.Log(ctx.GlobalId, $"📚 Added to library: {ctx.Model.Artist} - {ctx.Model.Title} | Format: {libraryEntry.Format} | Bitrate: {libraryEntry.Bitrate}kbps");
+                _auditLogger.Log(ctx.GlobalId, $"Added to library: {ctx.Model.Artist} - {ctx.Model.Title} | Format: {libraryEntry.Format} | Bitrate: {libraryEntry.Bitrate}kbps");
             }
             catch (Exception renameEx)
             {
                 _logger.LogError(renameEx, "Failed to perform atomic rename for {Track}", ctx.Model.Title);
-                _auditLogger.Log(ctx.GlobalId, $"❌ Failed to perform atomic rename: {renameEx.Message}", isError: true);
+                _auditLogger.Log(ctx.GlobalId, $"Failed to perform atomic rename: {renameEx.Message}", isError: true);
                 await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
                     DownloadFailureReason.AtomicRenameFailed);
                 if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
@@ -747,7 +747,7 @@ public partial class DownloadManager
 
             if (ctx.Model.SearchRetryCount < _config.MaxSearchAttempts)
             {
-                _auditLogger.Log(ctx.GlobalId, $"❌ Transfer failed from user {bestMatch.Username} after {maxSameUserAttempts} same-peer attempts. Retrying with a different peer (#{ctx.Model.SearchRetryCount}/{_config.MaxSearchAttempts}).", isError: true);
+                _auditLogger.Log(ctx.GlobalId, $"Transfer failed from user {bestMatch.Username} after {maxSameUserAttempts} same-peer attempts. Retrying with a different peer (#{ctx.Model.SearchRetryCount}/{_config.MaxSearchAttempts}).", isError: true);
 
                 ctx.Model.Priority = 20; // Low-priority lane for retries, same convention as a search-miss retry
                 ctx.NextRetryTime = DateTime.UtcNow.AddSeconds(15); // Minimum gap, same as a stall retry
@@ -757,7 +757,7 @@ public partial class DownloadManager
             }
             else
             {
-                _auditLogger.Log(ctx.GlobalId, $"❌ Download failed: Transfer failed from user {bestMatch.Username}. Exhausted {_config.MaxSearchAttempts} retries.", isError: true);
+                _auditLogger.Log(ctx.GlobalId, $"Download failed: Transfer failed from user {bestMatch.Username}. Exhausted {_config.MaxSearchAttempts} retries.", isError: true);
                 await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
                     DownloadFailureReason.TransferFailed);
                 if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
@@ -820,7 +820,7 @@ public partial class DownloadManager
 
         _eventBus.Publish(new Events.TrackDetailedStatusEvent(
             ctx.GlobalId,
-            $"⚡ Switching to runner-up peer {hedgeMatch.Username} ({reason}).",
+            $"Switching to runner-up peer {hedgeMatch.Username} ({reason}).",
             false,
             ctx.CorrelationId));
 

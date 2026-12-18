@@ -892,7 +892,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         var saved = new List<string>();
         if (await OutgoingEditor.SaveIfDirtyAsync()) saved.Add(OutgoingEditor.TrackTitle);
         if (await IncomingEditor.SaveIfDirtyAsync()) saved.Add(IncomingEditor.TrackTitle);
-        if (saved.Count > 0) StatusMessage = $"✓ Auto-saved cues for {string.Join(" and ", saved)}";
+        if (saved.Count > 0) StatusMessage = $"Auto-saved cues for {string.Join(" and ", saved)}";
         OutgoingEditor.EndAudition();
         IncomingEditor.EndAudition();
     }
@@ -1421,12 +1421,12 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         if (_serviceProvider.GetService(typeof(SLSKDONET.Services.AudioAnalysis.CueDetrCueService)) is not SLSKDONET.Services.AudioAnalysis.CueDetrCueService service)
             return (false, "Cue generation isn't available");
         var r = await Task.Run(() => service.RegenerateAsync(hash, filePath, mode));
-        if (!r.Success) return (false, $"✗ {r.Error}");
+        if (!r.Success) return (false, string.IsNullOrWhiteSpace(r.Error) ? "Cue generation failed" : r.Error);
         return (true, mode switch
         {
-            SLSKDONET.Engine.Analysis.CueDetr.CueSourceMode.Compare => $"✓ {r.CueCount} cues · {r.Agreed} confirmed by CUE-DETR (✓AI), its other points in cyan",
-            SLSKDONET.Engine.Analysis.CueDetr.CueSourceMode.AiOnly => $"✓ {r.CueCount} CUE-DETR cues (cyan)",
-            _ => $"✓ Generated {r.CueCount} cues",
+            SLSKDONET.Engine.Analysis.CueDetr.CueSourceMode.Compare => $"{r.CueCount} cues · {r.Agreed} confirmed by CUE-DETR (✓AI), its other points in cyan",
+            SLSKDONET.Engine.Analysis.CueDetr.CueSourceMode.AiOnly => $"{r.CueCount} CUE-DETR cues (cyan)",
+            _ => $"Generated {r.CueCount} cues",
         });
     }
 
@@ -1950,7 +1950,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             TargetTriggerSeconds = cue.Timestamp;
         }
         RefreshCueViews();
-        StatusMessage = $"✓ {cue.Name} saved at {FormatTimestamp(cue.Timestamp)} · reusable in Cue Forge";
+        StatusMessage = $"{cue.Name} saved at {FormatTimestamp(cue.Timestamp)} · reusable in Cue Forge";
     }
 
     private async Task SaveAsync()
@@ -2096,7 +2096,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         else _libraryPreviewPlayer?.RequestPreview(path, track!.Model?.BPM, seconds);
         deck.LastAuditionSeconds = seconds;
         IsPreviewSeekPlaying = true;
-        PreviewSeekStatusText = $"▶ Previewing {track?.Title} @ {FormatTimestamp(seconds)}";
+        PreviewSeekStatusText = $"Previewing {track?.Title} @ {FormatTimestamp(seconds)}";
     }
 
     private void StopPreviewSeek()

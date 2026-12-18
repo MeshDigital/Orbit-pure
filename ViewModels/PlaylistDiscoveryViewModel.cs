@@ -529,10 +529,8 @@ public sealed class DiscoverySuggestionViewModel : ReactiveObject
     public bool IsQueued { get => _isQueued; set => this.RaiseAndSetIfChanged(ref _isQueued, value); }
 
     private bool _isPreviewing;
-    public bool IsPreviewing { get => _isPreviewing; set { this.RaiseAndSetIfChanged(ref _isPreviewing, value); this.RaisePropertyChanged(nameof(PreviewGlyph)); } }
+    public bool IsPreviewing { get => _isPreviewing; set => this.RaiseAndSetIfChanged(ref _isPreviewing, value); }
 
     private bool _isPreviewLoading;
-    public bool IsPreviewLoading { get => _isPreviewLoading; set { this.RaiseAndSetIfChanged(ref _isPreviewLoading, value); this.RaisePropertyChanged(nameof(PreviewGlyph)); } }
-
-    public string PreviewGlyph => IsPreviewLoading ? "…" : IsPreviewing ? "■" : "▶";
+    public bool IsPreviewLoading { get => _isPreviewLoading; set => this.RaiseAndSetIfChanged(ref _isPreviewLoading, value); }
 }

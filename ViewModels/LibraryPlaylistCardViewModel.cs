@@ -99,27 +99,6 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
-    /// Health Ring color based on lossless ratio
-    /// </summary>
-    public string HealthRingColor => LosslessRatio switch
-    {
-        >= 0.9 => "#00FF88", // Green - Excellent
-        >= 0.7 => "#FFCC00", // Yellow - Good
-        >= 0.5 => "#FF9D00", // Orange - Fair
-        _ => "#FF4444"       // Red - Poor
-    };
-
-    public string PrimaryRingColor => HasForensicCoverage
-        ? HealthRingColor
-        : DownloadedRatio switch
-        {
-            >= 0.95 => "#29D391",
-            >= 0.7 => "#2DB5FF",
-            >= 0.4 => "#F3A73B",
-            _ => "#E56767"
-        };
-
-    /// <summary>
     /// Health status text for tooltip
     /// </summary>
     public string HealthStatusText
@@ -233,8 +212,6 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(PrimaryBadgeText));
         this.RaisePropertyChanged(nameof(SecondaryBadgeText));
         this.RaisePropertyChanged(nameof(LosslessRatio));
-        this.RaisePropertyChanged(nameof(HealthRingColor));
-        this.RaisePropertyChanged(nameof(PrimaryRingColor));
         this.RaisePropertyChanged(nameof(HealthStatusText));
         this.RaisePropertyChanged(nameof(ForensicFlyoutText));
         this.RaisePropertyChanged(nameof(HasFailures));

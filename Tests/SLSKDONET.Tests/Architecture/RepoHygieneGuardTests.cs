@@ -166,6 +166,166 @@ public class RepoHygieneGuardTests
         }
         Assert.True(dupes.Count == 0, "Duplicate resource keys:\n" + string.Join("\n", dupes));
     }
+
+    private static readonly Regex HexStringLiteralRegex =
+        new("\"(?:#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{8})\"", RegexOptions.Compiled);
+
+    private static readonly string[] StatusEventServiceFiles =
+    {
+        "Services/DownloadDiscoveryService.cs",
+        "Services/DownloadManager.Transfer.cs",
+        "Services/DownloadManager.Scheduler.cs",
+        "Services/DownloadManager.Decisions.cs",
+        "Services/NetworkHealthService.cs",
+        "Services/Diagnostics/TrackAuditLogger.cs",
+    };
+
+    private static readonly HashSet<int> AllowedTypographicSymbols = new()
+    {
+        '\u266A', // ♪
+        '\u266F', // ♯
+        '\u266D', // ♭
+        '\u2713', // ✓ (used in CueDetr's "✓AI" agreement marker)
+        '\u2665', // ♥
+        '\u2661', // ♡
+    };
+
+    [Fact]
+    public void RawHexColorLiterals_InViewModels_AreForbidden()
+    {
+        var vmRoot = Path.Combine(RepoGuard.Root, "ViewModels");
+        var files = RepoGuard.EnumerateFiles(vmRoot, "*.cs", skipTestData: false)
+            .Where(f => !RepoGuard.Rel(f).StartsWith("ViewModels/Workstation/", StringComparison.OrdinalIgnoreCase))
+            .Append(Path.Combine(RepoGuard.Root, "Views", "MainViewModel.cs"))
+            .Where(File.Exists);
+
+        var offenders = new List<string>();
+        foreach (var file in files)
+        {
+            var rel = RepoGuard.Rel(file);
+            var lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var lineWithoutComment = StripTrailingLineComment(lines[i]);
+                if (string.IsNullOrWhiteSpace(lineWithoutComment)) continue;
+                var match = HexStringLiteralRegex.Match(lineWithoutComment);
+                if (match.Success)
+                    offenders.Add($"{rel}:{i + 1}: {match.Value}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "Raw hex colour strings found in ViewModels (use DesignTokens / enum styles instead):\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    [Fact]
+    public void EmojiGlyphs_InViewModelsConvertersAndStatusEvents_AreForbidden()
+    {
+        var root = RepoGuard.Root;
+        var files = new List<string>();
+
+        files.AddRange(RepoGuard.EnumerateFiles(Path.Combine(root, "ViewModels"), "*.cs", skipTestData: false)
+            .Where(f => !RepoGuard.Rel(f).StartsWith("ViewModels/Workstation/", StringComparison.OrdinalIgnoreCase)));
+        files.Add(Path.Combine(root, "Views", "MainViewModel.cs"));
+        files.AddRange(RepoGuard.EnumerateFiles(Path.Combine(root, "Views", "Avalonia", "Converters"), "*.cs", skipTestData: false));
+        files.AddRange(StatusEventServiceFiles.Select(r => Path.Combine(root, r.Replace('/', Path.DirectorySeparatorChar))));
+
+        var offenders = new List<string>();
+        foreach (var file in files.Where(File.Exists))
+        {
+            var rel = RepoGuard.Rel(file);
+            var lines = File.ReadAllLines(file);
+            bool insideLoggerCall = false;
+            int loggerParenDepth = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                var trimmed = line.TrimStart();
+                if (trimmed.StartsWith("//", StringComparison.Ordinal) ||
+                    trimmed.StartsWith("/*", StringComparison.Ordinal) ||
+                    trimmed.StartsWith("*", StringComparison.Ordinal))
+                    continue;
+
+                if (!insideLoggerCall &&
+                    (line.Contains("_logger.Log", StringComparison.Ordinal) ||
+                     line.Contains("Serilog.Log.", StringComparison.Ordinal)))
+                {
+                    loggerParenDepth = CountParenDeltaOutsideStrings(line);
+                    insideLoggerCall = loggerParenDepth > 0;
+                    continue;
+                }
+
+                if (insideLoggerCall)
+                {
+                    loggerParenDepth += CountParenDeltaOutsideStrings(line);
+                    if (loggerParenDepth <= 0)
+                    {
+                        insideLoggerCall = false;
+                        loggerParenDepth = 0;
+                    }
+                    continue;
+                }
+
+                var code = StripTrailingLineComment(line);
+                foreach (var rune in code.EnumerateRunes())
+                {
+                    if (IsForbiddenEmojiRune(rune.Value))
+                    {
+                        offenders.Add($"{rel}:{i + 1}: U+{rune.Value:X4}");
+                        break;
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "Emoji glyphs found in ViewModels, converters, or status events (use PathIcon + enum/style classes):\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    private static bool IsForbiddenEmojiRune(int value)
+    {
+        if (AllowedTypographicSymbols.Contains(value)) return false;
+        return (value >= 0x1F300 && value <= 0x1FAFF)
+            || (value >= 0x2600 && value <= 0x27BF)
+            || value == 0x25B6; // ▶
+    }
+
+    private static string StripTrailingLineComment(string line)
+    {
+        bool inString = false;
+        bool escaped = false;
+        for (int i = 0; i < line.Length - 1; i++)
+        {
+            char c = line[i];
+            if (escaped) { escaped = false; continue; }
+            if (inString && c == '\\') { escaped = true; continue; }
+            if (c == '"') { inString = !inString; continue; }
+            if (!inString && c == '/' && line[i + 1] == '/')
+                return line[..i];
+        }
+        return line;
+    }
+
+    private static int CountParenDeltaOutsideStrings(string line)
+    {
+        int delta = 0;
+        bool inString = false;
+        bool escaped = false;
+        var code = StripTrailingLineComment(line);
+        foreach (char c in code)
+        {
+            if (escaped) { escaped = false; continue; }
+            if (inString && c == '\\') { escaped = true; continue; }
+            if (c == '"') { inString = !inString; continue; }
+            if (inString) continue;
+            if (c == '(') delta++;
+            else if (c == ')') delta--;
+        }
+        return delta;
+    }
 }
 
 /// <summary>Shared repo-walking helpers for the architecture guard tests.</summary>

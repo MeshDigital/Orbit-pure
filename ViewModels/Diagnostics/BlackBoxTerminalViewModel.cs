@@ -11,7 +11,29 @@ using System.Threading.Tasks;
 
 namespace SLSKDONET.ViewModels.Diagnostics
 {
-    public record TerminalLogEntry(DateTime Timestamp, string Stage, string Level, string Message);
+    public enum ForensicLogLevel
+    {
+        Info,
+        Accepted,
+        Spectral,
+        Warn,
+        Error,
+        Rejected
+    }
+
+    public record TerminalLogEntry(DateTime Timestamp, string Stage, ForensicLogLevel Level, string Message)
+    {
+        public string LevelLabel => Level switch
+        {
+            ForensicLogLevel.Info => "INFO",
+            ForensicLogLevel.Accepted => "ACCEPTED",
+            ForensicLogLevel.Spectral => "SPECTRAL",
+            ForensicLogLevel.Warn => "WARN",
+            ForensicLogLevel.Error => "ERROR",
+            ForensicLogLevel.Rejected => "REJECTED",
+            _ => "INFO"
+        };
+    }
 
     public class BlackBoxTerminalViewModel : INotifyPropertyChanged, IDisposable
     {
@@ -118,7 +140,7 @@ namespace SLSKDONET.ViewModels.Diagnostics
         private static readonly Regex LogLineRegex = new(@"^\[(?<timestamp>[^\]]+)\]\s+(?<icon>\S+)\s+(?<rest>.+)$", RegexOptions.Compiled);
         private static readonly Regex StageRegex = new(@"^\[(?<stage>[^\]]+)\]\s*(?<msg>.+)$", RegexOptions.Compiled);
 
-        private void ParseAndAddLine(string line)
+        internal void ParseAndAddLine(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return;
 
@@ -126,7 +148,7 @@ namespace SLSKDONET.ViewModels.Diagnostics
             if (!match.Success) return;
 
             var timestampStr = match.Groups["timestamp"].Value;
-            var icon = match.Groups["icon"].Value;
+            var levelToken = match.Groups["icon"].Value;
             var rest = match.Groups["rest"].Value;
 
             if (!DateTime.TryParse(timestampStr, out var timestamp))
@@ -143,34 +165,7 @@ namespace SLSKDONET.ViewModels.Diagnostics
                 message = stageMatch.Groups["msg"].Value;
             }
 
-            string level = "INFO";
-            if (icon == "❌")
-            {
-                level = "ERROR";
-            }
-            else if (stage.StartsWith("CANDIDATE REJECTED") || stage.Contains("REJECTED"))
-            {
-                level = "REJECTED";
-                stage = "CANDIDATE";
-            }
-            else if (stage.StartsWith("CANDIDATE ACCEPTED") || stage.Contains("ACCEPTED"))
-            {
-                level = "ACCEPTED";
-                stage = "CANDIDATE";
-            }
-            else if (stage.StartsWith("CANDIDATE EVALUATED") || stage.Contains("EVALUATED"))
-            {
-                level = "INFO";
-                stage = "CANDIDATE";
-            }
-            else if (stage.Equals("Spectral", StringComparison.OrdinalIgnoreCase))
-            {
-                level = "SPECTRAL";
-            }
-            else if (icon == "🚧" || icon == "⚠️" || stage.Contains("Stall") || stage.Contains("STALLED"))
-            {
-                level = "WARN";
-            }
+            var level = ClassifyLevel(levelToken, ref stage);
 
             var entry = new TerminalLogEntry(timestamp, stage.ToUpperInvariant(), level, message);
 
@@ -182,6 +177,50 @@ namespace SLSKDONET.ViewModels.Diagnostics
                     TerminalLogs.RemoveAt(0);
                 }
             });
+        }
+
+        internal static ForensicLogLevel ClassifyLevel(string levelToken, ref string stage)
+        {
+            if (string.Equals(levelToken, "ERROR", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(levelToken, "FAIL", StringComparison.OrdinalIgnoreCase))
+            {
+                return ForensicLogLevel.Error;
+            }
+
+            if (stage.StartsWith("CANDIDATE REJECTED", StringComparison.OrdinalIgnoreCase)
+                || stage.Contains("REJECTED", StringComparison.OrdinalIgnoreCase))
+            {
+                stage = "CANDIDATE";
+                return ForensicLogLevel.Rejected;
+            }
+
+            if (stage.StartsWith("CANDIDATE ACCEPTED", StringComparison.OrdinalIgnoreCase)
+                || stage.Contains("ACCEPTED", StringComparison.OrdinalIgnoreCase))
+            {
+                stage = "CANDIDATE";
+                return ForensicLogLevel.Accepted;
+            }
+
+            if (stage.StartsWith("CANDIDATE EVALUATED", StringComparison.OrdinalIgnoreCase)
+                || stage.Contains("EVALUATED", StringComparison.OrdinalIgnoreCase))
+            {
+                stage = "CANDIDATE";
+                return ForensicLogLevel.Info;
+            }
+
+            if (stage.Equals("Spectral", StringComparison.OrdinalIgnoreCase))
+            {
+                return ForensicLogLevel.Spectral;
+            }
+
+            if (string.Equals(levelToken, "WARN", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(levelToken, "WARNING", StringComparison.OrdinalIgnoreCase)
+                || stage.Contains("Stall", StringComparison.OrdinalIgnoreCase))
+            {
+                return ForensicLogLevel.Warn;
+            }
+
+            return ForensicLogLevel.Info;
         }
 
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

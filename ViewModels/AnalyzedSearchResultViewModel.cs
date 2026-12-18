@@ -161,7 +161,6 @@ namespace SLSKDONET.ViewModels
             switch (e.PropertyName)
             {
                 case nameof(SearchResult.Status):
-                case nameof(SearchResult.StatusIcon):
                     this.RaisePropertyChanged(nameof(HasDownloadStatus));
                     this.RaisePropertyChanged(nameof(IsQueued));
                     this.RaisePropertyChanged(nameof(IsDownloaded));

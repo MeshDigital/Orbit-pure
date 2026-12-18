@@ -2002,7 +2002,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             if (!bothDownloaded)
             {
                 current.TransitionPresetLabel = "Pending";
-                current.TransitionBadgeColor = "#66888888";
+                current.TransitionTier = Services.Playlist.TransitionCompatibilityTier.Pending;
                 current.TransitionWarningText = "Not downloaded yet";
                 continue;
             }
@@ -2023,7 +2023,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             current.TransitionPresetLabel = saved.TryGetValue((current.Id, next.Id), out var savedTransition)
                 ? savedTransition.PresetName
                 : "Auto";
-            current.TransitionBadgeColor = Services.Playlist.TrackPairCompatibilityScorer.CompatibilityColor(score.CombinedScore);
+            current.TransitionTier = Services.Playlist.TrackPairCompatibilityScorer.CompatibilityTier(score.CombinedScore);
 
             var warnings = Services.Playlist.TrackPairCompatibilityScorer.BuildWarnings(score, current.Model?.BPM, next.Model?.BPM);
             current.TransitionWarningText = warnings.Count > 0 ? string.Join(" · ", warnings) : string.Empty;

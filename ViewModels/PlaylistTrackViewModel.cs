@@ -254,8 +254,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
             {
                 Model.Integrity = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(IntegrityBadge));
-                OnPropertyChanged(nameof(IntegrityColor));
                 OnPropertyChanged(nameof(IntegrityTooltip));
                 OnPropertyChanged(nameof(ForensicVerdictText));
                 OnPropertyChanged(nameof(IsIntegrityTrusted));
@@ -270,22 +268,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         get => _isDuplicate;
         set => SetProperty(ref _isDuplicate, value);
     }
-
-    public string IntegrityBadge => Model.Integrity switch
-    {
-        Data.IntegrityLevel.Gold => "🥇",
-        Data.IntegrityLevel.Verified => "🛡️",
-        Data.IntegrityLevel.Suspicious => "📉",
-        _ => ""
-    };
-
-    public string IntegrityColor => Model.Integrity switch
-    {
-        Data.IntegrityLevel.Gold => "#FFD700",      // Gold
-        Data.IntegrityLevel.Verified => "#32CD32",  // LimeGreen
-        Data.IntegrityLevel.Suspicious => "#FFA500",// Orange
-        _ => "Transparent"
-    };
 
     public string IntegrityTooltip => Model.Integrity switch
     {
@@ -959,14 +941,28 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         ? "Reused from an earlier mix — click to edit, or choose Use Auto instead for this playlist"
         : $"Reused from '{TransitionEarlierMixSourceName}' — click to edit, or choose Use Auto instead for this playlist";
 
-    private string _transitionBadgeColor = "#66888888";
-    public string TransitionBadgeColor
+    private Services.Playlist.TransitionCompatibilityTier _transitionTier = Services.Playlist.TransitionCompatibilityTier.Pending;
+    public Services.Playlist.TransitionCompatibilityTier TransitionTier
     {
-        get => _transitionBadgeColor;
-        set => SetProperty(ref _transitionBadgeColor, value);
+        get => _transitionTier;
+        set
+        {
+            if (SetProperty(ref _transitionTier, value))
+            {
+                OnPropertyChanged(nameof(IsTransitionStrong));
+                OnPropertyChanged(nameof(IsTransitionGood));
+                OnPropertyChanged(nameof(IsTransitionFair));
+                OnPropertyChanged(nameof(IsTransitionCaution));
+            }
+        }
     }
 
-    // Set alongside TransitionBadgeColor by TrackListViewModel.UpdateMixTransitionBadgesAsync —
+    public bool IsTransitionStrong => _transitionTier == Services.Playlist.TransitionCompatibilityTier.Strong;
+    public bool IsTransitionGood => _transitionTier == Services.Playlist.TransitionCompatibilityTier.Good;
+    public bool IsTransitionFair => _transitionTier == Services.Playlist.TransitionCompatibilityTier.Fair;
+    public bool IsTransitionCaution => _transitionTier == Services.Playlist.TransitionCompatibilityTier.Caution;
+
+    // Set alongside TransitionTier by TrackListViewModel.UpdateMixTransitionBadgesAsync —
     // human-readable reasons (BPM gap, genre drift, harmonic risk, energy jump) the transition
     // into the next track scored poorly, joined for the badge tooltip. Empty when the transition
     // is fine.
@@ -1068,14 +1064,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     // Curation & Trust
     // Phase 0.6: Truth in UI (Must be completed to be verified)
     public bool IsSecure => Model.Status == TrackStatus.Downloaded && Model.QualityConfidence > 0.9 && !string.IsNullOrEmpty(Model.ResolvedFilePath);
-    public string CurationIcon => Model.CurationConfidence switch
-    {
-        Data.Entities.CurationConfidence.Manual => "🛡️",
-        Data.Entities.CurationConfidence.High => "🏅",
-        Data.Entities.CurationConfidence.Medium => "🥈",
-        Data.Entities.CurationConfidence.Low => "📉",
-        _ => string.Empty
-    };
     
     public Avalonia.Media.IBrush CurationColor => Model.CurationConfidence switch
     {
@@ -1121,38 +1109,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
             "dubstep" => Avalonia.Media.Brushes.Indigo,
             _ => Avalonia.Media.Brushes.SlateGray
         };
-    }
-
-    public IEnumerable<VibePill> VibePills
-    {
-        get
-        {
-            var list = new List<VibePill>();
-            if (!string.IsNullOrEmpty(DetectedSubGenre))
-            {
-                 list.Add(new VibePill("🎵", DetectedSubGenre, GetGenreColor(DetectedSubGenre)));
-            }
-
-            // Energy/Mood Pills
-            // Refined thresholds (normalized 0-1)
-            if (Energy > 0.85) list.Add(new VibePill("⚡", "High Energy", Avalonia.Media.Brushes.Gold));
-            else if (Energy < 0.3 && Energy > 0.05) list.Add(new VibePill("🌙", "Chill", Avalonia.Media.Brushes.CornflowerBlue));
-
-            if (Valence > 0.75) list.Add(new VibePill("😎", "Positive", Avalonia.Media.Brushes.LimeGreen));
-            else if (Valence < 0.25 && Valence > 0.05) list.Add(new VibePill("💀", "Dark", Avalonia.Media.Brushes.DarkSlateGray));
-            
-            if (!string.IsNullOrEmpty(MoodTag) && MoodTag != "Neutral")
-            {
-                list.Add(new VibePill("🎭", MoodTag, Avalonia.Media.Brushes.MediumSlateBlue));
-            }
-
-            if (Model.InstrumentalProbability > 0.85)
-            {
-                list.Add(new VibePill("🎤", "Instrumental", Avalonia.Media.Brushes.DarkCyan));
-            }
-
-            return list;
-        }
     }
 
     private WaveformAnalysisData? _cachedWaveformData;
@@ -1219,13 +1175,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public string ConfidenceDisplay => Model.QualityConfidence.HasValue ? NumFormat.Ui($"{Model.QualityConfidence:P0} Confidence") : "—";
     
     public double MatchConfidence => (Model.QualityConfidence ?? 0) * 100;
-    
-    public string MatchConfidenceColor => MatchConfidence switch
-    {
-        >= 90 => "#1DB954", // Spotify Green
-        >= 70 => "#FFD700", // Gold/Yellow
-        _ => "#E91E63"      // Pink/Red
-    };
 
     // Phase 12.1: Only show High Risk badge if it's a final heuristic score, not while searching
     public bool IsHighRisk => Model.IsFlagged && State != PlaylistTrackState.Searching && State != PlaylistTrackState.Queued && State != PlaylistTrackState.Pending;
@@ -1237,7 +1186,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public string TruePeakDisplay => Model.TruePeak is double tp ? tp.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " dBTP" : "—";
     public string DynamicRangeDisplay => Model.DynamicRange is double dr ? dr.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " LU" : "—";
 
-    public string IntegritySymbol => IntegrityBadge;
     public string IntegrityText => IntegrityTooltip;
     
     // Phase 21: Stem Separation Support
@@ -1693,8 +1641,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
              OnPropertyChanged(nameof(SpotifyTrackId));
              OnPropertyChanged(nameof(IsEnriched));
              OnPropertyChanged(nameof(MetadataStatus));
-             OnPropertyChanged(nameof(MetadataStatusColor));
-             OnPropertyChanged(nameof(MetadataStatusSymbol));
              InvalidateMetadataSources();
 
              // Notify Extended Props
@@ -1724,7 +1670,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
              OnPropertyChanged(nameof(BitrateFormatted));
              OnPropertyChanged(nameof(DetectedSubGenre));
              OnPropertyChanged(nameof(PrimaryGenre));
-             OnPropertyChanged(nameof(VibePills));
              OnPropertyChanged(nameof(MatchConfidence));
              OnPropertyChanged(nameof(VibeColor));
              OnPropertyChanged(nameof(VibeTooltip));
@@ -1747,7 +1692,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
              OnPropertyChanged(nameof(WaveformData));
              OnPropertyChanged(nameof(Bitrate));
              OnPropertyChanged(nameof(BitrateFormatted));
-             OnPropertyChanged(nameof(IntegritySymbol));
              OnPropertyChanged(nameof(IntegrityText));
 
              // Inspector's TRACK DETAILS section binds to these Display properties directly, not
@@ -1793,7 +1737,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
               OnPropertyChanged(nameof(YearDisplay)); // New
              
               // Phase 11.5
-              OnPropertyChanged(nameof(CurationIcon));
               OnPropertyChanged(nameof(CurationColor));
               OnPropertyChanged(nameof(ProvenanceTooltip));
 
@@ -1844,7 +1787,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
              }
              
              string timeStamp = DateTime.Now.ToString("HH:mm:ss");
-             string prefix = evt.IsError ? "❌" : "ℹ️";
+             string prefix = evt.IsError ? "ERROR" : "INFO";
              var correlationSuffix = string.IsNullOrWhiteSpace(evt.CorrelationId)
                  ? string.Empty
                  : $" [corr:{evt.CorrelationId[..Math.Min(8, evt.CorrelationId.Length)]}]";
@@ -1885,7 +1828,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         // Optimistic UI update
         _isAnalyzing = true;
         OnPropertyChanged(nameof(MetadataStatus));
-        OnPropertyChanged(nameof(MetadataStatusSymbol));
     }
 
     internal void OnProgressChanged(TrackProgressChangedEvent evt)
@@ -1913,8 +1855,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         {
              _isAnalyzing = true;
              OnPropertyChanged(nameof(MetadataStatus));
-             OnPropertyChanged(nameof(MetadataStatusColor));
-             OnPropertyChanged(nameof(MetadataStatusSymbol));
         });
     }
 
@@ -1927,8 +1867,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
              _isAnalyzing = false;
              // Could update ErrorMessage here if desired
              OnPropertyChanged(nameof(MetadataStatus));
-             OnPropertyChanged(nameof(MetadataStatusColor));
-             OnPropertyChanged(nameof(MetadataStatusSymbol));
         });
     }
 
@@ -2144,23 +2082,6 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     public bool CanHardRetry => State == PlaylistTrackState.Failed || State == PlaylistTrackState.Cancelled; // Or Completed if we want to re-download
     public bool CanDeleteFile => State == PlaylistTrackState.Completed || State == PlaylistTrackState.Failed || State == PlaylistTrackState.Cancelled;
     public bool CanForceStart => State == PlaylistTrackState.Pending || State == PlaylistTrackState.Stalled || State == PlaylistTrackState.Paused;
-
-    public string MetadataStatusColor => MetadataStatus switch
-    {
-        "Analyzing" => "#00BFFF", // Deep Sky Blue
-        "Enriched" => "#FFD700", // Gold
-        "Identified" => "#1E90FF", // DodgerBlue
-        _ => "#505050"
-    };
-
-    public string MetadataStatusSymbol => MetadataStatus switch
-    {
-
-        "Analyzing" => "⚙️",
-        "Enriched" => "✨",
-        "Identified" => "🆔",
-        _ => "⏳"
-    };
 
     // Actions
     public void Pause()
@@ -2379,41 +2300,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     {
         var duration = Math.Max(0.0, (Model.CanonicalDuration ?? 0) / 1000.0);
         var orderedCues = _cues.OrderBy(c => c.Timestamp).ToList();
-
-        if (orderedCues.Count == 0)
-        {
-            if (duration <= 0)
-                return Array.Empty<PhraseSegment>();
-
-            var introEnd = Math.Max(8.0, duration * 0.15);
-            var outroStart = Math.Max(introEnd, duration * 0.82);
-            return new[]
-            {
-                new PhraseSegment { Label = "Intro", Start = 0f, Duration = (float)Math.Max(4.0, introEnd), Color = "#1E3A5F" },
-                new PhraseSegment { Label = "Main", Start = (float)introEnd, Duration = (float)Math.Max(4.0, outroStart - introEnd), Color = "#6A0DAD" },
-                new PhraseSegment { Label = "Outro", Start = (float)outroStart, Duration = (float)Math.Max(4.0, duration - outroStart), Color = "#708090" }
-            };
-        }
-
-        var segments = new List<PhraseSegment>(orderedCues.Count);
-        for (var i = 0; i < orderedCues.Count; i++)
-        {
-            var current = orderedCues[i];
-            var nextTime = i < orderedCues.Count - 1
-                ? orderedCues[i + 1].Timestamp
-                : Math.Max(duration, current.Timestamp + 8.0);
-
-            segments.Add(new PhraseSegment
-            {
-                Label = string.IsNullOrWhiteSpace(current.Name) ? $"Cue {i + 1}" : current.Name,
-                Start = (float)Math.Max(0.0, current.Timestamp),
-                Duration = (float)Math.Max(2.0, nextTime - current.Timestamp),
-                Confidence = (float)Math.Clamp(current.Confidence, 0.0, 1.0),
-                Color = string.IsNullOrWhiteSpace(current.Color) ? "#708090" : current.Color
-            });
-        }
-
-        return segments;
+        return PhraseSegment.BuildTimelineSegments(orderedCues, duration);
     }
 
     private void PlayTrack()

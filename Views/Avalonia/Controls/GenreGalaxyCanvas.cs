@@ -159,7 +159,8 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 float x = centerX + (float)Math.Cos(currentAngle) * radiusX;
                 float y = centerY + (float)Math.Sin(currentAngle) * radiusY;
 
-                nodes.Add(new PositionedGenre(genre, x, y, nodeSize, radiusX, radiusY, ParseColor(genre.Color)));
+                var planetColor = PlanetPalette[((genre.PaletteIndex % PlanetPalette.Length) + PlanetPalette.Length) % PlanetPalette.Length];
+                nodes.Add(new PositionedGenre(genre, x, y, nodeSize, radiusX, radiusY, planetColor));
             }
 
             _lastNodes = nodes;
@@ -198,8 +199,13 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 _haloColor = new SKColor(hc.R, hc.G, hc.B, hc.A);
         }
 
-        private static SKColor ParseColor(string hex) =>
-            SKColor.TryParse(hex, out var c) ? c : new SKColor(0, 163, 255);
+        /// <summary>Vibrant, high-contrast palette cycled by rank so each genre reads as its own
+        /// "planet" instead of every orb being an identical shade of blue.</summary>
+        private static readonly SKColor[] PlanetPalette =
+        {
+            new(0x00, 0xD9, 0xFF), new(0xA8, 0x55, 0xF7), new(0xF4, 0x3F, 0x5E), new(0x22, 0xC5, 0x5E), new(0xFB, 0xBF, 0x24),
+            new(0xEC, 0x48, 0x99), new(0x3B, 0x82, 0xF6), new(0xF9, 0x73, 0x16), new(0x14, 0xB8, 0xA6), new(0x8B, 0x5C, 0xF6),
+        };
 
         internal sealed class PositionedGenre
         {
