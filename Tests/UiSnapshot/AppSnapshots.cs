@@ -98,7 +98,7 @@ static class AppSnapshots
             }
             if (page is "Setup" or "Playing")
             {
-                foreach (var (name, open) in page == "Setup" ? Setup(main, window) : Playing(provider, main, playlist))
+                foreach (var (name, open) in page == "Setup" ? Setup(main, window) : Playing(provider, main, playlist, window))
                 {
                     open();
                     Shoot($"{page}-{name}");
@@ -188,7 +188,7 @@ static class AppSnapshots
     }
 
     /// <summary>A track on the player without sound: the player bar, Now Playing and the full-screen player.</summary>
-    private static IEnumerable<(string Name, Action Open)> Playing(IServiceProvider provider, MainViewModel main, Guid playlist)
+    private static IEnumerable<(string Name, Action Open)> Playing(IServiceProvider provider, MainViewModel main, Guid playlist, Window window)
     {
         var library = provider.GetRequiredService<LibraryViewModel>();
         var navigation = provider.GetRequiredService<INavigationService>();
@@ -203,6 +203,17 @@ static class AppSnapshots
         });
         yield return ("page", () => navigation.NavigateTo("Player"));
         yield return ("expanded", () => player.IsExpandedPlayerOpen = true);
+        // The controls and Up next fade out after a few idle seconds while playing (#845: a dark
+        // strip stayed where Up next had been). No transition, so the photo shows the end state.
+        var fadeables = window.GetVisualDescendants().OfType<ExpandedPlayerView>().First()
+            .GetVisualDescendants().OfType<Panel>().Where(p => p.Classes.Contains("fadeable")).ToList();
+        yield return ("expanded-idle", () =>
+        {
+            foreach (var panel in fadeables) { panel.Transitions = null; panel.Classes.Add("idle"); }
+        });
+        foreach (var panel in fadeables) panel.Classes.Remove("idle");
+        yield return ("expanded-no-queue", () => player.IsExpandedQueueVisible = false);
+        player.IsExpandedQueueVisible = true;
         player.IsExpandedPlayerOpen = false;
         if (player.IsAmbientMode) player.ToggleAmbientModeCommand.Execute(null); // the idle timer turns it on
     }
