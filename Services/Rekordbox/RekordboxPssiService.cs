@@ -157,6 +157,8 @@ public sealed class RekordboxPssiService : IRekordboxPssiService
         var roots = RekordboxAnlzLocator.FindRoots();
         if (roots.Count == 0) return results;
 
+        int skippedFiles = 0;
+        Exception? firstSkipError = null;
         await Task.Run(() =>
         {
             foreach (var root in roots)
@@ -173,13 +175,18 @@ public sealed class RekordboxPssiService : IRekordboxPssiService
                             results.Add(new RekordboxCuedTrack(sourcePath, extFile, parsed.CuePoints.Count));
                         }
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // One unreadable/malformed file must not abort the scan.
+                        // One unreadable/malformed file must not abort the scan; summarise once below.
+                        skippedFiles++;
+                        firstSkipError ??= ex;
                     }
                 }
             }
         }, ct).ConfigureAwait(false);
+
+        if (skippedFiles > 0)
+            _logger.LogDebug(firstSkipError, "[RekordboxPssi] Skipped {Skipped} unreadable/malformed .EXT file(s) during cue scan", skippedFiles);
 
         _logger.LogInformation("[RekordboxPssi] Found {Count} track(s) with saved Rekordbox cue points", results.Count);
         return results;
@@ -295,7 +302,8 @@ public sealed class RekordboxPssiService : IRekordboxPssiService
 
     private void ScanRoot(string root, CancellationToken ct)
     {
-        int scanned = 0, matched = 0;
+        int scanned = 0, matched = 0, skipped = 0;
+        Exception? firstSkipError = null;
         try
         {
             // PSSI lives exclusively in .EXT — confirmed against 15 real .2EX files, all of which
@@ -336,10 +344,17 @@ public sealed class RekordboxPssiService : IRekordboxPssiService
                         matched++;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // One unreadable/malformed file must not abort indexing the rest.
+                    // One unreadable/malformed file must not abort indexing the rest; summarise once below.
+                    skipped++;
+                    firstSkipError ??= ex;
                 }
+            }
+            if (skipped > 0)
+            {
+                _logger.LogDebug(firstSkipError,
+                    "[RekordboxPssi] Skipped {Skipped} unreadable/malformed .EXT file(s) in {Root}", skipped, root);
             }
             _logger.LogInformation(
                 "[RekordboxPssi] Indexed {Matched}/{Scanned} analysed tracks from {Root}", matched, scanned, root);

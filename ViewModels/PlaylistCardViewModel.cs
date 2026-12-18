@@ -95,11 +95,13 @@ public class PlaylistCardViewModel : ReactiveObject
                 await Dispatcher.UIThread.InvokeAsync(() => CoverBitmap = bmp);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Non-fatal — placeholder will remain visible
+            if (System.Threading.Interlocked.Exchange(ref _loggedCoverLoadFailure, 1) == 0)
+                Serilog.Log.Debug(ex, "Cover bitmap load failed for playlist {PlaylistId}; showing placeholder", _playlist.Id);
         }
     }
+    private static int _loggedCoverLoadFailure;
 
     // Explicit access to the underlying model if needed for commands
     public PlaylistJob Model => _playlist;

@@ -165,7 +165,7 @@ public partial class AnalysisPageViewModel
         }
         catch (OperationCanceledException)
         {
-            // The page is closing.
+            // intentional: page is closing.
         }
         catch (Exception ex)
         {

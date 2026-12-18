@@ -835,7 +835,10 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
             if (!ct.IsCancellationRequested && !_disposed)
                 FiltersChanged();
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            // intentional: newer search keystroke superseded debounce delay.
+        }
     }
     public bool FilterUntagged { get => _filterUntagged; set { if (_filterUntagged == value) return; this.RaiseAndSetIfChanged(ref _filterUntagged, value); FiltersChanged(); } }
     public bool FilterLossless { get => _filterLossless; set { if (_filterLossless == value) return; this.RaiseAndSetIfChanged(ref _filterLossless, value); FiltersChanged(); } }

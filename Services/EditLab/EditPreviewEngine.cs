@@ -156,7 +156,7 @@ public sealed class EditPreviewStream : ISampleProvider, IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Normal halt / seek cancellation
+            // intentional: normal halt / seek cancellation.
         }
         catch (Exception ex)
         {

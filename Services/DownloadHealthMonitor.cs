@@ -56,7 +56,7 @@ public class DownloadHealthMonitor : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown
+            // intentional: normal shutdown cancellation.
         }
         catch (Exception ex)
         {

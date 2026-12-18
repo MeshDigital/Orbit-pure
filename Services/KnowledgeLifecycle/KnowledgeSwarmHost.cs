@@ -53,7 +53,7 @@ public sealed class KnowledgeSwarmHost : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown path.
+            // intentional: normal host shutdown path.
         }
 
         foreach (var agent in _agents)

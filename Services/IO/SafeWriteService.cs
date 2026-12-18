@@ -77,7 +77,7 @@ namespace SLSKDONET.Services.IO
             }
             catch (OperationCanceledException)
             {
-                // normal shutdown
+                // intentional: normal background writer shutdown.
             }
         }
 
@@ -511,9 +511,13 @@ namespace SLSKDONET.Services.IO
             {
                 await _writerTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             }
-            catch
+            catch (OperationCanceledException)
             {
-                // Suppress shutdown exceptions
+                // intentional: shutdown cancellation stops the background write worker.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SafeWriteService writer task ended with an error during async shutdown");
             }
 
             _writerCts.Dispose();
@@ -532,9 +536,13 @@ namespace SLSKDONET.Services.IO
                 // #309: bounded wait off any SynchronizationContext so synchronous IDisposable shutdown never deadlocks.
                 Task.Run(() => _writerTask).Wait(TimeSpan.FromSeconds(5));
             }
-            catch
+            catch (Exception ex) when (ex is OperationCanceledException || ex is AggregateException { InnerException: OperationCanceledException })
             {
-                // Suppress shutdown exceptions
+                // intentional: shutdown cancellation stops the background write worker.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SafeWriteService writer task ended with an error during Dispose");
             }
 
             _writerCts.Dispose();

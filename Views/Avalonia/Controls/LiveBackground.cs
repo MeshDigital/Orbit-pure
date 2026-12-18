@@ -134,7 +134,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 }
                 catch (ObjectDisposedException)
                 {
-                    // Source can be disposed during rapid visual-tree changes; skip this frame safely.
+                    // intentional: source can be disposed during rapid visual-tree changes; skip this frame safely.
                 }
                 catch (Exception ex)
                 {

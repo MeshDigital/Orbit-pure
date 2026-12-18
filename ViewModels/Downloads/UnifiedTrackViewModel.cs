@@ -25,7 +25,7 @@ namespace SLSKDONET.ViewModels.Downloads;
 /// Phase 2.5 & 12.6: Unified Track ViewModel for Download Center and Lists.
 /// Implements "Smart Component" architecture - self-managing state via EventBus.
 /// </summary>
-public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, IDisposable
+public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, IDisposable, ISelectableItem
 {
     private static readonly Regex RejectedUserRegex = new(@"^(?:Rejected|Skipped)\s+(?<user>[^:]+):\s*(?<detail>.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex BlacklistedUserRegex = new(@"^Skipping\s+peer\s+(?<user>[^\s]+)\s+\((?<detail>[^\)]+)\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -524,8 +524,13 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 }
             }
         }
-        catch (Exception) { /* Synergy is non-critical; swallow errors silently */ }
+        catch (Exception ex)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _loggedSynergyFailure, 1) == 0)
+                Serilog.Log.Debug(ex, "Cross-project synergy lookup failed for {Artist} - {Title}", ArtistName, TrackTitle);
+        }
     }
+    private static int _loggedSynergyFailure;
     
     // IDisplayableTrack Implementation
     public string GlobalId => !string.IsNullOrWhiteSpace(Model.TrackUniqueHash)

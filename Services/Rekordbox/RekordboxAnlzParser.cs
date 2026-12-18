@@ -393,7 +393,7 @@ public static class RekordboxAnlzParser
                     {
                         comment = Encoding.BigEndianUnicode.GetString(data, (int)commentStart, (int)commentLen).TrimEnd('\0');
                     }
-                    catch { /* leave comment null on malformed text */ }
+                    catch { /* intentional: leave comment null on malformed text */ }
                 }
             }
 

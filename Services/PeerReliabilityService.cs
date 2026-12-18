@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SLSKDONET.Data.Entities;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace SLSKDONET.Services;
 
@@ -12,10 +14,12 @@ public sealed class PeerReliabilityService
 {
     private readonly ConcurrentDictionary<string, PeerStats> _peers = new(StringComparer.OrdinalIgnoreCase);
     private readonly DatabaseService _databaseService;
+    private readonly ILogger<PeerReliabilityService> _logger;
 
-    public PeerReliabilityService(DatabaseService databaseService)
+    public PeerReliabilityService(DatabaseService databaseService, ILogger<PeerReliabilityService>? logger = null)
     {
         _databaseService = databaseService;
+        _logger = logger ?? NullLogger<PeerReliabilityService>.Instance;
         LoadFromDatabase();
     }
 
@@ -225,9 +229,10 @@ public sealed class PeerReliabilityService
                 _peers.TryRemove(key, out _);
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Best-effort cleanup — never let eviction itself become a new failure mode.
+            // intentional: best-effort cleanup — never let eviction itself become a new failure mode.
+            _logger.LogDebug(ex, "Peer reliability eviction failed");
         }
     }
 
@@ -251,9 +256,9 @@ public sealed class PeerReliabilityService
                 _peers[entity.Username] = stats;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Log or handle
+            _logger.LogWarning(ex, "Failed to load peer reliability history from database");
         }
     }
 
@@ -276,9 +281,9 @@ public sealed class PeerReliabilityService
             };
             _databaseService.UpsertPeerReliability(entity);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Log or handle
+            _logger.LogWarning(ex, "Failed to save peer reliability stats for {Username}", username);
         }
     }
 

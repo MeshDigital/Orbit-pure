@@ -182,7 +182,7 @@ public sealed class UsbExportOrchestrator
         foreach (var t in tracks)
         {
             if (string.IsNullOrEmpty(t.ResolvedFilePath) || !File.Exists(t.ResolvedFilePath)) continue;
-            try { totalBytes += new FileInfo(t.ResolvedFilePath).Length; } catch { /* counted during the real copy below instead */ }
+            try { totalBytes += new FileInfo(t.ResolvedFilePath).Length; } catch { /* intentional: size estimate is optional; exact bytes are counted during copy */ }
         }
         string driveFormat = "";
         try

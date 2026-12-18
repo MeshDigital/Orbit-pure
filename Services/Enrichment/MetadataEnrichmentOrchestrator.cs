@@ -278,7 +278,10 @@ public sealed class MetadataEnrichmentOrchestrator : IDisposable
                 Start();
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            // intentional: host shutdown cancels startup resume pass.
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Enrichment] Could not resume the enrichment queue at startup");
@@ -329,7 +332,10 @@ public sealed class MetadataEnrichmentOrchestrator : IDisposable
         if (running != null)
         {
             try { await running.ConfigureAwait(false); }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // intentional: stopping the active run cancels it cleanly before clearing the queue.
+            }
         }
         try
         {
@@ -407,7 +413,10 @@ public sealed class MetadataEnrichmentOrchestrator : IDisposable
                 PublishProgress(force: false);
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // intentional: caller cancelled or paused the enrichment loop.
+        }
         catch (Exception ex)
         {
             faulted = true;
@@ -429,7 +438,10 @@ public sealed class MetadataEnrichmentOrchestrator : IDisposable
                 _ = Task.Run(async () =>
                 {
                     try { await Task.Delay(500, _lifetime.Token).ConfigureAwait(false); Start(); }
-                    catch (OperationCanceledException) { }
+                    catch (OperationCanceledException)
+                    {
+                        // intentional: host shutdown cancelled delayed continuation.
+                    }
                 });
         }
     }

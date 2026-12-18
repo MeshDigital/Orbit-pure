@@ -196,7 +196,7 @@ public sealed class IntakeCompareViewModel : ReactiveObject, IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
             try { _loadCts.Cancel(); }
-            catch (ObjectDisposedException) { }
+            catch (ObjectDisposedException) { /* intentional: already disposed during shutdown */ }
             _loadCts.Dispose();
         }
         if (_playingIncoming != null)

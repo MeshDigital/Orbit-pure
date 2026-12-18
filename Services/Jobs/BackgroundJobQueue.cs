@@ -164,9 +164,13 @@ public sealed class BackgroundJobWorker : BackgroundService
         {
             await Task.WhenAll(remainingJobs);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            // Per-job failures are already surfaced via progress/error reporting.
+            // intentional: stopping the worker cancels active jobs cleanly on shutdown.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "[Jobs] Unhandled job exception observed during worker shutdown drain");
         }
     }
 }

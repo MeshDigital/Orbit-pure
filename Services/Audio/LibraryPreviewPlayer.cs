@@ -97,7 +97,10 @@ public sealed class LibraryPreviewPlayer : ILibraryPreviewPlayer
                 if (startSeconds <= 0) await Task.Delay(HoverDebounceMs, token);
                 await StartPreviewAsync(filePath, token, startSeconds);
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // intentional: hover left or newer preview superseded debounce/playback.
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "[LibraryPreview] Failed to start preview for {Path}", filePath);

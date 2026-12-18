@@ -1784,9 +1784,10 @@ namespace SLSKDONET.ViewModels
                         score.SegmentScores.Drop,
                         reasonTags));
             }
-            catch
+            catch (Exception ex)
             {
-                // Fail quietly to keep inspector opening resilient.
+                // Non-critical enrichment: log at Debug so inspector opening remains resilient.
+                Serilog.Log.Debug(ex, "Failed to attach pairwise inspector context for queue index {Index}", selectedQueueIndex);
             }
         }
 

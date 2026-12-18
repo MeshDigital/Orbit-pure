@@ -278,7 +278,7 @@ public sealed class SimilarTrackRowViewModel : ReactiveObject, IDisposable
             }
             catch (TaskCanceledException)
             {
-                // expected when user confirms quickly or row is disposed
+                // intentional: expected when user confirms quickly or row is disposed.
             }
         }, token);
     }
@@ -289,7 +289,7 @@ public sealed class SimilarTrackRowViewModel : ReactiveObject, IDisposable
             return;
 
         try { _insertConfirmTimeoutCts.Cancel(); }
-        catch { /* ignore cancellation race */ }
+        catch { /* intentional: ignore cancellation race */ }
 
         _insertConfirmTimeoutCts.Dispose();
         _insertConfirmTimeoutCts = null;
@@ -559,7 +559,7 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Debounce superseded; ignore
+            // intentional: debounce superseded.
         }
         catch (Exception ex)
         {
@@ -920,7 +920,7 @@ public sealed class SimilarTracksViewModel : ReactiveObject, IDisposable
                 result[hit.TrackHash] = score;
             }
         }
-        catch (OperationCanceledException) { /* debounce cancelled */ }
+        catch (OperationCanceledException) { /* intentional: debounce cancelled */ }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "[SimilarTracksVM] Match score computation failed");

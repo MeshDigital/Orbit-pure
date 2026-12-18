@@ -95,7 +95,7 @@ public sealed class ComponentRowViewModel : ReactiveObject
         var cts = Volatile.Read(ref _cts);
         if (cts is null) return;
         try { cts.Cancel(); }
-        catch (ObjectDisposedException) { /* download finished right as Cancel was pressed */ }
+        catch (ObjectDisposedException) { /* intentional: download finished right as Cancel was pressed */ }
     }
 
     internal async Task InstallAsync()

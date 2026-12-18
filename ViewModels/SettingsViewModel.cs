@@ -1719,7 +1719,10 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
                         });
                     }
                 }
-                catch (OperationCanceledException) { }
+                catch (OperationCanceledException)
+                {
+                    // intentional: auth completed or settings closed, cancelling watchdog timeout.
+                }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Auth UI watchdog encountered an error");

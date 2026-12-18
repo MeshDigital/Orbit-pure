@@ -400,7 +400,7 @@ public sealed class PosixPcmWavePlayer : IWavePlayer
         }
         catch (OperationCanceledException)
         {
-            // Normal stop
+            // intentional: normal audio playback stop.
         }
         catch (Exception ex)
         {
@@ -426,7 +426,7 @@ public sealed class PosixPcmWavePlayer : IWavePlayer
         catch { /* intentional: process may already have exited */ }
         finally
         {
-            try { proc.Dispose(); } catch { /* intentional */ }
+            try { proc.Dispose(); } catch { /* intentional: best-effort process disposal */ }
         }
     }
 

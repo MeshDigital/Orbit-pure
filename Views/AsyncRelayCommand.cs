@@ -93,6 +93,7 @@ public class AsyncRelayCommand<T> : ICommand
             }
             catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
             {
+                // intentional: failed command parameter conversion falls through to return false cleanly.
             }
         }
         else if (targetType.IsEnum && parameter is string s && Enum.TryParse(targetType, s, ignoreCase: true, out var parsed))

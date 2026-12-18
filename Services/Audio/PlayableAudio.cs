@@ -165,7 +165,7 @@ public static class PlayableAudio
                 total += f.Length;
                 if (total > CacheLimitBytes && !string.Equals(f.FullName, keep, StringComparison.OrdinalIgnoreCase))
                 {
-                    try { f.Delete(); } catch { /* in use — next trim */ }
+                    try { f.Delete(); } catch { /* intentional: file still in use by reader; next cache trim cleans it */ }
                 }
             }
         }

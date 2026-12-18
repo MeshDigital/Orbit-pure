@@ -259,6 +259,7 @@ public partial class SoulseekAdapter
                     }
                     catch (OperationCanceledException) when (downloadCts.IsCancellationRequested)
                     {
+                        // intentional: cancelling downloadCts cleanly unwinds terminal transfer cleanup.
                     }
                     catch (TimeoutException)
                     {

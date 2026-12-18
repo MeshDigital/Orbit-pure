@@ -119,7 +119,7 @@ public sealed class BeatportCatalogClient
             psi.ArgumentList.Add(arg);
 
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("curl.exe did not start");
-        using var reg = ct.Register(() => { try { process.Kill(); } catch { /* already exited */ } });
+        using var reg = ct.Register(() => { try { process.Kill(); } catch { /* intentional: process already exited */ } });
         var output = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
         await process.WaitForExitAsync(ct).ConfigureAwait(false);
 
@@ -175,7 +175,7 @@ public sealed class BeatportCatalogClient
         }
         catch (JsonException)
         {
-            // Page structure changed — treated as "no results".
+            // intentional: HTML page structure changed — treated as "no results".
         }
         return results;
     }
