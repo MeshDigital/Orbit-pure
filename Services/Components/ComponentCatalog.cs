@@ -40,6 +40,8 @@ public sealed class ComponentDefinition
     public IReadOnlyList<ComponentDownload> Downloads { get; init; } = Array.Empty<ComponentDownload>();
     /// <summary>Loaded once per run, so a download only takes effect after ORBIT restarts.</summary>
     public bool RestartToUse { get; init; }
+    /// <summary>Core/high-value components highlighted under Recommended in Setup and Settings.</summary>
+    public bool IsRecommended { get; init; }
     /// <summary>A component with its own installer (FFmpeg); used instead of <see cref="Downloads"/>.</summary>
     public Func<IProgress<double>?, CancellationToken, Task<(bool Ok, string Message)>>? CustomInstall { get; init; }
     /// <summary>Download size shown when <see cref="CustomInstall"/> is used.</summary>
@@ -143,6 +145,7 @@ public static class ComponentCatalog
                     ? $"FFmpeg {FfmpegInstallerService.Version}, gyan.dev Windows build (GPL)"
                     : "FFmpeg 9.1, martin-riedl.de build (GPL)",
                 Kind = ComponentKind.Download,
+                IsRecommended = true,
                 InstallDirectory = FfmpegInstallerService.InstallDirectory,
                 Downloads = FfmpegUnix.TryGetValue(tools.CurrentRid, out var ff) ? new[] { ff } : Array.Empty<ComponentDownload>(),
                 CustomInstall = ffmpeg != null && FfmpegInstallerService.CanAutoInstall
@@ -213,6 +216,7 @@ public static class ComponentCatalog
                 Source = "LAION CLAP (laion/clap-htsat-unfused, Apache-2.0); audio-only ONNX export by ORBIT",
                 Estimate = "Under 1 second per track",
                 Kind = ComponentKind.Download,
+                IsRecommended = true,
                 InstallDirectory = modelsDir,
                 Downloads = ClapModelFiles,
                 RestartToUse = true,
@@ -226,6 +230,7 @@ public static class ComponentCatalog
                 Unlocks = "AI cue suggestions in Cue Forge and Prep for Mix",
                 Source = "CUE-DETR (ETH Zürich DISCO, MIT), converted to ONNX",
                 Kind = ComponentKind.Download,
+                IsRecommended = true,
                 InstallDirectory = modelsDir,
                 Downloads = new[] { CueDetrFile },
                 RestartToUse = false,

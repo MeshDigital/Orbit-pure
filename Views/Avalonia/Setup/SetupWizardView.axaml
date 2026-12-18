@@ -442,7 +442,9 @@
                                         </Grid>
                                     </Border>
                                     <Border Classes="card" Padding="16,12" IsVisible="{Binding HasOwnSpotifyApp}">
-                                        <controls:OwnSpotifyAppSetupControl DataContext="{Binding OwnSpotifyApp}"/>
+                                        <Expander Header="Use your own Spotify app (optional)" IsExpanded="False" HorizontalAlignment="Stretch">
+                                            <controls:OwnSpotifyAppSetupControl DataContext="{Binding OwnSpotifyApp}" Margin="0,8,0,0"/>
+                                        </Expander>
                                     </Border>
                                 </StackPanel>
                             </DataTemplate>
