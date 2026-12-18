@@ -151,14 +151,24 @@ static class AppSnapshots
                 var search = provider.GetRequiredService<SearchViewModel>();
                 yield return ("results", () =>
                 {
-                    var peers = new[] { ("dnb_vault", true, 0), ("night_shift", false, 12), ("liquid_lab", true, 3), ("slowpoke", false, 148) };
-                    foreach (var (user, free, queue) in peers)
+                    search.SearchQuery = "Sub Focus Solar System";
+                    // As ranked results arrive: a mix of formats, versions, speeds and queues.
+                    var rows = new[]
+                    {
+                        ("dnb_vault", "Solar System", "flac", 950, 42_000_000L, 300, true, 0, 2_412_000, 94.0),
+                        ("liquid_lab", "Solar System", "flac", 1012, 44_600_000L, 300, true, 3, 1_153_434, 91.0),
+                        ("night_shift", "Solar System", "wav", 1411, 52_900_000L, 300, false, 12, 812_000, 86.0),
+                        ("vinyl_rips", "Solar System (Extended Mix)", "flac", 987, 51_300_000L, 372, true, 0, 3_904_000, 82.0),
+                        ("bassline_archive", "Solar System", "mp3", 320, 12_000_000L, 300, true, 1, 640_000, 77.0),
+                        ("slowpoke", "Solar System", "flac", 930, 41_100_000L, 300, false, 148, 96_000, 69.0),
+                    };
+                    foreach (var (user, title, format, bitrate, size, length, free, queue, speed, rank) in rows)
                         search.AddSearchResultForTest(new Track
                         {
-                            Artist = "Sub Focus", Title = "Solar System", Album = "Evolve",
-                            Filename = $@"@@{user}\music\Sub Focus - Solar System.flac", Format = "flac",
-                            Username = user, Bitrate = 950, Size = 42_000_000, Length = 300,
-                            HasFreeUploadSlot = free, QueueLength = queue, UploadSpeed = 1_153_434,
+                            Artist = "Sub Focus", Title = title, Album = "Evolve",
+                            Filename = $@"@@{user}\music\Sub Focus - {title}.{format}", Format = format,
+                            Username = user, Bitrate = bitrate, Size = size, Length = length,
+                            HasFreeUploadSlot = free, QueueLength = queue, UploadSpeed = speed, CurrentRank = rank,
                         });
                 });
                 break;
