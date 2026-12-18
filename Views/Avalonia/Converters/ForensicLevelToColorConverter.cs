@@ -1,21 +1,22 @@
 using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
+using SLSKDONET.ViewModels.Diagnostics;
 using System;
 using System.Globalization;
 
 namespace SLSKDONET.Views.Avalonia.Converters
 {
     /// <summary>
-    /// Maps log levels or legacy level symbols (ERROR, WARN, INFO, ...) to the semantic status
-    /// brushes in Themes/DesignTokens.axaml (<c>BrushError</c>, <c>BrushWarning</c>,
-    /// <c>BrushAccent</c>, <c>BrushInfo</c>; anything else <c>BrushText2</c>).
+    /// Maps <see cref="ForensicLogLevel"/> values (or log-level names such as ERROR, WARN, INFO)
+    /// to semantic status brushes in Themes/DesignTokens.axaml (<c>BrushError</c>,
+    /// <c>BrushWarning</c>, <c>BrushAccent</c>, <c>BrushInfo</c>; anything else <c>BrushText2</c>).
     /// </summary>
     public class ForensicLevelToColorConverter : IValueConverter
     {
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            var key = value is string level ? KeyFor(level) : "BrushText2";
+            var key = KeyFor(value);
 
             if (Application.Current is { } app
                 && app.TryGetResource(key, app.ActualThemeVariant, out var res)
@@ -25,11 +26,21 @@ namespace SLSKDONET.Views.Avalonia.Converters
             return Brushes.Gray;
         }
 
-        private static string KeyFor(string level) => level.ToUpperInvariant() switch
+        internal static string KeyFor(object? value) => value switch
         {
-            "ERROR" or "FAIL" or "REJECTED" or "❌" => "BrushError",
-            "WARN" or "STALL" or "STALLED" or "🚧" or "⚠️" => "BrushWarning",
-            "INFO" or "ℹ️" or "SUCCESS" or "ACCEPTED" or "✅" or "📚" => "BrushAccent",
+            ForensicLogLevel.Error or ForensicLogLevel.Rejected => "BrushError",
+            ForensicLogLevel.Warn => "BrushWarning",
+            ForensicLogLevel.Info or ForensicLogLevel.Accepted => "BrushAccent",
+            ForensicLogLevel.Spectral => "BrushInfo",
+            string level => KeyForString(level),
+            _ => "BrushText2",
+        };
+
+        private static string KeyForString(string level) => level.ToUpperInvariant() switch
+        {
+            "ERROR" or "FAIL" or "REJECTED" => "BrushError",
+            "WARN" or "WARNING" or "STALL" or "STALLED" => "BrushWarning",
+            "INFO" or "SUCCESS" or "ACCEPTED" => "BrushAccent",
             "SPECTRAL" => "BrushInfo",
             _ => "BrushText2",
         };

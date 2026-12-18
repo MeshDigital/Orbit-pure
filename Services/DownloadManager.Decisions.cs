@@ -163,8 +163,8 @@ public partial class DownloadManager
         if (string.Equals(sourceProvenance, "ShieldSanitized", StringComparison.OrdinalIgnoreCase))
         {
             return string.IsNullOrWhiteSpace(preferredDiscoveryReason)
-                ? "🛡 Shield sanitized search"
-                : $"🛡 Shield sanitized · {preferredDiscoveryReason}";
+                ? "Shield sanitized search"
+                : $"Shield sanitized · {preferredDiscoveryReason}";
         }
 
         return string.IsNullOrWhiteSpace(preferredDiscoveryReason)

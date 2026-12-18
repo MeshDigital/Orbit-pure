@@ -568,16 +568,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 "1A","2A","3A","4A","5A","6A","7A","8A","9A","10A","11A","12A",
                 "1B","2B","3B","4B","5B","6B","7B","8B","9B","10B","11B","12B"
             };
-            var camelotColors = new[]
-            {
-                "#008080","#4682B4","#4169E1","#6A0DAD","#9400D3","#C71585",
-                "#DC143C","#FF8C00","#DAA520","#6B8E23","#3CB371","#008B8B",
-                "#008080","#4682B4","#4169E1","#6A0DAD","#9400D3","#C71585",
-                "#DC143C","#FF8C00","#DAA520","#6B8E23","#3CB371","#008B8B"
-            };
 
             var bucketLabels = new[] { "Low", "Med-", "Med", "Med+", "High" };
-            var bucketColors = new[] { "#27AE60", "#2ECC71", "#F39C12", "#E67E22", "#E74C3C" };
 
             int maxKey = camelotPositions.Select(k => stats.KeyCounts.GetValueOrDefault(k, 0)).DefaultIfEmpty(1).Max();
             if (maxKey == 0) maxKey = 1;
@@ -606,7 +598,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 {
                     var key = camelotPositions[i];
                     var count = stats.KeyCounts.GetValueOrDefault(key, 0);
-                    KeyDistributionBars.Add(new KeyBarViewModel(key, count, (double)count / maxKey, camelotColors[i]));
+                    KeyDistributionBars.Add(new KeyBarViewModel(key, count, (double)count / maxKey));
                 }
 
                 EnergyBucketBars.Clear();
@@ -615,7 +607,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                     EnergyBucketBars.Add(new EnergyBucketViewModel(
                         bucketLabels[i], stats.EnergyBuckets[i],
                         (double)stats.EnergyBuckets[i] / maxBucket,
-                        bucketColors[i]));
+                        i));
                 }
             });
         }
@@ -876,7 +868,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (LibraryHealth.BronzeCount > 0)
             ActiveMissions.Add(new MissionOperation
             {
-                Icon = "🥉",
                 Name = "Upgrade Bronze Tracks",
                 StatusText = $"{LibraryHealth.BronzeCount} tracks below quality threshold",
                 Type = Models.OperationType.Download
@@ -885,7 +876,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (LibraryHealth.UpgradableCount > 0)
             ActiveMissions.Add(new MissionOperation
             {
-                Icon = "⬆️",
                 Name = "Re-download Low Bitrate",
                 StatusText = $"{LibraryHealth.UpgradableCount} tracks with low bitrate",
                 Type = Models.OperationType.Download
@@ -894,7 +884,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (LibraryHealth.PendingUpdates > 0)
             ActiveMissions.Add(new MissionOperation
             {
-                Icon = "🏷️",
                 Name = "Enrich Metadata",
                 StatusText = $"{LibraryHealth.PendingUpdates} tracks missing metadata",
                 Type = Models.OperationType.Enrichment
@@ -903,7 +892,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (LibraryHealth.IssuesCount > 0)
             ActiveMissions.Add(new MissionOperation
             {
-                Icon = "🔧",
                 Name = "Repair Dead Letters",
                 StatusText = $"{LibraryHealth.IssuesCount} items need recovery",
                 Type = Models.OperationType.System
@@ -912,7 +900,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (IncompleteAnalysisCount > 0)
             ActiveMissions.Add(new MissionOperation
             {
-                Icon = "🧪",
                 Name = "Finish incomplete analysis",
                 StatusText = $"{IncompleteAnalysisCount} tracks missing analysis fields",
                 Type = Models.OperationType.Analysis
@@ -921,7 +908,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (ActiveMissions.Count == 0)
             ActiveMissions.Add(new MissionOperation
             {
-                Icon = "✅",
                 Name = "Library is Healthy",
                 StatusText = "No missions required",
                 Type = Models.OperationType.System
@@ -976,7 +962,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 {
                     Name = g.Genre,
                     Count = g.Count,
-                    Color = GenrePlanetViewModel.PaletteColor(i),
+                    PaletteIndex = i,
                     GenreKey = key
                 });
             }
@@ -1013,20 +999,10 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
 
 public class GenrePlanetViewModel
 {
-    /// <summary>Vibrant, high-contrast palette cycled by rank so each genre reads as its own
-    /// "planet" instead of every orb being an identical shade of blue.</summary>
-    private static readonly string[] Palette =
-    {
-        "#00D9FF", "#A855F7", "#F43F5E", "#22C55E", "#FBBF24",
-        "#EC4899", "#3B82F6", "#F97316", "#14B8A6", "#8B5CF6",
-    };
-
-    public static string PaletteColor(int index) => Palette[((index % Palette.Length) + Palette.Length) % Palette.Length];
-
     public string Name { get; set; } = string.Empty;
     public int Count { get; set; }
     public double Size => 40 + (Math.Min(Count, 100) * 0.5);
-    public string Color { get; set; } = Palette[0];
+    public int PaletteIndex { get; set; }
     public Services.Library.GenreKey? GenreKey { get; set; }
 }
 
@@ -1052,14 +1028,20 @@ public class RecentDownloadedTrackCardViewModel
     public string CompletedLabel => _track.CompletedAt?.ToLocalTime().ToString("MMM d, HH:mm") ?? "Just now";
 }
 
-public record KeyBarViewModel(string Key, int Count, double RelativeHeight, string Color)
+public record KeyBarViewModel(string Key, int Count, double RelativeHeight)
 {
+    public Avalonia.Media.IBrush Color => PlaylistTrackViewModel.GetHarmonicColor(Key);
     public double BarHeight => Math.Max(2, RelativeHeight * 88);
     public string TooltipText => $"{Key}: {Count} tracks";
 }
 
-public record EnergyBucketViewModel(string Label, int Count, double RelativeHeight, string Color)
+public record EnergyBucketViewModel(string Label, int Count, double RelativeHeight, int BucketIndex)
 {
+    public bool IsLow => BucketIndex == 0;
+    public bool IsMedLow => BucketIndex == 1;
+    public bool IsMid => BucketIndex == 2;
+    public bool IsMedHigh => BucketIndex == 3;
+    public bool IsHigh => BucketIndex == 4;
     public double BarHeight => Math.Max(2, RelativeHeight * 80);
     public string TooltipText => $"{Label}: {Count} tracks";
 }

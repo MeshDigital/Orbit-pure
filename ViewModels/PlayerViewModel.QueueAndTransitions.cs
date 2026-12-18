@@ -626,7 +626,7 @@ namespace SLSKDONET.ViewModels
         }
 
         /// <summary>
-        /// Resolves and sets ShowMixTransitionBadge/TransitionPresetLabel/TransitionBadgeColor on
+        /// Resolves and sets ShowMixTransitionBadge/TransitionPresetLabel/TransitionTier on
         /// every consecutive pair in the live playback Queue — the same properties
         /// TrackListViewModel.UpdateMixTransitionBadgesAsync computes for the Library track list,
         /// but nothing populated them for the player's own Queue instances (a separate set of
@@ -668,7 +668,7 @@ namespace SLSKDONET.ViewModels
 
                 var score = Services.Playlist.TrackPairCompatibilityScorer.Score(
                     current.CamelotDisplay, next.CamelotDisplay, current.Energy, next.Energy);
-                current.TransitionBadgeColor = Services.Playlist.TrackPairCompatibilityScorer.CompatibilityColor(score.CombinedScore);
+                current.TransitionTier = Services.Playlist.TrackPairCompatibilityScorer.CompatibilityTier(score.CombinedScore);
 
                 if (_transitionResolver != null)
                 {

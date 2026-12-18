@@ -607,17 +607,17 @@ public partial class SettingsViewModel
                 && desktop.MainWindow?.Clipboard is { } clipboard)
             {
                 await clipboard.SetTextAsync(snapshot);
-                DiagnosticsSnapshotStatus = "✅ Copied to clipboard";
+                DiagnosticsSnapshotStatus = "Copied to clipboard";
             }
             else
             {
-                DiagnosticsSnapshotStatus = "⚠️ Clipboard unavailable";
+                DiagnosticsSnapshotStatus = "Clipboard unavailable";
             }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to copy diagnostics snapshot.");
-            DiagnosticsSnapshotStatus = "❌ Copy failed";
+            DiagnosticsSnapshotStatus = "Copy failed";
         }
 
         // Auto-clear status after 3 s

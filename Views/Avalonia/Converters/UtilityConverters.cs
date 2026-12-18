@@ -5,29 +5,6 @@ using Avalonia;
 
 namespace SLSKDONET.Views.Avalonia.Converters
 {
-    public class RepeatModeIconConverter : IValueConverter
-    {
-        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            if (value is string repeatMode)
-            {
-                return repeatMode switch
-                {
-                    "None" => "🔁",
-                    "One" => "🔂",
-                    "All" => "🔁",
-                    _ => "🔁"
-                };
-            }
-            return "🔁";
-        }
-
-        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        {
-            throw new NotImplementedException();
-        }
-    }
-
     public class EqualityConverter : IValueConverter, IMultiValueConverter
     {
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)

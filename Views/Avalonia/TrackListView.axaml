@@ -130,6 +130,30 @@
         <Style Selector="Border.track-row:pointerover Button.insert-affordance">
             <Setter Property="IsHitTestVisible" Value="True"/>
         </Style>
+
+        <Style Selector="Button.transition-badge">
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}"/>
+            <Setter Property="Background" Value="{StaticResource BrushBg3}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder1}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Button.transition-badge.strong">
+            <Setter Property="Background" Value="{StaticResource BrushSuccessSubtle}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushSuccessBorder}"/>
+        </Style>
+        <Style Selector="Button.transition-badge.good">
+            <Setter Property="Background" Value="{StaticResource BrushAccentSubtle}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushAccentBorder}"/>
+        </Style>
+        <Style Selector="Button.transition-badge.fair">
+            <Setter Property="Background" Value="{StaticResource BrushWarningSubtle}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushWarningBorder}"/>
+        </Style>
+        <Style Selector="Button.transition-badge.caution">
+            <Setter Property="Background" Value="{StaticResource BrushErrorSubtle}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushErrorBorder}"/>
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,Auto,*">
@@ -690,11 +714,14 @@
                                 IsVisible="{Binding ShowMixTransitionBadge}"
                                 Command="{ReflectionBinding $parent[UserControl].DataContext.OpenMixTransitionCommand}"
                                 CommandParameter="{Binding}"
-                                Margin="60,0,0,8" Padding="8,2"
-                                CornerRadius="{StaticResource RadiusSm}"
+                                Classes="transition-badge"
+                                Classes.strong="{Binding IsTransitionStrong}"
+                                Classes.good="{Binding IsTransitionGood}"
+                                Classes.fair="{Binding IsTransitionFair}"
+                                Classes.caution="{Binding IsTransitionCaution}"
+                                Margin="60,0,0,8"
                                 HorizontalAlignment="Left"
-                                Background="{Binding TransitionBadgeColor}"
-                                BorderThickness="0" Cursor="Hand"
+                                Cursor="Hand"
                                 ToolTip.Tip="{Binding TransitionTooltip}">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <PathIcon Data="{StaticResource icon_alert}" Width="10" Height="10" Foreground="{StaticResource BrushText0}" IsVisible="{Binding HasTransitionWarning}"/>

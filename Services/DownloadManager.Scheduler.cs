@@ -646,7 +646,7 @@ public partial class DownloadManager
 
                         {
                             _logger.LogError("🚫 TERMINAL: {Title} failed all FLAC AND MP3 attempts. Marking as permanently Failed.", ctx.Model.Title);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "🚫 Not found on network — tried FLAC + MP3 across multiple sessions.", false, ctx.CorrelationId));
+                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Not found on network — tried FLAC + MP3 across multiple sessions.", false, ctx.CorrelationId));
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, "Terminal: Not found (FLAC + MP3 exhausted)");
                             return;
                         }
@@ -666,7 +666,7 @@ public partial class DownloadManager
                                 pendingAheadMp3 = _downloads.Count(d => d != ctx && d.State == PlaylistTrackState.Pending);
                             ctx.RetryAfterSlot = _schedulerSlot + Math.Clamp(pendingAheadMp3, 1, MAX_RETRY_SLOT_DEFERRAL);
                             ctx.NextRetryTime = DateTime.UtcNow.AddSeconds(30);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"🎵 FLAC not found after {_config.MaxSearchAttempts * _config.MaxSearchAttempts} attempts — switching to MP3 fallback lane automatically.", false, ctx.CorrelationId));
+                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"FLAC not found after {_config.MaxSearchAttempts * _config.MaxSearchAttempts} attempts — switching to MP3 fallback lane automatically.", false, ctx.CorrelationId));
                             await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"FLAC failed ({_config.MaxSearchAttempts * _config.MaxSearchAttempts}x) → Auto MP3 Fallback queued");
 
                         }
@@ -674,7 +674,7 @@ public partial class DownloadManager
 
                         {
                             _logger.LogWarning("🛡️ Lossless-only profile active for {Title}; skipping MP3 fallback escalation after FLAC exhaustion.", ctx.Model.Title);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "🛡️ Lossless-only profile active. MP3 fallback skipped.", false, ctx.CorrelationId));
+                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Lossless-only profile active. MP3 fallback skipped.", false, ctx.CorrelationId));
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Lossless-only search exhausted ({failureReason}). MP3 fallback disabled by profile.");
                         }
                         else

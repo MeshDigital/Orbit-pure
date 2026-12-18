@@ -62,21 +62,6 @@ public class PlaylistJob : INotifyPropertyChanged
         : PlaylistTracks?.FirstOrDefault(t => !string.IsNullOrEmpty(t.AlbumArtUrl))?.AlbumArtUrl;
 
     /// <summary>
-    /// Returns an emoji icon based on the source type.
-    /// </summary>
-    public string SourceIcon => SourceType switch
-    {
-        "Spotify" => "🎧",
-        "YouTube" => "🎬",
-        "CSV" => "📄",
-        "Local" => "📁",
-        "User" => "👤",
-        "1001Tracklists" => "🎚️",
-        "Pasted Tracklist" => "📋",
-        _ => "🎵"
-    };
-
-    /// <summary>
     /// Source URL for duplicate detection (e.g. Spotify URI/URL).
     /// </summary>
     public string? SourceUrl { get; set; }

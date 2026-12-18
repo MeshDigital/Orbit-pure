@@ -4,6 +4,16 @@ using SLSKDONET.Services.Similarity;
 
 namespace SLSKDONET.Services.Playlist;
 
+/// <summary>Semantic compatibility tier for binding track-row transition badges to theme tokens.</summary>
+public enum TransitionCompatibilityTier
+{
+    Pending,
+    Strong,
+    Good,
+    Fair,
+    Caution,
+}
+
 /// <summary>
 /// Pure harmonic/energy/BPM/genre compatibility scorer shared by playback, queue badges,
 /// <c>PlaybackTransitionDecider</c>, and Workstation Flow transitions (#611).
@@ -112,6 +122,14 @@ public static class TrackPairCompatibilityScorer
             bpmScore, bpmLabel,
             genreScore, genreLabel);
     }
+
+    public static TransitionCompatibilityTier CompatibilityTier(double combinedScore) => combinedScore switch
+    {
+        >= 80 => TransitionCompatibilityTier.Strong,
+        >= 60 => TransitionCompatibilityTier.Good,
+        >= 40 => TransitionCompatibilityTier.Fair,
+        _ => TransitionCompatibilityTier.Caution,
+    };
 
     /// <summary>Compatibility-score bucket → the badge color used for both the Flow timeline and the inline Mix badge.</summary>
     public static string CompatibilityColor(double combinedScore) => combinedScore switch

@@ -52,8 +52,6 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public const int MaxUndoHistory = 50;
     /// <summary>Fine nudge step (Ctrl+arrow): 10 ms, for lining a drop up exactly on the transient.</summary>
     public const double FineNudgeSeconds = 0.010;
-    private const string LoopColor = "#E0641B";       // Rekordbox loop orange (cue data, not UI chrome)
-    private const string DefaultCueColor = "#28E214"; // Rekordbox default hot cue green
 
     private readonly ICuePointService _cueService;
     private readonly ICueAudition _audition;
@@ -513,10 +511,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public static IReadOnlyList<CueRole> CueRoleOptions { get; } = Enum.GetValues<CueRole>();
 
     /// <summary>Rekordbox hot cue palette (cue data written to the export, not UI chrome).</summary>
-    public static IReadOnlyList<string> CueColorSwatches { get; } = new[]
-    {
-        "#E62828", "#E0641B", "#B4BE04", "#28E214", "#10B176", "#305AFF", "#AA72FF", "#DE44CF",
-    };
+    public static IReadOnlyList<string> CueColorSwatches => SLSKDONET.Services.Rekordbox.RekordboxCueColors.HotCueSwatches;
 
     public static IReadOnlyList<CueSlotOption> CueSlotOptions { get; } =
         Enumerable.Range(0, 8).Select(i => new CueSlotOption($"Hot cue {(char)('A' + i)}", i))
@@ -524,22 +519,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             .ToList();
 
     /// <summary>Rekordbox colour for a structural role (used when cues are generated).</summary>
-    public static string RekordboxColorForRole(CueRole role) => role switch
-    {
-        CueRole.Drop or CueRole.Climax         => "#FF0000", // Red
-        CueRole.Build                           => "#FF6600", // Orange
-        CueRole.Breakdown or CueRole.Breakdown2 => "#8800FF", // Purple
-        CueRole.Intro                           => "#00CCFF", // Cyan
-        CueRole.Outro                           => "#0044FF", // Blue
-        CueRole.KickIn                          => "#FFFF00", // Yellow
-        CueRole.Vocals                          => "#FF66AA", // Pink
-        CueRole.Bridge                          => "#00FF88", // Green
-        CueRole.IntroEnd                        => SectionMarkers.IntroEndColor,
-        CueRole.OutroStart                      => SectionMarkers.OutroColor,
-        CueRole.MixIn                           => "#00CCFF", // Cyan: reusable entry point
-        CueRole.MixOut                          => "#0044FF", // Blue: reusable exit point
-        _                                       => "#FFFFFF", // White
-    };
+    public static string RekordboxColorForRole(CueRole role) => SLSKDONET.Services.Rekordbox.RekordboxCueColors.HexForRole(role);
 
     // ── Save state ─────────────────────────────────────────────────────────
 
@@ -969,7 +949,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         {
             Timestamp = Math.Clamp(seconds, 0, Duration),
             Name = nextSlot >= 0 ? $"Cue {(char)('A' + nextSlot)}" : $"Memory {MemoryCueCount + 1}",
-            Color = nextSlot >= 0 ? CueColorSwatches[nextSlot % CueColorSwatches.Count] : DefaultCueColor,
+            Color = nextSlot >= 0 ? CueColorSwatches[nextSlot % CueColorSwatches.Count] : SLSKDONET.Services.Rekordbox.RekordboxCueColors.DefaultHotCueHex,
             Source = CueSource.User,
             Role = CueRole.Custom,
             SlotIndex = nextSlot,
@@ -1587,7 +1567,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             LoopEndSeconds = Math.Min(outAt, Duration),
             IsLoop = true,
             Name = FormatLoopLength(inAt, outAt),
-            Color = LoopColor,
+            Color = SLSKDONET.Services.Rekordbox.RekordboxCueColors.LoopHex,
             Source = CueSource.User,
             Role = CueRole.Custom,
             SlotIndex = -1, // memory loop; never steals hot cue pad A

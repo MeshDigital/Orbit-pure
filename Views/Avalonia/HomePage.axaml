@@ -40,6 +40,26 @@
         <Style Selector="Button:pointerover Border.tile">
             <Setter Property="BorderBrush" Value="{StaticResource BrushBorder2}"/>
         </Style>
+
+        <!-- Energy distribution bar palette mapped to DesignTokens -->
+        <Style Selector="Border.energy-bar">
+            <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
+        </Style>
+        <Style Selector="Border.energy-bar.low">
+            <Setter Property="Background" Value="{StaticResource BrushSuccess}"/>
+        </Style>
+        <Style Selector="Border.energy-bar.med-low">
+            <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
+        </Style>
+        <Style Selector="Border.energy-bar.mid">
+            <Setter Property="Background" Value="{StaticResource BrushInfo}"/>
+        </Style>
+        <Style Selector="Border.energy-bar.med-high">
+            <Setter Property="Background" Value="{StaticResource BrushWarning}"/>
+        </Style>
+        <Style Selector="Border.energy-bar.high">
+            <Setter Property="Background" Value="{StaticResource BrushError}"/>
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*" Margin="{StaticResource PaddingPage}">
@@ -242,8 +262,14 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:EnergyBucketViewModel">
                                             <StackPanel VerticalAlignment="Bottom" Spacing="4">
-                                                <Border Height="{Binding BarHeight}" MaxHeight="72" Width="28"
-                                                        Background="{Binding Color}" VerticalAlignment="Bottom"
+                                                <Border Classes="energy-bar"
+                                                        Classes.low="{Binding IsLow}"
+                                                        Classes.med-low="{Binding IsMedLow}"
+                                                        Classes.mid="{Binding IsMid}"
+                                                        Classes.med-high="{Binding IsMedHigh}"
+                                                        Classes.high="{Binding IsHigh}"
+                                                        Height="{Binding BarHeight}" MaxHeight="72" Width="28"
+                                                        VerticalAlignment="Bottom"
                                                         CornerRadius="2,2,0,0" Opacity="0.85"
                                                         ToolTip.Tip="{Binding TooltipText}"/>
                                                 <TextBlock Classes="caption" Text="{Binding Label}" HorizontalAlignment="Center"/>

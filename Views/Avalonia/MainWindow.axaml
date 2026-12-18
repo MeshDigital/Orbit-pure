@@ -189,7 +189,10 @@
                         </Border>
                         <Button Classes="icon small" Command="{Binding StatusBar.OpenShareSettingsCommand}"
                                 ToolTip.Tip="{Binding StatusBar.ShareHealthTooltip}">
-                            <Ellipse Classes="status-dot" Fill="{Binding StatusBar.ShareHealthColor}"/>
+                            <Ellipse Classes="status-dot"
+                                     Classes.success="{Binding StatusBar.IsShareHealthy}"
+                                     Classes.warning="{Binding StatusBar.IsShareLow}"
+                                     Classes.error="{Binding StatusBar.IsShareCritical}"/>
                         </Button>
                     </StackPanel>
 

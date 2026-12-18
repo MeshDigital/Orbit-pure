@@ -391,8 +391,8 @@ public partial class SettingsViewModel
     {
         Dispatcher.UIThread.Post(() =>
         {
-            _shareReputationLabel = e.SharedFileCount == 0 ? "🔴 Critical" :
-                                    e.SharedFileCount <  500 ? "🟡 Low" : "🟢 Healthy";
+            _shareReputationLabel = e.SharedFileCount == 0 ? "Critical" :
+                                    e.SharedFileCount <  500 ? "Low" : "Healthy";
             ShareFileCount = e.SharedFileCount; // notifies all dependents
         });
     }
@@ -664,7 +664,7 @@ public partial class SettingsViewModel
             {
                 IsFfmpegInstalled = true;
                 FfmpegVersion = version;
-                FfmpegStatus = $"✅ Installed ({version})";
+                FfmpegStatus = $"Installed ({version})";
 
                 // Update global config
                 _config.IsFfmpegAvailable = true;
@@ -676,7 +676,7 @@ public partial class SettingsViewModel
             else
             {
                 IsFfmpegInstalled = false;
-                FfmpegStatus = "❌ Not Found in PATH";
+                FfmpegStatus = "Not Found in PATH";
 
                 // Update global config
                 _config.IsFfmpegAvailable = false;
@@ -690,7 +690,7 @@ public partial class SettingsViewModel
         {
             _logger.LogError(ex, "FFmpeg validation failed unexpectedly");
             IsFfmpegInstalled = false;
-            FfmpegStatus = "❌ Check Failed";
+            FfmpegStatus = "Check Failed";
         }
 
         OnPropertyChanged(nameof(IsFfmpegInstalled));

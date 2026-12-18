@@ -198,7 +198,7 @@ public class DownloadDiscoveryService
                         try
                         {
                             await Task.Delay(TimeSpan.FromSeconds(Math.Max(3, _config.HedgedSearchDelaySeconds)), hedgeCts.Token);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "⚡ Hedge activated: launching MP3 lane in parallel.", false, operationCorrelationId));
+                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Hedge activated: launching MP3 lane in parallel.", false, operationCorrelationId));
                             if (hardenedHedgeQuery == null)
                             {
                                 // Banned phrase in hedge query — skip rather than abort the whole search
@@ -255,7 +255,7 @@ public class DownloadDiscoveryService
             if (allowMp3Fallback && track.Status != TrackStatus.OnHold && !timedCt.IsCancellationRequested)
             {
                 _logger.LogInformation("🥈 Lossless discovery yielded no matches. Triggering integrated MP3 Fallback Pass for: {Title}", track.Title);
-                _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "🥈 Lossless tiers failed. Trying MP3 fallback...", false, operationCorrelationId));
+                _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Lossless tiers failed. Trying MP3 fallback...", false, operationCorrelationId));
 
                 // Use the Aggressive tier for the MP3 fallback so it tries a different query vector
                 // than the Smart MP3 hedge that already ran alongside the Dirty FLAC search.
@@ -280,7 +280,7 @@ public class DownloadDiscoveryService
             else if (!allowMp3Fallback && !timedCt.IsCancellationRequested)
             {
                 _logger.LogInformation("🛡️ MP3 fallback disabled by active profile for {Title}; staying in lossless-only discovery.", track.Title);
-                _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "🛡️ MP3 fallback disabled by active profile. Staying lossless-only.", false, operationCorrelationId));
+                _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "MP3 fallback disabled by active profile. Staying lossless-only.", false, operationCorrelationId));
             }
         }
         catch (DiscoveryConnectionUnavailableException)
@@ -290,7 +290,7 @@ public class DownloadDiscoveryService
         catch (OperationCanceledException) when (timedCt.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             _logger.LogWarning("⏱️ Discovery TIMEOUT for {Title}.", track.Title);
-            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "⏱️ Search timed out.", false, operationCorrelationId));
+            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Search timed out.", false, operationCorrelationId));
             log.TimedOut = true;
         }
 
@@ -681,7 +681,7 @@ public class DownloadDiscoveryService
                             score, searchTrack.Filename, searchTrack.Bitrate, searchTrack.Format);
                         _auditLogger.LogSearchCandidate(trackHash, searchTrack.Username, searchTrack.Bitrate, searchTrack.Format, "ACCEPTED", $"Golden match early exit (Score: {score:F1}/100) | File: {searchTrack.Filename} | Breakdown: {searchTrack.ScoreBreakdown}");
 
-                        PublishStatus($"🏁 Golden match: {searchTrack.Username} ({searchTrack.Bitrate}kbps FLAC).");
+                        PublishStatus($"Golden match: {searchTrack.Username} ({searchTrack.Bitrate}kbps FLAC).");
 
                         if (_config.EnableGoldenEarlyExit)
                         {
@@ -709,7 +709,7 @@ public class DownloadDiscoveryService
                             queueLength);
                         _auditLogger.LogSearchCandidate(trackHash, searchTrack.Username, searchTrack.Bitrate, searchTrack.Format, "ACCEPTED", $"Fast lane idle-peer winner (Score: {score:F1}/100, Queue: {queueLength}) | File: {searchTrack.Filename} | Breakdown: {searchTrack.ScoreBreakdown}");
 
-                        PublishStatus($"⚡ Fast lane winner: {searchTrack.Username} ({searchTrack.Bitrate}kbps, queue {queueLength}).");
+                        PublishStatus($"Fast lane winner: {searchTrack.Username} ({searchTrack.Bitrate}kbps, queue {queueLength}).");
 
                         if (_config.EnableFastLaneEarlyExit)
                         {
@@ -724,7 +724,7 @@ public class DownloadDiscoveryService
                             score, searchTrack.Filename);
                         _auditLogger.LogSearchCandidate(trackHash, searchTrack.Username, searchTrack.Bitrate, searchTrack.Format, "ACCEPTED", $"Quick strike early exit (Score: {score:F1}/100) | File: {searchTrack.Filename} | Breakdown: {searchTrack.ScoreBreakdown}");
 
-                        PublishStatus($"🚀 Found high-confidence match from {searchTrack.Username} ({score:F0}/100)");
+                        PublishStatus($"Found high-confidence match from {searchTrack.Username} ({score:F0}/100)");
 
                         if (_config.EnableQuickStrikeEarlyExit)
                         {
@@ -779,7 +779,7 @@ public class DownloadDiscoveryService
                     track.Priority,
                     track.Status,
                     forceMp3);
-                PublishStatus("⚡ Fast lane active: preferring idle peers that meet minimum quality.");
+                PublishStatus("Fast lane active: preferring idle peers that meet minimum quality.");
             }
 
             // Consume the stream
@@ -906,7 +906,7 @@ public class DownloadDiscoveryService
                 _logger.LogWarning(
                     "No results found for {Query} (rejected before scoring: {Quality} quality, {Format} format, {Blacklist} blacklisted, {Forensics} forensics)",
                     query, log.RejectedByQuality, log.RejectedByFormat, log.RejectedByBlacklist, log.RejectedByForensics);
-                PublishStatus("❌ No results found on network for this query.", true);
+                PublishStatus("No results found on network for this query.", true);
                 return new DiscoveryResult(null, log);
             }
 
@@ -940,7 +940,7 @@ public class DownloadDiscoveryService
             if (bestMatch != null)
             {
                 _logger.LogInformation("🧠 BRAIN: Unified Matcher selected: {Filename}", bestMatch.Filename);
-                PublishStatus($"🧠 Selected {bestMatch.Username}'s file");
+                PublishStatus($"Selected {bestMatch.Username}'s file");
                 return new DiscoveryResult(bestMatch, log, runnerUpMatch);
             }
 
@@ -973,7 +973,7 @@ public class DownloadDiscoveryService
                 if (track.Status != TrackStatus.OnHold && formatsList.Contains("flac") && !formatsList.Contains("mp3"))
                 {
                      _logger.LogInformation("🧠 BRAIN: FLAC-only tier {Tier} failed — no relaxation. Will escalate to MP3 after 9 FLAC attempts.", tierName);
-                     PublishStatus($"🎵 No FLAC found in {tierName} tier — MP3 fallback queues after 9 attempts.");
+                     PublishStatus($"No FLAC found in {tierName} tier — MP3 fallback queues after 9 attempts.");
                      return new DiscoveryResult(null, log);
                 }
 
@@ -1019,7 +1019,7 @@ public class DownloadDiscoveryService
             }
 
             _logger.LogWarning("🧠 BRAIN: No suitable match found for query tier. {Summary}", log.GetSummary());
-            PublishStatus($"❌ No acceptable match found in {tierName} tier.", true);
+            PublishStatus($"No acceptable match found in {tierName} tier.", true);
             return new DiscoveryResult(null, log);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -1101,7 +1101,7 @@ public class DownloadDiscoveryService
     private static string? BuildDiscoveryReason(Track track, string? scoreBreakdown, bool useFastLane, int queueLength)
     {
         if (useFastLane && queueLength == 0)
-            return "⚡ Fast lane: idle peer match";
+            return "Fast lane: idle peer match";
 
         var compactReason = SearchBlendReasonFormatter.BuildCompactReason(track.Metadata);
         if (!string.IsNullOrWhiteSpace(compactReason))
@@ -1111,7 +1111,7 @@ public class DownloadDiscoveryService
             return null;
 
         if (scoreBreakdown.Contains("Context:", StringComparison.OrdinalIgnoreCase))
-            return "🗂 Curated release context";
+            return "Curated release context";
 
         return null;
     }

@@ -56,7 +56,6 @@ public class StatusBarViewModel : ReactiveObject, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref _shareHealthTier, value);
-            this.RaisePropertyChanged(nameof(ShareHealthColor));
             this.RaisePropertyChanged(nameof(ShareHealthTooltip));
             this.RaisePropertyChanged(nameof(IsShareWarning));
         }
@@ -68,7 +67,9 @@ public class StatusBarViewModel : ReactiveObject, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref _reputationLevel, value);
-            this.RaisePropertyChanged(nameof(ShareHealthColor));
+            this.RaisePropertyChanged(nameof(IsShareHealthy));
+            this.RaisePropertyChanged(nameof(IsShareLow));
+            this.RaisePropertyChanged(nameof(IsShareCritical));
             this.RaisePropertyChanged(nameof(ShareHealthTooltip));
             this.RaisePropertyChanged(nameof(ReputationLabel));
         }
@@ -92,21 +93,16 @@ public class StatusBarViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _isSharing, value);
     }
 
-    /// <summary>Hex colour for the share-health LED (Themes/DesignTokens.axaml ColorSuccess/Warning/Error/Text3).</summary>
-    public string ShareHealthColor => ReputationLevel switch
-    {
-        ReputationLevel.Healthy  => "#4CC38A", // ColorSuccess
-        ReputationLevel.Low      => "#E5A645", // ColorWarning
-        ReputationLevel.Critical => "#E5605A", // ColorError
-        _                        => "#5C626B", // ColorText3
-    };
+    public bool IsShareHealthy => ReputationLevel == ReputationLevel.Healthy;
+    public bool IsShareLow => ReputationLevel == ReputationLevel.Low;
+    public bool IsShareCritical => ReputationLevel == ReputationLevel.Critical;
 
     /// <summary>Tooltip text surfaced when the user hovers the share LED.</summary>
     public string ShareHealthTooltip => ReputationLevel switch
     {
-        ReputationLevel.Healthy  => $"Reputation Healthy (🟢) — {SharedFileCount} shared files",
-        ReputationLevel.Low      => $"Reputation Low (🟡) — {SharedFileCount} shared files. Share more to avoid peer auto-blocks",
-        ReputationLevel.Critical => "Reputation Critical (🔴) — 0 shared files. High risk of being blocked by quality peers",
+        ReputationLevel.Healthy  => $"Reputation Healthy — {SharedFileCount} shared files",
+        ReputationLevel.Low      => $"Reputation Low — {SharedFileCount} shared files. Share more to avoid peer auto-blocks",
+        ReputationLevel.Critical => "Reputation Critical — 0 shared files. High risk of being blocked by quality peers",
         _                        => "Share health unknown",
     };
 
@@ -334,12 +330,12 @@ public class StatusBarViewModel : ReactiveObject, IDisposable
     {
         get
         {
-            if (IsBulkOperationRunning) return $"⚙️ {BulkOperationTitle} ({BulkOperationProgress}%)";
-            if (!IsHealthy) return "⚠️ Repair Required: Missing Analysis Tools";
-            if (IsPaused) return "⏸️ Analysis Paused";
-            if (QueuedCount > 0) return $"🔬 Analyzing... {QueuedCount} pending";
-            if (ProcessedCount > 0) return $"✓ All tracks analyzed ({ProcessedCount} total)";
-            return "✓ Ready";
+            if (IsBulkOperationRunning) return $"{BulkOperationTitle} ({BulkOperationProgress}%)";
+            if (!IsHealthy) return "Repair Required: Missing Analysis Tools";
+            if (IsPaused) return "Analysis Paused";
+            if (QueuedCount > 0) return $"Analyzing... {QueuedCount} pending";
+            if (ProcessedCount > 0) return $"All tracks analyzed ({ProcessedCount} total)";
+            return "Ready";
         }
     }
     

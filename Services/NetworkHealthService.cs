@@ -373,39 +373,39 @@ public class NetworkHealthService : INetworkHealthService
         if (!isConnected)
         {
             if (timeoutCount > 0)
-                return $"❌ Connection timeout ({timeoutCount} in last 5min). Auth may be failing. Check credentials.";
+                return $"Connection timeout ({timeoutCount} in last 5min). Auth may be failing. Check credentials.";
             if (refusedCount > 0)
-                return $"❌ Connection refused ({refusedCount} attempts). Server may reject this IP.";
+                return $"Connection refused ({refusedCount} attempts). Server may reject this IP.";
             if (!string.IsNullOrEmpty(lastFailureMessage))
-                return $"❌ Disconnected: {lastFailureMessage}";
-            return "❌ Not connected to Soulseek";
+                return $"Disconnected: {lastFailureMessage}";
+            return "Not connected to Soulseek";
         }
         
         if (banStatus == BanStatus.Confirmed)
-            return "🚫 IP appears BANNED - connection refused repeatedly by server";
+            return "IP appears BANNED - connection refused repeatedly by server";
         
         if (banStatus == BanStatus.Suspected)
-            return "⚠️ Suspected IP BAN - connection refused 2+ times. Monitor next attempts.";
+            return "Suspected IP BAN - connection refused 2+ times. Monitor next attempts.";
         
         if (throttleStatus == ThrottleStatus.Confirmed)
-            return $"🐢 Network THROTTLED - {zeroResultPercentage}% of searches return no results for 5+ minutes";
+            return $"Network THROTTLED - {zeroResultPercentage}% of searches return no results for 5+ minutes";
         
         if (throttleStatus == ThrottleStatus.Suspected)
-            return $"⚠️ Suspected throttle - {zeroResultPercentage}% of recent searches ({totalSearches} total) return no results";
+            return $"Suspected throttle - {zeroResultPercentage}% of recent searches ({totalSearches} total) return no results";
         
         if (timeoutCount > 2)
-            return $"⚠️ Multiple timeouts ({timeoutCount}). Network may be congested or unstable.";
+            return $"Multiple timeouts ({timeoutCount}). Network may be congested or unstable.";
         
         if (timeSinceLastSuccess.HasValue && timeSinceLastSuccess.Value.TotalMinutes > 10)
-            return $"⚠️ No successful searches in {timeSinceLastSuccess.Value.TotalMinutes:F0}+ minutes. Peers may be offline.";
+            return $"No successful searches in {timeSinceLastSuccess.Value.TotalMinutes:F0}+ minutes. Peers may be offline.";
         
         if (isHealthy && totalSearches > 0)
-            return "✅ Network healthy - searches returning results";
+            return "Network healthy - searches returning results";
         
         if (totalSearches == 0)
-            return "⏳ No search activity yet - waiting for data...";
+            return "No search activity yet - waiting for data...";
         
-        return "✅ Connected";
+        return "Connected";
     }
 
     private void CleanOldHistory()

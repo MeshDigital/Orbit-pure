@@ -124,13 +124,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         private set => this.RaiseAndSetIfChanged(ref _latestIncomingStateLabel, value);
     }
 
-    private string _latestIncomingStateColor = "#666666";
-    public string LatestIncomingStateColor
-    {
-        get => _latestIncomingStateColor;
-        private set => this.RaiseAndSetIfChanged(ref _latestIncomingStateColor, value);
-    }
-
     private string _latestIncomingTimeDisplay = "--:--:--";
     public string LatestIncomingTimeDisplay
     {
@@ -178,15 +171,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             return "Pending";
         }
     }
-
-    public string SearchOutcomeColor => SearchOutcomeLabel switch
-    {
-        "Match Found" => "#4CAF50",
-        "No Results" => "#F44336",
-        "Searching" => "#00BCD4",
-        "Evaluated" => "#FFB300",
-        _ => "#888888"
-    };
 
     public string SearchPathSummary => _searchUsedMp3Fallback ? "MP3 fallback used" : "Lossless path only";
     public int SearchMaxWindowSeconds => ComputeSearchMaxWindowSeconds();
@@ -607,11 +591,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 this.RaisePropertyChanged(nameof(IsPaused));
                 this.RaisePropertyChanged(nameof(IsStalled));
                 this.RaisePropertyChanged(nameof(IsCompleted));
-                this.RaisePropertyChanged(nameof(ForensicVerdict));
-                this.RaisePropertyChanged(nameof(BitrateLed));
-                this.RaisePropertyChanged(nameof(KeyLed));
-                this.RaisePropertyChanged(nameof(PeakLed));
-                this.RaisePropertyChanged(nameof(ForensicDetails));
 
                 // Action enablement
                 this.RaisePropertyChanged(nameof(CanForceStart));
@@ -962,64 +941,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         }
     }
 
-    // ── Beta 2026: Forensic Quality Pill ─────────────────────────────────────
-    // Shown on every active download row. Driven by format, bitrate, and live speed.
-
-    /// <summary>Short badge label: "🧪 FLAC", "⚠️ FAKE", "⚡ FAST", "● MP3", etc.</summary>
-    public string ForensicBadgeText
-    {
-        get
-        {
-            if (Model.IsTranscoded) return "⚠️ FAKE";
-            var fmt = (Model.Format ?? string.Empty).ToUpperInvariant();
-            var bitrate = Model.Bitrate ?? 0;
-            if (fmt == "FLAC" && bitrate >= 400) return "🧪 FLAC";
-            if (IsDownloading && CurrentSpeedBytes > 1_048_576) return "⚡ FAST";
-            if (fmt is "MP3" or "AAC" or "OGG") return $"● {fmt}";
-            if (bitrate > 0) return $"{bitrate}kbps";
-            return string.Empty; // No data yet — badge hidden via IsDownloading guard
-        }
-    }
-
-    public string ForensicBadgeBackground
-    {
-        get
-        {
-            if (Model.IsTranscoded) return "#3C1F1F";
-            var fmt = (Model.Format ?? string.Empty).ToUpperInvariant();
-            var bitrate = Model.Bitrate ?? 0;
-            if (fmt == "FLAC" && bitrate >= 400) return "#1A3028";
-            if (IsDownloading && CurrentSpeedBytes > 1_048_576) return "#0E1D33";
-            return "#222222";
-        }
-    }
-
-    public string ForensicBadgeForeground
-    {
-        get
-        {
-            if (Model.IsTranscoded) return "#FF5252";
-            var fmt = (Model.Format ?? string.Empty).ToUpperInvariant();
-            var bitrate = Model.Bitrate ?? 0;
-            if (fmt == "FLAC" && bitrate >= 400) return "#1DB954";
-            if (IsDownloading && CurrentSpeedBytes > 1_048_576) return "#00BFFF";
-            return "#888888";
-        }
-    }
-
-    public string ForensicBadgeBorderColor
-    {
-        get
-        {
-            if (Model.IsTranscoded) return "#FF5252";
-            var fmt = (Model.Format ?? string.Empty).ToUpperInvariant();
-            var bitrate = Model.Bitrate ?? 0;
-            if (fmt == "FLAC" && bitrate >= 400) return "#1DB954";
-            if (IsDownloading && CurrentSpeedBytes > 1_048_576) return "#00BFFF";
-            return "#333333";
-        }
-    }
-
+    // ── Track Technical HUD ───────────────────────────────────────────────────
     /// <summary>Full hover HUD: bitrate · sample rate · bit depth · format · peer · transcode flag.</summary>
     public string ForensicBadgeHud
     {
@@ -1032,7 +954,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             var bd = ParsedBitDepth;
             if (bd > 0) parts.Add($"{bd}-bit");
             if (!string.IsNullOrEmpty(Model.Format)) parts.Add(Model.Format.ToUpperInvariant());
-            if (Model.IsTranscoded) parts.Add("⚠️ LIKELY TRANSCODE");
+            if (Model.IsTranscoded) parts.Add("LIKELY TRANSCODE");
             if (!string.IsNullOrEmpty(PeerName)) parts.Add($"Peer: {PeerName}");
             return parts.Count > 0 ? string.Join(" • ", parts) : "Technical data pending";
         }
@@ -1092,49 +1014,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         Model.Integrity == SLSKDONET.Data.IntegrityLevel.Suspicious &&
         Model.FrequencyCutoff >= HighBitrateTranscodeCutoffHz;
 
-    /// <summary>
-    /// Accent colour for the spectral verdict badge:
-    /// green for genuine lossless, amber for high-bitrate transcodes,
-    /// red for low/medium-bitrate transcodes.
-    /// </summary>
-    public string SpectralVerdictColor
-    {
-        get
-        {
-            if (!HasSpectralVerdict) return "#888888";
-
-            return Model.Integrity switch
-            {
-                SLSKDONET.Data.IntegrityLevel.Gold       => "#1DB954", // green — genuine lossless
-                SLSKDONET.Data.IntegrityLevel.Suspicious => IsHighBitrateTranscode
-                    ? "#FFD700"   // amber — high-bitrate transcode (≥ 320 kbps)
-                    : "#FF5252",  // red   — low/medium-bitrate transcode
-                _ => "#888888"
-            };
-        }
-    }
-
-    /// <summary>Short emoji + label shown in the spectral verdict badge.</summary>
-    public string SpectralVerdictBadgeText
-    {
-        get
-        {
-            if (!HasSpectralVerdict) return string.Empty;
-
-            return Model.Integrity switch
-            {
-                SLSKDONET.Data.IntegrityLevel.Gold       => "✅ TRUE LOSSLESS",
-                SLSKDONET.Data.IntegrityLevel.Suspicious => IsHighBitrateTranscode
-                    ? "⚠ TRANSCODE (HQ)"
-                    : "⚠ FAKE FLAC",
-                _ => string.Empty
-            };
-        }
-    }
-
     public bool HasShieldSanitized => string.Equals(Model.SourceProvenance, "ShieldSanitized", StringComparison.OrdinalIgnoreCase);
     public string ShieldTooltip => "Search query sanitized by ProtocolHardeningService";
-    
+
     // Phase 0.6: Truth in UI - Tech Specs are Estimates until verified
     public string TechSpecPrefix => IsCompleted ? "" : "Est. ";
 
@@ -1251,26 +1133,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         ? NumFormat.Ui($"{Model.SpectralNoiseFloorDbfs.Value:F1} dBFS")
         : "—";
 
-    /// <summary>Accent colour for the crest-factor display (green = dynamic, red = squashed).</summary>
-    public string SpectralCrestFactorColor => Model.SpectralCrestFactorDb switch
-    {
-        >= 14.0 => "#1DB954", // high dynamic range — green
-        >= 8.0  => "#FFD700", // moderate — amber
-        { }     => "#FF5252", // squashed — red
-        null    => "#888888"
-    };
-
     // ── Energy Score Badge (Tier 2.2) ─────────────────────────────────────────
     // ManualEnergy (1-10 int) takes precedence over Spotify Energy (0-1 float).
     private int ComputedEnergyScore => Model.ManualEnergy ?? (int)Math.Round((Model.Energy ?? 0) * 10);
     public bool HasEnergyBadge => IsCompleted && (Model.Energy.HasValue || Model.ManualEnergy.HasValue);
     public string EnergyBadgeText => HasEnergyBadge ? $"E{ComputedEnergyScore}" : string.Empty;
-    public string EnergyBadgeColor => ComputedEnergyScore switch
-    {
-        >= 8 => "#1DB954",  // green — high energy
-        >= 5 => "#FFD700",  // amber — mid energy
-        _    => "#7BA7BC"   // steel blue — low energy
-    };
 
     // ── Vocal Type Badge (Tier 2.4) ───────────────────────────────────────────
     // Shows INST badge when track is confirmed instrumental (InstrumentalProbability ≥ 0.75).
@@ -1302,26 +1169,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     
     // Match & High Risk Logic
     public double MatchConfidence => (Model.QualityConfidence ?? 0) * 100;
-    
-    public string MatchConfidenceColor => MatchConfidence switch
-    {
-        >= 90 => "#1DB954", // Spotify Green
-        >= 70 => "#FFD700", // Gold/Yellow
-        _ => "#E91E63"      // Pink/Red
-    };
 
     public bool IsHighRisk => Model.IsFlagged && State != PlaylistTrackState.Searching && State != PlaylistTrackState.Queued && State != PlaylistTrackState.Pending;
     public string? FlagReason => Model.FlagReason;
 
-    public string CurationIcon => Model.CurationConfidence switch
-    {
-        SLSKDONET.Data.Entities.CurationConfidence.Manual => "🛡️",
-        SLSKDONET.Data.Entities.CurationConfidence.High => "🏅",
-        SLSKDONET.Data.Entities.CurationConfidence.Medium => "🥈",
-        SLSKDONET.Data.Entities.CurationConfidence.Low => "📉",
-        _ => string.Empty
-    };
-    
     public Avalonia.Media.IBrush CurationColor => Model.CurationConfidence switch
     {
         SLSKDONET.Data.Entities.CurationConfidence.Manual => Avalonia.Media.Brushes.LimeGreen,
@@ -1384,47 +1235,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     // (HasKey), and a real measured true-peak level (Model.TruePeak) — so these three LEDs now
     // reflect those instead of staying permanently dark. All read "○ pending" until the track is
     // Completed and its post-download analysis has actually run, then light up for real.
-    public string ForensicVerdict
-    {
-        get
-        {
-            if (!IsCompleted) return "Awaiting download…";
-            if (!HasSpectralVerdict) return "Analysis pending…";
-            return Model.IsTranscoded ? "⚠️ Likely transcode" : "✅ Verified";
-        }
-    }
-
-    // LED glyphs: ○ (pending/not yet known), ⚠️ (warning), ✅ (good)
-    public string BitrateLed
-    {
-        get
-        {
-            if (!IsCompleted || !HasSpectralVerdict) return "○";
-            return Model.IsTranscoded ? "⚠️" : "✅";
-        }
-    }
-
-    public string KeyLed
-    {
-        get
-        {
-            if (!IsCompleted) return "○";
-            return HasKey ? "✅" : "⚠️";
-        }
-    }
-
-    public string PeakLed
-    {
-        get
-        {
-            if (!IsCompleted || !Model.TruePeak.HasValue) return "○";
-            // Above -1.0 dBTP is tight enough headroom to risk audible clipping on playback.
-            return Model.TruePeak.Value > -1.0 ? "⚠️" : "✅";
-        }
-    }
-
-    public string ForensicDetails => $"Verdict: {ForensicVerdict}\nBIT: {BitrateLed}\nKEY: {KeyLed}\nPEAK: {PeakLed}";
-
     // Phase 12.7: Vibe Color Mapping
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Avalonia.Media.IBrush> _vibeColorCache = new();
     // One VM instance exists per visible track row, and VibeColor's getter re-fires on every
@@ -1476,48 +1286,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
     public string PreparationStatus => IsPrepared ? "Prepared" : "Raw";
     public Avalonia.Media.IBrush PreparationColor => IsPrepared ? Avalonia.Media.Brushes.DodgerBlue : Avalonia.Media.Brushes.Gray;
-
-    // Phase 13C: Vibe Pills
-    public record VibePill(string Icon, string Label, Avalonia.Media.IBrush Color, string Description);
-    
-    public System.Collections.Generic.IEnumerable<VibePill> VibePills
-    {
-        get
-        {
-            var pills = new System.Collections.Generic.List<VibePill>();
-            
-            // 💃 Dance Pill (High Danceability)
-            if (Model.Danceability > 0.75)
-            {
-                pills.Add(new VibePill("💃", "Dance", Avalonia.Media.Brushes.DeepPink, "High Danceability detected by AI"));
-            }
-            
-            // 🎻 Inst Pill (Instrumental)
-            if (Model.QualityConfidence > 0.8) // High spectral quality often correlates with clean instrumentals/stable phase
-            {
-                 // Actually we'll use a specific threshold based on new fields if available
-                 // For now, let's use the MoodTag if it matches
-                 if (Model.MoodTag == "Relaxed")
-                 {
-                     pills.Add(new VibePill("🎻", "Inst", Avalonia.Media.Brushes.RoyalBlue, "Instrumental / Chill Vibe"));
-                 }
-            }
-
-            // 🔥 Hard Pill (Aggressive/High Energy)
-            if (Model.Energy > 0.8 || Model.MoodTag == "Aggressive")
-            {
-                pills.Add(new VibePill("🔥", "Hard", Avalonia.Media.Brushes.OrangeRed, "High Energy / Aggressive Vibe"));
-            }
-
-            // ✨ Vibe Pill (Primary Genre/Subgenre classification)
-            if (!string.IsNullOrEmpty(DetectedSubGenre))
-            {
-                pills.Add(new VibePill("✨", DetectedSubGenre, VibeColor, NumFormat.Ui($"Genre: {DetectedSubGenre} (Conf: {SubGenreConfidence:P0})")));
-            }
-            
-            return pills;
-        }
-    }
 
     public WaveformAnalysisData WaveformData => new WaveformAnalysisData
     {
@@ -1791,13 +1559,13 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
         if (e.Message.Contains("Fast lane", StringComparison.OrdinalIgnoreCase))
         {
-            _discoveryReasonOverride = "⚡ Fast lane: idle peer match";
+            _discoveryReasonOverride = "Fast lane: idle peer match";
             this.RaisePropertyChanged(nameof(DiscoveryReason));
             this.RaisePropertyChanged(nameof(DiscoveryBadgeText));
         }
         else if (e.Message.Contains("Golden match", StringComparison.OrdinalIgnoreCase))
         {
-            _discoveryReasonOverride = "🏁 Golden match";
+            _discoveryReasonOverride = "Golden match";
             this.RaisePropertyChanged(nameof(DiscoveryReason));
             this.RaisePropertyChanged(nameof(DiscoveryBadgeText));
         }
@@ -1815,7 +1583,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         IncomingResults.Add(entry);
         LatestIncomingMessage = entry.Detail;
         LatestIncomingStateLabel = entry.StateLabel;
-        LatestIncomingStateColor = entry.StateColor;
         LatestIncomingTimeDisplay = entry.TimeDisplay;
         this.RaisePropertyChanged(nameof(IncomingResultCount));
         this.RaisePropertyChanged(nameof(HasIncomingResults));
@@ -1956,7 +1723,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         this.RaisePropertyChanged(nameof(SearchFilteredCount));
         this.RaisePropertyChanged(nameof(SearchDurationDisplay));
         this.RaisePropertyChanged(nameof(SearchOutcomeLabel));
-        this.RaisePropertyChanged(nameof(SearchOutcomeColor));
         this.RaisePropertyChanged(nameof(SearchPathSummary));
         this.RaisePropertyChanged(nameof(SearchMaxWindowSeconds));
         this.RaisePropertyChanged(nameof(SearchMaxWindowDisplay));
@@ -2292,14 +2058,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 this.RaisePropertyChanged(nameof(HasSpectralVerdict));
                 this.RaisePropertyChanged(nameof(SpectralVerdictText));
                 this.RaisePropertyChanged(nameof(SpectralVerdictTooltip));
-                this.RaisePropertyChanged(nameof(SpectralVerdictColor));
-                this.RaisePropertyChanged(nameof(SpectralVerdictBadgeText));
-                this.RaisePropertyChanged(nameof(ForensicBadgeText));
-                this.RaisePropertyChanged(nameof(ForensicVerdict));
-                this.RaisePropertyChanged(nameof(BitrateLed));
-                this.RaisePropertyChanged(nameof(KeyLed));
-                this.RaisePropertyChanged(nameof(PeakLed));
-                this.RaisePropertyChanged(nameof(ForensicDetails));
                 this.RaisePropertyChanged(nameof(HasKey));
                 // Spectral Inspector properties
                 this.RaisePropertyChanged(nameof(HasSpectralDetails));
@@ -2312,7 +2070,6 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 this.RaisePropertyChanged(nameof(SpectralHighBandDisplay));
                 this.RaisePropertyChanged(nameof(SpectralRmsDisplay));
                 this.RaisePropertyChanged(nameof(SpectralCrestFactorDisplay));
-                this.RaisePropertyChanged(nameof(SpectralCrestFactorColor));
                 this.RaisePropertyChanged(nameof(SpectralNoiseFloorDisplay));
                 this.RaisePropertyChanged(nameof(SpectralConfidenceDisplay));
                 RaiseInspectorPropertiesChanged();
@@ -2327,11 +2084,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 this.RaisePropertyChanged(nameof(DetectedSubGenre));
                 this.RaisePropertyChanged(nameof(VibeColor));
                 this.RaisePropertyChanged(nameof(SubGenreConfidence));
-                this.RaisePropertyChanged(nameof(VibePills));
                 
                 // Curation & Trust
                 this.RaisePropertyChanged(nameof(CurationConfidence));
-                this.RaisePropertyChanged(nameof(CurationIcon));
                 this.RaisePropertyChanged(nameof(CurationColor));
                 this.RaisePropertyChanged(nameof(ProvenanceTooltip));
                 this.RaisePropertyChanged(nameof(DiscoveryReason));
@@ -2437,14 +2192,5 @@ public sealed class TrackPeerResultViewModel
         TrackPeerResultState.Matched => "Matched",
         TrackPeerResultState.Error => "Error",
         _ => "Update"
-    };
-
-    public string StateColor => State switch
-    {
-        TrackPeerResultState.Filtered => "#9E9E9E",
-        TrackPeerResultState.Queued => "#FFB300",
-        TrackPeerResultState.Matched => "#4CAF50",
-        TrackPeerResultState.Error => "#F44336",
-        _ => "#4EC9B0"
     };
 }

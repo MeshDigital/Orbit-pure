@@ -149,7 +149,6 @@ namespace SLSKDONET.ViewModels
                 if (SetProperty(ref _volume, value))
                 {
                     OnVolumeChanged(value);
-                    OnPropertyChanged(nameof(VolumeIcon));
                 }
             }
         }
@@ -162,24 +161,11 @@ namespace SLSKDONET.ViewModels
             {
                 if (SetProperty(ref _isMuted, value))
                 {
-                    OnPropertyChanged(nameof(VolumeIcon));
                 }
             }
         }
 
         private int _preMuteVolume = 100;
-
-        /// <summary>Returns the appropriate speaker icon based on mute state and volume level.</summary>
-        public string VolumeIcon
-        {
-            get
-            {
-                if (_isMuted || _volume == 0) return "🔇";
-                if (_volume < 33) return "🔈";
-                if (_volume < 66) return "🔉";
-                return "🔊";
-            }
-        }
 
         private long _lengthMs;
         public long LengthMs
@@ -1380,7 +1366,7 @@ namespace SLSKDONET.ViewModels
                 .DisposeWith(_disposables);
 
             // Queue-wide Mix badges (ShowMixTransitionBadge/TransitionPresetLabel/
-            // TransitionBadgeColor on each PlaylistTrackViewModel) — recomputed whenever the
+            // TransitionTier on each PlaylistTrackViewModel) — recomputed whenever the
             // queue's contents change, e.g. a whole playlist loading in one track-at-a-time burst.
             Queue.CollectionChanged += (_, __) => ScheduleUpdateQueueTransitionBadges();
 
@@ -1653,11 +1639,11 @@ namespace SLSKDONET.ViewModels
 
             if (IsQueueOpen)
             {
-                _rightPanelService.OpenPanel(this, "QUEUE", "📋");
+                _rightPanelService.OpenPanel(this, "QUEUE", "");
             }
             else
             {
-                _rightPanelService.OpenPanel(this, "NOW PLAYING", "🎵");
+                _rightPanelService.OpenPanel(this, "NOW PLAYING", "");
             }
         }
 
@@ -1691,7 +1677,7 @@ namespace SLSKDONET.ViewModels
 
             IsExpandedPlayerOpen = false;
             IsQueueOpen = false;
-            _rightPanelService.OpenPanel(selected, "TRACK INSPECTOR", "🔬");
+            _rightPanelService.OpenPanel(selected, "TRACK INSPECTOR", "");
             _ = TryAttachInspectorPairwiseContextFromQueueAsync(selected, selectedQueueIndex);
         }
 

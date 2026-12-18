@@ -110,7 +110,7 @@ public class TrackAuditLogger : ITrackAuditLogger, IDisposable
             var safeHash = SanitizeForFileName(entry.TrackHash);
             var logFile = Path.Combine(directory, $"{safeHash}_audit.log");
             var timestamp = (entry.Timestamp ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm:ss.fff");
-            var prefix = entry.IsError ? "❌" : "ℹ️";
+            var prefix = entry.IsError ? "ERROR" : "INFO";
             var logLine = $"[{timestamp}] {prefix} {entry.Message}{Environment.NewLine}";
 
             await File.AppendAllTextAsync(logFile, logLine, Encoding.UTF8);

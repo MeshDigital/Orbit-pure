@@ -18,7 +18,6 @@
         
         <!-- Boolean State Converters -->
         <converters:BoolToColorConverter x:Key="BoolToColorConverter"/>
-        <converters:BoolToPlayPauseIconConverter x:Key="BoolToPlayPauseIconConverter"/>
         <conv_root:BoolOpacityConverter x:Key="BoolToOpacityConverter"/>
         <conv_root:CountConverter x:Key="CountConverter"/>
         <conv_root:NumberConverter x:Key="NumberConverter"/>
@@ -35,7 +34,6 @@
 
         
         <!-- Utility Converters -->
-        <converters:RepeatModeIconConverter x:Key="RepeatModeIconConverter"/>
         <converters:RepeatModeColorConverter x:Key="RepeatModeColorConverter"/>
         <converters:EqualityConverter x:Key="EqualityConverter"/>
         <converters:WidthToVisibilityConverter x:Key="WidthToVisibilityConverter"/>
@@ -54,7 +52,6 @@
         <!-- BPM dynamic coloring -->
         <conv_root:BpmForegroundConverter x:Key="BpmForegroundConverter"/>
         <conv_root:BpmBackgroundConverter x:Key="BpmBackgroundConverter"/>
-        <converters:LedColorConverter x:Key="LedColorConverter"/>
         
 
         <!-- Enum value to ToggleButton IsChecked converter (used by batch profile chips) -->
