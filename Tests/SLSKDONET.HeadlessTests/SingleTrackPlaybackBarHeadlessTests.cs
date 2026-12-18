@@ -163,11 +163,13 @@ public sealed class SingleTrackPlaybackBarHeadlessTests
                     Assert.False(s.MainVm.ShowBottomPlayerDrawer);
 
                     s.Navigation.NavigateTo("Library");
-                    s.PumpUi(10);
+                    WaitUntil(s, () => s.MainVm.CurrentPage is LibraryPage);
+                    s.PumpUi(20);
                     Assert.True(s.MainVm.ShowBottomPlayerDrawer);
 
                     // Real Ctrl+P keypress hides then restores the bottom bar (not dead sidebar).
-                    libraryPage.Focus();
+                    var returnedLibraryPage = Assert.IsType<LibraryPage>(s.MainVm.CurrentPage);
+                    returnedLibraryPage.Focus();
                     s.PumpUi(3);
                     s.PressKey(Key.P, KeyModifiers.Control);
                     s.PumpUi(10);
@@ -185,9 +187,10 @@ public sealed class SingleTrackPlaybackBarHeadlessTests
 
                     trackVm.IsSelected = true;
                     libraryVm.Tracks.UpdateSelection(new[] { trackVm });
-                    s.PumpUi(5);
-                    s.ClickControl(playBtn);
                     s.PumpUi(15);
+                    var returnedPlayBtn = FindButtonByTooltip(returnedLibraryPage, "Play the lead selected track");
+                    s.ClickControl(returnedPlayBtn);
+                    WaitUntil(s, () => s.MainVm.ShowBottomPlayerDrawer);
                     Assert.True(s.MainVm.ShowBottomPlayerDrawer);
 
                     // Top-bar Now Playing track button opens the full Now Playing view (not empty sidebar).
