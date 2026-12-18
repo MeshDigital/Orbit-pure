@@ -171,6 +171,7 @@ public static class ImportTrackMapper
         Title = query.Title,
         Artist = query.Artist,
         Album = query.Album,
+        UnresolvedAlbumMessage = query.UnresolvedAlbumMessage,
         Length = query.Length,
         OriginalArtist = query.OriginalArtist,
         OriginalTitle = query.OriginalTitle,

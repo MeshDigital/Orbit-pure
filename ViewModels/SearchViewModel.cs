@@ -155,6 +155,7 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
             if (SetProperty(ref _isAlbumSearch, value))
             {
                 _searchResults.Clear();
+                IsAlbumMode = value;
             }
         }
     }
@@ -667,6 +668,23 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         InitializePresentation();
 
         SyncQualityPresetFromCurrentSettings();
+
+        if (importPreviewViewModel is not null)
+            importPreviewViewModel.SearchAlbumRequested += OnImportPreviewSearchAlbumRequested;
+    }
+
+    private void OnImportPreviewSearchAlbumRequested(object? sender, string query) => OpenAlbumSearch(query);
+
+    /// <summary>Opens Search in Album mode with results grouped by album for an unresolved album query.</summary>
+    public void OpenAlbumSearch(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return;
+        IsNetworkScope = true;
+        IsAlbumSearch = true; // also enables IsAlbumMode (Group albums)
+        SearchQuery = query.Trim();
+        _navigationService?.NavigateTo("Search");
+        if (_soulseek?.IsLoggedIn == true && UnifiedSearchCommand.CanExecute(null))
+            UnifiedSearchCommand.Execute(null);
     }
 
     private async Task ExecuteUnifiedSearchAsync()
@@ -1521,6 +1539,8 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
 
         if (disposing)
         {
+            if (ImportPreviewViewModel != null)
+                ImportPreviewViewModel.SearchAlbumRequested -= OnImportPreviewSearchAlbumRequested;
             _disposables.Dispose();
             _searchResults.Dispose();
             EndActiveSearchSession(cancelNetwork: true);

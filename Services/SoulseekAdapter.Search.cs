@@ -77,7 +77,6 @@ public partial class SoulseekAdapter
             return 0;
         }
 
-        var directories = new ConcurrentDictionary<string, List<Soulseek.File>>();
         var resultCount = 0;
         var totalFilesReceived = 0;
         var filteredByFormat = 0;
@@ -227,119 +226,105 @@ public partial class SoulseekAdapter
                         // Process each search response
                         foreach (var file in response.Files)
                         {
-                            if (mode == DownloadMode.Album)
+                            var currentFileCount = Interlocked.Increment(ref totalFilesReceived);
+                            if (hardFileCap > 0 && currentFileCount > hardFileCap)
                             {
-                                var directoryName = Path.GetDirectoryName(file.Filename);
-                                if (!string.IsNullOrEmpty(directoryName))
+                                if (Interlocked.CompareExchange(ref hardCapTriggered, 1, 0) == 0)
                                 {
-                                    var key = $"{response.Username}@{directoryName}";
-                                    directories.AddOrUpdate(key, 
-                                        _ => new List<Soulseek.File> { file }, 
-                                        (_, list) => { list.Add(file); return list; });
+                                    var reason = $"Hard file cap reached ({hardFileCap}) for query '{query}'";
+                                    _logger.LogWarning("{Reason}", reason);
+                                    onLimitExceeded?.Invoke(new SearchLimitExceededException(reason, hardResultCap, hardFileCap));
+                                    searchLifetimeCts.Cancel();
                                 }
+
+                                return;
                             }
-                            else // Normal mode
+
+                            var extension = Path.GetExtension(file.Filename)?.TrimStart('.').ToLowerInvariant();
+                            var fileDecision = SearchFilterPolicy.EvaluateFile(
+                                file,
+                                formatSet,
+                                bitrateFilter,
+                                _config.PreferredMaxSampleRate,
+                                excludedPhraseSet,
+                                Math.Max(0, _config.MaxPeerQueueLength),
+                                response.QueueLength);
+
+                            if (!fileDecision.IsAccepted)
                             {
-                                var currentFileCount = Interlocked.Increment(ref totalFilesReceived);
-                                if (hardFileCap > 0 && currentFileCount > hardFileCap)
+                                switch (fileDecision.Reason)
                                 {
-                                    if (Interlocked.CompareExchange(ref hardCapTriggered, 1, 0) == 0)
-                                    {
-                                        var reason = $"Hard file cap reached ({hardFileCap}) for query '{query}'";
-                                        _logger.LogWarning("{Reason}", reason);
-                                        onLimitExceeded?.Invoke(new SearchLimitExceededException(reason, hardResultCap, hardFileCap));
-                                        searchLifetimeCts.Cancel();
-                                    }
-
-                                    return;
+                                    case SearchRejectionReason.Format:
+                                        var formatRejects = Interlocked.Increment(ref filteredByFormat);
+                                        if (formatRejects <= 3)
+                                        {
+                                            _logger.LogInformation("[FILTER] Rejected by format: {File} (extension: {Ext}, allowed: {Formats})", file.Filename, extension, string.Join(", ", formatSet));
+                                        }
+                                        break;
+                                    case SearchRejectionReason.Bitrate:
+                                        Interlocked.Increment(ref filteredByBitrate);
+                                        break;
+                                    case SearchRejectionReason.SampleRate:
+                                        Interlocked.Increment(ref filteredBySampleRate);
+                                        break;
+                                    case SearchRejectionReason.Queue:
+                                        Interlocked.Increment(ref filteredByQueue);
+                                        break;
                                 }
+                                continue;
+                            }
 
-                                var extension = Path.GetExtension(file.Filename)?.TrimStart('.').ToLowerInvariant();
-                                var fileDecision = SearchFilterPolicy.EvaluateFile(
-                                    file,
-                                    formatSet,
-                                    bitrateFilter,
-                                    _config.PreferredMaxSampleRate,
-                                    excludedPhraseSet,
-                                    Math.Max(0, _config.MaxPeerQueueLength),
-                                    response.QueueLength);
+                            var lengthAttr = file.Attributes?.FirstOrDefault(a => a.Type == Soulseek.FileAttributeType.Length);
+                            var rawDurationSeconds = lengthAttr?.Value ?? 0;
 
-                                if (!fileDecision.IsAccepted)
+                            // Beta 2026: Fingerprint dedup with peer-awareness.
+                            // Keep duplicates only when they come from a better queue peer.
+                            var fpKey = _resultFingerprinter.Create(file.Filename, file.Size, rawDurationSeconds);
+                            var isDedupReplacement = false;
+                            if (seenThisSearch.TryGetValue(fpKey, out var existingQueue))
+                            {
+                                if (response.QueueLength < existingQueue)
                                 {
-                                    switch (fileDecision.Reason)
-                                    {
-                                        case SearchRejectionReason.Format:
-                                            var formatRejects = Interlocked.Increment(ref filteredByFormat);
-                                            if (formatRejects <= 3)
-                                            {
-                                                _logger.LogInformation("[FILTER] Rejected by format: {File} (extension: {Ext}, allowed: {Formats})", file.Filename, extension, string.Join(", ", formatSet));
-                                            }
-                                            break;
-                                        case SearchRejectionReason.Bitrate:
-                                            Interlocked.Increment(ref filteredByBitrate);
-                                            break;
-                                        case SearchRejectionReason.SampleRate:
-                                            Interlocked.Increment(ref filteredBySampleRate);
-                                            break;
-                                        case SearchRejectionReason.Queue:
-                                            Interlocked.Increment(ref filteredByQueue);
-                                            break;
-                                    }
-                                    continue;
-                                }
-
-                                var lengthAttr = file.Attributes?.FirstOrDefault(a => a.Type == Soulseek.FileAttributeType.Length);
-                                var rawDurationSeconds = lengthAttr?.Value ?? 0;
-
-                                // Beta 2026: Fingerprint dedup with peer-awareness.
-                                // Keep duplicates only when they come from a better queue peer.
-                                var fpKey = _resultFingerprinter.Create(file.Filename, file.Size, rawDurationSeconds);
-                                var isDedupReplacement = false;
-                                if (seenThisSearch.TryGetValue(fpKey, out var existingQueue))
-                                {
-                                    if (response.QueueLength < existingQueue)
-                                    {
-                                        seenThisSearch[fpKey] = response.QueueLength;
-                                        isDedupReplacement = true;
-                                    }
-                                    else
-                                    {
-                                        Interlocked.Increment(ref filteredByDedup);
-                                        continue;
-                                    }
+                                    seenThisSearch[fpKey] = response.QueueLength;
+                                    isDedupReplacement = true;
                                 }
                                 else
                                 {
-                                    seenThisSearch.TryAdd(fpKey, response.QueueLength);
+                                    Interlocked.Increment(ref filteredByDedup);
+                                    continue;
                                 }
-
-                                // Memory Optimization: Only allocate Track object for files that survive the filters
-                                // Use the helper method to parse metadata correctly
-                                var track = ParseTrackFromFile(file, response);
-                                track.Metadata ??= new Dictionary<string, object>();
-                                track.Metadata["IsDedup"] = isDedupReplacement;
-
-                                var acceptedCount = Interlocked.Increment(ref resultCount);
-                                if (acceptedCount > hardResultCap)
-                                {
-                                    if (Interlocked.CompareExchange(ref hardCapTriggered, 1, 0) == 0)
-                                    {
-                                        var reason = $"Hard result cap reached ({hardResultCap}) for query '{query}'";
-                                        _logger.LogWarning("{Reason}", reason);
-                                        onLimitExceeded?.Invoke(new SearchLimitExceededException(reason, hardResultCap, hardFileCap));
-                                        searchLifetimeCts.Cancel();
-                                    }
-
-                                    return;
-                                }
-
-                                if (acceptedCount <= 3) // Log first 3 matches
-                                {
-                                    _logger.LogInformation("[ACCEPT] Track passed filters: {Artist} - {Title} ({Bitrate} kbps, {Ext})", track.Artist, track.Title, track.Bitrate, extension);
-                                }
-
-                                foundTracksInResponse.Add(track);
                             }
+                            else
+                            {
+                                seenThisSearch.TryAdd(fpKey, response.QueueLength);
+                            }
+
+                            // Memory Optimization: Only allocate Track object for files that survive the filters
+                            // Use the helper method to parse metadata correctly
+                            var track = ParseTrackFromFile(file, response);
+                            track.Metadata ??= new Dictionary<string, object>();
+                            track.Metadata["IsDedup"] = isDedupReplacement;
+
+                            var acceptedCount = Interlocked.Increment(ref resultCount);
+                            if (acceptedCount > hardResultCap)
+                            {
+                                if (Interlocked.CompareExchange(ref hardCapTriggered, 1, 0) == 0)
+                                {
+                                    var reason = $"Hard result cap reached ({hardResultCap}) for query '{query}'";
+                                    _logger.LogWarning("{Reason}", reason);
+                                    onLimitExceeded?.Invoke(new SearchLimitExceededException(reason, hardResultCap, hardFileCap));
+                                    searchLifetimeCts.Cancel();
+                                }
+
+                                return;
+                            }
+
+                            if (acceptedCount <= 3) // Log first 3 matches
+                            {
+                                _logger.LogInformation("[ACCEPT] Track passed filters: {Artist} - {Title} ({Bitrate} kbps, {Ext})", track.Artist, track.Title, track.Bitrate, extension);
+                            }
+
+                            foundTracksInResponse.Add(track);
                         }
                         
                         if (foundTracksInResponse.Any())
@@ -388,20 +373,10 @@ public partial class SoulseekAdapter
             var finalFilteredByQueue = Volatile.Read(ref filteredByQueue);
             var finalFilteredByDedup = Volatile.Read(ref filteredByDedup);
 
-            if (mode == DownloadMode.Album)
+            finalResultCount = Math.Min(finalResultCount, hardResultCap);
+            if (hardFileCap > 0)
             {
-                _logger.LogInformation("Found {Count} potential album directories.", directories.Count);
-                // TODO: In a future step, we would rank these directories and create album download jobs.
-                // For now, we will just log them.
-                finalResultCount = directories.Count;
-            }
-            else
-            {
-                finalResultCount = Math.Min(finalResultCount, hardResultCap);
-                if (hardFileCap > 0)
-                {
-                    finalTotalFilesReceived = Math.Min(finalTotalFilesReceived, hardFileCap);
-                }
+                finalTotalFilesReceived = Math.Min(finalTotalFilesReceived, hardFileCap);
             }
 
             _logger.LogInformation(

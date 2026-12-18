@@ -103,18 +103,20 @@ public class CsvInputSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task ParseAsync_TitleOnlyRow_SetsAlbumDownloadMode()
+    public void Inspect_ArtistAlbumCsv_SetsIsAlbumListAndLeavesTitleNull()
     {
         var path = WriteCsv("""
             artist,album
             Bicep,Bicep
             """);
 
-        var source = CreateSource();
-        var tracks = await source.ParseAsync(path);
+        var inspection = CreateSource().Inspect(path);
 
-        Assert.Single(tracks);
-        Assert.Equal(DownloadMode.Album, tracks[0].DownloadMode);
+        Assert.True(inspection.IsAlbumList);
+        var row = Assert.Single(inspection.Tracks);
+        Assert.Null(row.Title);
+        Assert.Equal("Bicep", row.Artist);
+        Assert.Equal("Bicep", row.Album);
     }
 
     [Fact]
@@ -183,7 +185,6 @@ public class CsvInputSourceTests : IDisposable
         Assert.Equal("Artist Name(s)", inspection.Mapping[CsvField.Artist]);
         var first = inspection.Tracks[0];
         Assert.Equal(("Daft Punk", "One More Time", "Discovery"), (first.Artist, first.Title, first.Album));
-        Assert.Equal(DownloadMode.Normal, first.DownloadMode);
         Assert.Equal(320, first.Length);
         Assert.Equal("GBDUW0000059", first.ISRC);
         Assert.Equal("4cOdK2wGLETKBW3PvgPWqT", first.SpotifyTrackId);

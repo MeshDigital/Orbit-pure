@@ -669,6 +669,8 @@ public class ImportPreviewViewModel : INotifyPropertyChanged
     public event EventHandler? RetryRequested;
     /// <summary>The user asked to (re)connect the account the source needs.</summary>
     public event EventHandler? ReconnectRequested;
+    /// <summary>The user asked to search Soulseek directly for an unresolved album row.</summary>
+    public event EventHandler<string>? SearchAlbumRequested;
 
     /// <summary>
     /// Marshals view-bound mutations onto the UI thread. Runs inline when already there.
@@ -796,6 +798,7 @@ public class ImportPreviewViewModel : INotifyPropertyChanged
             {
                 row.OnSelectionChanged = UpdateSelectedCount;
                 row.OnIdentityChanged = () => OnRowIdentityChanged(row);
+                row.OnSearchAlbumRequested = RequestSearchAlbum;
                 ImportedTracks.Add(row);
             }
             LoadedCount = ImportedTracks.Count;
@@ -880,6 +883,13 @@ public class ImportPreviewViewModel : INotifyPropertyChanged
     /// get the default selection for their new status (all rows when the destination changed,
     /// just the new batch while streaming).
     /// </summary>
+    private void RequestSearchAlbum(SelectableTrack row)
+    {
+        var query = row.AlbumSearchQuery;
+        if (string.IsNullOrWhiteSpace(query)) return;
+        SearchAlbumRequested?.Invoke(this, query);
+    }
+
     private void RecomputeStatuses(IEnumerable<SelectableTrack>? applyDefaultsTo)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -914,7 +924,11 @@ public class ImportPreviewViewModel : INotifyPropertyChanged
     {
         var t = row.Model;
         if (string.IsNullOrWhiteSpace(t.Title))
-            return (ImportRowStatus.NoMatch, "No title, so this row can't be searched. Edit it to fix.");
+        {
+            return !string.IsNullOrWhiteSpace(t.UnresolvedAlbumMessage)
+                ? (ImportRowStatus.NoMatch, t.UnresolvedAlbumMessage)
+                : (ImportRowStatus.NoMatch, "No title, so this row can't be searched. Edit it to fix.");
+        }
 
         var hash = t.UniqueHash;
         if (!seen.Add(hash))

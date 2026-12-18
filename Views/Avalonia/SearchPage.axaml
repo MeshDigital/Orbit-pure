@@ -185,7 +185,7 @@
                 <ToggleButton Grid.Column="3" Classes="chip" Content="Album" Margin="8,0,0,0" VerticalAlignment="Center"
                               IsChecked="{Binding IsAlbumSearch}"
                               IsVisible="{Binding IsNetworkScope}"
-                              ToolTip.Tip="Search for an album: keep searching longer instead of stopping at the first strong match, so more of a release is found"/>
+                              ToolTip.Tip="Search for an album: keep searching longer and group results by album so you can queue the whole release"/>
 
                 <Panel Grid.Column="4" Margin="8,0,0,0">
                     <Button Classes="primary" Command="{Binding UnifiedSearchCommand}" IsVisible="{Binding !IsSearching}"
