@@ -1608,43 +1608,16 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
     {
         if (_searchResults.Count == 0 || string.IsNullOrWhiteSpace(SearchQuery)) return;
 
-        var artist = "";
-        var title = SearchQuery;
-        
-        if (SearchQuery.Contains(" - "))
-        {
-            var parts = SearchQuery.Split(new[] { " - " }, 2, StringSplitOptions.RemoveEmptyEntries);
-            artist = parts[0].Trim();
-            title = parts[1].Trim();
-        }
-        else if (SearchQuery.Contains(" – ")) 
-        {
-            var parts = SearchQuery.Split(new[] { " – " }, 2, StringSplitOptions.RemoveEmptyEntries);
-            artist = parts[0].Trim();
-            title = parts[1].Trim();
-        }
-
-        var searchTrack = new Models.Track { Artist = artist, Title = title }; 
-
-        var evaluator = new Models.FileConditionEvaluator();
-        
-        evaluator.AddPreferred(new Models.BitrateCondition 
-        { 
-            MinBitrate = MinBitrate, 
-            MaxBitrate = MaxBitrate 
-        });
-
-        evaluator.AddPreferred(new Models.FormatCondition 
-        { 
-            AllowedFormats = GetActiveFormats() 
-        });
-
+        // The same scoring a search gives, so the Match column keeps its 0–100 scale.
         var items = _searchResults.Items.ToList();
+        _searchOrchestration.RescoreResults(
+            items.Select(item => item.RawResult.Model),
+            SearchQuery,
+            string.Join(",", PreferredFormats),
+            MinBitrate,
+            MaxBitrate);
         foreach (var item in items)
-        {
-             ResultSorter.CalculateRank(item.RawResult.Model, searchTrack, evaluator);
-             item.RawResult.RefreshRank();
-        }
+            item.RawResult.RefreshRank();
 
         _resortRequests.OnNext(Unit.Default);
     }

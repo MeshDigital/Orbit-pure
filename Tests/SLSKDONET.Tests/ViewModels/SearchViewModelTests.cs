@@ -181,6 +181,26 @@ public class SearchViewModelTests
     }
 
     [Fact]
+    public async Task ReScoring_AfterAFilterChange_KeepsTheMatchScoreOnItsScale()
+    {
+        // A format chip, weight or "Clear" re-scores the cached results. That used ResultSorter's
+        // 0–1 score, so every Match of ~70 became ~1 and the match bars emptied.
+        var scheduler = UndisposedEventLoop();
+        using var _ = UseMainThreadScheduler(scheduler);
+
+        var vm = CreateViewModel((_, token) => FiniteTrackStream(new[] { CreateTrack("peer-1") }, token));
+        vm.SearchQuery = "Artist Track";
+        await WaitForTaskAsync(InvokeUnifiedSearchAsync(vm), TimeSpan.FromSeconds(5));
+        for (var i = 0; i < 100 && vm.SearchResultsView.Count < 1; i++) await Task.Delay(50);
+        var before = vm.SearchResultsView[0].MatchConfidence;
+        Assert.True(before > 1, $"search scored {before}");
+
+        typeof(SearchViewModel).GetMethod("RecalculateScores", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(vm, null);
+
+        Assert.Equal(before, vm.SearchResultsView[0].MatchConfidence, 3);
+    }
+
+    [Fact]
     public async Task A_RemixFromABetterPeer_RanksBelowTheOriginal_WithItsReason()
     {
         // #868: the match score is mostly quality and availability, so a remix from a faster peer

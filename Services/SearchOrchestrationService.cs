@@ -793,6 +793,20 @@ public class SearchOrchestrationService
         return rankedResults;
     }
 
+    /// <summary>
+    /// Scores results a search already returned again, on the same 0–100 scale the search gave
+    /// them. The Search page calls this when a format chip, a weight or "Clear" changes. It used
+    /// to call <see cref="ResultSorter.CalculateRank"/> directly, which scores 0–1, so one click
+    /// turned every Match of ~70 into ~1.
+    /// </summary>
+    public void RescoreResults(IEnumerable<Track> tracks, string query, string preferredFormats, int minBitrate, int maxBitrate)
+    {
+        var target = _searchNormalization.BuildSearchPlan(query).Target;
+        var formatFilter = preferredFormats.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var track in tracks)
+            ScoreSingleTrack(track, target, query, formatFilter, minBitrate, maxBitrate);
+    }
+
     // Score a single track in-place so it can be yielded immediately in progressive mode.
     private void ScoreSingleTrack(Track track, TargetMetadata target, string normalizedQuery, string[] formatFilter, int minBitrate, int maxBitrate)
     {
