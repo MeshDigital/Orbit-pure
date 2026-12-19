@@ -21,4 +21,14 @@ public static class IntroTiming
 
         return seconds / (240.0 / tempo);
     }
+
+    /// <summary>
+    /// The first drop's position as Cue Forge shows it under the track length: "Drop at 87 s · ≈63
+    /// bars", or "—" when it can't be worked out. It used to read "87 s · ≈63.1 bars" with nothing
+    /// saying what the time was to.
+    /// </summary>
+    public static string DescribeDrop(double? timeTillDropSeconds, double? bpm) =>
+        timeTillDropSeconds is { } seconds && CalculateBars(seconds, bpm) is { } bars
+            ? SLSKDONET.Utils.NumFormat.Ui($"Drop at {seconds:0} s · ≈{bars:0} bars")
+            : "—";
 }

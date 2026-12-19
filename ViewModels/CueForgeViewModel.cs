@@ -415,9 +415,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     public double? TimeTillDropBars => IntroTiming.CalculateBars(TimeTillDropSeconds, GridBpm);
     public bool HasTimeTillDrop => TimeTillDropSeconds.HasValue && TimeTillDropBars.HasValue;
-    public string TimeTillDropDisplay => TimeTillDropSeconds is { } seconds && TimeTillDropBars is { } bars
-        ? Utils.NumFormat.Ui($"{seconds:0.#} s · ≈{bars:0.#} bars")
-        : "—";
+    public string TimeTillDropDisplay => IntroTiming.DescribeDrop(TimeTillDropSeconds, GridBpm);
 
     private readonly SLSKDONET.Services.Components.ComponentManager? _componentManager;
     internal Func<string?> OptionalModelsHintProvider { get; set; } =
