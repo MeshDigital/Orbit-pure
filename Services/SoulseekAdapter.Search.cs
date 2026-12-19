@@ -692,6 +692,19 @@ public partial class SoulseekAdapter
                 return (fieldArtist, fieldTitle, CleanTitleToken(fields.Groups["album"].Value));
         }
 
+        // Scene release names (#869): "NNN-artist-title-group", underscores for spaces. Only the
+        // exact four-field shape counts; a hyphen inside a field would make the split a guess.
+        if (!rawFilename.Contains(' ') && SceneFields.Match(rawFilename) is { Success: true } scene)
+        {
+            var sceneArtist = scene.Groups["artist"].Value.Replace('_', ' ').Trim();
+            var sceneTitle = CleanTitleToken(scene.Groups["title"].Value.Replace('_', ' '));
+            if (sceneArtist.Length > 0 && sceneTitle.Length > 0)
+            {
+                var sceneAlbum = pathSegments.Count >= 2 ? CleanTrackToken(pathSegments[^2]) : string.Empty;
+                return (sceneArtist, sceneTitle, sceneAlbum);
+            }
+        }
+
         // Scene-style names use underscores for spaces: "01_artist_-_title".
         var spaced = rawFilename.Contains(' ') ? rawFilename : rawFilename.Replace('_', ' ');
         var titleSource = CleanTitleToken(spaced);
@@ -740,6 +753,11 @@ public partial class SoulseekAdapter
 
         return (artist, title, album);
     }
+
+    // Track number, artist, title, then the release group's short tag ("tt", "sour", "DNBC").
+    private static readonly Regex SceneFields = new(
+        @"^\d{2,3}-(?<artist>[^-\s]+)-(?<title>[^-\s]+)-[A-Za-z0-9]{2,8}$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     private static readonly Regex UnderscoreFields = new(
         @"^(?<artist>[^_]+)_(?<album>[^_]+)_\d{1,3}_(?<title>[^_]+)$",
