@@ -402,7 +402,9 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public bool ShowOptionalModelsBanner => !_optionalModelsBannerDismissed && !string.IsNullOrEmpty(_optionalModelsBannerText);
+    public bool ShowOptionalModelsBanner => !_optionalModelsBannerDismissed
+        && _componentManager?.IsModelsHintDismissed != true
+        && !string.IsNullOrEmpty(_optionalModelsBannerText);
     public ReactiveCommand<Unit, Unit> OpenComponentsSettingsCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> DismissOptionalModelsBannerCommand { get; private set; } = null!;
 
@@ -571,10 +573,14 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         {
             _optionalModelsBannerDismissed = true;
             this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
+            _componentManager?.DismissModelsHint();
         });
         OptionalModelsBannerText = OptionalModelsRecommendationProvider();
         if (_componentManager is not null)
+        {
             _componentManager.Changed += OnComponentChanged;
+            _componentManager.ModelsHintDismissed += OnModelsHintDismissed;
+        }
 
         var canScan = this.WhenAnyValue(x => x.CanScanIntegrity);
         ScanLibraryIntegrityCommand = ReactiveCommand.CreateFromTask(ScanLibraryIntegrityAsync, canScan);
@@ -694,9 +700,15 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
 
     private void OnComponentChanged(string _) => RefreshOptionalModelsBanner();
 
+    private void OnModelsHintDismissed() => RefreshOptionalModelsBanner();
+
     internal void RefreshOptionalModelsBanner()
     {
-        void Apply() => OptionalModelsBannerText = OptionalModelsRecommendationProvider();
+        void Apply()
+        {
+            OptionalModelsBannerText = OptionalModelsRecommendationProvider();
+            this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
+        }
 
         if (Avalonia.Application.Current is not null && !Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
             Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
@@ -709,7 +721,10 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         if (_componentManager is not null)
+        {
             _componentManager.Changed -= OnComponentChanged;
+            _componentManager.ModelsHintDismissed -= OnModelsHintDismissed;
+        }
         _cts.Cancel();
         _disposables.Dispose();
         _cts.Dispose();

@@ -46,14 +46,29 @@ public class ConnectionViewModel : INotifyPropertyChanged, IDisposable
     public bool IsSpotifyConnected
     {
         get => _isSpotifyConnected;
-        set => SetProperty(ref _isSpotifyConnected, value);
+        set
+        {
+            if (SetProperty(ref _isSpotifyConnected, value))
+                OnPropertyChanged(nameof(SpotifyStatusTooltip));
+        }
     }
+
+    /// <summary>Top-bar dot tooltips that say the state, not only what the dot is (#871).</summary>
+    public string SoulseekStatusTooltip => $"Soulseek: {StatusText}. Click to manage the connection.";
+
+    public string SpotifyStatusTooltip => IsSpotifyConnected
+        ? "Spotify: connected."
+        : "Spotify: not connected. Set it up in Settings, Connection.";
 
     private string _statusText = "Disconnected";
     public string StatusText
     {
         get => _statusText;
-        set => SetProperty(ref _statusText, value);
+        set
+        {
+            if (SetProperty(ref _statusText, value))
+                OnPropertyChanged(nameof(SoulseekStatusTooltip));
+        }
     }
 
     private bool _isInitializing = false; // Used for "Connecting..." spinner on button

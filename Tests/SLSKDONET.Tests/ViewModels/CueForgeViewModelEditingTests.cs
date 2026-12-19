@@ -911,6 +911,45 @@ public class CueForgeViewModelEditingTests
         Assert.Equal(beforeDisposeCount, evalCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DismissingTheModelsHint_OnOnePage_HidesItOnTheOther(bool dismissInCueForge)
+    {
+        // #871: the same "recommended optional models" banner showed on Analysis and Cue Forge,
+        // and dismissing it on one left it on the other.
+        using var manager = new SLSKDONET.Services.Components.ComponentManager(
+            Array.Empty<SLSKDONET.Services.Components.ComponentDefinition>());
+        using var bus = new EventBusService();
+        using var analysis = new AnalysisPageViewModel(bus,
+            lifecycleProjectionService: new SLSKDONET.Services.Library.LifecycleProjectionService(new Moq.Mock<ILibraryService>().Object),
+            componentManager: manager);
+        using var cueForge = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(),
+            ui: a => { a(); return Task.CompletedTask; }, componentManager: manager);
+        analysis.OptionalModelsRecommendationProvider = () => "Optional AI models are recommended.";
+        cueForge.OptionalModelsHintProvider = () => "Optional AI models are recommended.";
+        analysis.RefreshOptionalModelsBanner();
+        cueForge.RefreshOptionalModelsHint();
+        Assert.True(analysis.ShowOptionalModelsBanner);
+        Assert.True(cueForge.ShowOptionalModelsHint);
+
+        var otherChanged = false;
+        if (dismissInCueForge)
+        {
+            analysis.PropertyChanged += (_, e) => otherChanged |= e.PropertyName == nameof(AnalysisPageViewModel.ShowOptionalModelsBanner);
+            cueForge.DismissOptionalModelsHintCommand.Execute().Subscribe();
+        }
+        else
+        {
+            cueForge.PropertyChanged += (_, e) => otherChanged |= e.PropertyName == nameof(CueForgeViewModel.ShowOptionalModelsHint);
+            analysis.DismissOptionalModelsBannerCommand.Execute().Subscribe();
+        }
+
+        Assert.False(analysis.ShowOptionalModelsBanner);
+        Assert.False(cueForge.ShowOptionalModelsHint);
+        Assert.True(otherChanged);
+    }
+
     // ── Beat jump and beat-grid fixes ──────────────────────────────────────────
 
     /// <summary>Flux Pavilion - Emotional (MUST DIE! Remix): 150 BPM, first downbeat 2.0076 s, 4:03.</summary>

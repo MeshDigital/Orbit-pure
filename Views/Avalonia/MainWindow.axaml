@@ -180,10 +180,10 @@
                     <!-- Connection status dots: Soulseek, Spotify, share health -->
                     <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Classes="icon small" Command="{Binding ConnectionViewModel.ShowLoginCommand}"
-                                ToolTip.Tip="Soulseek — click to manage connection">
+                                ToolTip.Tip="{Binding ConnectionViewModel.SoulseekStatusTooltip}">
                             <Ellipse Classes="status-dot" Fill="{Binding ConnectionViewModel.IsConnected, Converter={StaticResource BoolToColorConverter}}"/>
                         </Button>
-                        <Border Width="26" Height="26" Background="Transparent" ToolTip.Tip="Spotify connection">
+                        <Border Width="26" Height="26" Background="Transparent" ToolTip.Tip="{Binding ConnectionViewModel.SpotifyStatusTooltip}">
                             <Ellipse Classes="status-dot" HorizontalAlignment="Center"
                                      Fill="{Binding ConnectionViewModel.IsSpotifyConnected, Converter={StaticResource BoolToColorConverter}}"/>
                         </Border>
