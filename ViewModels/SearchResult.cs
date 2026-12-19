@@ -38,12 +38,15 @@ public class SearchResult : INotifyPropertyChanged, ISelectableItem
     public bool HasFreeUploadSlot => Model.HasFreeUploadSlot;
     public int QueueLength => Model.QueueLength;
     
-    // Rank is updated on the Model by ResultSorter, we just expose it
-    public double CurrentRank => Model.CurrentRank;
+    // The base score from ResultSorter, times how likely this is the recording searched for
+    // (RecordingRelevance, #868). Kept apart on the Model so re-scoring never compounds them.
+    public double CurrentRank => Model.CurrentRank * Model.RelevanceFactor;
     public string ScoreBreakdown => Model.ScoreBreakdown ?? NumFormat.Ui($"Rank: {CurrentRank:F1}");
-    public string PreferredReason => !string.IsNullOrWhiteSpace(Model.MatchReason)
-        ? Model.MatchReason!
-        : ScoreBreakdown;
+    public string PreferredReason => !string.IsNullOrWhiteSpace(Model.RelevanceNote)
+        ? Model.RelevanceNote!
+        : !string.IsNullOrWhiteSpace(Model.MatchReason)
+            ? Model.MatchReason!
+            : ScoreBreakdown;
     public bool HasPreferredReason => !string.IsNullOrWhiteSpace(PreferredReason);
 
     public void RefreshRank()

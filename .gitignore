@@ -67,6 +67,7 @@ logs/
 !dotnet-tools.json
 !global.json
 !Tools/Essentia/models/genre_discogs400-discogs-effnet-1.json
+!Tests/SLSKDONET.Tests/TestData/**/*.json
 
 # Dev/Debug data
 crash_*.json
