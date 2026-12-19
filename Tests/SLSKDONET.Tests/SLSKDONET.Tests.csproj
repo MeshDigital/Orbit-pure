@@ -32,6 +32,8 @@
     <None Include="TestData\CueDetr\**\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- MusicalKeyCNN parity fixture, produced by Tools/export_musicalkeycnn_onnx.py -fixture -->
     <None Include="TestData\MusicalKeyCnn\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Real Soulseek result sets for ranking tests (#868), saved by Tests/UiSnapshot live mode -->
+    <None Include="TestData\SearchRanking\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
