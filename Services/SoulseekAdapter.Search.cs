@@ -748,7 +748,7 @@ public partial class SoulseekAdapter
         if (string.IsNullOrWhiteSpace(title))
             title = rawFilename;
 
-        if (string.IsNullOrWhiteSpace(album) && pathSegments.Count >= 2)
+        if (string.IsNullOrWhiteSpace(album) && pathSegments.Count >= 2 && !IsShareRoot(pathSegments[^2]))
             album = CleanTrackToken(pathSegments[^2]);
 
         return (artist, title, album);
@@ -794,13 +794,16 @@ public partial class SoulseekAdapter
         return cleaned.Trim();
     }
 
+    // A peer's share root ("@@jjfqp") names the share, never the artist or the album (#869).
+    private static bool IsShareRoot(string segment) => segment.TrimStart().StartsWith("@@", StringComparison.Ordinal);
+
     private static bool IsLikelyMetadataSegment(string segment)
     {
         if (string.IsNullOrWhiteSpace(segment))
             return false;
 
         var normalized = segment.Trim();
-        if (NonMetadataPathTokens.Contains(normalized))
+        if (NonMetadataPathTokens.Contains(normalized) || IsShareRoot(normalized))
             return false;
 
         return normalized.Length >= 2;

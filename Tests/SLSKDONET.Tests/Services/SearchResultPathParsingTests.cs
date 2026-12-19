@@ -129,4 +129,18 @@ public class SearchResultPathParsingTests
         Assert.Equal("Unknown Artist", parsed.Artist);
         Assert.Equal("in the city", parsed.Title);
     }
+
+    [Theory]
+    // Seen live (#869): a share root ("@@jjfqp") is the peer's share name, never an artist or album.
+    [InlineData(@"@@jjfqp\Downloads\in the city.flac")]
+    [InlineData(@"@@jjfqp\in the city.flac")]
+    [InlineData(@"@@jjfqp\Basstripper\in the city.flac")]
+    public void ShareRoot_IsNeitherArtistNorAlbum(string path)
+    {
+        var parsed = SoulseekAdapter.ParsePathMetadata(path);
+
+        Assert.DoesNotContain("@@", parsed.Artist);
+        Assert.DoesNotContain("@@", parsed.Album);
+        Assert.Equal("in the city", parsed.Title);
+    }
 }
