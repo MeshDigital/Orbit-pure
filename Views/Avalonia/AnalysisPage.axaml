@@ -627,8 +627,9 @@
                                                 <TextBlock Text="{Binding Bpm, StringFormat='{}{0:F0}'}"/>
                                             </Border>
                                             <Border Grid.Column="2" Classes="fact" Margin="4,0,0,0"
-                                                    IsVisible="{Binding MusicalKey, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                                <TextBlock Text="{Binding MusicalKey}"/>
+                                                    IsVisible="{Binding CamelotKey, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                    ToolTip.Tip="{Binding MusicalKey}">
+                                                <TextBlock Text="{Binding CamelotKey}"/>
                                             </Border>
                                             <PathIcon Grid.Column="3" Data="{StaticResource icon_check}" Foreground="{StaticResource BrushSuccess}"
                                                       Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"

@@ -57,6 +57,9 @@ public class AnalysisTrackItem : ReactiveObject
     public string? Album { get; private set; }
     public double? Bpm { get; private set; }
     public string? MusicalKey { get; private set; }
+
+    /// <summary>The key as the rest of the app shows it (Camelot, "4A"); the stored key stays in the tooltip.</summary>
+    public string CamelotKey => Utils.KeyConverter.ToCamelot(MusicalKey);
     public string? FilePath { get; private set; }
 
     /// <summary>Current analysis run status (Queued → Processing → Completed/Failed).</summary>
