@@ -26,6 +26,14 @@ static class CueForgeSnapshots
             Path.Combine(output, $"cueforge-2-loaded-{width}.png"), width, height,
             () => vm.Session.SelectedCue = vm.Session.Cues[3], Path.Combine(output, $"cueforge-5-selected-{width}.png"));
 
+        // The side panel's Generate and Grid tabs.
+        vm = Create();
+        snap(new CueForgePage(vm), vm.LoadTrackAsync(Hash, "Afterglow (Original Mix)", "Wilkinson"), null, width, height,
+            () => vm.IsGenerateTab = true, Path.Combine(output, $"cueforge-6-generate-{width}.png"));
+        vm = Create();
+        snap(new CueForgePage(vm), vm.LoadTrackAsync(Hash, "Afterglow (Original Mix)", "Wilkinson"), null, width, height,
+            () => vm.IsGridTab = true, Path.Combine(output, $"cueforge-7-grid-{width}.png"));
+
         // The lyrics lane under the waveform (#676), whole track and zoomed in.
         vm = Create(new AppConfig { LyricsEnabled = true, WaveformShowLyrics = true });
         snap(new CueForgePage(vm), vm.LoadTrackAsync(Hash, "Afterglow (Original Mix)", "Wilkinson"),

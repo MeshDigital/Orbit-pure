@@ -381,8 +381,9 @@ public class AppConfig
     public string? CueForgeLastTrackHash { get; set; }
     public string? CueForgeLastTrackTitle { get; set; }
     public string? CueForgeLastTrackArtist { get; set; }
-    /// <summary>Height of Cue Forge's bottom dock (pads, cue list, inspector), as you last dragged it.</summary>
-    public int CueForgeDockHeight { get; set; } = 272;
+    /// <summary>Height of Cue Forge's bottom dock (pads, cue list, side panel), as you last dragged it.
+    /// 0 until you drag it: the dock then sizes itself to the window.</summary>
+    public int CueForgeDockHeight { get; set; }
 
     /// <summary>Selected Cue Lab generation profile id (see Engine.Cueing.CueGenerationProfiles).
     /// Sticky across tracks and saved with the rest of the config.</summary>

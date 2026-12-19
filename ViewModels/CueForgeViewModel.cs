@@ -490,8 +490,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private bool _isPreparationDockOpen = true;
     public bool IsPreparationDockOpen { get => _isPreparationDockOpen; set => this.RaiseAndSetIfChanged(ref _isPreparationDockOpen, value); }
 
-    /// <summary>The dock height you last dragged to; kept across restarts. The page shrinks the dock
-    /// below this when the window is short, but never under <see cref="CueForgeResponsiveLayout.MinDockHeight"/>.</summary>
+    /// <summary>The dock height you last dragged to; kept across restarts. 0 until you drag it (the
+    /// dock then sizes itself to the window). The page shrinks the dock below this when the window is
+    /// short, but never under <see cref="CueForgeResponsiveLayout.MinDockHeight"/>.</summary>
     public double PreferredDockHeight
     {
         get => _config.CueForgeDockHeight;
@@ -506,8 +507,31 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private bool _isGridModeOpen;
-    public bool IsGridModeOpen { get => _isGridModeOpen; set => this.RaiseAndSetIfChanged(ref _isGridModeOpen, value); }
+    // ── Side panel: Cue | Generate | Grid ───────────────────────────────────
+    private readonly CueForgeSidePanelState _sidePanel = new();
+
+    /// <summary>The selected cue's tab. Selecting a cue opens it (see <see cref="CueForgeSidePanelState"/>).</summary>
+    public bool IsCueTab { get => _sidePanel.Tab == CueForgeSideTab.Cue; set { if (value) ChooseSideTab(CueForgeSideTab.Cue); } }
+
+    /// <summary>Everything that decides what Generate does: profile and drop rules.</summary>
+    public bool IsGenerateTab { get => _sidePanel.Tab == CueForgeSideTab.Generate; set { if (value) ChooseSideTab(CueForgeSideTab.Generate); } }
+
+    /// <summary>Beat grid and tempo repair.</summary>
+    public bool IsGridTab { get => _sidePanel.Tab == CueForgeSideTab.Grid; set { if (value) ChooseSideTab(CueForgeSideTab.Grid); } }
+
+    private void ChooseSideTab(CueForgeSideTab tab)
+    {
+        if (_sidePanel.Tab == tab) return;
+        _sidePanel.Choose(tab);
+        RaiseSideTabs();
+    }
+
+    private void RaiseSideTabs()
+    {
+        this.RaisePropertyChanged(nameof(IsCueTab));
+        this.RaisePropertyChanged(nameof(IsGenerateTab));
+        this.RaisePropertyChanged(nameof(IsGridTab));
+    }
 
     private void SaveWaveformPreferences()
     {
@@ -1625,6 +1649,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _transport.CurrentTrackChanged
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(track => _ = OnPlayerTrackChangedAsync(track))
+            .DisposeWith(_disposables);
+
+        // Selecting a cue opens the Cue tab; Esc goes back to where you were.
+        this.WhenAnyValue(x => x.Session.SelectedCue)
+            .Subscribe(cue => { if (_sidePanel.OnSelectionChanged(cue)) RaiseSideTabs(); })
             .DisposeWith(_disposables);
 
         (_transport.IncomingMixChanged ?? Observable.Never<CueForgeIncomingMixInfo>())

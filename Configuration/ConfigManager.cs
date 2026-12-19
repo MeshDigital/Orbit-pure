@@ -261,7 +261,7 @@ public class ConfigManager
                 CueForgeLastTrackHash = string.IsNullOrWhiteSpace(config["CueForge:LastTrackHash"]) ? null : config["CueForge:LastTrackHash"],
                 CueForgeLastTrackTitle = config["CueForge:LastTrackTitle"],
                 CueForgeLastTrackArtist = config["CueForge:LastTrackArtist"],
-                CueForgeDockHeight = int.TryParse(config["CueForge:DockHeight"], out var cfdh) && cfdh is >= 160 and <= 900 ? cfdh : 272,
+                CueForgeDockHeight = int.TryParse(config["CueForge:DockHeight"], out var cfdh) && cfdh is >= 160 and <= 900 ? cfdh : 0,
 
                 // [Discover]
                 DiscoverUseBeatport = !bool.TryParse(config["Discover:UseBeatport"], out var dub) || dub,

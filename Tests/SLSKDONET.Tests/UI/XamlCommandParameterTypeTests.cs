@@ -52,7 +52,8 @@ public class XamlCommandParameterTypeTests
         // Waveform gain (double), beat jump (int), Drop 1 / Drop 2 (int) and quick-loop lengths (int) must never fall
         // back to XAML string literals: ReactiveCommand's explicit ICommand.Execute rejects them.
         Assert.DoesNotMatch(new Regex(@"CommandParameter=""-?\d+(?:\.\d+)?"""), xaml);
-        Assert.Equal(21, Regex.Matches(xaml, @"<x:Int32>-?\d+</x:Int32>").Count);
+        // 19 since the Generate tab: the grid strip's duplicate beat-jump buttons are gone (the toolbar keeps them).
+        Assert.Equal(19, Regex.Matches(xaml, @"<x:Int32>-?\d+</x:Int32>").Count);
         Assert.Equal(3, Regex.Matches(xaml, @"<x:Double>\d+(?:\.\d+)?</x:Double>").Count);
     }
 
