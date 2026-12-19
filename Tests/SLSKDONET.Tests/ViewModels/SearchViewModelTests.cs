@@ -599,6 +599,25 @@ public class SearchViewModelTests
         Assert.False(vm.IsSearching);
     }
 
+    [Fact]
+    public void RankingLabel_SaysCustom_WhenTheWeightsMatchNoPreset()
+    {
+        // The live run of #884 showed "Ranking: Balanced" after the sliders had moved.
+        var vm = CreateViewModel((_, token) => FiniteTrackStream(Array.Empty<Track>(), token));
+        vm.ApplyPresetCommand.Execute("Balanced");
+        Assert.Equal("Balanced", vm.SelectedQualityPresetName);
+
+        vm.BitrateWeight = 3;
+        Assert.Equal("Custom", vm.SelectedQualityPresetName);
+        Assert.Contains("Pick a preset", vm.SelectedQualityPresetSubtitle);
+
+        vm.ApplyPresetCommand.Execute("High Fidelity");
+        Assert.Equal("Lossless", vm.SelectedQualityPresetName);
+
+        vm.ApplyPresetCommand.Execute("Balanced");
+        Assert.Equal("Balanced", vm.SelectedQualityPresetName);
+    }
+
     private static async IAsyncEnumerable<Track> OneResultThenSilence(
         [EnumeratorCancellation] CancellationToken token)
     {
