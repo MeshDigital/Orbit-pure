@@ -759,7 +759,7 @@ public class SearchOrchestrationService
         var policy  = _config?.SearchPolicy ?? SearchPolicy.QualityFirst();
         var tieredComparer = new TieredTrackComparer(policy, searchTrack);
 
-        var rankedResults = ResultSorter.OrderResults(results, searchTrack, evaluator)
+        var rankedResults = ResultSorter.OrderResults(results, searchTrack, evaluator, RankingWeights)
             .Select(track =>
             {
                 var fitScore = CalculateAccumulatorFitScore(track, target, formatFilter, minBitrate);
@@ -793,6 +793,10 @@ public class SearchOrchestrationService
         return rankedResults;
     }
 
+#pragma warning disable CS0618 // CustomWeights holds the Search page's Ranking sliders (#884).
+    private ScoringWeights? RankingWeights => _config?.CustomWeights;
+#pragma warning restore CS0618
+
     /// <summary>
     /// Scores results a search already returned again, on the same 0–100 scale the search gave
     /// them. The Search page calls this when a format chip, a weight or "Clear" changes. It used
@@ -817,7 +821,7 @@ public class SearchOrchestrationService
         if (minBitrate > 0 || maxBitrate > 0)
             evaluator.AddPreferred(new BitrateCondition { MinBitrate = minBitrate > 0 ? minBitrate : null, MaxBitrate = maxBitrate > 0 ? maxBitrate : null });
 
-        ResultSorter.CalculateRank(track, searchTrack, evaluator);
+        ResultSorter.CalculateRank(track, searchTrack, evaluator, RankingWeights);
 
         var fitScore = CalculateAccumulatorFitScore(track, target, formatFilter, minBitrate);
         var baseMatchScore = SearchCandidateRankingPolicy.MatchScoreFromRank(track.CurrentRank);
