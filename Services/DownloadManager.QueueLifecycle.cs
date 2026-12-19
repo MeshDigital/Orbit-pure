@@ -1044,7 +1044,9 @@ public partial class DownloadManager
                 NotificationType.Warning));
         }
 
-        // 1. Cancel active transfer (stops Soulseek)
+        // 1. Cancel active transfer (stops Soulseek). Flag it first: the download loop sees this
+        // cancellation after we set Pending and would otherwise mark the track Cancelled (#866).
+        ctx.RequestStallRetry();
         ctx.CancellationTokenSource?.Cancel();
 
         // 2. IMPORTANT: Don't delete files! We want to try to resume from another peer if possible.

@@ -827,6 +827,14 @@ public partial class DownloadManager
                 if (ctx.State == PlaylistTrackState.WaitingForConnection)
                     return;
 
+                // The health monitor cancelled a stalled transfer to retry it with another peer (#866).
+                if (ctx.ConsumeStallRetryRequest())
+                {
+                    _logger.LogInformation("Stalled transfer for {Title} cancelled for a retry with another peer", ctx.Model.Title);
+                    await UpdateStateAsync(ctx, PlaylistTrackState.Pending, "Auto-retrying after stall");
+                    return;
+                }
+
                 // Connection dropped mid-task: re-queue rather than marking Cancelled
                 if (!_soulseek.IsLoggedIn)
                 {
