@@ -77,4 +77,13 @@ public class DashboardServiceLibraryHealthCadenceTests
 
         Assert.True(shouldRecalculate);
     }
+
+    [Fact]
+    public void LibrarySizeChanged_WhenATrackWasAddedOrRemovedSinceTheScan()
+    {
+        // A live run: one FLAC downloaded, Home's Audio quality still said "0 lossless".
+        Assert.True(DashboardService.LibrarySizeChanged(scannedTotalTracks: 0, liveTotalTracks: 1));
+        Assert.True(DashboardService.LibrarySizeChanged(scannedTotalTracks: 5, liveTotalTracks: 4));
+        Assert.False(DashboardService.LibrarySizeChanged(scannedTotalTracks: 5, liveTotalTracks: 5));
+    }
 }

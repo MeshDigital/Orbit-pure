@@ -19,5 +19,12 @@ public partial class HomePage : UserControl
         InitializeComponent();
         DataContext = viewModel;
     }
+
+    // Home is a cached singleton page; refresh its numbers when it is shown again.
+    protected override void OnAttachedToVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        (DataContext as SLSKDONET.ViewModels.HomeViewModel)?.OnShown();
+    }
 }
 
