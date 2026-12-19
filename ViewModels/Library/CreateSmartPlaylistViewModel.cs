@@ -45,6 +45,7 @@ namespace SLSKDONET.ViewModels.Library
             set
             {
                 this.RaiseAndSetIfChanged(ref _minValence, value);
+                this.RaisePropertyChanged(nameof(MinMoodPercent));
                 this.RaisePropertyChanged(nameof(PreviewProfile));
             }
         }
@@ -56,6 +57,7 @@ namespace SLSKDONET.ViewModels.Library
             set
             {
                 this.RaiseAndSetIfChanged(ref _maxValence, value);
+                this.RaisePropertyChanged(nameof(MaxMoodPercent));
                 this.RaisePropertyChanged(nameof(PreviewProfile));
             }
         }
@@ -78,15 +80,32 @@ namespace SLSKDONET.ViewModels.Library
         public double? MinDanceability
         {
             get => _minDanceability;
-            set => this.RaiseAndSetIfChanged(ref _minDanceability, value);
+            set
+            {
+                this.RaiseAndSetIfChanged(ref _minDanceability, value);
+                this.RaisePropertyChanged(nameof(MinDanceabilityPercent));
+            }
         }
 
         private double? _maxDanceability;
         public double? MaxDanceability
         {
             get => _maxDanceability;
-            set => this.RaiseAndSetIfChanged(ref _maxDanceability, value);
+            set
+            {
+                this.RaiseAndSetIfChanged(ref _maxDanceability, value);
+                this.RaisePropertyChanged(nameof(MaxDanceabilityPercent));
+            }
         }
+
+        // The dialog shows mood and danceability as 0–100 % (#871); the criteria keep 0–1.
+        public double? MinMoodPercent { get => ToPercent(MinValence); set => MinValence = FromPercent(value); }
+        public double? MaxMoodPercent { get => ToPercent(MaxValence); set => MaxValence = FromPercent(value); }
+        public double? MinDanceabilityPercent { get => ToPercent(MinDanceability); set => MinDanceability = FromPercent(value); }
+        public double? MaxDanceabilityPercent { get => ToPercent(MaxDanceability); set => MaxDanceability = FromPercent(value); }
+
+        private static double? ToPercent(double? fraction) => fraction is { } f ? System.Math.Round(f * 100.0) : null;
+        private static double? FromPercent(double? percent) => percent is { } p ? System.Math.Clamp(p, 0, 100) / 100.0 : null;
 
         private int? _minRating;
         public int? MinRating
