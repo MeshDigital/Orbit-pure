@@ -32,15 +32,47 @@
 
         <!-- ═══ Header: project + tempo/key + matching + preview ═══ -->
         <Border Grid.Row="0" Padding="24,12" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                <Button Grid.Column="0" Classes="secondary small" Margin="0,0,16,0" VerticalAlignment="Center" ToolTip.Tip="Open a recent edit or start a new one">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Classes="h2" Text="Edit Lab" IsVisible="{Binding HasNoProject}"/>
+                    <TextBox x:Name="ProjectNameBox" Classes="small" MaxWidth="420" HorizontalAlignment="Left" IsVisible="{Binding HasProject}"
+                             Text="{Binding ProjectName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edit name (used for the rendered track)"/>
+                    <TextBlock Classes="subtitle" Text="{Binding BaseDescription}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasProject}"/>
+                    <TextBlock Classes="subtitle" Text="Combine tracks, stems and loops into intros and edits." IsVisible="{Binding HasNoProject}"/>
+                </StackPanel>
+
+                <!-- Tempo / key: mono, editable; matching toggles -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center" Margin="16,0" IsVisible="{Binding HasProject}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="section" Text="BPM"/>
+                        <TextBox x:Name="BpmBox" Classes="small fact" Text="{Binding BpmText, UpdateSourceTrigger=LostFocus}"
+                                 ToolTip.Tip="Project tempo. Comes from the base track; type a value to override it."/>
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="section" Text="KEY"/>
+                        <TextBox x:Name="KeyBox" Classes="small fact" Text="{Binding KeyText, UpdateSourceTrigger=LostFocus}"
+                                 ToolTip.Tip="Project key (Camelot 8A or Am). Comes from the base track; type to override."/>
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                        <TextBlock Classes="section" Text="MATCHING"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <ToggleButton Classes="chip" Content="Tempo" IsChecked="{Binding AutoMatchTempo}"
+                                          ToolTip.Tip="Auto-match tempo: stretch every clip to the project BPM (key-locked). Each clip can override this."/>
+                            <ToggleButton Classes="chip" Content="Key" IsChecked="{Binding AutoMatchKey}"
+                                          ToolTip.Tip="Auto-match key: shift each clip by the smallest amount that makes it harmonically compatible. Each clip can override this."/>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Edit switcher sits with the actions on the right, so the title leads the header (#871). -->
+                <Button Grid.Column="2" Classes="secondary" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip.Tip="Open a recent edit or start a new one">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource icon_folder}" Width="14" Height="14"/>
                         <TextBlock Text="Edits"/>
                         <PathIcon Data="{StaticResource icon_chevron_down}" Width="12" Height="12"/>
                     </StackPanel>
                     <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedLeft">
+                        <Flyout Placement="BottomEdgeAlignedRight">
                             <StackPanel Width="320" Spacing="8">
                                 <Button Classes="primary small" Command="{Binding NewProjectCommand}" HorizontalAlignment="Left">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -72,37 +104,6 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Classes="h2" Text="Edit Lab" IsVisible="{Binding HasNoProject}"/>
-                    <TextBox x:Name="ProjectNameBox" Classes="small" MaxWidth="420" HorizontalAlignment="Left" IsVisible="{Binding HasProject}"
-                             Text="{Binding ProjectName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edit name (used for the rendered track)"/>
-                    <TextBlock Classes="subtitle" Text="{Binding BaseDescription}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasProject}"/>
-                    <TextBlock Classes="subtitle" Text="Combine tracks, stems and loops into intros and edits." IsVisible="{Binding HasNoProject}"/>
-                </StackPanel>
-
-                <!-- Tempo / key: mono, editable; matching toggles -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center" Margin="16,0" IsVisible="{Binding HasProject}">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="section" Text="BPM"/>
-                        <TextBox x:Name="BpmBox" Classes="small fact" Text="{Binding BpmText, UpdateSourceTrigger=LostFocus}"
-                                 ToolTip.Tip="Project tempo. Comes from the base track; type a value to override it."/>
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="section" Text="KEY"/>
-                        <TextBox x:Name="KeyBox" Classes="small fact" Text="{Binding KeyText, UpdateSourceTrigger=LostFocus}"
-                                 ToolTip.Tip="Project key (Camelot 8A or Am). Comes from the base track; type to override."/>
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="section" Text="MATCHING"/>
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <ToggleButton Classes="chip" Content="Tempo" IsChecked="{Binding AutoMatchTempo}"
-                                          ToolTip.Tip="Auto-match tempo: stretch every clip to the project BPM (key-locked). Each clip can override this."/>
-                            <ToggleButton Classes="chip" Content="Key" IsChecked="{Binding AutoMatchKey}"
-                                          ToolTip.Tip="Auto-match key: shift each clip by the smallest amount that makes it harmonically compatible. Each clip can override this."/>
-                        </StackPanel>
-                    </StackPanel>
-                </StackPanel>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding HasProject}">
                     <Button Classes="secondary" Command="{Binding PlayPauseCommand}" ToolTip.Tip="Preview the edit (Space)">
