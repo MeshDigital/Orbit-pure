@@ -31,6 +31,15 @@ public class CueForgeResponsiveLayoutTests
     }
 
     [Theory]
+    [InlineData(870, 348)]   // 1920x1080: the cue list and side panel get room
+    [InlineData(1400, 400)]  // 4K-ish: capped, the waveform keeps the rest
+    [InlineData(420, 240)]   // laptop: at least 240 (DockHeight still shrinks it if it must)
+    public void UntouchedDock_SizesItselfToTheWindow(double room, double expected)
+    {
+        Assert.Equal(expected, CueForgeResponsiveLayout.AutoDockHeight(room));
+    }
+
+    [Theory]
     [InlineData(250)]
     [InlineData(100)]
     [InlineData(0)]

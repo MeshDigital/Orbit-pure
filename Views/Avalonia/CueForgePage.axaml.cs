@@ -20,15 +20,15 @@ public partial class CueForgePage : UserControl
     private IDisposable? _dockSubscription;
     private CueForgeViewModel? _vm;
     private bool _usingTabs;
-    private RowDefinition PreparationSplitterRow => WorkspaceGrid.RowDefinitions[4];
-    private RowDefinition PreparationRow => WorkspaceGrid.RowDefinitions[5];
+    private RowDefinition PreparationSplitterRow => WorkspaceGrid.RowDefinitions[3];
+    private RowDefinition PreparationRow => WorkspaceGrid.RowDefinitions[4];
 
     public CueForgePage()
     {
         InitializeComponent();
         PreparationTabs.Items.Add(new TabItem { Header = "Hot cues & loops" });
         PreparationTabs.Items.Add(new TabItem { Header = "Cues" });
-        PreparationTabs.Items.Add(new TabItem { Header = "Selected cue" });
+        PreparationTabs.Items.Add(new TabItem { Header = "Cue · Generate · Grid" });
 
         CueNameBox.KeyDown += OnCueNameKeyDown;
         CueNameBox.LostFocus += (_, _) => _vm?.Session.CommitCueName();
@@ -108,7 +108,6 @@ public partial class CueForgePage : UserControl
     {
         bool compactToolbar = CueForgeResponsiveLayout.UseCompactToolbar(WorkspaceGrid.Bounds.Width);
         ToolbarBorder.Classes.Set("compact-toolbar", compactToolbar);
-        DropRulesHost.Classes.Set("compact-toolbar", compactToolbar);
         LayersButton.IsVisible = !compactToolbar;
         PreparationButton.IsVisible = !compactToolbar;
         DockToggleButton.IsVisible = !compactToolbar;
@@ -148,7 +147,8 @@ public partial class CueForgePage : UserControl
     private void ApplyDockVisibility()
     {
         bool open = _vm?.IsPreparationDockOpen == true;
-        double height = _vm?.PreferredDockHeight ?? CueForgeResponsiveLayout.MinDockHeight;
+        double chosen = _vm?.PreferredDockHeight ?? 0; // 0: never dragged, size to the window
+        double height = chosen > 0 ? chosen : 272;
         if (open && WorkspaceGrid.Bounds.Height > 0)
         {
             // What's left for the waveform and the dock: the dock gets its preferred height when the
@@ -156,8 +156,8 @@ public partial class CueForgePage : UserControl
             double room = WorkspaceGrid.Bounds.Height
                 - WorkspaceGrid.RowDefinitions[0].ActualHeight
                 - WorkspaceGrid.RowDefinitions[1].ActualHeight
-                - WorkspaceGrid.RowDefinitions[3].ActualHeight
                 - 22; // the waveform's vertical margins + the splitter.
+            if (chosen <= 0) height = CueForgeResponsiveLayout.AutoDockHeight(room);
             height = CueForgeResponsiveLayout.DockHeight(room, height);
         }
         PreparationRow.Height = open ? new GridLength(height) : new GridLength(0);

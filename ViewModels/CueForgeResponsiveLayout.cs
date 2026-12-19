@@ -28,4 +28,9 @@ public static class CueForgeResponsiveLayout
     /// </summary>
     public static double DockHeight(double roomForWaveformAndDock, double preferred) =>
         Math.Max(MinDockHeight, Math.Min(preferred, roomForWaveformAndDock - MinWaveformHeight));
+
+    /// <summary>The dock's height before you ever drag it: about 40% of the room, 240–400 px, so a big
+    /// screen gives the cue list and the Generate tab room instead of a 500 px tall waveform.</summary>
+    public static double AutoDockHeight(double roomForWaveformAndDock) =>
+        Math.Clamp(Math.Round(roomForWaveformAndDock * 0.4), 240, 400);
 }
