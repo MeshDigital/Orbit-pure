@@ -420,7 +420,11 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
-                    <Button x:Name="PreparationButton" Classes="ghost small" Content="Preparation" ToolTip.Tip="Re-analyse, clear all cues, Rekordbox import, mix bounds, revert and shortcuts. Generate and Grid are in the side panel.">
+                    <ToggleButton x:Name="DockToggleButton" Classes="chip" Content="Dock" IsChecked="{Binding IsPreparationDockOpen}" ToolTip.Tip="Show or hide the pads, cue list and side panel"/>
+                    <!-- The rarely used actions. Generate and Grid live in the side panel. -->
+                    <Button x:Name="PreparationButton" Classes="icon small" AutomationProperties.Name="More cue actions"
+                            ToolTip.Tip="More: re-analyse, clear all cues, load from Rekordbox, mix bounds, revert, shortcuts">
+                        <PathIcon Data="{StaticResource cf_more}" Width="14" Height="14"/>
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedRight">
                                 <ScrollViewer MaxHeight="620" VerticalScrollBarVisibility="Auto">
@@ -454,17 +458,16 @@
                             </Flyout>
                         </Button.Flyout>
                     </Button>
-                    <ToggleButton x:Name="DockToggleButton" Classes="chip" Content="Dock" IsChecked="{Binding IsPreparationDockOpen}" ToolTip.Tip="Show or hide the cue preparation panels"/>
                     <Button x:Name="ToolbarOverflowButton" Classes="ghost small" IsVisible="False"
-                            ToolTip.Tip="Layers, preparation and dock"
+                            ToolTip.Tip="Layers, dock and more"
                             AutomationProperties.Name="More cue tools">
                         <PathIcon Data="{StaticResource cf_more}" Width="14" Height="14"/>
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuItem Header="Layers…" Click="OnOverflowLayersClick"/>
-                                <MenuItem Header="Preparation…" Click="OnOverflowPreparationClick"/>
+                                <MenuItem Header="More…" Click="OnOverflowPreparationClick"/>
                                 <Separator/>
-                                <MenuItem Header="Show preparation dock" ToggleType="CheckBox" IsChecked="{Binding IsPreparationDockOpen, Mode=TwoWay}"/>
+                                <MenuItem Header="Show the dock" ToggleType="CheckBox" IsChecked="{Binding IsPreparationDockOpen, Mode=TwoWay}"/>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -819,7 +822,15 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
-                        <Grid DockPanel.Dock="Top" ColumnDefinitions="12,64,80,*,88,56,32" Margin="8,4">
+                        <!-- The name column is capped, so on a wide screen Role and Conf. stay next to the name;
+                             the last column takes the rest. Keep in step with the rows below. -->
+                        <Grid DockPanel.Dock="Top" Margin="8,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="12"/><ColumnDefinition Width="64"/><ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="100*" MaxWidth="428"/>
+                                <ColumnDefinition Width="88"/><ColumnDefinition Width="56"/><ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="1" Classes="caption" Text="Type"/>
                             <TextBlock Grid.Column="2" Classes="caption" Text="Time"/>
                             <TextBlock Grid.Column="3" Classes="caption" Text="Name"/>
@@ -838,8 +849,14 @@
                                      Background="Transparent" IsVisible="{Binding !!Session.Cues.Count}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:OrbitCue">
-                                        <Grid ColumnDefinitions="12,64,80,*,88,56,32" Background="Transparent"
+                                        <Grid Background="Transparent"
                                               ContextRequested="OnCueRowContextRequested" DoubleTapped="OnCueRowDoubleTapped">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="12"/><ColumnDefinition Width="64"/><ColumnDefinition Width="80"/>
+                                                <ColumnDefinition Width="100*" MaxWidth="428"/>
+                                                <ColumnDefinition Width="88"/><ColumnDefinition Width="56"/><ColumnDefinition Width="32"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
                                             <Border Grid.Column="0" Width="4" Height="20" CornerRadius="2" HorizontalAlignment="Left"
                                                     Background="{Binding Color, Converter={StaticResource HexBrush}}"/>
                                             <TextBlock Grid.Column="1" Classes="caption" Text="{Binding KindDisplay}" VerticalAlignment="Center"/>
@@ -1204,7 +1221,7 @@
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" IsVisible="{Binding HasTrackLoaded}"
                                Text="Ruler: place cursor · waveform: move playhead · marker: play or drag · wheel: zoom · Shift+wheel: scroll"
-                               ToolTip.Tip="Click or drag the bar ruler to place the cursor (pauses). Click the waveform to move the playhead. Click a marker to play from it, drag it to move it. Preparation lists all shortcuts."/>
+                               ToolTip.Tip="Click or drag the bar ruler to place the cursor (pauses). Click the waveform to move the playhead. Click a marker to play from it, drag it to move it. The … menu lists all shortcuts."/>
                 </Grid>
             </Border>
         </StackPanel>
