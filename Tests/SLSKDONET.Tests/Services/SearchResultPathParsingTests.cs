@@ -52,6 +52,37 @@ public class SearchResultPathParsingTests
         Assert.Equal((artist, title, album), (parsed.Artist, parsed.Title, parsed.Album));
     }
 
+    [Theory]
+    // Seen live (#869): scene release names, "NNN-artist-title-group" with underscores for spaces.
+    // The old reading took the artist from a folder ("VA - Various artist") and the whole name as
+    // the title ("sub focus-solar system (original mix)-tt"), and ranked it as the best match.
+    [InlineData(@"@@u\toate\VA - Various artist\VA - Beatport_Culture Shock & Grafix - Top_100\085-sub_focus-solar_system_(original_mix)-tt.flac",
+        "sub focus", "solar system (original mix)")]
+    [InlineData(@"@@u\scene\Netsky-Rio-WEB-2010\01-netsky-rio_(vip)-sour.mp3", "netsky", "rio (vip)")]
+    [InlineData(@"@@u\scene\VA\103-camo_and_krooked-ember-DNBC.flac", "camo and krooked", "ember")]
+    public void SceneReleaseNames_AreSplitIntoArtistAndTitle(string path, string artist, string title)
+    {
+        var parsed = SoulseekAdapter.ParsePathMetadata(path);
+
+        Assert.Equal((artist, title), (parsed.Artist, parsed.Title));
+    }
+
+    [Theory]
+    // Shapes the scene rule must leave alone: a hyphen inside a field makes the fields ambiguous,
+    // and without a track number or group it is not a scene name.
+    [InlineData(@"@@u\scene\VA\01-jay-z-99_problems-grp.mp3")]
+    [InlineData(@"@@u\scene\VA\sub_focus-solar_system-tt.flac")]
+    [InlineData(@"@@u\scene\VA\085-sub_focus-solar_system.flac")]
+    [InlineData(@"@@u\Downloads\RAMM142D-001-Wilkinson-Afterglow.wav")]
+    public void SceneLookAlikes_AreNotSplit(string path)
+    {
+        var stem = System.IO.Path.GetFileNameWithoutExtension(path.Split('\\')[^1]);
+
+        var parsed = SoulseekAdapter.ParsePathMetadata(path);
+
+        Assert.Contains(parsed.Title.Replace(' ', '_'), stem.Replace(' ', '_'), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void ArtistAlbumTitle_DropsTheAlbum_WhenTheFolderNamesIt()
     {
