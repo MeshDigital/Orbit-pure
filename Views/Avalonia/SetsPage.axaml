@@ -105,9 +105,7 @@
                     </ListBox>
 
                     <StackPanel Classes="empty-state" IsVisible="{Binding HasNoSets}">
-                        <TextBlock Classes="h3" Text="No sets yet" />
-                        <TextBlock Classes="caption" TextWrapping="Wrap" TextAlignment="Center"
-                                   Text="A set is a gig plan: tracks in slots with roles and energy targets." />
+                        <TextBlock Classes="caption" TextAlignment="Center" Text="No sets yet." />
                     </StackPanel>
 
                     <TextBlock Classes="caption" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -118,6 +116,12 @@
 
         <!-- ── Selected set ────────────────────────────────────────────── -->
         <DockPanel Grid.Column="1" Margin="{StaticResource PaddingPage}">
+
+            <!-- Page title while no set is open; an open set's name takes its place (#871). -->
+            <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,16" IsVisible="{Binding !HasSelection}">
+                <TextBlock Classes="h1" Text="Sets" />
+                <TextBlock Classes="subtitle" Text="Gig plans: tracks in slots with roles and energy targets." />
+            </StackPanel>
 
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,16"
                   IsVisible="{Binding HasSelection}">
