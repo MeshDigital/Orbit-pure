@@ -129,6 +129,17 @@ public class Track : SLSKDONET.ViewModels.ISelectableItem
     public double CurrentRank { get; set; } = 0.0;
 
     /// <summary>
+    /// How likely this result is the recording the search asked for, as a factor on
+    /// <see cref="CurrentRank"/> (1.0 = no change). Set across the whole result set by
+    /// <see cref="Services.Ranking.RecordingRelevance"/> (#868); kept apart from the base score so
+    /// recalculating that score never compounds it.
+    /// </summary>
+    public double RelevanceFactor { get; set; } = 1.0;
+
+    /// <summary>Why <see cref="RelevanceFactor"/> ranks this result lower, or null.</summary>
+    public string? RelevanceNote { get; set; }
+
+    /// <summary>
     /// Phase 1.3: Detailed explanation of the ranking score.
     /// Used for transparency tooltips in search results.
     /// </summary>

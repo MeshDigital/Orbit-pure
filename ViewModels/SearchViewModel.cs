@@ -16,6 +16,7 @@ using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.Services.Ranking;
 using SLSKDONET.Services.ImportProviders;
 using SLSKDONET.Views;
 using SLSKDONET.Events;
@@ -776,6 +777,8 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
                     _respondedPeers.Add(item.User);
                 }
 
+                // Before the batch is added, so it is sorted with its final score.
+                ApplyRecordingRelevance(effectiveQuery, batch);
                 _searchResults.AddRange(batch);
 
                 HiddenResultsCount = _publicSearchResults.Count(vm => vm.IsFilteredOut);
@@ -934,6 +937,30 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
             EndActiveSearchSession(cancelNetwork: true);
             ReportSearchError(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Ranks results that are probably not the recording searched for lower (#868): a version word
+    /// the search lacks, or a length most copies disagree with. Read across every result so far,
+    /// so a new batch can change the verdict on earlier ones; those are re-scored and re-sorted.
+    /// </summary>
+    private void ApplyRecordingRelevance(string query, IList<AnalyzedSearchResultViewModel> incoming)
+    {
+        var existing = _searchResults.Items.ToList();
+        var before = existing.Select(i => (i.RawResult.Model.RelevanceFactor, i.RawResult.Model.RelevanceNote)).ToArray();
+
+        var all = existing.Concat(incoming).Select(i => i.RawResult.Model).ToList();
+        RecordingRelevance.Apply(query, all);
+
+        var changed = false;
+        for (var i = 0; i < existing.Count; i++)
+        {
+            var model = existing[i].RawResult.Model;
+            if ((model.RelevanceFactor, model.RelevanceNote) == before[i]) continue;
+            existing[i].RawResult.RefreshRank();
+            changed = true;
+        }
+        if (changed) _resortRequests.OnNext(Unit.Default);
     }
 
     private void ApplyPercentileScoring()
