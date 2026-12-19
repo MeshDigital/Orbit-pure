@@ -431,7 +431,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             this.RaisePropertyChanged(nameof(ShowOptionalModelsHint));
         }
     }
-    public bool ShowOptionalModelsHint => !_optionalModelsHintDismissed && !string.IsNullOrEmpty(_optionalModelsHintText);
+    public bool ShowOptionalModelsHint => !_optionalModelsHintDismissed
+        && _componentManager?.IsModelsHintDismissed != true
+        && !string.IsNullOrEmpty(_optionalModelsHintText);
     public ReactiveCommand<Unit, Unit> DismissOptionalModelsHintCommand { get; }
 
     private bool _showEnergyCurve;
@@ -1491,10 +1493,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             _optionalModelsHintDismissed = true;
             this.RaisePropertyChanged(nameof(ShowOptionalModelsHint));
+            _componentManager?.DismissModelsHint();
         });
         OptionalModelsHintText = OptionalModelsHintProvider();
         if (_componentManager is not null)
+        {
             _componentManager.Changed += OnComponentChanged;
+            _componentManager.ModelsHintDismissed += OnModelsHintDismissed;
+        }
         EnableLyricsCommand = ReactiveCommand.Create(EnableLyrics);
         RetryLyricsCommand = ReactiveCommand.Create(() => { _lyricsHash = null; CanRetryLyrics = false; RefreshLyrics(); });
         _cueService = cueService;
@@ -3097,6 +3103,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private void OnComponentChanged(string _) => RefreshOptionalModelsHint();
 
+    private void OnModelsHintDismissed() => _ = _ui(() => this.RaisePropertyChanged(nameof(ShowOptionalModelsHint)));
+
     public void RefreshOptionalModelsHint()
     {
         var next = OptionalModelsHintProvider();
@@ -3106,7 +3114,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         if (_componentManager is not null)
+        {
             _componentManager.Changed -= OnComponentChanged;
+            _componentManager.ModelsHintDismissed -= OnModelsHintDismissed;
+        }
         _vocalCts?.Cancel();
         _lyricsCts?.Cancel();
         Session.Dispose();

@@ -56,6 +56,22 @@ public sealed class ComponentManager : IDisposable
     /// <summary>Raised with the component id whenever its state may have changed.</summary>
     public event Action<string>? Changed;
 
+    /// <summary>
+    /// The "recommended optional models" hint shows on both Analysis and Cue Forge. Dismissing it
+    /// on one page hides it on the other too, for the rest of the session (#871).
+    /// </summary>
+    public bool IsModelsHintDismissed { get; private set; }
+
+    /// <summary>Raised once, when the models hint is dismissed.</summary>
+    public event Action? ModelsHintDismissed;
+
+    public void DismissModelsHint()
+    {
+        if (IsModelsHintDismissed) return;
+        IsModelsHintDismissed = true;
+        ModelsHintDismissed?.Invoke();
+    }
+
     public ComponentDefinition? Find(string id) => Components.FirstOrDefault(c => c.Id == id);
 
     public ComponentState StateOf(ComponentDefinition component)

@@ -42,6 +42,27 @@ public class ConnectionViewModelTests
     }
 
     [Fact]
+    public void StatusDotTooltips_SayTheState_AndFollowIt()
+    {
+        // #871: the top-bar dots gave no state on hover ("Spotify connection").
+        var sut = BuildSut();
+        var changed = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        sut.StatusText = "Connected as orbit";
+        sut.IsSpotifyConnected = true;
+
+        Assert.Equal("Soulseek: Connected as orbit. Click to manage the connection.", sut.SoulseekStatusTooltip);
+        Assert.Equal("Spotify: connected.", sut.SpotifyStatusTooltip);
+        Assert.Contains(nameof(ConnectionViewModel.SoulseekStatusTooltip), changed);
+        Assert.Contains(nameof(ConnectionViewModel.SpotifyStatusTooltip), changed);
+
+        sut.IsSpotifyConnected = false;
+        Assert.StartsWith("Spotify: not connected", sut.SpotifyStatusTooltip);
+        sut.Dispose();
+    }
+
+    [Fact]
     public void HandleLifecycleChange_LoggedIn_SetsIsConnectedTrue()
     {
         // Kick is now handled by ConnectionLifecycleService; verify ViewModel UI mapping instead.
