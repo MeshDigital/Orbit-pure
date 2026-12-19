@@ -95,6 +95,12 @@ public sealed class KeyboardEventRouterHeadlessTests
             s.PressKey(Key.F2, KeyModifiers.None, cueForgePage);
             Assert.True(renameRequested, "Expected F2 to trigger cue rename in Cue Forge.");
 
+            // F2 puts the cursor in the cue name when the panel is laid out (the dock no longer hides on a
+            // short window), and while you type a name Space is a space. Leave the name box like Enter does.
+            s.PumpUi(5);
+            cueForgePage.Focus();
+            s.PumpUi(5);
+
             // Space in Cue Forge without handledEventsToo must reach CueForgePage.OnSpaceTunnel once (no double-toggle).
             int cueForgePlayPauseCount = 0;
             using var sub = cueVm.PlayPauseCommand.Subscribe(_ => cueForgePlayPauseCount++);
