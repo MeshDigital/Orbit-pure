@@ -188,7 +188,7 @@
                                                 <TextBlock Classes="body" Text="{Binding SpotifyDisplayName}"/>
                                             </StackPanel>
                                             <TextBlock Classes="caption" IsVisible="{Binding IsSpotifyDisconnected}"
-                                                       Text="Connect to import Liked Songs and playlists. ORBIT only reads your library."/>
+                                                       Text="Connect to import Liked Songs and playlists. ORBIT only reads your library. Set up your Spotify app below first."/>
                                             <TextBlock Classes="caption" IsVisible="{Binding IsSpotifyConnecting}"
                                                        Text="Finish signing in in your browser window."/>
                                             <TextBlock Classes="caption" IsVisible="{Binding IsSpotifyConnected}"
@@ -249,8 +249,19 @@
                                         </StackPanel>
                                     </Expander>
                                     <Border Classes="divider"/>
-                                    <!-- Shared "Your own Spotify app" setup block (Epic #508 / #514), also used in the Setup Wizard. -->
-                                    <controls:OwnSpotifyAppSetupControl DataContext="{Binding OwnSpotifyApp}" Margin="0,8,0,0"/>
+                                    <!-- Shared "Your own Spotify app" setup block (Epic #508 / #514), also used in the Setup Wizard.
+                                         Folded here so the developer steps don't fill the page (#871); the header keeps the
+                                         current mode visible. -->
+                                    <Expander Margin="0,8" HorizontalAlignment="Stretch">
+                                        <Expander.Header>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Classes="body" Text="Spotify app: how to set it up"/>
+                                                <TextBlock Classes="caption" VerticalAlignment="Center"
+                                                           Text="{Binding OwnSpotifyApp.ModeLabel}"/>
+                                            </StackPanel>
+                                        </Expander.Header>
+                                        <controls:OwnSpotifyAppSetupControl DataContext="{Binding OwnSpotifyApp}"/>
+                                    </Expander>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
