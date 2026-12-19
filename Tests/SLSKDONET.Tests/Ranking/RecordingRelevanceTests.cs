@@ -9,7 +9,7 @@ namespace SLSKDONET.Tests.Ranking;
 public class RecordingRelevanceTests
 {
     private static Track T(string file, int? seconds, string? title = null) =>
-        new() { Filename = file, Length = seconds, Title = title ?? System.IO.Path.GetFileNameWithoutExtension(file) };
+        new() { Filename = file, Length = seconds, Title = title ?? System.IO.Path.GetFileNameWithoutExtension(file.Split('\\')[^1]) };
 
     [Theory]
     [InlineData(@"x\Netsky - Rio (Scales Remix).flac", "remix")]

@@ -190,7 +190,7 @@ public class SearchViewModelTests
 
         Track Copy(string peer, string file, int seconds, int uploadSpeed) => new()
         {
-            Artist = "Netsky", Title = System.IO.Path.GetFileNameWithoutExtension(file), Filename = file,
+            Artist = "Netsky", Title = System.IO.Path.GetFileNameWithoutExtension(file.Split('\\')[^1]), Filename = file,
             Format = "mp3", Bitrate = 320, Length = seconds, Size = seconds * 40_000L, Username = peer,
             HasFreeUploadSlot = true, UploadSpeed = uploadSpeed,
         };
