@@ -16,26 +16,28 @@ public class CueForgeResponsiveLayoutTests
     }
 
     [Fact]
-    public void ShortWorkspace_AutoCollapsesOnce()
+    public void RoomyWindow_GetsTheDockHeightYouChose()
     {
-        Assert.Equal(-1, CueForgeResponsiveLayout.HeightAction(699, wasAutomaticallyCollapsed: false));
-        Assert.Equal(0, CueForgeResponsiveLayout.HeightAction(699, wasAutomaticallyCollapsed: true));
-    }
-
-    [Theory]
-    [InlineData(700, 0)]
-    [InlineData(759, 0)]
-    [InlineData(760, 1)]
-    [InlineData(1200, 1)]
-    public void AutomaticCollapse_RestoresOnlyAfterHysteresisThreshold(double height, int expected)
-    {
-        Assert.Equal(expected, CueForgeResponsiveLayout.HeightAction(height, wasAutomaticallyCollapsed: true));
+        Assert.Equal(272, CueForgeResponsiveLayout.DockHeight(roomForWaveformAndDock: 800, preferred: 272));
+        Assert.Equal(400, CueForgeResponsiveLayout.DockHeight(roomForWaveformAndDock: 800, preferred: 400));
     }
 
     [Fact]
-    public void ManualCollapse_IsNotUndoneByResize()
+    public void ShortWindow_ShrinksTheDockSoTheWaveformKeepsItsMinimum()
     {
-        Assert.Equal(0, CueForgeResponsiveLayout.HeightAction(1200, wasAutomaticallyCollapsed: false));
+        // 1366x768 leaves roughly 360 px for waveform + dock: the dock gives way, the waveform keeps 120.
+        Assert.Equal(360 - CueForgeResponsiveLayout.MinWaveformHeight,
+            CueForgeResponsiveLayout.DockHeight(roomForWaveformAndDock: 360, preferred: 272));
+    }
+
+    [Theory]
+    [InlineData(250)]
+    [InlineData(100)]
+    [InlineData(0)]
+    public void VeryShortWindow_NeverHidesTheDock(double room)
+    {
+        // It used to close below 700 px, taking the pads and cue list out of sight on a laptop.
+        Assert.Equal(CueForgeResponsiveLayout.MinDockHeight, CueForgeResponsiveLayout.DockHeight(room, preferred: 272));
     }
 
     [Theory]

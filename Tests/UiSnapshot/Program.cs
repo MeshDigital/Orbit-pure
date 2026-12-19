@@ -53,6 +53,7 @@ try
     {
         CueForgeSnapshots.Render(output, width, height, (c, t, p, w, h, a, p2) => Snap(c, t, p, w, h, a, p2));
         CueForgeSnapshots.Render(output, 1920, 1080, (c, t, p, w, h, a, p2) => Snap(c, t, p, w, h, a, p2));
+        CueForgeSnapshots.Render(output, 1366, 768, (c, t, p, w, h, a, p2) => Snap(c, t, p, w, h, a, p2));
     }
     Console.WriteLine($"Snapshots written to {output}");
 }
