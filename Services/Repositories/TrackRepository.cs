@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using SLSKDONET.Models;
+using SLSKDONET.Services.Export;
 using SLSKDONET.Services.Models;
 
 namespace SLSKDONET.Services.Repositories;
@@ -405,8 +406,9 @@ public class TrackRepository : ITrackRepository
         }
         if (!string.IsNullOrEmpty(camelotKeyFilter))
         {
-            var keyUpper = camelotKeyFilter.ToUpper();
-            query = query.Where(t => t.MusicalKey != null && t.MusicalKey.ToUpper() == keyUpper);
+            // Any notation of the same key (#873): analysis stores "D#m", tags often "2A" or "Ebm".
+            var keySpellings = KeyNotation.SpellingsUpper(camelotKeyFilter);
+            query = query.Where(t => t.MusicalKey != null && keySpellings.Contains(t.MusicalKey.ToUpper()));
         }
         query = ApplyQualityTierFilter(query, qualityTier);
         if (downloadedOnly.HasValue)
@@ -1236,8 +1238,9 @@ public class TrackRepository : ITrackRepository
 
         if (!string.IsNullOrEmpty(camelotKeyFilter))
         {
-            var keyUpper = camelotKeyFilter.ToUpper();
-            baseQuery = baseQuery.Where(t => t.MusicalKey != null && t.MusicalKey.ToUpper() == keyUpper);
+            // Any notation of the same key (#873): analysis stores "D#m", tags often "2A" or "Ebm".
+            var keySpellings = KeyNotation.SpellingsUpper(camelotKeyFilter);
+            baseQuery = baseQuery.Where(t => t.MusicalKey != null && keySpellings.Contains(t.MusicalKey.ToUpper()));
         }
 
         baseQuery = ApplyQualityTierFilter(baseQuery, qualityTier);
@@ -1297,8 +1300,9 @@ public class TrackRepository : ITrackRepository
 
         if (!string.IsNullOrEmpty(camelotKeyFilter))
         {
-            var keyUpper = camelotKeyFilter.ToUpper();
-            query = query.Where(t => t.MusicalKey != null && t.MusicalKey.ToUpper() == keyUpper);
+            // Any notation of the same key (#873): analysis stores "D#m", tags often "2A" or "Ebm".
+            var keySpellings = KeyNotation.SpellingsUpper(camelotKeyFilter);
+            query = query.Where(t => t.MusicalKey != null && keySpellings.Contains(t.MusicalKey.ToUpper()));
         }
 
         query = ApplyQualityTierFilter(query, qualityTier);

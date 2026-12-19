@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SLSKDONET.Services.Export;
 
@@ -134,6 +135,34 @@ public static class KeyNotation
         key.Length is 1 or 2
         && char.ToUpperInvariant(key[0]) is >= 'A' and <= 'G'
         && (key.Length == 1 || key[1] is '#' or 'b');
+
+    /// <summary>
+    /// Every spelling of the same key as <paramref name="text"/>, upper-cased: "2A" gives "2A",
+    /// "02A", "7M", "D#M", "EBM", "D# MINOR", and so on. Stored keys come in whatever notation
+    /// their source used (analysis writes "D#m", tags often carry "2A" or "Ebm"), so a key filter
+    /// matches any of these rather than the one string it was given (#873). Text that is not a
+    /// key gives just itself, upper-cased.
+    /// </summary>
+    public static IReadOnlyList<string> SpellingsUpper(string text)
+    {
+        if (!TryParse(text, out var target))
+            return new[] { text.Trim().ToUpperInvariant() };
+
+        var spellings = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (spelling, info) in Lookup)
+        {
+            if (info != target) continue;
+            spellings.Add(spelling.ToUpperInvariant());
+
+            // Tag style with the mode written out: "D# minor", "D#min", "F# major", "F#maj".
+            var isMinor = target.Camelot.EndsWith('A');
+            var tonic = isMinor && spelling.EndsWith('m') ? spelling[..^1] : spelling;
+            if (tonic.Length is < 1 or > 2 || tonic[0] is < 'A' or > 'G') continue;
+            foreach (var mode in isMinor ? new[] { " minor", "minor", " min", "min" } : new[] { " major", "major", " maj", "maj" })
+                spellings.Add((tonic + mode).ToUpperInvariant());
+        }
+        return spellings.ToArray();
+    }
 
     public static string? ToCamelot(string? text) => TryParse(text, out var k) ? k.Camelot : null;
     public static string? ToOpenKey(string? text) => TryParse(text, out var k) ? k.OpenKey : null;
