@@ -180,11 +180,19 @@ namespace SLSKDONET.Services
         private LibraryHealthEntity? _cachedLibraryHealth;
         private long _cachedFreeSpace;
 
+        /// <summary>
+        /// Tracks really transferring. Home shows this as "N downloading"; the download list also
+        /// holds finished, failed and waiting tracks, so counting all of it said "1 downloading"
+        /// after the only download had completed.
+        /// </summary>
+        internal static int CountDownloading(IEnumerable<SLSKDONET.Services.Models.DownloadContext> downloads)
+            => downloads.Count(d => d.State == PlaylistTrackState.Downloading);
+
         public async Task<DashboardSnapshot> GetCurrentStateAsync()
         {
             // Real-time Cheap Stats
             var activeDownloads = _downloadManager.ActiveDownloads.ToList(); 
-            var downloadCount = activeDownloads.Count;
+            var downloadCount = CountDownloading(activeDownloads);
             
             // Calculate overall health (Real-time logic)
             var health = SystemHealth.Excellent;

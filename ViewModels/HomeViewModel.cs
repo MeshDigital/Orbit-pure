@@ -511,8 +511,35 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public Task RefreshDashboardAsync() => Task.Run(RefreshDashboardCoreAsync);
 
+    private int _refreshInFlight;
+
+    /// <summary>How old Home's numbers may be before showing the page refreshes them.</summary>
+    internal static readonly TimeSpan RefreshOnShowAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Called when the Home page is shown. Home is a singleton loaded at start-up, so before this
+    /// its counts stayed as they were at launch for the whole session: a live run showed
+    /// "0 lossless" and "0 of 0 tracks" right after a FLAC had been downloaded and analysed.
+    /// </summary>
+    public void OnShown()
+    {
+        OnPropertyChanged(nameof(LastRefreshedText));
+        if (ShouldRefreshOnShow(_lastRefreshedAtUtc, DateTime.UtcNow, Volatile.Read(ref _refreshInFlight) == 1))
+            _ = RefreshDashboardAsync();
+    }
+
+    /// <summary>
+    /// Refresh when the last refresh is older than <see cref="RefreshOnShowAfter"/>, or never
+    /// finished, unless one is already running.
+    /// </summary>
+    internal static bool ShouldRefreshOnShow(DateTime? lastRefreshedUtc, DateTime nowUtc, bool refreshing)
+        => !refreshing && (lastRefreshedUtc is null || nowUtc - lastRefreshedUtc.Value >= RefreshOnShowAfter);
+
     private async Task RefreshDashboardCoreAsync()
     {
+        // One refresh at a time: start-up, the Refresh button and showing the page can overlap.
+        if (Interlocked.Exchange(ref _refreshInFlight, 1) == 1) return;
+
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _logger.LogDebug("[Dashboard] Refresh started");
         Dispatcher.UIThread.Post(() => IsLoadingDashboard = true);
@@ -553,6 +580,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         }
         finally
         {
+            Interlocked.Exchange(ref _refreshInFlight, 0);
             Dispatcher.UIThread.Post(() => IsLoadingDashboard = false);
         }
     }
@@ -622,13 +650,11 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         Dispatcher.UIThread.Post(() => IsLoadingHealth = true);
         try
         {
-            var health = await _dashboardService.GetLibraryHealthAsync();
-            if (health == null)
-            {
-                // Trigger an initial calculation if cache is empty
+            // Recalculate when the cache is empty, old, or counts a different number of tracks
+            // than the library holds now, so Audio quality agrees with Format split.
+            if (await _dashboardService.NeedsLibraryHealthRefreshAsync())
                 await _dashboardService.RecalculateLibraryHealthAsync();
-                health = await _dashboardService.GetLibraryHealthAsync();
-            }
+            var health = await _dashboardService.GetLibraryHealthAsync();
 
             // Phase 3A (Transparency): Inject real Journal Health data (Recovery Status)
             if (health != null)

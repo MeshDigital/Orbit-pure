@@ -236,13 +236,41 @@ public class DashboardService
         int pendingUpdatesThreshold = DefaultPendingUpdatesRefreshThreshold)
     {
         var health = await GetLibraryHealthAsync();
-        return ShouldRecalculateLibraryHealth(
+        if (ShouldRecalculateLibraryHealth(
             DateTime.Now,
             health?.LastScanDate,
             health?.PendingUpdates ?? 0,
             maxAge ?? TimeSpan.FromMinutes(5),
-            pendingUpdatesThreshold);
+            pendingUpdatesThreshold))
+        {
+            return true;
+        }
+
+        return await LibrarySizeChangedSinceAsync(health);
     }
+
+    /// <summary>
+    /// The health record counts lossless / 320 / low tracks at its last scan. A track added or
+    /// removed since then left Home's Audio quality card ("0 lossless") disagreeing with the
+    /// live Format split beside it ("Lossless 1") for up to five minutes. One COUNT catches it.
+    /// </summary>
+    private async Task<bool> LibrarySizeChangedSinceAsync(LibraryHealthEntity? health)
+    {
+        if (health is null) return true;
+        try
+        {
+            using var context = new AppDbContext();
+            return LibrarySizeChanged(health.TotalTracks, await context.LibraryEntries.CountAsync());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not count the library to check the health record");
+            return false;
+        }
+    }
+
+    public static bool LibrarySizeChanged(int scannedTotalTracks, int liveTotalTracks)
+        => scannedTotalTracks != liveTotalTracks;
 
     public static bool ShouldRecalculateLibraryHealth(
         DateTime now,
