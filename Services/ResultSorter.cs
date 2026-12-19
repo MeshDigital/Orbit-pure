@@ -31,14 +31,18 @@ public static class ResultSorter
     /// </summary>
     public static AppConfig? GetCurrentConfig() => _config;
 
-    // Legacy method stubs to maintain API compatibility if needed, but they do nothing now
-    public static void SetWeights(ScoringWeights weights) { }
+    // The base score's parts. The Search page's Ranking weights scale them (#884); at 1 / 1 / 1
+    // they keep exactly these shares.
+    private const double QualityShare = 0.45;
+    private const double AvailabilityShare = 0.35;
+    private const double MetadataShare = 0.20;
 
     /// <summary>
     /// Calculates the rank/score for a single track against the search criteria.
     /// Useful for streaming scenarios where we want to score on-the-fly.
     /// </summary>
-    public static void CalculateRank(Track result, Track searchTrack, FileConditionEvaluator evaluator)
+    /// <param name="weights">The Search page's Ranking weights; null scores with the default shares.</param>
+    public static void CalculateRank(Track result, Track searchTrack, FileConditionEvaluator evaluator, ScoringWeights? weights = null)
     {
         if (!evaluator.PassesRequired(result))
         {
@@ -53,10 +57,7 @@ public static class ResultSorter
         var preferredScore = evaluator.ScorePreferred(result);
         result.MetadataMatchScore = metadataScore;
 
-        var weightedScore =
-            (qualityScore * 0.45) +
-            (availabilityScore * 0.35) +
-            (metadataScore * 0.20);
+        var weightedScore = WeightedBase(qualityScore, availabilityScore, metadataScore, weights);
 
         var blendedScore = (weightedScore * 0.90) + (preferredScore * 0.10);
         if (result.IsFlagged)
@@ -74,7 +75,8 @@ public static class ResultSorter
     public static List<Track> OrderResults(
         IEnumerable<Track> results,
         Track searchTrack,
-        FileConditionEvaluator? fileConditionEvaluator = null)
+        FileConditionEvaluator? fileConditionEvaluator = null,
+        ScoringWeights? weights = null)
     {
         var evaluator = fileConditionEvaluator ?? new FileConditionEvaluator();
 
@@ -84,7 +86,7 @@ public static class ResultSorter
 
         foreach (var track in ranked)
         {
-            CalculateRank(track, searchTrack, evaluator);
+            CalculateRank(track, searchTrack, evaluator, weights);
         }
 
         return ranked
@@ -93,6 +95,24 @@ public static class ResultSorter
             .ThenByDescending(t => t.HasFreeUploadSlot)
             .ThenByDescending(t => t.Bitrate)
             .ToList();
+    }
+
+    /// <summary>
+    /// Quality, availability and match blended by their shares, each scaled by its Ranking weight
+    /// and renormalised, so the base score stays 0–1. All weights at 0 falls back to the defaults.
+    /// </summary>
+    internal static double WeightedBase(double quality, double availability, double metadata, ScoringWeights? weights)
+    {
+        var wq = QualityShare * Math.Max(0, weights?.QualityWeight ?? 1);
+        var wa = AvailabilityShare * Math.Max(0, weights?.AvailabilityWeight ?? 1);
+        var wm = MetadataShare * Math.Max(0, weights?.MetadataWeight ?? 1);
+        var total = wq + wa + wm;
+        if (total <= 0)
+        {
+            (wq, wa, wm, total) = (QualityShare, AvailabilityShare, MetadataShare, QualityShare + AvailabilityShare + MetadataShare);
+        }
+
+        return ((quality * wq) + (availability * wa) + (metadata * wm)) / total;
     }
 
     private static double CalculateQualityScore(Track result)

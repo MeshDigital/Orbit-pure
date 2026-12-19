@@ -1597,8 +1597,7 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
 
     private void OnRankingWeightsChanged()
     {
-        var weights = _config.CustomWeights;
-        ResultSorter.SetWeights(weights);
+        // The weights live in _config.CustomWeights, which the scorer reads (#884).
         // RecalculateScores() + the config save both run debounced — see the
         // _rankingRefreshRequests subscription wired up in the constructor.
         _rankingRefreshRequests.OnNext(Unit.Default);
