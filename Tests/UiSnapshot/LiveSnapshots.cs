@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -25,6 +26,10 @@ using SLSKDONET.Views.Avalonia;
 /// button, waits for the file to be filed and analysed, and photographs each step. Sharing is off, so
 /// nothing is uploaded. The profile, downloads and a log stay in SNAP_LIVE_DIR for inspection.
 /// Opt-in: SNAP_ONLY=live SNAP_LIVE_DIR=... SNAP_SLSK_USER=... SNAP_SLSK_PASS=... [SNAP_QUERY=...]
+/// SNAP_QUERY takes several searches separated by ';', each searched and downloaded in turn. The log
+/// lines "LIVE engine" and "LIVE row" put the engine's state next to what each Downloads row shows.
+/// SNAP_RESULTS_DIR=... saves each search's results as a ranking fixture (peers renamed, paths cut to
+/// their last three segments); with SNAP_SEARCH_ONLY=1 nothing is downloaded.
 /// Never point SNAP_LIVE_DIR at a real profile.
 /// </summary>
 static class LiveSnapshots
@@ -93,91 +98,155 @@ static class LiveSnapshots
         connection.IsLoginOverlayVisible = false;
         Say("connected to Soulseek");
 
-        // Search.
         var navigation = provider.GetRequiredService<INavigationService>();
         var search = provider.GetRequiredService<SearchViewModel>();
-        navigation.NavigateTo("Search");
-        search.SearchQuery = query;
-        WorkstationSnapshots.Settle(pump, 500);
-        search.UnifiedSearchCommand.Execute(null);
-        Until(() => search.SearchResults.Count >= 3, pump, TimeSpan.FromSeconds(20));
-        Shoot("search-running");
-        Until(() => !search.IsSearching, pump, TimeSpan.FromSeconds(120));
-        Shoot("search-results", 2500);
-        Say($"results shown: {search.SearchResults.Count}");
-        if (search.SearchResults.Count == 0)
-            throw new InvalidOperationException("The search found nothing to download.");
-
-        // The pick a user would make: the top row as the grid sorts it (by match), preferring one that
-        // is lossless, real and has a free slot. SearchResults itself is in arrival order.
-        var ranked = search.SearchResults.OrderByDescending(r => r.MatchConfidence).ToList();
-        var pick = ranked.FirstOrDefault(r => r.IsLossless && !r.IsFake && r.SlotFree)
-                   ?? ranked.FirstOrDefault(r => !r.IsFake && r.SlotFree)
-                   ?? ranked[0];
-        Say($"picked: {pick.Filename} | {pick.FormatLabel} {pick.BitrateDisplay} kbps | {pick.DisplaySize} | {pick.PeerSlotText} | match {pick.MatchScoreText}");
-
         var bus = provider.GetRequiredService<IEventBus>();
-        PlaylistTrackState? state = null;
-        string? failure = null;
-        var analysed = false;
-        using var states = bus.GetEvent<TrackStateChangedEvent>().Subscribe(e =>
-        {
-            state = e.State;
-            if (e.Error != null || e.FailureReason != DownloadFailureReason.None) failure = $"{e.FailureReason} {e.Error}";
-            Log.Information("LIVE state {State} {Reason} {Error}", e.State, e.FailureReason, e.Error);
-        });
+        var downloadCenter = provider.GetRequiredService<SLSKDONET.ViewModels.Downloads.DownloadCenterViewModel>();
+        var knownIds = new HashSet<string>();
+        var rowStates = new Dictionary<string, string>();
+        var analysedCount = 0;
         using var analyses = bus.GetEvent<TrackAnalysisCompletedEvent>().Subscribe(e =>
         {
-            analysed = true;
+            Interlocked.Increment(ref analysedCount);
             Log.Information("LIVE analysis {Success} {Error}", e.Success, e.ErrorMessage);
         });
 
-        search.DownloadSelectedCommand.Execute(pick).Subscribe(_ => { }, ex => Say($"download command failed: {ex.Message}"));
-        WorkstationSnapshots.Settle(pump, 1500);
-        navigation.NavigateTo("Projects");
-        Shoot("downloads-started");
-
-        var clock = Stopwatch.StartNew();
-        var lastPhoto = TimeSpan.Zero;
-        PlaylistTrackState? lastState = null;
-        while (clock.Elapsed < TimeSpan.FromMinutes(15)
-               && state is not (PlaylistTrackState.Completed or PlaylistTrackState.Failed or PlaylistTrackState.Cancelled))
+        // One search and download per query (SNAP_QUERY is ';'-separated). The first is photographed
+        // step by step; the rest only at their results and the last at its end.
+        var queries = query.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var downloaded = 0;
+        for (int q = 0; q < queries.Length; q++)
         {
-            pump();
-            Thread.Sleep(100);
-            if (state != lastState) { Say($"state {state} after {clock.Elapsed:mm\\:ss}"); lastState = state; }
-            if (clock.Elapsed - lastPhoto > TimeSpan.FromSeconds(20) && n < 8)
-            {
-                lastPhoto = clock.Elapsed;
-                Shoot("downloads-progress", 300);
-            }
-        }
-        Say($"download ended: {state} after {clock.Elapsed:mm\\:ss} {failure}");
-        Shoot("downloads-finished", 2500);
-        if (state != PlaylistTrackState.Completed) { window.Close(); return; }
+            var first = q == 0;
+            var tag = first ? "" : $"-{q + 1}";
+            navigation.NavigateTo("Search");
+            search.SearchQuery = queries[q];
+            WorkstationSnapshots.Settle(pump, 500);
+            var searchClock = Stopwatch.StartNew();
+            search.UnifiedSearchCommand.Execute(null);
+            Until(() => search.SearchResults.Count >= 1, pump, TimeSpan.FromSeconds(30));
+            Say($"[{queries[q]}] first result after {searchClock.Elapsed.TotalSeconds:0.0} s");
+            if (first) Shoot("search-running");
+            Until(() => !search.IsSearching, pump, TimeSpan.FromSeconds(120));
+            Say($"[{queries[q]}] search done after {searchClock.Elapsed.TotalSeconds:0.0} s: {search.SearchResults.Count} results");
+            Shoot($"search-results{tag}", 2500);
+            var resultsDir = Environment.GetEnvironmentVariable("SNAP_RESULTS_DIR");
+            if (!string.IsNullOrWhiteSpace(resultsDir)) SaveResults(resultsDir, queries[q], search);
+            if (Environment.GetEnvironmentVariable("SNAP_SEARCH_ONLY") == "1") continue;
+            if (search.SearchResults.Count == 0) { Say($"[{queries[q]}] nothing to download"); continue; }
 
-        // Filing and analysis run in the background after the download.
-        Until(() => analysed, pump, TimeSpan.FromMinutes(6));
-        Say(analysed ? "analysis finished" : "analysis did not finish within 6 minutes");
-        Shoot("downloads-analysed", 2500);
+            // The pick a user would make: the top row as the grid sorts it (by match), preferring one that
+            // is lossless, real and has a free slot. SearchResults itself is in arrival order.
+            var ranked = search.SearchResults.OrderByDescending(r => r.MatchConfidence).ToList();
+            var pick = ranked.FirstOrDefault(r => r.IsLossless && !r.IsFake && r.SlotFree)
+                       ?? ranked.FirstOrDefault(r => !r.IsFake && r.SlotFree)
+                       ?? ranked[0];
+            Say($"[{queries[q]}] picked: {pick.DisplayName} | {pick.Filename} | {pick.FormatLabel} {pick.BitrateDisplay} kbps | {pick.DisplaySize} | {pick.PeerSlotText} | match {pick.MatchScoreText}");
+
+            PlaylistTrackState? state = null;
+            string? failure = null;
+            var analysedBefore = analysedCount;
+            // Only this query's download: the first track id the engine reports that no earlier query used.
+            string? trackId = null;
+            using var states = bus.GetEvent<TrackStateChangedEvent>().Subscribe(e =>
+            {
+                Log.Information("LIVE engine {Id} {State} {Reason} {Error}", e.TrackGlobalId, e.State, e.FailureReason, e.Error);
+                if (trackId == null && knownIds.Add(e.TrackGlobalId)) trackId = e.TrackGlobalId;
+                if (e.TrackGlobalId != trackId) return;
+                state = e.State;
+                if (e.FailureReason != DownloadFailureReason.None) failure = $"{e.FailureReason} {e.Error}";
+            });
+
+            search.DownloadSelectedCommand.Execute(pick).Subscribe(_ => { }, ex => Say($"download command failed: {ex.Message}"));
+            WorkstationSnapshots.Settle(pump, 1500);
+            navigation.NavigateTo("Projects");
+            if (first) Shoot("downloads-started");
+
+            var clock = Stopwatch.StartNew();
+            var lastPhoto = TimeSpan.Zero;
+            PlaylistTrackState? lastState = null;
+            while (clock.Elapsed < TimeSpan.FromMinutes(10)
+                   && state is not (PlaylistTrackState.Completed or PlaylistTrackState.Failed or PlaylistTrackState.Cancelled))
+            {
+                pump();
+                Thread.Sleep(100);
+                LogRowStates(downloadCenter, rowStates);
+                if (state != lastState) { Say($"[{queries[q]}] state {state} after {clock.Elapsed:mm\\:ss}"); lastState = state; }
+                if (first && clock.Elapsed - lastPhoto > TimeSpan.FromSeconds(20) && n < 8)
+                {
+                    lastPhoto = clock.Elapsed;
+                    Shoot("downloads-progress", 300);
+                }
+            }
+            Say($"[{queries[q]}] download ended: {state} after {clock.Elapsed:mm\\:ss} {failure}");
+            if (state != PlaylistTrackState.Completed) { Shoot($"downloads-failed{tag}", 1500); continue; }
+            downloaded++;
+            var analysisClock = Stopwatch.StartNew();
+            var analysed = Until(() => analysedCount > analysedBefore, pump, TimeSpan.FromMinutes(6));
+            Say($"[{queries[q]}] analysis {(analysed ? "finished" : "not finished")} after {analysisClock.Elapsed.TotalSeconds:0.0} s");
+            if (first || q == queries.Length - 1) Shoot($"downloads-analysed{tag}", 2500);
+        }
+        if (downloaded == 0) { window.Close(); return; }
 
         var library = provider.GetRequiredService<ILibraryService>();
         var entries = WaitFor(Task.Run(() => library.LoadAllLibraryEntriesAsync()), pump, TimeSpan.FromSeconds(30), "library");
         foreach (var e in entries)
-            Say($"library: {e.Artist} - {e.Title} | {e.Format} {e.Bitrate} | BPM {e.BPM} | key {e.MusicalKey} | {e.FilePath}");
-        foreach (var file in Directory.EnumerateFiles(downloads, "*", SearchOption.AllDirectories))
-            Say($"file: {Path.GetFileName(file)} ({new FileInfo(file).Length / 1048576.0:0.0} MB)");
+            Say($"library: {e.Artist} - {e.Title} | {e.Format} {e.Bitrate} | BPM {e.BPM} | key {e.MusicalKey} | {Path.GetFileName(e.FilePath)}");
 
-        navigation.NavigateTo("Library");
+        // A playlist of everything downloaded, the way "Add to playlist" makes one.
+        var playlist = WaitFor(Task.Run(() => library.CreateEmptyPlaylistAsync("Live session")), pump, TimeSpan.FromSeconds(30), "create playlist");
+        var playlistTracks = entries.Select(e => new PlaylistTrack
+        {
+            Id = Guid.NewGuid(), PlaylistId = playlist.Id, Artist = e.Artist, Title = e.Title, TrackUniqueHash = e.UniqueHash,
+            ResolvedFilePath = e.FilePath, Status = TrackStatus.Downloaded, Format = e.Format, Bitrate = e.Bitrate, BPM = e.BPM, MusicalKey = e.MusicalKey,
+        }).ToList();
+        WaitFor(Task.Run(() => library.AddTracksToProjectAsync(playlistTracks, playlist.Id)), pump, TimeSpan.FromSeconds(30), "add to playlist");
+        Say($"playlist 'Live session' with {playlistTracks.Count} tracks");
+
+        void Step(string name, Action open, int settleMs = 2500)
+        {
+            var clock = Stopwatch.StartNew();
+            try { open(); }
+            catch (Exception ex) { Say($"step {name} threw {ex.GetType().Name}: {ex.Message}"); }
+            Shoot(name, settleMs);
+            Say($"step {name} took {clock.Elapsed.TotalSeconds:0.0} s (incl. settle)");
+        }
+
         var libraryVm = provider.GetRequiredService<SLSKDONET.ViewModels.LibraryViewModel>();
-        libraryVm.Projects.LoadAllTracksCommand.Execute(null);
-        Shoot("library", 3000);
-        if (entries.FirstOrDefault() is { } track)
+        Step("home", () => navigation.NavigateTo("Home"), 4000);
+        Step("library-all", () => { navigation.NavigateTo("Library"); libraryVm.Projects.LoadAllTracksCommand.Execute(null); }, 3000);
+        Step("library-playlist", () =>
+        {
+            Until(() => libraryVm.Projects.AllProjects.Any(p => p.Id == playlist.Id), pump, TimeSpan.FromSeconds(10));
+            libraryVm.Projects.SelectedProject = libraryVm.Projects.AllProjects.First(p => p.Id == playlist.Id);
+        }, 3000);
+        Step("library-track", () =>
+        {
+            var row = (PlaylistTrackViewModel)libraryVm.Tracks.FilteredTracks[0]!;
+            row.IsSelected = true;
+            if (!libraryVm.Tracks.SelectedTracks.Contains(row)) libraryVm.Tracks.SelectedTracks.Add(row);
+        }, 3000);
+        Step("analysis", () => navigation.NavigateTo("Analysis"), 3000);
+
+        var cueForge = provider.GetRequiredService<CueForgeViewModel>();
+        var firstEntry = entries.First();
+        Step("cueforge", () =>
         {
             navigation.NavigateTo("CueForge");
-            _ = provider.GetRequiredService<CueForgeViewModel>().LoadTrackAsync(track.UniqueHash, track.Title, track.Artist, autoMeasureVocals: false);
-            Shoot("cueforge", 6000);
-        }
+            WaitFor(cueForge.LoadTrackAsync(firstEntry.UniqueHash, firstEntry.Title, firstEntry.Artist, autoMeasureVocals: false), pump, TimeSpan.FromSeconds(60), "Cue Forge load");
+        }, 4000);
+        Step("cueforge-generated", () => cueForge.AutoGenerateCuesCommand.Execute().Subscribe(_ => { }, ex => Say($"generate cues failed: {ex.Message}")), 5000);
+
+        var mix = provider.GetRequiredService<FlowBuilderViewModel>();
+        Step("automix-playlist", () =>
+        {
+            navigation.NavigateTo("FlowBuilder");
+            Until(() => mix.Playlists.Any(p => p.Id == playlist.Id), pump, TimeSpan.FromSeconds(15));
+            mix.PickedPlaylist = mix.Playlists.First(p => p.Id == playlist.Id);
+        }, 5000);
+        Step("automix-transition", () => mix.OpenFirstTransitionCommand.Execute().Subscribe(_ => { }, ex => Say($"open transition failed: {ex.Message}")), 5000);
+        Step("users", () => navigation.NavigateTo("Users"), 3000);
+        Step("import", () => navigation.NavigateTo("Import"), 2000);
 
         WaitFor(Task.Run(() => provider.GetRequiredService<ISoulseekAdapter>().DisconnectAsync()), pump, TimeSpan.FromSeconds(20), "disconnect");
         window.Close();
@@ -211,5 +280,51 @@ static class LiveSnapshots
     {
         WaitFor((Task)task, pump, limit, what);
         return task.Result;
+    }
+
+    /// <summary>
+    /// Saves one query's results as a ranking fixture (#868): the raw fields the ranking reads, in the
+    /// order the app showed them. Paths keep their last three segments (all the parser reads) and
+    /// peers are renamed peer1, peer2, ..., so no share layout or username is written.
+    /// </summary>
+    private static void SaveResults(string dir, string query, SearchViewModel search)
+    {
+        Directory.CreateDirectory(dir);
+        var peers = new Dictionary<string, string>(StringComparer.Ordinal);
+        var shown = search.SearchResults.OrderByDescending(r => r.MatchConfidence).ToList();
+        var rows = shown.Select(r =>
+        {
+            var m = r.RawResult.Model;
+            var user = m.Username ?? "";
+            if (!peers.TryGetValue(user, out var peer)) peers[user] = peer = $"peer{peers.Count + 1}";
+            var segments = (m.Filename ?? "").Split('\\', '/');
+            var tail = string.Join('\\', segments.Skip(Math.Max(0, segments.Length - 3)));
+            return new
+            {
+                // A share root ("@@abcde") identifies the peer's client; keep only that it was one.
+                path = System.Text.RegularExpressions.Regex.Replace(tail, "^@@[A-Za-z0-9]+", "@@share"),
+                peer,
+                m.Size, m.Format, m.Length, m.Bitrate, m.SampleRate, m.BitDepth,
+                m.HasFreeUploadSlot, m.QueueLength, m.UploadSpeed, m.IsFlagged,
+                shownMatch = Math.Round(r.MatchConfidence, 1),
+                shownArtist = m.Artist?.StartsWith("@@") == true ? "@@share" : m.Artist, shownTitle = m.Title,
+            };
+        }).ToList();
+        var file = Path.Combine(dir, string.Concat(query.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-')) + ".json");
+        File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new { query, results = rows },
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        Say($"[{query}] saved {rows.Count} results to {file}");
+    }
+
+    /// <summary>Logs each Downloads row whose shown state changed, next to the engine's own events.</summary>
+    private static void LogRowStates(SLSKDONET.ViewModels.Downloads.DownloadCenterViewModel center, Dictionary<string, string> last)
+    {
+        foreach (var row in center.HubActiveRows.Concat(center.HubQueuedRows).Concat(center.HubAttentionRows).Concat(center.HubCompletedRows))
+        {
+            var shown = $"{row.Track.State} | {row.Track.StalledReason} | {(int)(row.Track.Progress / 10) * 10}% | {row.Track.SpeedDisplay}";
+            if (last.TryGetValue(row.Track.GlobalId, out var before) && before == shown) continue;
+            last[row.Track.GlobalId] = shown;
+            Log.Information("LIVE row {Id} {Title}: {Shown}", row.Track.GlobalId, row.Track.Model.Title, shown);
+        }
     }
 }
