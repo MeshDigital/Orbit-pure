@@ -107,7 +107,7 @@ public class SearchViewModelTests
         Assert.True(vm.TotalResultsReceived > 0);
         Assert.Equal(vm.TotalResultsReceived, vm.SearchResultsView.Count);
         Assert.Equal(0, vm.ResultsPerSecond);
-        Assert.Contains("stream idle", vm.StatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(SearchViewModel.FinishedStatus(vm.TotalResultsReceived, vm.PeersResponded), vm.StatusText);
         Assert.True(collectionEvents <= vm.TotalResultsReceived, $"Expected batched UI updates, got {collectionEvents} collection change events for {vm.TotalResultsReceived} result(s).");
     }
 
@@ -566,6 +566,44 @@ public class SearchViewModelTests
         }
 
         await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task SearchStillOpen_AfterResultsStop_SaysItIsListeningForLateReplies()
+    {
+        // Soulseek keeps a search open 20 s after its last reply; the page must not look stuck (#870).
+        var scheduler = UndisposedEventLoop();
+        using var _ = UseMainThreadScheduler(scheduler);
+
+        var vm = CreateViewModel((_, token) => OneResultThenSilence(token));
+        vm.LateRepliesAfter = TimeSpan.FromMilliseconds(300);
+        vm.SearchQuery = "Artist Track";
+
+        var searchTask = InvokeUnifiedSearchAsync(vm);
+        var expected = SearchViewModel.LateRepliesStatus(1, 1);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (vm.StatusText != expected && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+
+        Assert.Equal(expected, vm.StatusText);
+        Assert.True(vm.IsSearching);
+
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scheduler.Schedule(() =>
+        {
+            try { vm.CancelSearchCommand.Execute(null); cancelled.SetResult(); }
+            catch (Exception ex) { cancelled.SetException(ex); }
+        });
+        await WaitForTaskAsync(cancelled.Task, TimeSpan.FromSeconds(5));
+        await WaitForTaskAsync(searchTask, TimeSpan.FromSeconds(5));
+        Assert.False(vm.IsSearching);
+    }
+
+    private static async IAsyncEnumerable<Track> OneResultThenSilence(
+        [EnumeratorCancellation] CancellationToken token)
+    {
+        yield return CreateTrack("peer-1");
+        await Task.Delay(Timeout.Infinite, token);
     }
 
     private static async IAsyncEnumerable<Track> InfiniteTrackStream(

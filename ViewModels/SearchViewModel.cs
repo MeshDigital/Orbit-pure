@@ -175,6 +175,20 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// How long without a new result before the status says the search is only listening for
+    /// late replies. Soulseek keeps a search open until no reply has come for
+    /// <c>SearchTimeout</c> (20 s), so a search with few results stays open long after its last
+    /// one; without this it looked stuck (#870). Internal so tests can shorten it.
+    /// </summary>
+    internal TimeSpan LateRepliesAfter { get; set; } = TimeSpan.FromSeconds(5);
+
+    internal static string LateRepliesStatus(int files, int peers) =>
+        $"Found {files} files from {peers} peers · listening for late replies";
+
+    internal static string FinishedStatus(int files, int peers) =>
+        $"Found {files} files from {peers} peers.";
+
     private bool _isListening;
     public bool IsListening
     {
@@ -798,16 +812,17 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
             ex => streamDrainTcs.TrySetException(ex),
             () => streamDrainTcs.TrySetResult());
 
-        _searchIdleMonitor.Disposable = Observable.Interval(TimeSpan.FromSeconds(1), RxApp.MainThreadScheduler)
+        var idleTick = LateRepliesAfter < TimeSpan.FromSeconds(1) ? LateRepliesAfter : TimeSpan.FromSeconds(1);
+        _searchIdleMonitor.Disposable = Observable.Interval(idleTick, RxApp.MainThreadScheduler)
             .Subscribe(_ =>
             {
-                if (!IsListening || !LastResultAtUtc.HasValue)
+                if (!IsListening || !LastResultAtUtc.HasValue || _currentSearchSessionId != sessionId)
                     return;
 
-                if (DateTime.UtcNow - LastResultAtUtc.Value >= TimeSpan.FromSeconds(5))
+                if (DateTime.UtcNow - LastResultAtUtc.Value >= LateRepliesAfter)
                 {
                     ResultsPerSecond = 0;
-                    StatusText = $"Found {TotalResultsReceived} files from {PeersResponded} peers (stream idle)";
+                    StatusText = LateRepliesStatus(TotalResultsReceived, PeersResponded);
                 }
             });
 
@@ -907,7 +922,7 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
                         }
                         else
                         {
-                            StatusText = $"Found {TotalResultsReceived} files from {PeersResponded} peers (stream idle)";
+                            StatusText = FinishedStatus(TotalResultsReceived, PeersResponded);
                         }
                     }
                     else if (SearchErrorText == null && StatusText != "Stopped listening")
