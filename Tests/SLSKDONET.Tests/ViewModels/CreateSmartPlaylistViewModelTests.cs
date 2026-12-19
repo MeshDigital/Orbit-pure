@@ -44,6 +44,40 @@ public class CreateSmartPlaylistViewModelTests
     }
 
     [Fact]
+    public void PercentFields_MapToTheZeroToOneCriteria_BothWays()
+    {
+        // #871: the dialog shows mood and danceability as 0-100 % instead of 0.00-1.00 spin boxes.
+        var vm = new CreateSmartPlaylistViewModel { MinMoodPercent = 25, MaxDanceabilityPercent = 80 };
+
+        Assert.Equal(0.25, vm.MinValence!.Value, precision: 5);
+        Assert.Equal(0.8, vm.MaxDanceability!.Value, precision: 5);
+
+        vm.MaxValence = 0.6;
+        vm.MinDanceability = 0.35;
+        Assert.Equal(60, vm.MaxMoodPercent);
+        Assert.Equal(35, vm.MinDanceabilityPercent);
+
+        vm.MinMoodPercent = null;
+        Assert.Null(vm.MinValence);
+        vm.MaxMoodPercent = 150;
+        Assert.Equal(1.0, vm.MaxValence!.Value, precision: 5);
+    }
+
+    [Fact]
+    public void PercentFields_RaiseChange_WhenTheCriteriaChange()
+    {
+        var vm = new CreateSmartPlaylistViewModel();
+        var changed = new System.Collections.Generic.List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.MinValence = 0.1;
+        vm.MaxDanceability = 0.9;
+
+        Assert.Contains(nameof(CreateSmartPlaylistViewModel.MinMoodPercent), changed);
+        Assert.Contains(nameof(CreateSmartPlaylistViewModel.MaxDanceabilityPercent), changed);
+    }
+
+    [Fact]
     public void PreviewProfile_AveragesMinAndMaxValence_WhenBothSet()
     {
         var vm = new CreateSmartPlaylistViewModel { MinValence = 0.2, MaxValence = 0.6 };

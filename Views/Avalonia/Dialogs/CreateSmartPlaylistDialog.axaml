@@ -9,9 +9,9 @@
         x:DataType="vm:CreateSmartPlaylistViewModel"
         x:CompileBindings="True"
         Title="New smart playlist"
-        Width="440" Height="640"
+        Width="440" Height="680" MinHeight="480"
         WindowStartupLocation="CenterOwner"
-        CanResize="False"
+        CanResize="True"
         SystemDecorations="Full"
         Background="{StaticResource BrushBg2}">
 
@@ -38,7 +38,7 @@
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" Padding="24,0">
-            <StackPanel Spacing="16">
+            <StackPanel Spacing="12">
 
                 <StackPanel Classes="field">
                     <TextBlock Classes="caption" Text="Playlist name"/>
@@ -63,12 +63,12 @@
                 <!-- Mood (valence) -->
                 <Grid ColumnDefinitions="*,8,*">
                     <StackPanel Grid.Column="0" Classes="field">
-                        <TextBlock Classes="caption" Text="Min mood (0 dark to 1 bright)"/>
-                        <NumericUpDown Classes="num" Value="{Binding MinValence}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="0.00"/>
+                        <TextBlock Classes="caption" Text="Min mood % (0 dark, 100 bright)"/>
+                        <NumericUpDown Classes="num" Value="{Binding MinMoodPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="0" Watermark="0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Classes="field">
-                        <TextBlock Classes="caption" Text="Max mood (0 dark to 1 bright)"/>
-                        <NumericUpDown Classes="num" Value="{Binding MaxValence}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="1.00"/>
+                        <TextBlock Classes="caption" Text="Max mood % (0 dark, 100 bright)"/>
+                        <NumericUpDown Classes="num" Value="{Binding MaxMoodPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="0" Watermark="100"/>
                     </StackPanel>
                 </Grid>
 
@@ -87,28 +87,27 @@
                 <!-- Danceability -->
                 <Grid ColumnDefinitions="*,8,*">
                     <StackPanel Grid.Column="0" Classes="field">
-                        <TextBlock Classes="caption" Text="Min danceability (0 to 1)"/>
-                        <NumericUpDown Classes="num" Value="{Binding MinDanceability}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="0.00"/>
+                        <TextBlock Classes="caption" Text="Min danceability %"/>
+                        <NumericUpDown Classes="num" Value="{Binding MinDanceabilityPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="0" Watermark="0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Classes="field">
-                        <TextBlock Classes="caption" Text="Max danceability (0 to 1)"/>
-                        <NumericUpDown Classes="num" Value="{Binding MaxDanceability}" Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" Watermark="1.00"/>
+                        <TextBlock Classes="caption" Text="Max danceability %"/>
+                        <NumericUpDown Classes="num" Value="{Binding MaxDanceabilityPercent}" Minimum="0" Maximum="100" Increment="5" FormatString="0" Watermark="100"/>
                     </StackPanel>
                 </Grid>
 
-                <StackPanel Classes="field">
-                    <TextBlock Classes="caption" Text="Genre contains"/>
-                    <TextBox Text="{Binding Genre}" Watermark="e.g. House"/>
-                </StackPanel>
-
-                <!-- Rating / liked -->
+                <!-- Genre / rating, then liked: every criterion fits above the footer (#871) -->
                 <Grid ColumnDefinitions="*,8,*">
                     <StackPanel Grid.Column="0" Classes="field">
+                        <TextBlock Classes="caption" Text="Genre contains"/>
+                        <TextBox Text="{Binding Genre}" Watermark="e.g. House"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Classes="field">
                         <TextBlock Classes="caption" Text="Min rating (0 to 5 stars)"/>
                         <NumericUpDown Classes="num" Value="{Binding MinRating}" Minimum="0" Maximum="5" Increment="1" FormatString="0" Watermark="0"/>
                     </StackPanel>
-                    <CheckBox Grid.Column="2" Content="Only liked tracks" IsChecked="{Binding OnlyLiked}" VerticalAlignment="Bottom"/>
                 </Grid>
+                <CheckBox Content="Only liked tracks" IsChecked="{Binding OnlyLiked}"/>
 
                 <Border Classes="divider"/>
                 <TextBlock Classes="section" Text="TARGET PROFILE"/>
