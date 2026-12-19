@@ -278,6 +278,65 @@ public class ChosenSourceDownloadTests
     }
 
     [Fact]
+    public async Task StalledHandPickedDownload_RetriedByHealthMonitor_GoesBackToPending_NotCancelled()
+    {
+        // #866: the health monitor's stall retry cancels the transfer and sets Pending. The
+        // cancelled transfer then reached "unexpected cancellation" and set Cancelled over it, so
+        // the track never retried.
+        using var env = new IsolatedEnv();
+        var chosen = MakeTrack("peer_alpha", @"@@music\Basstripper - In The City.flac", size: 35_000_000, bitrate: 965);
+        var transferring = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        env.Soulseek.Setup(s => s.DownloadAsync(
+                "peer_alpha",
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<long?>(),
+                It.IsAny<IProgress<double>?>(),
+                It.IsAny<Action<TransferLifecycleUpdate>?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<long>(),
+                It.IsAny<bool>()))
+            .Returns(async (
+                string _,
+                string _,
+                string _,
+                long? _,
+                IProgress<double>? _,
+                Action<TransferLifecycleUpdate>? lifecycle,
+                CancellationToken ct,
+                long _,
+                bool _) =>
+            {
+                lifecycle?.Invoke(new TransferLifecycleUpdate(TransferLifecyclePhase.Transferring, Detail: "Transferring"));
+                transferring.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct); // a stalled peer: no bytes until cancelled
+                }
+                catch (OperationCanceledException)
+                {
+                    // The adapter takes a moment to tear the transfer down, so the cancellation
+                    // reaches the download loop after the health monitor has set Pending.
+                    await Task.Delay(300, CancellationToken.None);
+                    throw;
+                }
+                return false;
+            });
+
+        Assert.True(env.DownloadManager.EnqueueTrack(chosen, priority: 0));
+        var ctx = await WaitForSingleQueuedAsync(env.DownloadManager);
+
+        var processing = env.DownloadManager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+        await transferring.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await env.DownloadManager.AutoRetryStalledDownloadAsync(ctx.GlobalId);
+        await processing.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(PlaylistTrackState.Pending, ctx.State);
+    }
+
+    [Fact]
     public async Task ProcessTrack_WhenChosenUserFails_BlacklistsUser_ShowsFallbackNotice_AndSearchesOthers()
     {
         using var env = new IsolatedEnv();

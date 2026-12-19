@@ -86,6 +86,12 @@ public class DownloadContext
     public int StallCount { get; set; }         // Consecutive stalled ticks
     public DateTime? LastIntervention { get; set; } // When did the Health Monitor last kick in?
 
+    // Set by the health monitor just before it cancels a stalled transfer, so the download loop
+    // treats that cancellation as "retry" and not as an unexpected cancellation (#866).
+    private int _stallRetryRequested;
+    public void RequestStallRetry() => Interlocked.Exchange(ref _stallRetryRequested, 1);
+    public bool ConsumeStallRetryRequest() => Interlocked.Exchange(ref _stallRetryRequested, 0) == 1;
+
     // Phase 9: Hedged Resilience - Stall Detection
     public DateTime? LastSpeedUpdate { get; set; }
     public DateTime? StallStartTime { get; set; }
