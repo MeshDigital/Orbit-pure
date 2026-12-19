@@ -53,8 +53,18 @@ public partial class SoulseekAdapter
                 System.IO.Directory.CreateDirectory(directory);
 
             // Track state for timeout logic
-            DateTime lastActivity = DateTime.UtcNow;
-            long lastBytes = startOffset;  // Start from existing bytes
+            // Bytes arrive through progressUpdated and state changes through stateChanged; both feed
+            // this tracker (#866). It reports to the caller at most 4x a second.
+            var tracker = new Services.Downloads.DownloadProgressTracker(
+                startOffset,
+                size,
+                (bytes, fraction) =>
+                {
+                    progress?.Report(fraction);
+                    DownloadProgressChanged?.Invoke(this, new DownloadProgressEventArgs(
+                        filename, username, fraction, bytes, size!.Value));
+                },
+                TimeSpan.FromMilliseconds(250));
             bool isQueued = false;
             bool transferStartedOrQueued = false;
             TransferLifecyclePhase? lastPhase = null;
@@ -108,23 +118,12 @@ public partial class SoulseekAdapter
                                 startOffset > 0 ? "Transfer resumed" : "Transfer started"));
                         }
                         
-                        // Check for progress activity
-                        if (args.Transfer.BytesTransferred > lastBytes)
-                        {
-                            lastBytes = args.Transfer.BytesTransferred;
-                            lastActivity = DateTime.UtcNow;
-                        }
-
-                        if (size.HasValue && size.Value > 0)
-                        {
-                            double percentage = (double)args.Transfer.BytesTransferred / size.Value;
-                            progress?.Report(percentage);
-                            
-                            DownloadProgressChanged?.Invoke(this, new DownloadProgressEventArgs(
-                                filename, username, percentage, args.Transfer.BytesTransferred, size.Value));
-                        }
+                        tracker.OnBytesTransferred(args.Transfer.BytesTransferred);
                     }
-                });
+                },
+                // Fires as data arrives. Without it bytes were counted only when the transfer
+                // changed state, so every download looked stalled (#866).
+                progressUpdated: (args) => tracker.OnBytesTransferred(args.Transfer.BytesTransferred));
 
             // Phase 2.5: Use Append mode if resuming, Create if starting fresh
             var fileMode = startOffset > 0 ? FileMode.Append : FileMode.Create;
@@ -159,7 +158,7 @@ public partial class SoulseekAdapter
                 // Monitoring Loop
                 while (!downloadTask.IsCompleted)
                 {
-                    var idleSeconds = (DateTime.UtcNow - lastActivity).TotalSeconds;
+                    var idleSeconds = (DateTime.UtcNow - tracker.LastActivity).TotalSeconds;
                     if (!transferStartedOrQueued && idleSeconds > connectFailFastSeconds)
                     {
                         downloadCts.Cancel();
@@ -231,7 +230,7 @@ public partial class SoulseekAdapter
                         username,
                         filename,
                         size,
-                        lastBytes,
+                        tracker.BytesTransferred,
                         DateTime.UtcNow,
                         ct).ConfigureAwait(false);
                 }
