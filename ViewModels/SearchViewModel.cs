@@ -277,24 +277,17 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _maxBitrate, value);
     }
 
+    // The preset the weights and formats match; CustomPresetIndex when they match none, so the
+    // Ranking button doesn't claim "Balanced" after a slider moved.
+    private const int CustomPresetIndex = -1;
     private int _qualityPresetIndex = 1;
-    public double QualityPresetSliderValue
-    {
-        get => _qualityPresetIndex;
-        set
-        {
-            var roundedIndex = Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, SearchPresetScale.Length - 1);
-            if (_qualityPresetIndex == roundedIndex)
-                return;
 
-            _qualityPresetIndex = roundedIndex;
-            RaiseQualityPresetPropertiesChanged();
-            ApplyPresetByIndex(roundedIndex);
-        }
-    }
-
-    public string SelectedQualityPresetName => SearchPresetScale[_qualityPresetIndex].DisplayName;
-    public string SelectedQualityPresetSubtitle => SearchPresetScale[_qualityPresetIndex].Subtitle;
+    public string SelectedQualityPresetName =>
+        _qualityPresetIndex == CustomPresetIndex ? "Custom" : SearchPresetScale[_qualityPresetIndex].DisplayName;
+    public string SelectedQualityPresetSubtitle =>
+        _qualityPresetIndex == CustomPresetIndex
+            ? "Your own weights and formats. Pick a preset to reset them."
+            : SearchPresetScale[_qualityPresetIndex].Subtitle;
 
     // Phase 5: Ranking Weights (Control Surface)
     public double BitrateWeight
@@ -1463,12 +1456,11 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
             return 3;
         }
 
-        return 1;
+        return CustomPresetIndex;
     }
 
     private void RaiseQualityPresetPropertiesChanged()
     {
-        this.RaisePropertyChanged(nameof(QualityPresetSliderValue));
         this.RaisePropertyChanged(nameof(SelectedQualityPresetName));
         this.RaisePropertyChanged(nameof(SelectedQualityPresetSubtitle));
     }

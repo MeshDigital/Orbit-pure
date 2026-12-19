@@ -9,6 +9,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Avalonia.Headless;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using SLSKDONET.Configuration;
@@ -127,9 +129,18 @@ static class LiveSnapshots
             Until(() => search.SearchResults.Count >= 1, pump, TimeSpan.FromSeconds(30));
             Say($"[{queries[q]}] first result after {searchClock.Elapsed.TotalSeconds:0.0} s");
             if (first) Shoot("search-running");
+            // After 5 s without a reply the page says it only listens for late ones (#870).
+            if (Until(() => !search.IsSearching || search.StatusText.Contains("listening for late replies"), pump, TimeSpan.FromSeconds(60))
+                && search.IsSearching)
+            {
+                Say($"[{queries[q]}] after {searchClock.Elapsed.TotalSeconds:0.0} s: \"{search.StatusText}\"");
+                if (first) Shoot("search-late-replies", 300);
+            }
             Until(() => !search.IsSearching, pump, TimeSpan.FromSeconds(120));
             Say($"[{queries[q]}] search done after {searchClock.Elapsed.TotalSeconds:0.0} s: {search.SearchResults.Count} results");
             Shoot($"search-results{tag}", 2500);
+            Say($"[{queries[q]}] status: \"{search.StatusText}\"");
+            if (first && search.SearchResults.Count > 1) ShootRankingWeights(search, window, pump, output, Shoot);
             var resultsDir = Environment.GetEnvironmentVariable("SNAP_RESULTS_DIR");
             if (!string.IsNullOrWhiteSpace(resultsDir)) SaveResults(resultsDir, queries[q], search);
             if (Environment.GetEnvironmentVariable("SNAP_SEARCH_ONLY") == "1") continue;
@@ -197,7 +208,7 @@ static class LiveSnapshots
         var playlist = WaitFor(Task.Run(() => library.CreateEmptyPlaylistAsync("Live session")), pump, TimeSpan.FromSeconds(30), "create playlist");
         var playlistTracks = entries.Select(e => new PlaylistTrack
         {
-            Id = Guid.NewGuid(), PlaylistId = playlist.Id, Artist = e.Artist, Title = e.Title, TrackUniqueHash = e.UniqueHash,
+            Id = Guid.NewGuid(), PlaylistId = playlist.Id, Artist = e.Artist, Title = e.Title, Album = e.Album ?? string.Empty, TrackUniqueHash = e.UniqueHash,
             ResolvedFilePath = e.FilePath, Status = TrackStatus.Downloaded, Format = e.Format, Bitrate = e.Bitrate, BPM = e.BPM, MusicalKey = e.MusicalKey,
         }).ToList();
         WaitFor(Task.Run(() => library.AddTracksToProjectAsync(playlistTracks, playlist.Id)), pump, TimeSpan.FromSeconds(30), "add to playlist");
@@ -251,6 +262,57 @@ static class LiveSnapshots
         WaitFor(Task.Run(() => provider.GetRequiredService<ISoulseekAdapter>().DisconnectAsync()), pump, TimeSpan.FromSeconds(20), "disconnect");
         window.Close();
         Log.CloseAndFlush();
+    }
+
+    /// <summary>
+    /// The Ranking flyout's weights (#884): Quality up and Reliability down must reorder the rows.
+    /// Logs the top rows before and after, photographs the page and, if it renders, the flyout.
+    /// The weights go back to 1 / 1 / 1 afterwards so the download pick is the usual one.
+    /// </summary>
+    private static void ShootRankingWeights(SearchViewModel search, Window window, Action pump, string output, Action<string, int> shoot)
+    {
+        string Top() => string.Join(" | ", search.SearchResultsView.Take(6).Select((r, i) =>
+            $"{i + 1}. {r.MatchConfidence:0.0} {r.FormatLabel} {r.BitrateDisplay}k {r.PeerSlotText}"));
+        Say($"ranking 1/1/1: {Top()}");
+
+        search.ReliabilityWeight = 0;
+        search.BitrateWeight = 3;
+        WorkstationSnapshots.Settle(pump, 1500);
+        Say($"ranking quality 3, reliability 0: {Top()}");
+        shoot("search-ranking-quality", 1000);
+
+        var button = window.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => ToolTip.GetTip(b) as string == "Ranking: how results are ordered by Match");
+        if (button?.Flyout is Flyout flyout)
+        {
+            flyout.ShowAt(button);
+            WorkstationSnapshots.Settle(pump, 800);
+            if (flyout.Content is Control content && TopLevel.GetTopLevel(content) is TopLevel popup && popup != window)
+            {
+                using var frame = popup.CaptureRenderedFrame();
+                if (frame != null)
+                {
+                    var path = Path.Combine(output, "live-ranking-flyout.png");
+                    frame.Save(path);
+                    Say($"photo {Path.GetFileName(path)}");
+                }
+            }
+            else Say("ranking flyout did not open in a capturable popup");
+            flyout.Hide();
+        }
+        else Say("ranking button not found");
+
+        search.ReliabilityWeight = 0.5;
+        search.BitrateWeight = 0.5;
+        search.MatchWeight = 3;
+        WorkstationSnapshots.Settle(pump, 1500);
+        Say($"ranking match 3, quality 0.5, reliability 0.5: {Top()}");
+
+        search.BitrateWeight = 1;
+        search.ReliabilityWeight = 1;
+        search.MatchWeight = 1;
+        WorkstationSnapshots.Settle(pump, 1500);
+        Say($"ranking back to 1/1/1: {Top()}");
     }
 
     private static string Required(string name)
