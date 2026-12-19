@@ -490,6 +490,22 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private bool _isPreparationDockOpen = true;
     public bool IsPreparationDockOpen { get => _isPreparationDockOpen; set => this.RaiseAndSetIfChanged(ref _isPreparationDockOpen, value); }
 
+    /// <summary>The dock height you last dragged to; kept across restarts. The page shrinks the dock
+    /// below this when the window is short, but never under <see cref="CueForgeResponsiveLayout.MinDockHeight"/>.</summary>
+    public double PreferredDockHeight
+    {
+        get => _config.CueForgeDockHeight;
+        set
+        {
+            int height = (int)Math.Round(Math.Clamp(value, CueForgeResponsiveLayout.MinDockHeight, CueForgeResponsiveLayout.MaxDockHeight));
+            if (height == _config.CueForgeDockHeight) return;
+            _config.CueForgeDockHeight = height;
+            this.RaisePropertyChanged();
+            try { _configManager?.Save(_config); }
+            catch (Exception ex) { _logger.LogWarning(ex, "CueForge: could not save the dock height"); }
+        }
+    }
+
     private bool _isGridModeOpen;
     public bool IsGridModeOpen { get => _isGridModeOpen; set => this.RaiseAndSetIfChanged(ref _isGridModeOpen, value); }
 

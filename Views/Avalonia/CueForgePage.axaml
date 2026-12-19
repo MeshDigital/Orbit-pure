@@ -709,7 +709,7 @@
             </Border>
 
             <!-- Detail waveform -->
-            <Border Grid.Row="2" Classes="inset" Margin="24,8,24,8" Padding="0" ClipToBounds="True" MinHeight="160">
+            <Border Grid.Row="2" Classes="inset" Margin="24,8,24,8" Padding="0" ClipToBounds="True" MinHeight="120">
                 <Grid RowDefinitions="*,Auto,Auto,Auto">
                     <Panel Grid.Row="0">
                         <ctrl:CueForgeWaveformControl x:Name="Waveform"
@@ -1137,7 +1137,20 @@
                 <Border x:Name="InspectorPanel" Grid.Column="2" Classes="panel" BorderThickness="0,1,0,0">
                     <DockPanel>
                         <Border DockPanel.Dock="Top" Classes="panel-header">
-                            <TextBlock Classes="section" Text="SELECTED CUE" VerticalAlignment="Center"/>
+                            <!-- The cue's actions live in the header, so a short dock never hides them. -->
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="section" Text="SELECTED CUE" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding Session.HasSelectedCue}">
+                                    <Button x:Name="InspectorAuditionButton" Classes="icon small" Command="{Binding AuditionCueCommand}" CommandParameter="{Binding Session.SelectedCue}"
+                                            ToolTip.Tip="Audition: play from 4 beats before the cue (Enter)">
+                                        <PathIcon Data="{StaticResource icon_play}" Width="12" Height="12"/>
+                                    </Button>
+                                    <Button x:Name="InspectorDeleteButton" Classes="icon small danger" Command="{Binding Session.DeleteSelectedCueCommand}"
+                                            ToolTip.Tip="Delete the cue (Delete key). Ctrl+Z brings it back.">
+                                        <PathIcon Data="{StaticResource cf_delete}" Width="12" Height="12"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
                         </Border>
                         <Panel>
                             <StackPanel Margin="12,16,12,12" Spacing="8" IsVisible="{Binding !Session.HasSelectedCue}">
@@ -1227,21 +1240,6 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Classes="secondary small" Command="{Binding AuditionCueCommand}" CommandParameter="{Binding Session.SelectedCue}"
-                                                ToolTip.Tip="Play from 4 beats before the cue (Enter)">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <PathIcon Data="{StaticResource icon_play}" Width="12" Height="12"/>
-                                                <TextBlock Text="Audition"/>
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Classes="danger small" Command="{Binding Session.DeleteSelectedCueCommand}" ToolTip.Tip="Delete (Delete key). Ctrl+Z brings it back.">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <PathIcon Data="{StaticResource cf_delete}" Width="12" Height="12"/>
-                                                <TextBlock Text="Delete"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </StackPanel>
                                 </StackPanel>
                             </ScrollViewer>
                         </Panel>

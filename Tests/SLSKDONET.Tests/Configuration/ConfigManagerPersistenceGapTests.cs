@@ -57,6 +57,22 @@ public class ConfigManagerPersistenceGapTests
     }
 
     [Fact]
+    public void SaveLoad_RoundTripsTheCueForgeDockHeight()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-dock-height-{Guid.NewGuid():N}.ini");
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            manager.Save(new AppConfig { CueForgeDockHeight = 340 });
+            Assert.Equal(340, manager.Load().CueForgeDockHeight);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
     public void Load_MissingFile_UsesCompiledDefaults()
     {
         var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-persistence-gap-defaults-{Guid.NewGuid():N}.ini");

@@ -20,8 +20,6 @@ public partial class CueForgePage : UserControl
     private IDisposable? _dockSubscription;
     private CueForgeViewModel? _vm;
     private bool _usingTabs;
-    private bool _heightCollapsed;
-    private double _preparationHeight = 272;
     private RowDefinition PreparationSplitterRow => WorkspaceGrid.RowDefinitions[4];
     private RowDefinition PreparationRow => WorkspaceGrid.RowDefinitions[5];
 
@@ -40,9 +38,11 @@ public partial class CueForgePage : UserControl
         LyricLane.ContextRequested += OnLyricContextRequested;
         LayersButton.Click += (_, _) => PreparationButton.Flyout?.Hide();
         PreparationButton.Click += (_, _) => LayersButton.Flyout?.Hide();
+        // The height you drag to is remembered (also across restarts); a short window then shrinks
+        // the dock below it, but never hides it.
         PreparationSplitter.DragCompleted += (_, _) =>
         {
-            if (PreparationRow.Height.Value >= 160) _preparationHeight = PreparationRow.Height.Value;
+            if (_vm != null && PreparationRow.Height.Value > 0) _vm.PreferredDockHeight = PreparationRow.Height.Value;
         };
         // Clicking anywhere that isn't a text field returns keyboard focus to the page, so the
         // shortcuts (Space, A, D, 1–8…) keep working after using a button or the waveform.
@@ -121,24 +121,6 @@ public partial class CueForgePage : UserControl
             ReparentPreparationPanels();
         }
 
-        if (_vm?.HasTrackLoaded != true || WorkspaceGrid.Bounds.Height <= 0)
-        {
-            ApplyDockVisibility();
-            return;
-        }
-
-        switch (CueForgeResponsiveLayout.HeightAction(WorkspaceGrid.Bounds.Height, _heightCollapsed))
-        {
-            case -1 when _vm.IsPreparationDockOpen:
-                if (PreparationRow.Height.Value >= 160) _preparationHeight = PreparationRow.Height.Value;
-                _heightCollapsed = true;
-                _vm.IsPreparationDockOpen = false;
-                break;
-            case 1:
-                _heightCollapsed = false;
-                _vm.IsPreparationDockOpen = true;
-                break;
-        }
         ApplyDockVisibility();
     }
 
@@ -166,16 +148,17 @@ public partial class CueForgePage : UserControl
     private void ApplyDockVisibility()
     {
         bool open = _vm?.IsPreparationDockOpen == true;
-        double height = _preparationHeight;
+        double height = _vm?.PreferredDockHeight ?? CueForgeResponsiveLayout.MinDockHeight;
         if (open && WorkspaceGrid.Bounds.Height > 0)
         {
-            // A manual dock request must not push the panels below the viewport. Preserve at
-            // least the detail waveform's minimum height, then give the remaining space to the dock.
-            double fixedHeight = WorkspaceGrid.RowDefinitions[0].ActualHeight
-                + WorkspaceGrid.RowDefinitions[1].ActualHeight
-                + WorkspaceGrid.RowDefinitions[3].ActualHeight
-                + 182; // 160px waveform + vertical margins + splitter.
-            height = Math.Max(160, Math.Min(_preparationHeight, WorkspaceGrid.Bounds.Height - fixedHeight));
+            // What's left for the waveform and the dock: the dock gets its preferred height when the
+            // waveform keeps a usable minimum, else it shrinks, down to its own minimum.
+            double room = WorkspaceGrid.Bounds.Height
+                - WorkspaceGrid.RowDefinitions[0].ActualHeight
+                - WorkspaceGrid.RowDefinitions[1].ActualHeight
+                - WorkspaceGrid.RowDefinitions[3].ActualHeight
+                - 22; // the waveform's vertical margins + the splitter.
+            height = CueForgeResponsiveLayout.DockHeight(room, height);
         }
         PreparationRow.Height = open ? new GridLength(height) : new GridLength(0);
         PreparationSplitterRow.Height = open ? new GridLength(6) : new GridLength(0);
