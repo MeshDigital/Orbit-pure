@@ -362,6 +362,9 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> FixCorruptCommand   { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> FixMissingCommand   { get; private set; } = null!;
 
+    /// <summary>Replaces every file with glitches at once, after a confirmation that lists them.</summary>
+    public ReactiveCommand<Unit, Unit> FixGlitchesCommand  { get; private set; } = null!;
+
     /// <summary>
     /// Deletes one track already flagged corrupt in the "Incomplete Analysis" list and resets it
     /// to Missing so the download queue re-acquires a clean copy — the same remediation the
@@ -423,7 +426,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
 
     public bool HasScanIssues   => _scanIssues.Count > 0;
     public int  CorruptIssueCount  => _scanIssues.Count(e => e.IsCorrupt);
-    /// <summary>Playable files with a few bad frames. Only replaced one by one, never by a "fix all".</summary>
+    /// <summary>Playable files with a few bad frames. Never part of the corrupt/missing fixes: replaced one by one or with their own "Replace all".</summary>
     public int  GlitchIssueCount   => _scanIssues.Count(e => e.IsWarning);
     public int  MissingIssueCount  => _scanIssues.Count(e => e.IsMissing);
     public bool CanRemediate    => HasScanIssues && !_isRemediating && _remediationService is not null;
@@ -545,6 +548,8 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsCorrupt).ToList()), canRemediate);
         FixMissingCommand = ReactiveCommand.CreateFromTask(
             () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsMissing).ToList()), canRemediate);
+        FixGlitchesCommand = ReactiveCommand.CreateFromTask(
+            () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsWarning).ToList()), canRemediate);
         RedownloadIssueCommand = ReactiveCommand.CreateFromTask<CorruptFileScanEntry>(
             entry => ConfirmAndRemediateAsync(new[] { entry }), canRemediate);
         PlayIssueCommand = ReactiveCommand.Create<CorruptFileScanEntry>(PlayIssue);

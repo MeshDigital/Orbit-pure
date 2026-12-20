@@ -101,11 +101,13 @@ public partial class AnalysisPageViewModel
     private async Task ConfirmAndRemediateAsync(IReadOnlyList<CorruptFileScanEntry> fatalIssues)
     {
         if (fatalIssues.Count == 0) return;
-        var damagedCount = fatalIssues.Count(e => !e.IsMissing);
+        var damagedCount = fatalIssues.Count(e => e.IsCorrupt);
+        var glitchCount = fatalIssues.Count(e => e.IsWarning);
         var missingCount = fatalIssues.Count(e => e.IsMissing);
         var items = fatalIssues.Select(e => $"{e.StatusBadge} — {e.FilePath}").ToList();
         var message =
             (damagedCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(damagedCount, "damaged file", "damaged files")} will be moved to the Recycle Bin and downloaded again. " : string.Empty) +
+            (glitchCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(glitchCount, "file with glitches", "files with glitches")} will be moved to the Recycle Bin and downloaded again. They play now; until a new copy arrives they don't. " : string.Empty) +
             (missingCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(missingCount, "missing file", "missing files")} will be downloaded again. " : string.Empty) +
             "Until a new copy arrives these tracks are not in your library, and their analysis starts over.";
 

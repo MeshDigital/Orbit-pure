@@ -288,7 +288,7 @@
                                                                     <Button Grid.Column="5" Classes="icon small" Margin="4,0,0,0"
                                                                             Command="{ReflectionBinding $parent[UserControl].DataContext.RedownloadIssueCommand}"
                                                                             CommandParameter="{Binding}"
-                                                                            ToolTip.Tip="Download this track again. Asks first.">
+                                                                            ToolTip.Tip="Remove and download again: moves this file to the Recycle Bin and downloads a new copy. Asks first.">
                                                                         <PathIcon Data="{StaticResource icon_download}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
                                                                     </Button>
                                                                 </Grid>
@@ -558,7 +558,11 @@
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
                                 <Button Classes="secondary small" Content="Review" Command="{Binding ShowTabCommand}"
                                         CommandParameter="{x:Static vm:AnalysisTab.Insights}"
-                                        ToolTip.Tip="See the files in Insights, where each row can play, keep or download it again"/>
+                                        ToolTip.Tip="See the files in Insights, where each row can play, keep or remove and download it again"/>
+                                <Button Classes="danger small" Command="{Binding FixGlitchesCommand}" IsEnabled="{Binding CanRemediate}"
+                                        ToolTip.Tip="Move every file with glitches to the Recycle Bin and download it again. Asks first, listing the files.">
+                                    <TextBlock Text="{Binding GlitchIssueCount, StringFormat='Replace all ({0})'}"/>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>
