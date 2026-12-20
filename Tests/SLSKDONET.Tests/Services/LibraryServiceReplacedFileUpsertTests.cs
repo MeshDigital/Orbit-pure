@@ -31,6 +31,7 @@ public class LibraryServiceReplacedFileUpsertTests
             {
                 UniqueHash = hash, Artist = "Bicep", Title = "Glue", FilePath = @"C:\music\old.mp3",
                 Rating = 5, IsLiked = true, ColorTag = "#FF0000", PlayCount = 12, ManualEnergy = 8,
+                Comments = "peak time", Label = "Ninja Tune",
                 AvailabilityState = TrackAvailabilityState.Ghost, AnalysisStatus = AnalysisStatus.None,
             });
             await db.SaveChangesAsync();
@@ -48,6 +49,8 @@ public class LibraryServiceReplacedFileUpsertTests
             Assert.Equal(@"C:\music\new.flac", row.FilePath);
             Assert.Equal(TrackAvailabilityState.LocalUnanalyzed, row.AvailabilityState);
             Assert.Equal((5, true, "#FF0000", 12, (int?)8), (row.Rating, row.IsLiked, row.ColorTag, row.PlayCount, row.ManualEnergy));
+            // The download has no comment or label of its own: that must not wipe the ones already there.
+            Assert.Equal(("peak time", "Ninja Tune"), (row.Comments, row.Label));
         }
         finally
         {
