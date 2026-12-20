@@ -1222,7 +1222,7 @@
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                                         <StackPanel Classes="label">
                                             <TextBlock Classes="body" Text="Allow double-drop overlap in Auto-Mix"/>
-                                            <TextBlock Classes="caption" Text="Off (default): the outgoing track finishes cleanly on the incoming track's first drop so drops never clash. On: classic DJ double-drop overlapping 8–16 bars past the drop."/>
+                                            <TextBlock Classes="caption" Text="Off (default): the outgoing track finishes cleanly on the incoming track's first drop so drops never clash. On: classic DJ double-drop overlapping 8–16 bars past the drop. Also available beside the Mix toggle in a track list."/>
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoMixAllowDoubleDrop, Mode=TwoWay}"/>
                                     </Grid>

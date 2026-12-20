@@ -282,6 +282,11 @@
                             <TextBlock Text="Mix" IsVisible="{Binding !IsToolbarNarrow}"/>
                         </StackPanel>
                     </ToggleButton>
+                    <ToggleButton Classes="chip" IsChecked="{Binding AllowDoubleDropInMix, Mode=TwoWay}"
+                                  IsVisible="{Binding IsMixModeEnabled}"
+                                  ToolTip.Tip="Optional: let Auto-Mix continue both tracks past the first drop (Drop Sync / Rolling double-drop overlap). Off keeps the normal clean handover.">
+                        <TextBlock Text="Double drop"/>
+                    </ToggleButton>
                     <Button Classes="icon small" ToolTip.Tip="Choose columns">
                         <PathIcon Data="{StaticResource icon_columns}" Width="16" Height="16"/>
                         <Button.Flyout>

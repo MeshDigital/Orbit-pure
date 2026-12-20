@@ -39,6 +39,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     private readonly ArtworkCacheService _artworkCache;
     private readonly IEventBus _eventBus;
     private readonly AppConfig _config;
+    private readonly ConfigManager? _configManager;
     private readonly IBulkOperationCoordinator _bulkCoordinator;
     private readonly INotificationService? _notificationService;
     private readonly ILibraryPreviewPlayer _previewPlayer;
@@ -1176,7 +1177,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         INotificationService? notificationService = null,
         SLSKDONET.Services.Library.ILibraryTrackListViewStateStore? viewStateStore = null,
         SLSKDONET.Services.Library.LibraryGenreIndex? genreIndex = null,
-        SLSKDONET.Services.AudioAnalysis.IQuickVocalScanService? quickVocalScan = null)
+        SLSKDONET.Services.AudioAnalysis.IQuickVocalScanService? quickVocalScan = null,
+        ConfigManager? configManager = null)
     {
         _logger = logger;
         _libraryService = libraryService;
@@ -1184,6 +1186,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         _artworkCache = artworkCache;
         _eventBus = eventBus;
         _config = config;
+        _configManager = configManager;
         _bulkCoordinator = bulkCoordinator;
         _previewPlayer = previewPlayer;
         _transitionRepository = transitionRepository;
@@ -1864,6 +1867,25 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                 RefreshFilteredTracks();
                 _ = UpdateMixTransitionBadgesAsync();
             }
+        }
+    }
+
+    /// <summary>
+    /// Explicit opt-in shown beside the Mix toggle. Off by default; when on, Auto-Mix may plan
+    /// classic double-drop overlaps (Drop Sync / Rolling) instead of ending on the first drop.
+    /// Backed by the same setting as Settings → Playback so there is one persisted choice.
+    /// </summary>
+    public bool AllowDoubleDropInMix
+    {
+        get => _config.AutoMixAllowDoubleDrop;
+        set
+        {
+            if (_config.AutoMixAllowDoubleDrop == value) return;
+            _config.AutoMixAllowDoubleDrop = value;
+            this.RaisePropertyChanged();
+            _configManager?.Save(_config);
+            if (IsMixModeEnabled) _ = UpdateMixTransitionBadgesAsync();
+            _mainViewModel?.PlayerViewModel.ReplanMixForChangedOptions();
         }
     }
 
