@@ -1,5 +1,6 @@
 using System;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using ReactiveUI;
 using SLSKDONET.ViewModels;
 
@@ -52,19 +53,37 @@ public sealed class NowPlayingClock
     /// <summary>Sampling interval: about 30 updates a second, smooth enough for a playhead line.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(33);
 
-    private readonly Lazy<IObservable<NowPlayingSample>> _samples;
+    // A subject, not a lazy lookup of PlayerViewModel: the player depends on views that read this
+    // clock, so resolving the player from inside Samples closes a DI cycle. The player attaches its
+    // own observable once it exists (see PlayerViewModel's constructor). Replay(1) semantics keep a
+    // newly attached waveform showing the current position even before the next update arrives.
+    private readonly BehaviorSubject<NowPlayingSample> _samples = new(NowPlayingSample.Nothing);
+    private IDisposable? _source;
 
-    /// <param name="source">The player's samples. It is resolved on first use, because the player is
-    /// built after some of the views that read this clock.</param>
-    public NowPlayingClock(Func<IObservable<NowPlayingSample>> source)
+    /// <summary>The app's clock. It receives samples when the player calls <see cref="Attach"/>.</summary>
+    public NowPlayingClock()
     {
-        _samples = new Lazy<IObservable<NowPlayingSample>>(() =>
-            source().DistinctUntilChanged().Replay(1).RefCount());
+    }
+
+    /// <summary>A clock fed directly by <paramref name="source"/> (tests, or a self-contained player).</summary>
+    public NowPlayingClock(IObservable<NowPlayingSample> source)
+    {
+        Attach(source);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="source"/> the clock's input, replacing any previous one. The player calls
+    /// this from its constructor: before that, the clock holds <see cref="NowPlayingSample.Nothing"/>.
+    /// </summary>
+    public void Attach(IObservable<NowPlayingSample> source)
+    {
+        _source?.Dispose();
+        _source = source.DistinctUntilChanged().Sample(Interval).Subscribe(_samples);
     }
 
     /// <summary>The player's position, then every change, sampled at <see cref="Interval"/>. Not on the UI
     /// thread: observe on it before touching a control.</summary>
-    public IObservable<NowPlayingSample> Samples => _samples.Value;
+    public IObservable<NowPlayingSample> Samples => _samples;
 
     /// <summary>Samples from the app's <see cref="PlayerViewModel"/>.</summary>
     public static IObservable<NowPlayingSample> FromPlayer(PlayerViewModel player) =>

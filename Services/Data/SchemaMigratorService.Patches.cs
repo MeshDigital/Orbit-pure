@@ -2760,7 +2760,12 @@ public partial class SchemaMigratorService
                         ""LoopBars""             INTEGER NULL,
                         ""LoopRepeats""          INTEGER NULL,
                         ""Origin""               INTEGER NOT NULL DEFAULT 0,
-                        ""UpdatedAtUtc""         TEXT NOT NULL
+                        ""UpdatedAtUtc""         TEXT NOT NULL,
+                        ""DjFaderIncomingStartGain""  REAL NULL,
+                        ""DjFaderRiseStart""          REAL NULL,
+                        ""DjFaderRiseEnd""            REAL NULL,
+                        ""DjFaderBassSwap""           REAL NULL,
+                        ""DjFaderOutgoingFadeStart""  REAL NULL
                     );
                     CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Transitions_ScopePair""
                         ON ""Transitions"" (""ScopeKind"", ""ScopeId"", ""OutgoingItemId"", ""IncomingItemId"");
@@ -2769,6 +2774,42 @@ public partial class SchemaMigratorService
                     CREATE INDEX IF NOT EXISTS ""IX_Transitions_ScopeId""
                         ON ""Transitions"" (""ScopeId"");";
                 await command.ExecuteNonQueryAsync();
+            }
+
+            // Per-pair overrides of the cue-timed fader shape's points (the overlay's draggable
+            // bass-swap / B-full-level / A-fade-start handles). Null = the preset's own point.
+            if (TableExists("Transitions"))
+            {
+                if (!ColumnExists("Transitions", "DjFaderIncomingStartGain"))
+                {
+                    _logger.LogInformation("Patching Schema: Adding DjFaderIncomingStartGain to Transitions...");
+                    command.CommandText = @"ALTER TABLE ""Transitions"" ADD COLUMN ""DjFaderIncomingStartGain"" REAL NULL;";
+                    await command.ExecuteNonQueryAsync();
+                }
+                if (!ColumnExists("Transitions", "DjFaderRiseStart"))
+                {
+                    _logger.LogInformation("Patching Schema: Adding DjFaderRiseStart to Transitions...");
+                    command.CommandText = @"ALTER TABLE ""Transitions"" ADD COLUMN ""DjFaderRiseStart"" REAL NULL;";
+                    await command.ExecuteNonQueryAsync();
+                }
+                if (!ColumnExists("Transitions", "DjFaderRiseEnd"))
+                {
+                    _logger.LogInformation("Patching Schema: Adding DjFaderRiseEnd to Transitions...");
+                    command.CommandText = @"ALTER TABLE ""Transitions"" ADD COLUMN ""DjFaderRiseEnd"" REAL NULL;";
+                    await command.ExecuteNonQueryAsync();
+                }
+                if (!ColumnExists("Transitions", "DjFaderBassSwap"))
+                {
+                    _logger.LogInformation("Patching Schema: Adding DjFaderBassSwap to Transitions...");
+                    command.CommandText = @"ALTER TABLE ""Transitions"" ADD COLUMN ""DjFaderBassSwap"" REAL NULL;";
+                    await command.ExecuteNonQueryAsync();
+                }
+                if (!ColumnExists("Transitions", "DjFaderOutgoingFadeStart"))
+                {
+                    _logger.LogInformation("Patching Schema: Adding DjFaderOutgoingFadeStart to Transitions...");
+                    command.CommandText = @"ALTER TABLE ""Transitions"" ADD COLUMN ""DjFaderOutgoingFadeStart"" REAL NULL;";
+                    await command.ExecuteNonQueryAsync();
+                }
             }
 
             // Backfill legacy tables whenever Transitions was just created OR is still empty (handles

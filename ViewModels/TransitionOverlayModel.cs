@@ -1,11 +1,26 @@
 using System;
 using System.Collections.Generic;
 using SLSKDONET.Engine.Transitions;
+using SLSKDONET.Models.Timeline;
 
 namespace SLSKDONET.ViewModels;
 
 /// <summary>A labelled point on the overlay timeline (EQ swap, bass swap).</summary>
 public readonly record struct OverlayMarker(double Seconds, string Label);
+
+/// <summary>A point of the cue-timed fader shape the DJ can drag on the overlay.</summary>
+public enum OverlayFaderPoint
+{
+    /// <summary>Where B's rise reaches full level (RiseEnd).</summary>
+    IncomingFullLevel,
+    /// <summary>Where the bass moves from A to B.</summary>
+    BassSwap,
+    /// <summary>Where A starts fading out (OutgoingFadeStart).</summary>
+    OutgoingFadeStart,
+}
+
+/// <summary>A finished fader-handle drag: the point and its new share of the blend window (0–1, bar-snapped).</summary>
+public readonly record struct OverlayFaderDrag(OverlayFaderPoint Point, double Share);
 
 /// <summary>
 /// The transition editor's overlay view as numbers: one shared timeline (seconds at the project
@@ -38,6 +53,9 @@ public sealed record TransitionOverlayModel
     public IReadOnlyList<float> OutgoingGain { get; init; } = Array.Empty<float>();
     public IReadOnlyList<float> IncomingGain { get; init; } = Array.Empty<float>();
     public IReadOnlyList<OverlayMarker> Markers { get; init; } = Array.Empty<OverlayMarker>();
+    /// <summary>The cue-timed fader shape currently drawn, whose points are the drag handles; null for
+    /// techniques that use the engine's own curves (crossfade, echo-out, …).</summary>
+    public DjFaderShape? FaderShape { get; init; }
     /// <summary>B's cue/phrase markers (B's own seconds) for magnetic snap during drag (issue #241).</summary>
     public IReadOnlyList<SnapCandidate> IncomingSnapCandidates { get; init; } = Array.Empty<SnapCandidate>();
 
@@ -105,6 +123,13 @@ public sealed record TransitionOverlayModel
     /// (0 for the current one): the ghost position while dragging.</summary>
     public double DrawOffsetFor(double targetTrigger) => (TargetTrigger - targetTrigger) / IncomingRate;
 
+    /// <summary>Snaps a share of the blend window (0–1) to the nearest bar line (0 = mix-out).</summary>
+    public double SnapFaderShare(double share)
+    {
+        int bars = Math.Max(1, WindowBars);
+        return Math.Clamp(Math.Round(Math.Clamp(share, 0, 1) * bars, MidpointRounding.AwayFromZero), 0, bars) / bars;
+    }
+
     /// <summary>
     /// Magnetic snap of B's drag: cue/phrase markers first, then bar, then beat. Alt disables
     /// snapping for fine adjustment (issue #241).
@@ -136,7 +161,8 @@ public sealed record TransitionOverlayModel
         double outgoingBpm, double incomingBpm, double sourceTrigger, double targetTrigger, double windowSeconds,
         double contextSeconds, double outgoingDuration, double incomingDuration, double incomingDownbeat,
         IReadOnlyList<float>? outgoingGain, IReadOnlyList<float>? incomingGain, IReadOnlyList<OverlayMarker>? markers,
-        double? incomingPlaybackRate = null, IReadOnlyList<SnapCandidate>? incomingSnapCandidates = null)
+        double? incomingPlaybackRate = null, IReadOnlyList<SnapCandidate>? incomingSnapCandidates = null,
+        DjFaderShape? faderShape = null)
     {
         double project = outgoingBpm > 0 ? outgoingBpm : 128.0;
         return new TransitionOverlayModel
@@ -157,6 +183,7 @@ public sealed record TransitionOverlayModel
             IncomingGain = incomingGain ?? Array.Empty<float>(),
             Markers = markers ?? Array.Empty<OverlayMarker>(),
             IncomingSnapCandidates = incomingSnapCandidates ?? Array.Empty<SnapCandidate>(),
+            FaderShape = faderShape,
         };
     }
 }

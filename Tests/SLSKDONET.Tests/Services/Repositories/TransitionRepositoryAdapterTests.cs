@@ -101,4 +101,58 @@ public sealed class TransitionRepositoryAdapterTests
         Assert.Null(orphanRow.OutgoingTrackHash);
         Assert.False(orphanRow.UseAsPairDefault);
     }
+
+    /// <summary>The points dragged on the transition overlay survive a save/load round trip, and
+    /// clearing a point (null) really removes the override from the row.</summary>
+    [Fact]
+    public async Task Upsert_RoundTripsThePerPairFaderShapeOverrides()
+    {
+        using var scope = new FreshDatabaseScope();
+        var migrator = new SchemaMigratorService(NullLogger<SchemaMigratorService>.Instance);
+        await migrator.InitializeDatabaseAsync();
+
+        var playlistId = Guid.NewGuid();
+        var outgoing = new PlaylistTrackEntity { Id = Guid.NewGuid(), PlaylistId = playlistId, Artist = "A", Title = "One", TrackUniqueHash = "hash-a", ResolvedFilePath = "" };
+        var incoming = new PlaylistTrackEntity { Id = Guid.NewGuid(), PlaylistId = playlistId, Artist = "B", Title = "Two", TrackUniqueHash = "hash-b", ResolvedFilePath = "" };
+        await using (var seed = new AppDbContext())
+        {
+            seed.Projects.Add(new PlaylistJobEntity { Id = playlistId, SourceTitle = "Club", SourceType = "Local" });
+            seed.PlaylistTracks.AddRange(outgoing, incoming);
+            await seed.SaveChangesAsync();
+        }
+
+        var repo = new TransitionRepository(NullLogger<TransitionRepository>.Instance);
+        await repo.UpsertTransitionAsync(new PlaylistTrackTransition
+        {
+            PlaylistId = playlistId,
+            OutgoingPlaylistTrackId = outgoing.Id,
+            IncomingPlaylistTrackId = incoming.Id,
+            PresetName = "Drop Handover",
+            Type = TransitionType.EqSwap,
+            DjFaderIncomingStartGain = 0.6f,
+            DjFaderRiseStart = 0.25,
+            DjFaderRiseEnd = 0.875,
+            DjFaderBassSwap = 0.5,
+            DjFaderOutgoingFadeStart = 0.625,
+        });
+
+        var loaded = await repo.GetTransitionAsync(outgoing.Id, incoming.Id);
+        Assert.NotNull(loaded);
+        Assert.Equal(0.6f, loaded!.DjFaderIncomingStartGain);
+        Assert.Equal(0.25, loaded.DjFaderRiseStart);
+        Assert.Equal(0.875, loaded.DjFaderRiseEnd);
+        Assert.Equal(0.5, loaded.DjFaderBassSwap);
+        Assert.Equal(0.625, loaded.DjFaderOutgoingFadeStart);
+        Assert.True(loaded.HasDjFaderOverrides);
+
+        // A second save with cleared points writes the nulls back.
+        loaded.DjFaderBassSwap = null;
+        loaded.DjFaderRiseEnd = null;
+        await repo.UpsertTransitionAsync(loaded);
+        var cleared = await repo.GetTransitionAsync(outgoing.Id, incoming.Id);
+        Assert.NotNull(cleared);
+        Assert.Null(cleared!.DjFaderBassSwap);
+        Assert.Null(cleared.DjFaderRiseEnd);
+        Assert.Equal(0.625, cleared.DjFaderOutgoingFadeStart);
+    }
 }

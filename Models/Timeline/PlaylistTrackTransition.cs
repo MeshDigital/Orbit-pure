@@ -31,6 +31,20 @@ public class PlaylistTrackTransition
     public int? LoopBars { get; set; }
     public int? LoopRepeats { get; set; }
 
+    // Per-pair overrides of the cue-timed fader shape's points (shares of the window, 0–1).
+    // Null = the point stays at the preset's own value; changing the technique or bar length
+    // clears all five (see MixTransitionViewModel.ClearFaderShapeOverrides).
+    public float? DjFaderIncomingStartGain { get; set; }
+    public double? DjFaderRiseStart { get; set; }
+    public double? DjFaderRiseEnd { get; set; }
+    public double? DjFaderBassSwap { get; set; }
+    public double? DjFaderOutgoingFadeStart { get; set; }
+
+    /// <summary>True when any fader-shape point has been moved by hand for this pair.</summary>
+    public bool HasDjFaderOverrides =>
+        DjFaderIncomingStartGain.HasValue || DjFaderRiseStart.HasValue || DjFaderRiseEnd.HasValue ||
+        DjFaderBassSwap.HasValue || DjFaderOutgoingFadeStart.HasValue;
+
     /// <summary>Seconds into the outgoing track where the mix-out begins — see
     /// <see cref="SLSKDONET.Engine.Transitions.TransitionEngine.OptimizeTransition"/>.</summary>
     public double? SourceTriggerSeconds { get; set; }
@@ -79,6 +93,18 @@ public class PlaylistTrackTransition
         if (!EqSwapMid.HasValue && PresetName is "Relaxed") model.EqSwapMid = true;
         model.EqHardLowSwapPoint = SLSKDONET.Services.Timeline.TransitionPresetLibrary.HardLowSwapPointFor(PresetName, model.DurationBeats / 4.0);
         model.EqDjShape = DjFaderShape.ForPreset(PresetName, model.EqHardLowSwapPoint);
+        // The per-pair points the DJ dragged on the overlay win over the preset's defaults.
+        if (model.EqDjShape is { } presetShape)
+        {
+            model.EqDjShape = (HasDjFaderOverrides
+                ? new DjFaderShape(
+                    DjFaderIncomingStartGain ?? presetShape.IncomingStartGain,
+                    DjFaderRiseStart ?? presetShape.RiseStart,
+                    DjFaderRiseEnd ?? presetShape.RiseEnd,
+                    DjFaderBassSwap ?? presetShape.BassSwap,
+                    DjFaderOutgoingFadeStart ?? presetShape.OutgoingFadeStart)
+                : presetShape).Normalised();
+        }
 
         return model;
     }

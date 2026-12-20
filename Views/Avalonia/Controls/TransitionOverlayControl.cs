@@ -23,8 +23,12 @@ namespace SLSKDONET.Views.Avalonia.Controls;
 /// draws cached geometries, cached pens/brushes and cached labels — no allocations. Control.Render
 /// runs on the UI thread, so reading styled properties here is safe.
 /// </summary>
-public sealed class TransitionOverlayControl : Control
+public sealed class TransitionOverlayControl : Control, global::Avalonia.Rendering.ICustomHitTest
 {
+    /// <summary>The whole overlay is interactive — shift-B from anywhere, and the handles where they
+    /// are drawn. Without this Avalonia hit-tests the stroked curves themselves and misses the gaps.</summary>
+    public bool HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
+
     public static readonly StyledProperty<TransitionOverlayModel?> ModelProperty =
         AvaloniaProperty.Register<TransitionOverlayControl, TransitionOverlayModel?>(nameof(Model));
     public static readonly StyledProperty<WaveformAnalysisData?> OutgoingWaveformProperty =
@@ -35,6 +39,9 @@ public sealed class TransitionOverlayControl : Control
         AvaloniaProperty.Register<TransitionOverlayControl, double?>(nameof(PlayheadSeconds));
     public static readonly StyledProperty<System.Windows.Input.ICommand?> ShiftIncomingCommandProperty =
         AvaloniaProperty.Register<TransitionOverlayControl, System.Windows.Input.ICommand?>(nameof(ShiftIncomingCommand));
+    /// <summary>Receives an <see cref="OverlayFaderDrag"/> when a fader-shape handle is dropped on a bar line.</summary>
+    public static readonly StyledProperty<System.Windows.Input.ICommand?> SetFaderPointCommandProperty =
+        AvaloniaProperty.Register<TransitionOverlayControl, System.Windows.Input.ICommand?>(nameof(SetFaderPointCommand));
 
     public static readonly StyledProperty<IBrush?> OutgoingFillProperty =
         AvaloniaProperty.Register<TransitionOverlayControl, IBrush?>(nameof(OutgoingFill));
@@ -60,6 +67,7 @@ public sealed class TransitionOverlayControl : Control
     public WaveformAnalysisData? IncomingWaveform { get => GetValue(IncomingWaveformProperty); set => SetValue(IncomingWaveformProperty, value); }
     public double? PlayheadSeconds { get => GetValue(PlayheadSecondsProperty); set => SetValue(PlayheadSecondsProperty, value); }
     public System.Windows.Input.ICommand? ShiftIncomingCommand { get => GetValue(ShiftIncomingCommandProperty); set => SetValue(ShiftIncomingCommandProperty, value); }
+    public System.Windows.Input.ICommand? SetFaderPointCommand { get => GetValue(SetFaderPointCommandProperty); set => SetValue(SetFaderPointCommandProperty, value); }
     public IBrush? OutgoingFill { get => GetValue(OutgoingFillProperty); set => SetValue(OutgoingFillProperty, value); }
     public IBrush? IncomingFill { get => GetValue(IncomingFillProperty); set => SetValue(IncomingFillProperty, value); }
     public IBrush? OutgoingCurveBrush { get => GetValue(OutgoingCurveBrushProperty); set => SetValue(OutgoingCurveBrushProperty, value); }
@@ -80,6 +88,7 @@ public sealed class TransitionOverlayControl : Control
 
     // Cached pens and labels (rebuilt when a brush changes).
     private IPen? _gridPen, _barPen, _edgePen, _markerPen, _playheadPen, _outCurvePen, _inCurvePen;
+    private IPen? _inStemPen, _outStemPen, _faderOutlinePen;
     private bool _pensDirty = true;
     private readonly Dictionary<int, FormattedText> _barLabels = new();
     private readonly Dictionary<string, FormattedText> _textLabels = new();
@@ -93,9 +102,25 @@ public sealed class TransitionOverlayControl : Control
     private SnapKind _ghostSnapKind;
     private string? _ghostSnapLabel;
 
+    // Drag state (one of the fader-shape handles).
+    private OverlayFaderPoint? _faderPressed;
+    private bool _faderDragging;
+    private double _faderPressX, _faderGhostShare;
+
+    static readonly OverlayFaderPoint[] FaderPoints =
+    {
+        OverlayFaderPoint.IncomingFullLevel,
+        OverlayFaderPoint.BassSwap,
+        OverlayFaderPoint.OutgoingFadeStart,
+    };
+
+    private const double FaderHandleRadius = 4.5;
+    private const double IncomingFullLaneOffset = 9;   // y below the ruler
+    private const double OutgoingFadeLaneOffset = 21;  // y below the ruler
+
     static TransitionOverlayControl()
     {
-        AffectsRender<TransitionOverlayControl>(PlayheadSecondsProperty);
+        AffectsRender<TransitionOverlayControl>(PlayheadSecondsProperty, SetFaderPointCommandProperty);
         FocusableProperty.OverrideDefaultValue<TransitionOverlayControl>(false);
     }
 
@@ -186,6 +211,20 @@ public sealed class TransitionOverlayControl : Control
             }
         }
 
+        // Drag handles of the cue-timed fader shape (only when dragging them can change something).
+        if (model.FaderShape is not null && SetFaderPointCommand != null)
+        {
+            DrawFaderHandles(ctx, model, w, h);
+
+            if (_faderPressed is { } draggedHandle && _faderDragging)
+            {
+                var ghostCenter = FaderHandleAt(draggedHandle, _faderGhostShare, model, w, h);
+                DrawFaderGlyph(ctx, draggedHandle, ghostCenter, ghost: true);
+                if (GhostFaderText(model, draggedHandle) is { } faderGhost)
+                    ctx.DrawText(faderGhost, new Point(Math.Clamp(ghostCenter.X + 8, 0, Math.Max(0, w - faderGhost.Width)), top + 2));
+            }
+        }
+
         // Ghost readout while dragging: where B would come in.
         var ghostText = _ghostSnapLabel is { } snapLabel && _ghostSnapKind != SnapKind.None
             ? $"B in {FormatTime(_ghostTarget)} · {snapLabel}"
@@ -221,6 +260,111 @@ public sealed class TransitionOverlayControl : Control
         }
     }
 
+    // ── Fader-shape handles ──────────────────────────────────────────────────────────────
+
+    /// <summary>Where <paramref name="point"/>'s handle is drawn, and what the pointer hits. Each
+    /// handle owns a lane: the three coincide on a double drop (one bar, three points), and must
+    /// stay separately grabbable there. Null when the current technique has no fader shape.</summary>
+    public static Point? FaderHandleCenter(TransitionOverlayModel model, OverlayFaderPoint point, double width, double height)
+    {
+        if (model.FaderShape is not { } shape) return null;
+        double share = point switch
+        {
+            OverlayFaderPoint.IncomingFullLevel => shape.RiseEnd,
+            OverlayFaderPoint.BassSwap => shape.BassSwap,
+            _ => shape.OutgoingFadeStart,
+        };
+        return FaderHandleAt(point, share, model, width, height);
+    }
+
+    private static Point FaderHandleAt(OverlayFaderPoint point, double share, TransitionOverlayModel model, double width, double height)
+    {
+        double x = TimeToX(share * model.WindowSeconds, model, width);
+        double y = point switch
+        {
+            OverlayFaderPoint.IncomingFullLevel => RulerHeight + IncomingFullLaneOffset,
+            OverlayFaderPoint.OutgoingFadeStart => RulerHeight + OutgoingFadeLaneOffset,
+            _ => RulerHeight + (height - RulerHeight) / 2,
+        };
+        return new Point(x, y);
+    }
+
+    private static double FaderShareOf(TransitionOverlayModel model, OverlayFaderPoint point) =>
+        model.FaderShape is not { } shape ? 0 : point switch
+        {
+            OverlayFaderPoint.IncomingFullLevel => shape.RiseEnd,
+            OverlayFaderPoint.BassSwap => shape.BassSwap,
+            _ => shape.OutgoingFadeStart,
+        };
+
+    private static string FaderPointLabel(OverlayFaderPoint point) => point switch
+    {
+        OverlayFaderPoint.IncomingFullLevel => "B full level",
+        OverlayFaderPoint.BassSwap => "Bass swap",
+        _ => "A fade start",
+    };
+
+    private static OverlayFaderPoint? HitTestFaderHandle(TransitionOverlayModel model, Point position, Size size)
+    {
+        if (model.FaderShape is null) return null;
+        OverlayFaderPoint? found = null;
+        double best = double.MaxValue;
+        foreach (var point in FaderPoints)
+        {
+            if (FaderHandleCenter(model, point, size.Width, size.Height) is not { } center) continue;
+            double dx = Math.Abs(position.X - center.X);
+            double dy = Math.Abs(position.Y - center.Y);
+            if (dx > 10 || dy > 10) continue;
+            double distance = dx + dy;
+            if (distance < best) { best = distance; found = point; }
+        }
+        return found;
+    }
+
+    /// <summary>Draws the three handles at their current points, with a thin stem to the curve
+    /// point each one controls. Stroke choices are cached in <see cref="BuildPens"/>.</summary>
+    private void DrawFaderHandles(DrawingContext ctx, TransitionOverlayModel model, double w, double h)
+    {
+        if (model.FaderShape is null) return;
+        if (FaderHandleCenter(model, OverlayFaderPoint.IncomingFullLevel, w, h) is { } full)
+        {
+            if (_inStemPen != null) ctx.DrawLine(_inStemPen, new Point(full.X, RulerHeight), full);
+            DrawFaderGlyph(ctx, OverlayFaderPoint.IncomingFullLevel, full, ghost: false);
+        }
+        if (FaderHandleCenter(model, OverlayFaderPoint.OutgoingFadeStart, w, h) is { } fade)
+        {
+            if (_outStemPen != null) ctx.DrawLine(_outStemPen, new Point(fade.X, RulerHeight), fade);
+            DrawFaderGlyph(ctx, OverlayFaderPoint.OutgoingFadeStart, fade, ghost: false);
+        }
+        if (FaderHandleCenter(model, OverlayFaderPoint.BassSwap, w, h) is { } bass)
+            DrawFaderGlyph(ctx, OverlayFaderPoint.BassSwap, bass, ghost: false);
+    }
+
+    private void DrawFaderGlyph(DrawingContext ctx, OverlayFaderPoint point, Point center, bool ghost)
+    {
+        IBrush? fill = point switch
+        {
+            OverlayFaderPoint.IncomingFullLevel => IncomingCurveBrush,
+            OverlayFaderPoint.OutgoingFadeStart => OutgoingCurveBrush,
+            _ => MarkerBrush,
+        };
+        if (fill is null) return;
+        var outline = ghost ? _playheadPen : _faderOutlinePen;
+        if (point == OverlayFaderPoint.IncomingFullLevel)
+            ctx.DrawEllipse(fill, outline, center, FaderHandleRadius, FaderHandleRadius);
+        else if (point == OverlayFaderPoint.OutgoingFadeStart)
+            ctx.DrawRectangle(fill, outline, new Rect(center.X - 4, center.Y - 4, 8, 8), 1.5, 1.5);
+        else
+            ctx.DrawRectangle(fill, outline, new Rect(center.X - 5, center.Y - 3, 10, 6), 2, 2);
+    }
+
+    private FormattedText? GhostFaderText(TransitionOverlayModel model, OverlayFaderPoint point)
+    {
+        int bars = Math.Max(1, model.WindowBars);
+        int bar = (int)Math.Round(_faderGhostShare * bars, MidpointRounding.AwayFromZero) + 1;
+        return Label($"{FaderPointLabel(point)} · bar {bar}");
+    }
+
     private void BuildPens()
     {
         _pensDirty = false;
@@ -231,6 +375,9 @@ public sealed class TransitionOverlayControl : Control
         _playheadPen = PlayheadBrush != null ? new Pen(PlayheadBrush, 1.5).ToImmutable() : null;
         _outCurvePen = OutgoingCurveBrush != null ? new Pen(OutgoingCurveBrush, 1.5).ToImmutable() : null;
         _inCurvePen = IncomingCurveBrush != null ? new Pen(IncomingCurveBrush, 1.5).ToImmutable() : null;
+        _inStemPen = IncomingCurveBrush != null ? new Pen(IncomingCurveBrush, 1, dashStyle: new DashStyle(new double[] { 2, 2 }, 0)).ToImmutable() : null;
+        _outStemPen = OutgoingCurveBrush != null ? new Pen(OutgoingCurveBrush, 1, dashStyle: new DashStyle(new double[] { 2, 2 }, 0)).ToImmutable() : null;
+        _faderOutlinePen = LabelBrush != null ? new Pen(LabelBrush, 1).ToImmutable() : null;
     }
 
     private FormattedText? BarLabel(int bar)
@@ -342,15 +489,29 @@ public sealed class TransitionOverlayControl : Control
         return geo;
     }
 
-    // ── Drag B ───────────────────────────────────────────────────────────────────────────
+    // ── Drag B and the fader-shape handles ───────────────────────────────────────────────
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (Model == null || ShiftIncomingCommand == null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (Model is not { } model || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+
+        var position = e.GetPosition(this);
+        if (SetFaderPointCommand != null && HitTestFaderHandle(model, position, Bounds.Size) is { } handle)
+        {
+            _faderPressed = handle;
+            _faderDragging = false;
+            _faderPressX = position.X;
+            _faderGhostShare = FaderShareOf(model, handle);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        if (ShiftIncomingCommand == null) return;
         _pressed = true;
         _dragging = false;
-        _pressX = e.GetPosition(this).X;
+        _pressX = position.X;
         _dragOffsetSeconds = 0;
         e.Pointer.Capture(this);
         e.Handled = true;
@@ -359,7 +520,27 @@ public sealed class TransitionOverlayControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_pressed || Model is not { } model || Bounds.Width <= 0) return;
+        if (Model is not { } model || Bounds.Width <= 0) return;
+
+        if (_faderPressed is { } handle)
+        {
+            if (model.WindowSeconds <= 0) return;
+            double handleX = e.GetPosition(this).X;
+            if (!_faderDragging && Math.Abs(handleX - _faderPressX) < MarkerGesture<object>.DragThresholdPixels) return;
+            _faderDragging = true;
+            // The handles snap to the blend window's bar lines (the same bars the grid draws).
+            double share = XToTime(handleX, model, Bounds.Width) / model.WindowSeconds;
+            double snapped = model.SnapFaderShare(share);
+            if (Math.Abs(snapped - _faderGhostShare) > 1e-9)
+            {
+                _faderGhostShare = snapped;
+                InvalidateVisual();
+            }
+            e.Handled = true;
+            return;
+        }
+
+        if (!_pressed) return;
         double x = e.GetPosition(this).X;
         if (!_dragging && Math.Abs(x - _pressX) < MarkerGesture<object>.DragThresholdPixels) return;
         _dragging = true;
@@ -378,6 +559,19 @@ public sealed class TransitionOverlayControl : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+
+        if (_faderPressed is { } handle)
+        {
+            bool faderDragged = _faderDragging;
+            double share = _faderGhostShare;
+            EndFaderDrag();
+            e.Pointer.Capture(null);
+            var drag = new OverlayFaderDrag(handle, share);
+            if (faderDragged && SetFaderPointCommand?.CanExecute(drag) == true) SetFaderPointCommand.Execute(drag);
+            e.Handled = true;
+            return;
+        }
+
         if (!_pressed) return;
         bool dragged = _dragging;
         double target = _ghostTarget;
@@ -389,6 +583,7 @@ public sealed class TransitionOverlayControl : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        EndFaderDrag();
         EndDrag();
     }
 
@@ -399,6 +594,15 @@ public sealed class TransitionOverlayControl : Control
         _dragOffsetSeconds = 0;
         _ghostSnapKind = SnapKind.None;
         _ghostSnapLabel = null;
+        InvalidateVisual();
+    }
+
+    private void EndFaderDrag()
+    {
+        if (_faderPressed is null) return;
+        _faderPressed = null;
+        _faderDragging = false;
+        _faderGhostShare = 0;
         InvalidateVisual();
     }
 }

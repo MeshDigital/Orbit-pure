@@ -106,6 +106,73 @@ public class PlaylistTrackTransitionTests
     }
 
     [Fact]
+    public void ToTransitionModel_AppliesPerPairFaderOverrides_OverThePresetShape()
+    {
+        var transition = new PlaylistTrackTransition
+        {
+            PresetName = "Drop Handover", Type = TransitionType.EqSwap,
+            DjFaderIncomingStartGain = 0.6f,
+            DjFaderRiseStart = 0.25,
+            DjFaderRiseEnd = 0.875,
+            DjFaderBassSwap = 0.5,
+            DjFaderOutgoingFadeStart = 0.625,
+        };
+
+        var shape = transition.ToTransitionModel().EqDjShape;
+
+        Assert.NotNull(shape);
+        Assert.Equal(0.6f, shape!.IncomingStartGain, 6);
+        Assert.Equal(0.25, shape.RiseStart, 6);
+        Assert.Equal(0.875, shape.RiseEnd, 6);
+        Assert.Equal(0.5, shape.BassSwap, 6);
+        Assert.Equal(0.625, shape.OutgoingFadeStart, 6);
+    }
+
+    [Fact]
+    public void ToTransitionModel_OnlyOverriddenPointsDifferFromThePresetShape()
+    {
+        var transition = new PlaylistTrackTransition
+        {
+            PresetName = "Drop Handover", Type = TransitionType.EqSwap, DjFaderBassSwap = 0.5,
+        };
+
+        var shape = transition.ToTransitionModel().EqDjShape!;
+
+        Assert.Equal(0.5, shape.BassSwap, 6);
+        Assert.Equal(DjFaderShape.DefaultIncomingStartGain, shape.IncomingStartGain);
+        Assert.Equal(0.5, shape.RiseStart, 6);
+        Assert.Equal(0.75, shape.RiseEnd, 6);
+        Assert.Equal(1.0, shape.OutgoingFadeStart, 6);
+    }
+
+    [Fact]
+    public void ToTransitionModel_NormalisesDraggedPoints_KeepingThemInRangeAndOrder()
+    {
+        var transition = new PlaylistTrackTransition
+        {
+            PresetName = "Drop Sync", Type = TransitionType.EqSwap, DurationBars = 16,
+            DjFaderRiseEnd = 0.2, DjFaderBassSwap = 1.5, DjFaderOutgoingFadeStart = -0.3,
+        };
+
+        var shape = transition.ToTransitionModel().EqDjShape!;
+
+        Assert.Equal(0.2, shape.RiseEnd, 6);
+        Assert.Equal(0.2, shape.RiseStart, 6); // RiseStart follows the rise's end, never passes it
+        Assert.Equal(1.0, shape.BassSwap, 6);
+        Assert.Equal(0.0, shape.OutgoingFadeStart, 6);
+    }
+
+    [Fact]
+    public void ToTransitionModel_WithNoOverrides_KeepsThePresetShape()
+    {
+        var transition = new PlaylistTrackTransition { PresetName = "Drop Handover", Type = TransitionType.EqSwap };
+
+        var shape = transition.ToTransitionModel().EqDjShape!;
+
+        Assert.Equal(DjFaderShape.DropHandover, shape);
+    }
+
+    [Fact]
     public void ToTransitionModel_LeavesEqSwapDefaults_WhenNotSet()
     {
         var transition = new PlaylistTrackTransition { Type = TransitionType.EqSwap };
