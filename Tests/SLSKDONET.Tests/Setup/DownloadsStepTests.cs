@@ -48,8 +48,10 @@ public sealed class DownloadsStepTests
     [Fact]
     public void ThisReleaseBumpsTheSetupVersion_SoUpgradersSeeIt()
     {
-        Assert.True(FirstRunDetector.CurrentSetupVersion >= 23);
-        Assert.Contains(new WhatsNewStepViewModel().Items, i => i.Title.Contains("Components"));
+        // v0.5.4 = setup version 25. Upgraders still get the Components (Downloads) step itself,
+        // so What's new describes this release only.
+        Assert.True(FirstRunDetector.CurrentSetupVersion >= 25);
+        Assert.Contains(new WhatsNewStepViewModel().Items, i => i.Title.Contains("Drops on the beat"));
     }
 
     [Fact]

@@ -65,7 +65,10 @@ public static class FirstRunDetector
     //      separation models, shuffle Auto-Mix, Transitions fixes, Workstation retired, Backup/Intake additions.
     // 24 = Essentia removed (#700); optional GPU Stems (htdemucs_ext_stft) & LAION CLAP (genre/mood/similarity)
     //      published in Settings -> Components, so upgraders are prompted clearly to download recommended AI models.
-    public const int CurrentSetupVersion = 24;
+    // 25 = v0.5.4: drops on the beat (#907), Auto-Mix Drop Handover default + double-drop opt-in (#906),
+    //      Mix / Mix now (#902), Search ranks the original first (#881), downloads no longer dropped as stalled
+    //      (#878), minor keys repaired (#872), Cue Forge and Analysis tabs (#899, #901).
+    public const int CurrentSetupVersion = 25;
 
     /// <param name="fallbackDownloadDirectory">
     /// The folder ORBIT fills in when config.ini has none (<see cref="Configuration.AppConfig.FallbackDownloadDirectory"/>).
