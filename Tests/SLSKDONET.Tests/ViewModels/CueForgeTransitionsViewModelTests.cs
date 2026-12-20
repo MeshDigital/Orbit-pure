@@ -51,6 +51,19 @@ public class CueForgeTransitionsViewModelTests
         Assert.EndsWith("vocals overlap", detail);
     }
 
+    [Fact]
+    public void Describe_ALongDoubleDrop_ShowsTheRunUpNotTheCombined48BarWindow()
+    {
+        var decision = Planned(PlannedTransitionKind.DropSync, 48);
+        decision = decision with { Plan = decision.Plan! with { RunUpBars = 32, Reason = "Drop Sync · both drops land together (32+16 bars)" } };
+
+        var (label, detail, _) = CueForgeTransitionsViewModel.Describe(decision);
+
+        Assert.Contains("32-bar run-up", label);
+        Assert.DoesNotContain("48 bars", label);
+        Assert.Contains("32+16 bars", detail);
+    }
+
     [Theory]
     [InlineData(ResolvedTransitionSource.Container, "Yours · Drop Sync · 16 bars")]
     [InlineData(ResolvedTransitionSource.PairDefault, "Earlier mix · Drop Sync · 16 bars")]

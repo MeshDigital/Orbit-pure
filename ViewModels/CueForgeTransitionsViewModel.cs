@@ -165,7 +165,10 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
     internal static (string Label, string Detail, bool IsSaved) Describe(PlaybackTransitionDecision decision)
     {
         int bars = (int)Math.Round(decision.Model.DurationBeats / 4.0);
-        string length = bars > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {bars} bars") : "";
+        int? runUp = decision.Plan?.RunUpBars;
+        string length = runUp is > 0
+            ? string.Create(CultureInfo.InvariantCulture, $" · {runUp}-bar run-up")
+            : bars > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {bars} bars") : "";
         string name = TransitionDisplayName(decision.PresetName);
         switch (decision.Path)
         {

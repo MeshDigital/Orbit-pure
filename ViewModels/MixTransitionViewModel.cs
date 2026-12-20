@@ -998,9 +998,18 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 
     /// <summary>"16 bars · 30.0 s · B +1.6 %" under the overlay header.</summary>
     public string OverlaySummary => Overlay is not { } o ? string.Empty
-        : $"{o.WindowBars.ToString(System.Globalization.CultureInfo.InvariantCulture)} bars blend · " +
+        : $"{DescribeWindow(o.WindowBars)} blend · " +
           $"A out {FormatTimestamp(o.SourceTrigger)} · B in {FormatTimestamp(o.TargetTrigger)}" +
           (OutgoingBpm > 0 && IncomingBpm > 0 ? $" · B at {o.IncomingRate.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}×" : string.Empty);
+
+    private string DescribeWindow(int bars)
+    {
+        const int longRunUp = TransitionPresetLibrary.LongRunUpBars;
+        if (SelectedPreset is "Drop Sync" or "Rolling" && bars > longRunUp)
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{longRunUp}-bar run-up + {bars - longRunUp}-bar overlap");
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bars} bars");
+    }
 
     private void RefreshOverlay()
     {
