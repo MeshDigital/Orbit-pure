@@ -90,6 +90,21 @@ public class PlaylistTrackTransitionTests
         Assert.False(model.EqHardLowSwapAtEnd);
     }
 
+    /// <summary>A saved Drop Sync (the user's "Yours · Drop Sync") plays the same double-drop shape as
+    /// the planned one: the drop, and so the bass swap and A's fade, sit 32 bars into a 48-bar window.</summary>
+    [Fact]
+    public void ToTransitionModel_SavedDropSync_RidesTheDoubleDropShape()
+    {
+        var transition = new PlaylistTrackTransition { PresetName = "Drop Sync", Type = TransitionType.EqSwap, DurationBars = 48 };
+
+        var shape = transition.ToTransitionModel().EqDjShape;
+
+        Assert.NotNull(shape);
+        Assert.Equal(32.0 / 48.0, shape!.BassSwap, 6);
+        Assert.Equal(32.0 / 48.0, shape.OutgoingFadeStart, 6);
+        Assert.Equal(16.0 / 48.0, shape.RiseStart, 6);
+    }
+
     [Fact]
     public void ToTransitionModel_LeavesEqSwapDefaults_WhenNotSet()
     {

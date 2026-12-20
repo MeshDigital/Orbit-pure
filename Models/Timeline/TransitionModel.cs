@@ -110,6 +110,11 @@ public class TransitionModel
     /// <see cref="SLSKDONET.Services.Audio.EqBandSwapConfig.DropHandoverShape"/>.</summary>
     public bool EqDropHandoverShape { get; set; }
 
+    /// <summary>How the faders ride through a cue-timed transition (Drop Handover, Drop Sync, Rolling);
+    /// it wins over <see cref="EqDropHandoverShape"/>. Null uses the engine's own EQ-swap curves. See
+    /// <see cref="DjFaderShape"/>.</summary>
+    public DjFaderShape? EqDjShape { get; set; }
+
     // ── DoubleDrop loop config ──────────────────────────────────────────
 
     /// <summary>Bar length of the looped tail for <see cref="TransitionType.DoubleDrop"/> — 8 or

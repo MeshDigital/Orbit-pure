@@ -78,6 +78,7 @@ public class PlaylistTrackTransition
         // Relaxed hands the mids over with the bass; only Custom stores the EQ flags.
         if (!EqSwapMid.HasValue && PresetName is "Relaxed") model.EqSwapMid = true;
         model.EqHardLowSwapPoint = SLSKDONET.Services.Timeline.TransitionPresetLibrary.HardLowSwapPointFor(PresetName, model.DurationBeats / 4.0);
+        model.EqDjShape = DjFaderShape.ForPreset(PresetName, model.EqHardLowSwapPoint);
 
         return model;
     }

@@ -134,6 +134,9 @@ public class TransitionOverlayTests
         Assert.Equal(vm.Overlay.WindowSeconds / 2, swap.Seconds, 6);
         Assert.NotEmpty(vm.Overlay.OutgoingGain);
 
+        vm.SelectedPreset = "Drop Handover";                     // its bass swaps three quarters in, where it plays
+        Assert.Equal(vm.Overlay!.WindowSeconds * 0.75, Assert.Single(vm.Overlay.Markers).Seconds, 6);
+
         vm.IncomingBpm = 132;                                    // tempo correction follows a BPM fix
         Assert.Equal(128.0 / 132.0, vm.Overlay!.IncomingRate, 9);
     }

@@ -880,6 +880,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         if (LiveModel.Type.ToAutomationType() != SLSKDONET.Services.Audio.TransitionType.EqSwap || w <= 0) return Array.Empty<OverlayMarker>();
         if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap && LiveModel.EqHardLowSwapAtEnd)
             return new[] { new OverlayMarker(w, "Bass swap") };
+        // The fader shape says where its bass swaps; Drop Handover's is three quarters in, not halfway.
+        var shape = LiveModel.EqDjShape ?? (LiveModel.EqDropHandoverShape ? DjFaderShape.DropHandover : null);
+        if (shape is not null) return new[] { new OverlayMarker(w * shape.BassSwap, "Bass swap") };
         if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap) return new[] { new OverlayMarker(w * (LiveModel.EqHardLowSwapPoint ?? 0.5), "Bass swap") };
         var bands = new List<string>();
         if (LiveModel.EqSwapLow) bands.Add("low");
@@ -1919,9 +1922,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     {
         "Auto" => "Planned from both tracks' structure (phrases, drops, vocals).",
         "Drop Handover" => "B comes in at 85 % without bass, gets louder halfway, takes the bass three quarters in; A plays on at full level until B's first drop.",
-        "Rolling" => "Long hard bass swap over the phrase.",
+        "Rolling" => "B's drop lands as A's main section ends. B comes in at 85 % without bass and is at full level by its drop; A plays at full level until then, the bass swaps on the drop, and A fades out over the bars after it.",
         "Relaxed" => "Bass and mids hand over together, gently.",
-        "Drop Sync" => "Lines B's drop up with the end of A's build.",
+        "Drop Sync" => "Both drops land together. B comes in at 85 % without bass and is at full level by the drop; A plays at full level until then, the bass swaps on the drop, and A fades out over the bars after it.",
         "1-Bar Drop Swap" => "Holds the bass to the last bar, then swaps hard into B's drop.",
         "Fade" => "Plain equal-power crossfade.",
         "Rise" => "Filter sweep into the incoming track.",
