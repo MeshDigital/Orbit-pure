@@ -47,6 +47,16 @@ Landed with this work on branch `feat/mix-incoming-visual-and-drop-handover-shap
 - **Cue Forge shows what the player is playing elsewhere**, and how far along it is.
 - **Bluetooth output delay**: measured by tapping, so the playhead follows what you hear.
 
+Landed on `feat/draggable-transition-shape` (PR #914):
+
+- **Drop Sync and Rolling keep A at full level until the drop** (`DjFaderShape`), and the overlay's bass-swap
+  tick follows the shape.
+- **The overlay's fader shape is editable**: drag the bass-swap tick, B's full-level point or A's fade start.
+  Each snaps to bar lines and is undoable with Ctrl+Z. The dragged points are saved per pair and cleared when
+  the technique or bar length changes.
+- **Live playheads**: the Library inspector, the transition editor (decks and overlay) and the Analysis details
+  waveform show where the playing track is, including the track mixing in.
+
 ## What we measured: why transitions often sound dry
 
 The MixBenchmark ran on a copy of the owner's library: 4,868 neighbouring pairs, planned the way Auto-Mix plays

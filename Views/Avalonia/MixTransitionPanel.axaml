@@ -161,12 +161,13 @@
                     <TextBlock Classes="mono muted" Text="{Binding OverlaySummary}" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding OverlaySummary}"/>
                     <Border Classes="inset" Height="96" Padding="0" ClipToBounds="True"
-                            ToolTip.Tip="A and B as they will overlap, tempo-matched. Drag to shift where B comes in: it snaps to cues, otherwise to B's bars; hold Shift for beats, Alt for free movement. Lines: each track's gain; dashed: EQ swap.">
+                            ToolTip.Tip="A and B as they will overlap, tempo-matched. Drag to shift where B comes in: it snaps to cues, otherwise to B's bars; hold Shift for beats, Alt for free movement. Drag the round handle (B full level), the square (A starts fading) or the dashed bass-swap grip: they snap to bars and Ctrl+Z undoes. Lines: each track's gain; dashed: EQ swap.">
                         <controls:TransitionOverlayControl Model="{Binding Overlay}"
                                                            OutgoingWaveform="{Binding WaveformDataA}"
                                                            IncomingWaveform="{Binding WaveformDataB}"
                                                            PlayheadSeconds="{Binding OverlayPlayheadSeconds}"
                                                            ShiftIncomingCommand="{Binding SetMixInFromOverlayCommand}"
+                                                           SetFaderPointCommand="{Binding SetFaderPointFromOverlayCommand}"
                                                            OutgoingFill="{StaticResource BrushOverlayOutgoing}"
                                                            IncomingFill="{StaticResource BrushOverlayIncoming}"
                                                            OutgoingCurveBrush="{StaticResource BrushAccent}"

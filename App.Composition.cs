@@ -219,8 +219,9 @@ public partial class App
         services.AddSingleton<ViewModels.LyricsViewModel>();
         services.AddSingleton<PlayerViewModel>();
         // Where the player is, for every waveform of the playing track (see NowPlayingClock).
-        services.AddSingleton(sp => new SLSKDONET.Services.Audio.NowPlayingClock(
-            () => SLSKDONET.Services.Audio.NowPlayingClock.FromPlayer(sp.GetRequiredService<PlayerViewModel>())));
+        // The player attaches its samples after it exists; the clock must not resolve the player here,
+        // because MixTransitionViewModel (part of the player) reads the clock during its construction.
+        services.AddSingleton<SLSKDONET.Services.Audio.NowPlayingClock>();
 
         // Entertainment Engine Services
         services.AddSingleton<IAmbientModeService, AmbientModeService>();

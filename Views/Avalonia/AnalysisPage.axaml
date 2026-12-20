@@ -776,7 +776,8 @@
                                             <Expander Header="Details" IsExpanded="False">
                                                 <StackPanel Spacing="12">
                                                     <Border Classes="inset" IsVisible="{Binding HasWaveform}">
-                                                        <controls:WaveformControl WaveformData="{Binding WaveformData}" Height="56"/>
+                                                        <controls:WaveformControl WaveformData="{Binding WaveformData}" Height="56"
+                                                                                  controls:LivePlayhead.TrackHash="{Binding TrackId}"/>
                                                     </Border>
 
                                                     <!-- Measured scores as bars -->

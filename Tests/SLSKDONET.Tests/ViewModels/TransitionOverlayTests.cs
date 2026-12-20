@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -67,6 +68,22 @@ public class TransitionOverlayTests
         Assert.Equal(1, TransitionOverlayModel.BarLabel(0));
         Assert.Equal(16, TransitionOverlayModel.BarLabel(15));
         Assert.Equal(-1, TransitionOverlayModel.BarLabel(-1));
+    }
+
+    [Theory]
+    [InlineData(16, 0.03, 0.0)]
+    [InlineData(16, 0.04, 0.0625)]
+    [InlineData(16, 0.5, 0.5)]
+    [InlineData(16, 0.55, 0.5625)]
+    [InlineData(16, 1.2, 1.0)]
+    [InlineData(16, -0.2, 0.0)]
+    [InlineData(8, 0.19, 0.25)]
+    public void SnapFaderShare_SnapsToTheWindowsBarLines(int bars, double share, double expected)
+    {
+        var m = Model(outBpm: 128, inBpm: 128, window: bars * 1.875); // 1 bar at 128 BPM = 1.875 s
+
+        Assert.Equal(bars, m.WindowBars);
+        Assert.Equal(expected, m.SnapFaderShare(share), 9);
     }
 
     [Fact]
@@ -259,6 +276,134 @@ public class TransitionOverlayTests
         Assert.Equal(string.Empty, vm.AttentionMessage);
     }
 
+    // ── Draggable fader-shape handles ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task OverlayFaderShape_IsPresentForCueTimedTechniques_AndHasTheirPoints()
+    {
+        var vm = await LoadedEditorAsync();
+        Assert.Null(vm.Overlay!.FaderShape);
+
+        vm.SelectedPreset = "Drop Handover";
+        var shape = vm.Overlay!.FaderShape;
+        Assert.NotNull(shape);
+        Assert.Equal(0.75, shape!.RiseEnd, 6);          // B reaches full level
+        Assert.Equal(0.75, shape.BassSwap, 6);
+        Assert.Equal(1.0, shape.OutgoingFadeStart, 6);  // A stays at full level to the end
+        Assert.Equal(vm.Overlay.WindowSeconds * 0.75, Assert.Single(vm.Overlay.Markers).Seconds, 6);
+
+        vm.SelectedPreset = "Fade";
+        Assert.Null(vm.Overlay!.FaderShape);
+    }
+
+    [Fact]
+    public async Task DraggingFaderHandles_ChangesTheShapeAndCurves_AndEveryDragUndoes()
+    {
+        var vm = await LoadedEditorAsync();
+        vm.SelectedPreset = "Drop Handover";
+        double window = vm.Overlay!.WindowSeconds;
+
+        // Bass swap: 12/16 -> 8/16 of the window.
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.BassSwap, 0.5)).Subscribe();
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.BassSwap, 6);
+        Assert.Equal(0.5, vm.Overlay!.FaderShape!.BassSwap, 6);
+        Assert.Equal(window * 0.5, Assert.Single(vm.Overlay.Markers).Seconds, 6);
+        Assert.True(vm.CanUndoMixPoint);
+        Assert.True(vm.IsDirty);
+
+        // B's full-level point: 12/16 -> 14/16.
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.IncomingFullLevel, 0.875)).Subscribe();
+        Assert.Equal(0.875, vm.LiveModel.EqDjShape!.RiseEnd, 6);
+        Assert.Equal(0.875, vm.Overlay!.FaderShape!.RiseEnd, 6);
+
+        // A's fade start: 16/16 -> 8/16. A now stays at full only up to halfway.
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.OutgoingFadeStart, 0.5)).Subscribe();
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
+        Assert.Equal(1.0, vm.Overlay!.OutgoingGainAt(window * 0.25), 5);
+        Assert.True(vm.Overlay.OutgoingGainAt(window * 0.75) < 1.0);
+
+        // Each drag is its own undo step, in reverse order.
+        vm.UndoMixPointCommand.Execute().Subscribe();
+        Assert.Equal(1.0, vm.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
+        Assert.Equal(0.875, vm.LiveModel.EqDjShape!.RiseEnd, 6);
+        vm.UndoMixPointCommand.Execute().Subscribe();
+        Assert.Equal(0.75, vm.LiveModel.EqDjShape!.RiseEnd, 6);
+        Assert.Equal(1.0, vm.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.BassSwap, 6);
+        vm.UndoMixPointCommand.Execute().Subscribe();
+        Assert.Equal(0.75, vm.LiveModel.EqDjShape!.BassSwap, 6);
+        Assert.Equal(0.75, vm.LiveModel.EqDjShape!.RiseEnd, 6);
+        Assert.False(vm.CanUndoMixPoint);
+    }
+
+    [Fact]
+    public async Task DraggingAHandleToWhereItAlreadyIs_DoesNotAddAnUndoStep()
+    {
+        var vm = await LoadedEditorAsync();
+        vm.SelectedPreset = "Drop Handover";
+
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.BassSwap, 0.75)).Subscribe();
+
+        Assert.Equal(0.75, vm.LiveModel.EqDjShape!.BassSwap, 6);
+        Assert.False(vm.CanUndoMixPoint);
+    }
+
+    [Fact]
+    public async Task ChangingTechniqueOrBarLength_ClearsTheDraggedPoints()
+    {
+        var vm = await LoadedEditorAsync();
+        vm.SelectedPreset = "Drop Handover";
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.BassSwap, 0.5)).Subscribe();
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.BassSwap, 6);
+        Assert.True(vm.CanUndoMixPoint);
+
+        vm.DurationBars = 8;
+        Assert.Equal(0.75, vm.LiveModel.EqDjShape!.BassSwap, 6); // back to the preset point
+        Assert.Equal(0.75, vm.Overlay!.FaderShape!.BassSwap, 6);
+        Assert.False(vm.CanUndoMixPoint); // the old drag cannot resurrect points for the old bar length
+
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.BassSwap, 0.5)).Subscribe();
+        vm.SelectedPreset = "Drop Sync";
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.BassSwap, 6); // Drop Sync's own midpoint, not the dropped override
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.RiseEnd, 6);
+        Assert.False(vm.CanUndoMixPoint);
+    }
+
+    [Fact]
+    public async Task SavingFaderOverrides_WritesThem_AndAFreshEditorLoadsTheDraggedShape()
+    {
+        PlaylistTrackTransition? saved = null;
+        var repo = new Mock<ITransitionRepository>();
+        repo.Setup(r => r.GetTransitionAsync(It.IsAny<Guid>(), It.IsAny<Guid>())).ReturnsAsync(() => saved);
+        repo.Setup(r => r.UpsertTransitionAsync(It.IsAny<PlaylistTrackTransition>()))
+            .Callback<PlaylistTrackTransition>(t => saved = t).Returns(Task.CompletedTask);
+        var vm = await LoadedEditorAsync(transitionRepository: repo.Object);
+        vm.SelectedPreset = "Drop Handover";
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.BassSwap, 0.5)).Subscribe();
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.IncomingFullLevel, 0.875)).Subscribe();
+        vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(OverlayFaderPoint.OutgoingFadeStart, 0.625)).Subscribe();
+
+        await vm.SaveCommand.Execute().ToTask();
+
+        Assert.NotNull(saved);
+        Assert.Equal(0.5, saved!.DjFaderBassSwap);
+        Assert.Equal(0.875, saved.DjFaderRiseEnd);
+        Assert.Equal(0.625, saved.DjFaderOutgoingFadeStart);
+        Assert.Null(saved.DjFaderRiseStart);          // only the dragged points became overrides
+        Assert.Null(saved.DjFaderIncomingStartGain);
+        Assert.True(vm.IsSavedAndClean);
+
+        var reloaded = await LoadedEditorAsync(transitionRepository: repo.Object);
+        Assert.True(reloaded.HasSavedTransition);
+        Assert.False(reloaded.IsDirty);
+        Assert.Equal(0.5, reloaded.LiveModel.EqDjShape!.BassSwap, 6);
+        Assert.Equal(0.875, reloaded.LiveModel.EqDjShape!.RiseEnd, 6);
+        Assert.Equal(0.625, reloaded.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
+        Assert.Equal(0.5, reloaded.LiveModel.EqDjShape!.RiseStart, 6);  // the un-dragged preset point
+        Assert.Equal(0.875, reloaded.Overlay!.FaderShape!.RiseEnd, 6);
+        Assert.Equal(reloaded.Overlay.WindowSeconds * 0.5, Assert.Single(reloaded.Overlay.Markers).Seconds, 6);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -302,7 +447,7 @@ public class TransitionOverlayTests
         Assert.Equal(30, s.SecondsOf("b", 300)!.Value, 6); // the track's length for the one mixing in
     }
 
-    private static async Task<MixTransitionViewModel> LoadedEditorAsync(ILibraryPreviewPlayer? preview = null, List<CuePointEntity>? cueRows = null)
+    private static async Task<MixTransitionViewModel> LoadedEditorAsync(ILibraryPreviewPlayer? preview = null, List<CuePointEntity>? cueRows = null, ITransitionRepository? transitionRepository = null)
     {
         var repo = new Mock<ITransitionRepository>();
         repo.Setup(r => r.GetTransitionAsync(It.IsAny<Guid>(), It.IsAny<Guid>())).ReturnsAsync((PlaylistTrackTransition?)null);
@@ -315,7 +460,7 @@ public class TransitionOverlayTests
             library.Object,
             new EventBusService(),
             null!,
-            repo.Object,
+            transitionRepository ?? repo.Object,
             new Mock<ITransitionPreviewPlayer>().Object,
             new Mock<ITrackRepository>().Object,
             cues.Object,

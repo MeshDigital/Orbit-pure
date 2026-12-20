@@ -1278,7 +1278,7 @@ namespace SLSKDONET.ViewModels
             return true;
         }
 
-        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null)
+        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null, SLSKDONET.Services.Audio.NowPlayingClock? nowPlayingClock = null)
         {
             Lyrics = lyrics;
             if (lyrics != null) lyrics.Seek = SeekToSeconds;
@@ -1788,6 +1788,11 @@ namespace SLSKDONET.ViewModels
             ToggleExpandedQueueCommand = new RelayCommand(() => IsExpandedQueueVisible = !IsExpandedQueueVisible);
 
             
+            // Last, when every property this feeds is initialised: publish this player's position to
+            // every waveform (NowPlayingClock). Done here rather than by the clock resolving the
+            // player, which would be a DI cycle through MixTransitionViewModel.
+            nowPlayingClock?.Attach(SLSKDONET.Services.Audio.NowPlayingClock.FromPlayer(this));
+
             // Phase 0: Queue persistence - auto-save on changes
             Queue.CollectionChanged += OnQueueCollectionChanged;
             // Load saved queue on startup

@@ -158,6 +158,11 @@ public class TransitionRepository : ITransitionRepository
             EqHighCrossoverHz = e.EqHighCrossoverHz,
             LoopBars = e.LoopBars,
             LoopRepeats = e.LoopRepeats,
+            DjFaderIncomingStartGain = e.DjFaderIncomingStartGain,
+            DjFaderRiseStart = e.DjFaderRiseStart,
+            DjFaderRiseEnd = e.DjFaderRiseEnd,
+            DjFaderBassSwap = e.DjFaderBassSwap,
+            DjFaderOutgoingFadeStart = e.DjFaderOutgoingFadeStart,
             SourceTriggerSeconds = e.SourceTriggerSeconds,
             TargetTriggerSeconds = e.TargetTriggerSeconds,
             UseAsPairDefault = e.UseAsPairDefault,
@@ -200,6 +205,11 @@ public class TransitionRepository : ITransitionRepository
         EqHighCrossoverHz = m.EqHighCrossoverHz,
         LoopBars = m.LoopBars,
         LoopRepeats = m.LoopRepeats,
+        DjFaderIncomingStartGain = m.DjFaderIncomingStartGain,
+        DjFaderRiseStart = m.DjFaderRiseStart,
+        DjFaderRiseEnd = m.DjFaderRiseEnd,
+        DjFaderBassSwap = m.DjFaderBassSwap,
+        DjFaderOutgoingFadeStart = m.DjFaderOutgoingFadeStart,
         Origin = string.Equals(m.PresetName, "Auto", StringComparison.OrdinalIgnoreCase)
             ? TransitionOrigin.AutoKept
             : TransitionOrigin.Manual,

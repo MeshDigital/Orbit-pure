@@ -156,6 +156,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             TargetTriggerSeconds = Math.Max(0, target);
             StatusMessage = $"Mix-in moved to {FormatTimestamp(TargetTriggerSeconds)} · Ctrl+Z to undo";
         });
+        // Fader-shape handles on the overlay (bass swap, B's full-level point, A's fade start): the
+        // control snaps the share to a bar, the same undo stack as the mix-in drag records it.
+        SetFaderPointFromOverlayCommand = ReactiveCommand.Create<OverlayFaderDrag>(SetFaderPointFromOverlay);
         UndoMixPointCommand = ReactiveCommand.Create(UndoMixPoint, this.WhenAnyValue(x => x.CanUndoMixPoint));
         InitDeckControls();
 
@@ -484,7 +487,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         {
             // A preset set from outside is the user's choice; ApplyStructurePlan("Auto") marks its own pick.
             _autoPickedPreset = false;
+            bool presetChanged = !string.Equals(_selectedPreset, value, StringComparison.Ordinal);
             this.RaiseAndSetIfChanged(ref _selectedPreset, value);
+            if (presetChanged) ClearFaderShapeOverrides();
             this.RaisePropertyChanged(nameof(IsCustomMode));
             this.RaisePropertyChanged(nameof(SelectedPresetDescription));
             // Auto / Rolling / Relaxed / Drop Sync are timed from the track structure: picking one
@@ -514,7 +519,13 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public int DurationBars
     {
         get => _durationBars;
-        set { this.RaiseAndSetIfChanged(ref _durationBars, value); RebuildLiveModel(); }
+        set
+        {
+            bool barsChanged = _durationBars != value;
+            this.RaiseAndSetIfChanged(ref _durationBars, value);
+            if (barsChanged) ClearFaderShapeOverrides();
+            RebuildLiveModel();
+        }
     }
 
     private double _nudgeSeconds;
@@ -641,6 +652,44 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 
     private int? _customLoopRepeats;
     public int? CustomLoopRepeats { get => _customLoopRepeats; set { this.RaiseAndSetIfChanged(ref _customLoopRepeats, value); RebuildLiveModel(); } }
+
+    // ── Per-pair fader-shape overrides (null = the preset's own point) ────────────────────
+    // Set by dragging the overlay's handles. The points are shares of the blend window, so they
+    // are cleared when the technique or the bar length changes (the shape underneath is different).
+    private float? _djFaderIncomingStartGain;
+    private double? _djFaderRiseStart;
+    private double? _djFaderRiseEnd;
+    private double? _djFaderBassSwap;
+    private double? _djFaderOutgoingFadeStart;
+
+    private bool HasFaderShapeOverrides =>
+        _djFaderIncomingStartGain.HasValue || _djFaderRiseStart.HasValue || _djFaderRiseEnd.HasValue ||
+        _djFaderBassSwap.HasValue || _djFaderOutgoingFadeStart.HasValue;
+
+    private void ClearFaderShapeOverrides()
+    {
+        if (!HasFaderShapeOverrides) return;
+        _djFaderIncomingStartGain = null;
+        _djFaderRiseStart = null;
+        _djFaderRiseEnd = null;
+        _djFaderBassSwap = null;
+        _djFaderOutgoingFadeStart = null;
+        // Older undo states carry the cleared points (and the old technique's mix points): an undo
+        // after a technique / length change must not bring them back.
+        ClearMixPointUndo();
+    }
+
+    /// <summary>The dragged points win over the preset's defaults; Normalised keeps them in order.</summary>
+    private void ApplyFaderShapeOverrides()
+    {
+        if (LiveModel.EqDjShape is not { } preset || !HasFaderShapeOverrides) return;
+        LiveModel.EqDjShape = new DjFaderShape(
+            _djFaderIncomingStartGain ?? preset.IncomingStartGain,
+            _djFaderRiseStart ?? preset.RiseStart,
+            _djFaderRiseEnd ?? preset.RiseEnd,
+            _djFaderBassSwap ?? preset.BassSwap,
+            _djFaderOutgoingFadeStart ?? preset.OutgoingFadeStart).Normalised();
+    }
 
     // ── Cue-point picking (click a marker on either waveform to set it as the transition's
     // trigger point, overriding the suggestion engine) ─────────────────────────────────────
@@ -806,8 +855,12 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         return stopped;
     }
 
-    // ── Mix-point undo (overlay drag, nudges, cue picks) ─────────────────────────────────
-    private readonly Stack<(double Source, double Nudge, double Target)> _mixPointUndo = new();
+    // ── Mix-point undo (overlay drag, nudges, cue picks, fader handles) ──────────────────
+    private readonly record struct MixPointState(
+        double Source, double Nudge, double Target,
+        float? IncomingStartGain, double? RiseStart, double? RiseEnd, double? BassSwap, double? OutgoingFadeStart);
+
+    private readonly Stack<MixPointState> _mixPointUndo = new();
 
     private bool _canUndoMixPoint;
     public bool CanUndoMixPoint { get => _canUndoMixPoint; private set => this.RaiseAndSetIfChanged(ref _canUndoMixPoint, value); }
@@ -816,6 +869,42 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> UndoMixPointCommand { get; }
     /// <summary>The overlay's drag result: B's new mix-in point (seconds in B, snapped).</summary>
     public ReactiveCommand<double, Unit> SetMixInFromOverlayCommand { get; }
+    /// <summary>The overlay's fader-handle drag result: which shape point, and its bar-snapped share of the window.</summary>
+    public ReactiveCommand<OverlayFaderDrag, Unit> SetFaderPointFromOverlayCommand { get; }
+
+    private void SetFaderPointFromOverlay(OverlayFaderDrag drag)
+    {
+        if (!HasLoadedPair || LiveModel.EqDjShape is not { } shape) return;
+        double share = Math.Clamp(drag.Share, 0, 1);
+        string label;
+        switch (drag.Point)
+        {
+            case OverlayFaderPoint.IncomingFullLevel:
+                if (Math.Abs(shape.RiseEnd - share) < 1e-6) return;
+                RecordMixPointUndo();
+                _djFaderRiseEnd = share;
+                label = "B full level";
+                break;
+            case OverlayFaderPoint.BassSwap:
+                if (Math.Abs(shape.BassSwap - share) < 1e-6) return;
+                RecordMixPointUndo();
+                _djFaderBassSwap = share;
+                label = "Bass swap";
+                break;
+            case OverlayFaderPoint.OutgoingFadeStart:
+                if (Math.Abs(shape.OutgoingFadeStart - share) < 1e-6) return;
+                RecordMixPointUndo();
+                _djFaderOutgoingFadeStart = share;
+                label = "A fade start";
+                break;
+            default:
+                return;
+        }
+        RebuildLiveModel();
+        int bars = Math.Max(1, Overlay?.WindowBars ?? DurationBars);
+        int bar = (int)Math.Round(share * bars) + 1;
+        StatusMessage = $"{label} moved to bar {bar} · Ctrl+Z to undo";
+    }
 
     private void RecordMixPointUndo()
     {
@@ -826,20 +915,28 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             _mixPointUndo.Clear();
             foreach (var s in keep) _mixPointUndo.Push(s);
         }
-        _mixPointUndo.Push((SourceTriggerSeconds, NudgeSeconds, TargetTriggerSeconds));
+        _mixPointUndo.Push(new MixPointState(
+            SourceTriggerSeconds, NudgeSeconds, TargetTriggerSeconds,
+            _djFaderIncomingStartGain, _djFaderRiseStart, _djFaderRiseEnd, _djFaderBassSwap, _djFaderOutgoingFadeStart));
         CanUndoMixPoint = true;
     }
 
     private void UndoMixPoint()
     {
         if (_mixPointUndo.Count == 0) return;
-        var (source, nudge, target) = _mixPointUndo.Pop();
-        _nudgeSeconds = nudge;
+        var state = _mixPointUndo.Pop();
+        _nudgeSeconds = state.Nudge;
         this.RaisePropertyChanged(nameof(NudgeSeconds));
-        SourceTriggerSeconds = source;
-        TargetTriggerSeconds = target;
+        SourceTriggerSeconds = state.Source;
+        TargetTriggerSeconds = state.Target;
+        _djFaderIncomingStartGain = state.IncomingStartGain;
+        _djFaderRiseStart = state.RiseStart;
+        _djFaderRiseEnd = state.RiseEnd;
+        _djFaderBassSwap = state.BassSwap;
+        _djFaderOutgoingFadeStart = state.OutgoingFadeStart;
+        RebuildLiveModel();
         CanUndoMixPoint = _mixPointUndo.Count > 0;
-        StatusMessage = "Mix points restored.";
+        StatusMessage = "Mix points and fader shape restored.";
     }
 
     private void ClearMixPointUndo()
@@ -912,7 +1009,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             OutgoingBpm, IncomingBpm, EffectiveSourceTriggerSeconds, TargetTriggerSeconds, TransitionWindowSeconds,
             PreviewLeadInSeconds, OutgoingDurationSeconds, IncomingDurationSeconds, IncomingEditor.Session.GridOffset,
             OutgoingAutomationCurve as IReadOnlyList<float>, IncomingAutomationCurve as IReadOnlyList<float>, OverlayMarkers(),
-            IncomingPlaybackRate);
+            IncomingPlaybackRate, faderShape: LiveModel.EqDjShape);
         // Cue snap targets need the overlay's own tempo ratio, so they're added once it exists.
         Overlay = overlay with
         {
@@ -1371,6 +1468,11 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         _customLoopEnabled = applied?.Type == SLSKDONET.Models.Timeline.TransitionType.DoubleDrop;
         _customLoopBars = applied?.LoopBars;
         _customLoopRepeats = applied?.LoopRepeats;
+        _djFaderIncomingStartGain = applied?.DjFaderIncomingStartGain;
+        _djFaderRiseStart = applied?.DjFaderRiseStart;
+        _djFaderRiseEnd = applied?.DjFaderRiseEnd;
+        _djFaderBassSwap = applied?.DjFaderBassSwap;
+        _djFaderOutgoingFadeStart = applied?.DjFaderOutgoingFadeStart;
         this.RaisePropertyChanged(nameof(CustomWaveDuckDepth));
         this.RaisePropertyChanged(nameof(CustomFilterSweepRising));
         this.RaisePropertyChanged(nameof(CustomEqSwapLow));
@@ -1553,10 +1655,16 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(NudgeSeconds));
         SourceTriggerSeconds = plan.SourceTriggerSeconds;
         TargetTriggerSeconds = plan.TargetTriggerSeconds;
-        _durationBars = echoOut ? (int)(TransitionPresetLibrary.BuildUnreadyFallback().DurationBeats / 4) : plan.DurationBars;
+        int plannedBars = echoOut ? (int)(TransitionPresetLibrary.BuildUnreadyFallback().DurationBeats / 4) : plan.DurationBars;
+        string plannedPreset = echoOut ? "EchoOut" : plan.PresetName;
+        // A re-plan that changes the technique or its length uses a different base shape: the
+        // points dragged on the old one no longer mean the same thing.
+        if (_durationBars != plannedBars || !string.Equals(_selectedPreset, plannedPreset, StringComparison.Ordinal))
+            ClearFaderShapeOverrides();
+        _durationBars = plannedBars;
         this.RaisePropertyChanged(nameof(DurationBars));
         _autoPickedPreset = kind == null;
-        _selectedPreset = echoOut ? "EchoOut" : plan.PresetName;
+        _selectedPreset = plannedPreset;
         this.RaisePropertyChanged(nameof(SelectedPreset));
         this.RaisePropertyChanged(nameof(SelectedPresetDescription));
         this.RaisePropertyChanged(nameof(IsCustomMode));
@@ -1608,6 +1716,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
                 CustomEqSwapLow, CustomEqSwapMid, CustomEqSwapHigh, CustomEqLowCrossoverHz, CustomEqHighCrossoverHz,
                 CustomLoopEnabled, CustomLoopBars, CustomLoopRepeats);
         }
+        ApplyFaderShapeOverrides();
         this.RaisePropertyChanged(nameof(LiveModel));
         RebuildAutomationCurves();
         RaiseRegionChanged();
@@ -1893,7 +2002,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         TargetTriggerSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
         IsCustomMode ? string.Join(",", CustomEchoDecayFactor, CustomFilterStartFrequency, CustomFilterEndFrequency, CustomWaveDuckDepth,
             CustomFilterSweepRising, CustomEqSwapLow, CustomEqSwapMid, CustomEqSwapHigh, CustomEqLowCrossoverHz, CustomEqHighCrossoverHz,
-            CustomLoopEnabled, CustomLoopBars, CustomLoopRepeats) : string.Empty);
+            CustomLoopEnabled, CustomLoopBars, CustomLoopRepeats) : string.Empty,
+        string.Join(",", _djFaderIncomingStartGain, _djFaderRiseStart, _djFaderRiseEnd, _djFaderBassSwap, _djFaderOutgoingFadeStart));
 
     private void RefreshDirtyState()
     {
@@ -2050,6 +2160,11 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             EqHighCrossoverHz = IsCustomMode ? CustomEqHighCrossoverHz : null,
             LoopBars = IsCustomMode ? CustomLoopBars : null,
             LoopRepeats = IsCustomMode ? CustomLoopRepeats : null,
+            DjFaderIncomingStartGain = _djFaderIncomingStartGain,
+            DjFaderRiseStart = _djFaderRiseStart,
+            DjFaderRiseEnd = _djFaderRiseEnd,
+            DjFaderBassSwap = _djFaderBassSwap,
+            DjFaderOutgoingFadeStart = _djFaderOutgoingFadeStart,
             SourceTriggerSeconds = EffectiveSourceTriggerSeconds,
             TargetTriggerSeconds = TargetTriggerSeconds,
             UseAsPairDefault = !ThisPlaylistOnly,

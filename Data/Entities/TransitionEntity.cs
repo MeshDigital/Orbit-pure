@@ -75,6 +75,14 @@ public class TransitionEntity
     public int? LoopBars { get; set; }
     public int? LoopRepeats { get; set; }
 
+    // Per-pair overrides of the cue-timed fader shape's points (shares of the window, 0–1).
+    // Null = use the preset's own point. See DjFaderShape / PlaylistTrackTransition.ToTransitionModel.
+    public float? DjFaderIncomingStartGain { get; set; }
+    public double? DjFaderRiseStart { get; set; }
+    public double? DjFaderRiseEnd { get; set; }
+    public double? DjFaderBassSwap { get; set; }
+    public double? DjFaderOutgoingFadeStart { get; set; }
+
     public TransitionOrigin Origin { get; set; } = TransitionOrigin.Manual;
 
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
