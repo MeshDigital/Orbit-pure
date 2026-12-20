@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Configuration;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
+using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Library.Maintenance;
 using Xunit;
@@ -43,6 +44,15 @@ public sealed class CorruptFileRemediationTests : IDisposable
     public async Task DamagedFile_GoesToTheRecycleBin_AndIsQueuedAgain()
     {
         var entry = await AddTrackAsync("bad", CorruptionStatus.Fatal, "FFmpeg: broken");
+        await using (var setup = new AppDbContext(_options))
+        {
+            var row = setup.LibraryEntries.Single();
+            (row.Rating, row.IsLiked, row.ColorTag, row.PlayCount, row.Comments, row.ManualEnergy) = (5, true, "#FF0000", 12, "peak time", 8);
+            (row.AvailabilityState, row.AnalysisStatus) = (TrackAvailabilityState.Ready, AnalysisStatus.Completed);
+            row.AddedAt = new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+            setup.PlaylistTracks.Add(new PlaylistTrackEntity { Id = Guid.NewGuid(), PlaylistId = Guid.NewGuid(), TrackUniqueHash = "bad", Artist = "Artist", Title = "bad", ResolvedFilePath = entry.FilePath, Status = TrackStatus.Downloaded });
+            await setup.SaveChangesAsync();
+        }
 
         var result = await CreateService().RemediateAsync(new[] { entry });
 
@@ -51,7 +61,15 @@ public sealed class CorruptFileRemediationTests : IDisposable
         Assert.Equal(new[] { "bad" }, _requested);
         Assert.Equal(1, result.Queued);
         await using var db = new AppDbContext(_options);
-        Assert.Empty(db.LibraryEntries);
+        // The library row stays, with everything set by hand: the finished download updates this same row.
+        var kept = Assert.Single(db.LibraryEntries);
+        Assert.Equal((5, true, "#FF0000", 12, "peak time", 8), (kept.Rating, kept.IsLiked, kept.ColorTag, kept.PlayCount, kept.Comments, kept.ManualEnergy));
+        Assert.Equal(new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), DateTime.SpecifyKind(kept.AddedAt, DateTimeKind.Utc));
+        Assert.Equal((TrackAvailabilityState.Ghost, AnalysisStatus.None), (kept.AvailabilityState, kept.AnalysisStatus));
+        // And so does its place in the playlist, waiting for the new file.
+        var slot = Assert.Single(db.PlaylistTracks);
+        Assert.Equal(("bad", TrackStatus.Missing, ""), (slot.TrackUniqueHash, slot.Status, slot.ResolvedFilePath));
+        Assert.Empty(db.AudioAnalysis);
     }
 
     [Fact]

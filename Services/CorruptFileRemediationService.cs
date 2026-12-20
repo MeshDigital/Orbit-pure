@@ -28,7 +28,9 @@ public interface ICorruptFileRemediationService
 /// Applies remediation actions to corrupt or missing library files.
 /// For each affected track:
 ///   - Moves the file to the Recycle Bin (ORBIT's trash folder where there is none)
-///   - Removes the LibraryEntryEntity row
+///   - Keeps the LibraryEntryEntity row (rating, liked, colour, play count, comments, hand-set
+///     BPM/key/energy, date added) and marks it not on disk and not analysed; the finished
+///     download updates that same row (same track ID) with the new file
 ///   - Resets PlaylistTrackEntity → Missing so the download queue re-acquires it
 ///   - Clears LocalFilePath on TrackEntity
 ///   - Deletes AudioAnalysisEntity + AudioFeaturesEntity — this also wipes the waveform blob,
@@ -83,7 +85,7 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
         IProgress<(int Done, int Total, string CurrentFile)>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        int filesDeleted = 0, libEntriesRemoved = 0, playlistTracksReset = 0, analysisCleaned = 0;
+        int filesDeleted = 0, libEntriesReset = 0, playlistTracksReset = 0, analysisCleaned = 0;
         var errors = new List<string>();
         var @fixed = new List<CorruptFileScanEntry>();
 
@@ -141,13 +143,18 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
                     await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                // 3 — Remove LibraryEntryEntity (re-created after successful re-download).
-                // ExecuteDeleteAsync bypasses change tracking entirely, so it can't trigger the
-                // fixup above even if more steps are added here later.
-                var libDeleted = await db.LibraryEntries
+                // 3 — Keep the LibraryEntryEntity: it holds what the user set by hand (rating, liked,
+                // colour, play count, comments, manual BPM/key/energy, date added). Deleting it lost all
+                // of that, because the finished download only re-creates the row from the download's
+                // own metadata. Mark it not on disk and not analysed instead; the download's upsert
+                // (LibraryService.SaveOrUpdateLibraryEntryAsync) finds it by track ID and fills in the
+                // new file. ExecuteUpdateAsync bypasses change tracking, like the deletes below.
+                var libReset = await db.LibraryEntries
                     .Where(e => e.UniqueHash == entry.Hash)
-                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-                if (libDeleted > 0) libEntriesRemoved++;
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(e => e.AvailabilityState, TrackAvailabilityState.Ghost)
+                        .SetProperty(e => e.AnalysisStatus, AnalysisStatus.None), cancellationToken).ConfigureAwait(false);
+                if (libReset > 0) libEntriesReset++;
 
                 // 4 — Clear LocalFilePath on TrackEntity
                 await db.Tracks
@@ -169,9 +176,8 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
                     .Where(f => f.TrackUniqueHash == entry.Hash)
                     .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
-                // 7 — Tell any open view still holding this track's data (Analysis page, Cue Forge,
-                // Workstation) to drop it, so a stale waveform/BPM/cue display can't linger on
-                // screen after the underlying row is gone.
+                // 7 — Tell any open view still holding this track's analysis (the Analysis page) to drop
+                // it, so a stale waveform/BPM/cue display can't linger after the rows above are gone.
                 _eventBus.Publish(new LibraryEntryDeletedEvent(entry.Hash));
                 @fixed.Add(entry);
             }
@@ -202,13 +208,13 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
         }
 
         _logger.LogInformation(
-            "[Remediation] Complete — FilesDeleted:{FD} LibEntriesRemoved:{LE} PlaylistTracksReset:{PT} AnalysisCleaned:{AC}",
-            filesDeleted, libEntriesRemoved, playlistTracksReset, analysisCleaned);
+            "[Remediation] Complete — FilesDeleted:{FD} LibEntriesReset:{LE} PlaylistTracksReset:{PT} AnalysisCleaned:{AC}",
+            filesDeleted, libEntriesReset, playlistTracksReset, analysisCleaned);
 
         return new RemediationResult(
             Processed:            entries.Count,
             FilesDeleted:         filesDeleted,
-            LibEntriesRemoved:    libEntriesRemoved,
+            LibEntriesReset:      libEntriesReset,
             PlaylistTracksReset:  playlistTracksReset,
             AnalysisCleaned:      analysisCleaned,
             Errors:               errors,
@@ -219,7 +225,7 @@ public sealed class CorruptFileRemediationService : ICorruptFileRemediationServi
 public record RemediationResult(
     int Processed,
     int FilesDeleted,
-    int LibEntriesRemoved,
+    int LibEntriesReset,
     int PlaylistTracksReset,
     int AnalysisCleaned,
     IReadOnlyList<string> Errors,

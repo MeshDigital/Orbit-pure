@@ -162,8 +162,10 @@ public partial class LibraryService : ILibraryService
                 existingEntity.Bitrate = entry.Bitrate;
                 existingEntity.DurationSeconds = entry.DurationSeconds;
                 existingEntity.Format = entry.Format;
-                existingEntity.Label = entry.Label;
-                existingEntity.Comments = entry.Comments;
+                // An empty label or comment means the caller didn't have one (a fresh download, a playlist
+                // re-save), not that it should be cleared: keep what enrichment or the user put there.
+                if (!string.IsNullOrWhiteSpace(entry.Label)) existingEntity.Label = entry.Label;
+                if (!string.IsNullOrWhiteSpace(entry.Comments)) existingEntity.Comments = entry.Comments;
                 if (!string.IsNullOrWhiteSpace(entry.AudioContentHash))
                     existingEntity.AudioContentHash = entry.AudioContentHash;
                 existingEntity.LastUsedAt = DateTime.UtcNow;
@@ -181,6 +183,10 @@ public partial class LibraryService : ILibraryService
                 
                 // Only update enrichment flag if true (don't regress)
                 if (entry.IsEnriched) existingEntity.IsEnriched = true;
+
+                // A row kept while its file was replaced (CorruptFileRemediationService) is marked not on
+                // disk; the file is here again, so it moves on to "on disk, not analysed" as a relink does.
+                AdvanceRelinkedAvailability(existingEntity);
 
                 await _databaseService.SaveLibraryEntryAsync(existingEntity).ConfigureAwait(false);
                 _logger.LogDebug("Updated library entry: {Hash}", entry.UniqueHash);
