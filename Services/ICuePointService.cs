@@ -31,4 +31,15 @@ public interface ICuePointService
     /// Deletes ALL cue points (both user-placed and auto-generated) for a track.
     /// </summary>
     Task DeleteAllByTrackIdAsync(string trackUniqueHash, CancellationToken cancellationToken = default);
+
+}
+
+/// <summary>
+/// Optional capability for a cue store that can replace a track's cue rows atomically. The cue
+/// editor uses it when available and keeps the delete+create fallback for small test stores.
+/// </summary>
+public interface ICueReplacementStore
+{
+    Task ReplaceAllByTrackIdAsync(string trackUniqueHash, IEnumerable<CuePointEntity> cuePoints,
+        CancellationToken cancellationToken = default);
 }

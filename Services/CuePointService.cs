@@ -13,7 +13,7 @@ namespace SLSKDONET.Services;
 /// <summary>
 /// Concrete implementation of ICuePointService backed by EF Core / SQLite.
 /// </summary>
-public class CuePointService : ICuePointService
+public class CuePointService : ICuePointService, ICueReplacementStore
 {
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ILogger<CuePointService> _logger;
@@ -78,5 +78,28 @@ public class CuePointService : ICuePointService
         await context.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("Deleted all {Count} cue points for track {Hash}", toDelete.Count, trackUniqueHash);
+    }
+
+    /// <inheritdoc/>
+    public async Task ReplaceAllByTrackIdAsync(string trackUniqueHash, IEnumerable<CuePointEntity> cuePoints,
+        CancellationToken cancellationToken = default)
+    {
+        var list = cuePoints.ToList();
+        await using var context = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var existing = await context.CuePoints
+            .Where(c => c.TrackUniqueHash == trackUniqueHash)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        context.CuePoints.RemoveRange(existing);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        if (list.Count > 0)
+        {
+            await context.CuePoints.AddRangeAsync(list, cancellationToken).ConfigureAwait(false);
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogDebug("Replaced {Old} cue points with {New} for track {Hash}", existing.Count, list.Count, trackUniqueHash);
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reactive;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,9 @@ namespace SLSKDONET.ViewModels;
 /// <param name="Open">Opens the transition overlay for this pair (HC2).</param>
 public sealed record CueTransitionConnector(string Label, string Detail, bool IsSaved, ICommand Open);
 
+/// <summary>One immutable request to plan the connectors of a playlist snapshot.</summary>
+public sealed record CueForgeTransitionRefresh(int Version, Guid PlaylistId, IReadOnlyList<CueBrowserItem> Items, CancellationToken CancellationToken);
+
 /// <summary>
 /// Transitions inside Cue Forge (#911): the connectors between neighbouring tracks of the open
 /// playlist (HC1) and the transition overlay a connector opens (HC2), which is the same
@@ -26,7 +30,8 @@ public sealed record CueTransitionConnector(string Label, string Detail, bool Is
 /// </summary>
 public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
 {
-    private readonly Func<PlaybackPairTrack, PlaybackPairTrack, Task<PlaybackTransitionDecision>> _decide;
+    private readonly Func<PlaybackPairTrack, PlaybackPairTrack, CancellationToken, Task<PlaybackTransitionDecision>> _decide;
+    private readonly Func<IDisposable>? _beginPlanScope;
     private readonly Func<MixTransitionViewModel>? _inspectorFactory;
     private readonly ILogger _logger;
     private readonly Func<Action, Task> _ui;
@@ -34,14 +39,18 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
     private Guid _playlistId;
     private List<CueBrowserItem> _items = new();
     private (CueBrowserItem Outgoing, CueBrowserItem Incoming)? _openPair;
+    private CancellationTokenSource? _refreshCts;
+    private int _openVersion;
 
     public CueForgeTransitionsViewModel(
-        Func<PlaybackPairTrack, PlaybackPairTrack, Task<PlaybackTransitionDecision>> decide,
+        Func<PlaybackPairTrack, PlaybackPairTrack, CancellationToken, Task<PlaybackTransitionDecision>> decide,
+        Func<IDisposable>? beginPlanScope,
         Func<MixTransitionViewModel>? inspectorFactory,
         ILogger logger,
         Func<Action, Task>? ui = null)
     {
         _decide = decide;
+        _beginPlanScope = beginPlanScope;
         _inspectorFactory = inspectorFactory;
         _logger = logger;
         _ui = ui ?? (a => { a(); return Task.CompletedTask; });
@@ -53,45 +62,87 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
     private bool _isInspectorOpen;
     public bool IsInspectorOpen { get => _isInspectorOpen; private set => this.RaiseAndSetIfChanged(ref _isInspectorOpen, value); }
 
-    /// <summary>Plans the transition between every pair of neighbouring rows (playlist order).
-    /// A newer call, or <see cref="Clear"/>, abandons an older one.</summary>
-    public async Task RefreshAsync(Guid playlistId, IReadOnlyList<CueBrowserItem> items)
+    /// <summary>
+    /// Captures the request and claims its generation on the calling (UI) thread. The worker must
+    /// not claim the generation: two queued workers can start out of order, and the older list would
+    /// then become the "newest" request.
+    /// </summary>
+    public CueForgeTransitionRefresh BeginRefresh(Guid playlistId, IReadOnlyList<CueBrowserItem> items)
     {
-        int version = ++_version;
+        Clear();
+        _refreshCts?.Dispose();
+        var cts = _refreshCts = new CancellationTokenSource();
+        int version = Interlocked.Increment(ref _version);
         _playlistId = playlistId;
         _items = items.ToList();
-        for (int i = 0; i < _items.Count; i++)
+        return new(version, playlistId, _items, cts.Token);
+    }
+
+    /// <summary>Plans a request captured by <see cref="BeginRefresh"/>.</summary>
+    public Task RefreshAsync(CueForgeTransitionRefresh request) => RefreshCoreAsync(request);
+
+    /// <summary>Plans one complete list. Kept for callers that already have a coherent request.</summary>
+    public Task RefreshAsync(Guid playlistId, IReadOnlyList<CueBrowserItem> items, CancellationToken cancellationToken = default)
+    {
+        _playlistId = playlistId;
+        _items = items.ToList();
+        return RefreshCoreAsync(new(Interlocked.Increment(ref _version), playlistId, _items, cancellationToken));
+    }
+
+    private async Task RefreshCoreAsync(CueForgeTransitionRefresh request)
+    {
+        var ct = request.CancellationToken;
+        // AsyncLocal: each in-flight refresh gets its own structure cache. A newer refresh never
+        // reads rows cached by an older one.
+        using var scope = _beginPlanScope?.Invoke();
+        try
         {
-            if (version != _version) return;
-            var current = _items[i];
-            var next = i + 1 < _items.Count ? _items[i + 1] : null;
-            if (next == null || current.PlaylistTrackId == null || next.PlaylistTrackId == null)
+            for (int i = 0; i < request.Items.Count; i++)
             {
-                await _ui(() => current.NextTransition = null);
-                continue;
+                if (!IsCurrent(request.Version)) return;
+                ct.ThrowIfCancellationRequested();
+                var current = request.Items[i];
+                var next = i + 1 < request.Items.Count ? request.Items[i + 1] : null;
+                if (next == null || current.PlaylistTrackId == null || next.PlaylistTrackId == null)
+                {
+                    await _ui(() => current.NextTransition = null);
+                    continue;
+                }
+                var connector = await PlanConnectorAsync(current, next, ct);
+                if (!IsCurrent(request.Version)) return;
+                await _ui(() => { if (IsCurrent(request.Version)) current.NextTransition = connector; });
             }
-            var connector = await PlanConnectorAsync(current, next);
-            if (version != _version) return;
-            await _ui(() => current.NextTransition = connector);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // intentional: a superseded list must not leave its connectors on rows the user left.
         }
     }
+
+    private bool IsCurrent(int version) => version == Volatile.Read(ref _version);
 
     /// <summary>Drops every connector (a library list, or a new list is loading).</summary>
     public void Clear()
     {
-        ++_version;
+        Interlocked.Increment(ref _version);
+        _refreshCts?.Cancel();
         foreach (var item in _items) item.NextTransition = null;
         _items = new List<CueBrowserItem>();
     }
 
-    private async Task<CueTransitionConnector> PlanConnectorAsync(CueBrowserItem outgoing, CueBrowserItem incoming)
+    private async Task<CueTransitionConnector> PlanConnectorAsync(
+        CueBrowserItem outgoing, CueBrowserItem incoming, CancellationToken cancellationToken)
     {
         var open = ReactiveCommand.CreateFromTask(() => OpenAsync(outgoing, incoming));
         try
         {
-            var decision = await _decide(ToPair(outgoing), ToPair(incoming));
+            var decision = await _decide(ToPair(outgoing), ToPair(incoming), cancellationToken);
             var (label, detail, saved) = Describe(decision);
             return new CueTransitionConnector(label, detail, saved, open);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -156,6 +207,7 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
             Inspector.SavedStateChanged += OnInspectorSaved;
             this.RaisePropertyChanged(nameof(Inspector));
         }
+        int openVersion = ++_openVersion;
         _openPair = (outgoing, incoming);
         // "Cue Forge" on a track in the overlay opens it right here; Back reopens this transition.
         Inspector.CueForgeReturnFactory = () =>
@@ -166,6 +218,7 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
         };
         IsInspectorOpen = true;
         await Inspector.LoadPairAsync(_playlistId, outId, inId);
+        if (openVersion != _openVersion) return;
     }
 
     private void OnInspectorClosed(object? sender, EventArgs e) => IsInspectorOpen = false;
@@ -177,14 +230,18 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
         int version = _version;
         _ = Task.Run(async () =>
         {
-            var connector = await PlanConnectorAsync(pair.Outgoing, pair.Incoming);
-            if (version == _version) await _ui(() => pair.Outgoing.NextTransition = connector);
+            using var scope = _beginPlanScope?.Invoke();
+            var connector = await PlanConnectorAsync(pair.Outgoing, pair.Incoming, CancellationToken.None);
+            if (IsCurrent(version)) await _ui(() => { if (IsCurrent(version)) pair.Outgoing.NextTransition = connector; });
         });
     }
 
     public void Dispose()
     {
-        ++_version;
+        Interlocked.Increment(ref _version);
+        _refreshCts?.Cancel();
+        _refreshCts?.Dispose();
+        _refreshCts = null;
         if (Inspector != null)
         {
             Inspector.Closed -= OnInspectorClosed;

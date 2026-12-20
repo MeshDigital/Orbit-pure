@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Engine.Transitions;
@@ -21,6 +22,7 @@ public sealed class TransitionPlanService
     private readonly DatabaseService _database;
     private readonly ICuePointService _cues;
     private readonly SLSKDONET.Configuration.AppConfig? _config;
+    private readonly AsyncLocal<Dictionary<string, TrackStructure?>> _structureScope = new();
 
     public TransitionPlanService(DatabaseService database, ICuePointService cues, SLSKDONET.Configuration.AppConfig? config = null)
     {
@@ -33,12 +35,40 @@ public sealed class TransitionPlanService
     public async Task<TrackStructure?> LoadStructureAsync(string trackHash)
     {
         if (string.IsNullOrWhiteSpace(trackHash)) return null;
+        var scope = _structureScope.Value;
+        if (scope != null && scope.TryGetValue(trackHash, out var cached)) return cached;
+
+        var structure = await LoadStructureCoreAsync(trackHash).ConfigureAwait(false);
+        if (scope != null) scope[trackHash] = structure;
+        return structure;
+    }
+
+    private async Task<TrackStructure?> LoadStructureCoreAsync(string trackHash)
+    {
         var features = await _database.GetAudioFeaturesByHashAsync(trackHash).ConfigureAwait(false);
         if (features == null || features.Bpm <= 0 || features.TrackDuration < MinPlausibleDuration) return null;
         var cues = await _cues.GetByTrackIdAsync(trackHash).ConfigureAwait(false);
         // Broken analysis (seen: a 4-minute track stored as 3 s) would plan a mix-out at the start.
         if (cues.Any(c => c.TimestampInSeconds > features.TrackDuration + 5)) return null;
         return BuildStructure(features, cues);
+    }
+
+    /// <summary>
+    /// Shares track structures between the pair plans made inside the returned scope. Connector
+    /// planning visits every neighbouring pair, so without this each interior track's full analysis
+    /// row (including waveform/embedding blobs) is read twice. The scope is async-local and
+    /// single-caller; nothing is cached beyond it.
+    /// </summary>
+    public IDisposable BeginStructureScope()
+    {
+        var previous = _structureScope.Value;
+        _structureScope.Value = new Dictionary<string, TrackStructure?>(StringComparer.Ordinal);
+        return new StructureScope(this, previous);
+    }
+
+    private sealed class StructureScope(TransitionPlanService owner, Dictionary<string, TrackStructure?>? previous) : IDisposable
+    {
+        public void Dispose() => owner._structureScope.Value = previous!;
     }
 
     /// <summary>Plans (outgoing → incoming); null when either track lacks analysis.</summary>

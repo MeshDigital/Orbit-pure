@@ -978,9 +978,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             // Connectors between neighbouring tracks, planned off the UI thread (a library list has no order).
             if (Transitions is { } transitions)
             {
-                transitions.Clear();
                 if (!IsLibraryList(playlistId))
-                    _ = Task.Run(() => transitions.RefreshAsync(playlistId, items));
+                {
+                    // Claim the generation here on the UI thread before dispatching the worker.
+                    // A worker-side increment lets an older queued list become the "newest".
+                    var refresh = transitions.BeginRefresh(playlistId, items);
+                    _ = Task.Run(() => transitions.RefreshAsync(refresh));
+                }
+                else transitions.Clear();
             }
         }
         catch (Exception ex)
@@ -1034,7 +1039,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             // Replacing the items makes the ListBox re-report a selection (typically the first row).
             // That is bookkeeping, not a click, so it must not open a track — see CurrentBrowserItem.
             // Filtered, the row below isn't the next track, so its connector would mislead.
-            bool connectors = string.IsNullOrWhiteSpace(query);
+            bool connectors = string.IsNullOrWhiteSpace(query)
+                && SelectedPlaylist is { } selectedList && !IsLibraryList(selectedList.Id);
             foreach (var item in _allPlaylistTracks) item.ConnectorsShown = connectors;
             _suppressBrowserSelection = true;
             try
@@ -1374,6 +1380,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 if (features == null || TrackHash != hash) return;
                 await _ui(() =>
                 {
+                    if (cts.IsCancellationRequested || !ReferenceEquals(_vocalCts, cts) || TrackHash != hash) return;
                     VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
                 });
             }
@@ -1388,7 +1395,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             finally
             {
                 if (ReferenceEquals(_vocalCts, cts))
-                    await _ui(() => IsMeasuringVocals = false);
+                    await _ui(() => { if (ReferenceEquals(_vocalCts, cts)) IsMeasuringVocals = false; });
             }
         });
     }
@@ -1610,7 +1617,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             var decider = new Services.Transitions.PlaybackTransitionDecider(transitionResolver, transitionRepository, transitionPlanService);
             Transitions = new CueForgeTransitionsViewModel(
-                (outgoing, incoming) => decider.DecideAsync(outgoing, incoming),
+                (outgoing, incoming, ct) => decider.DecideAsync(outgoing, incoming, ct),
+                decider.BeginPlanningScope,
                 serviceProvider == null ? null : () => (MixTransitionViewModel)serviceProvider.GetService(typeof(MixTransitionViewModel))!,
                 logger, _ui);
         }
@@ -1974,7 +1982,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(IsPlaying));
         if (track == null) return; // player stopped: keep the current draft open
         if (string.Equals(track.Hash, TrackHash, StringComparison.OrdinalIgnoreCase)) return;
-        await LoadTrackAsync(track.Hash, track.Title, track.Artist);
+        // Playing a track is not consent to download/run a neural stem model. Vocal measurement
+        // starts only from the explicit Measure vocals action.
+        await LoadTrackAsync(track.Hash, track.Title, track.Artist, autoMeasureVocals: false);
     }
 
     // ── Public API ─────────────────────────────────────────────────────────
@@ -1982,7 +1992,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private int _loadVersion;
     private string? _trackFilePath;
 
-    public async Task LoadTrackAsync(string trackHash, string? title = null, string? artist = null, bool autoMeasureVocals = true)
+    public async Task LoadTrackAsync(string trackHash, string? title = null, string? artist = null, bool autoMeasureVocals = false)
     {
         // Reopening the track that is already open (Flow Builder's or the Library's "Open in Cue
         // Forge") must not reload the stored cues over an unsaved draft — that silently threw the
@@ -2110,7 +2120,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
                 EnergyCurveData = ParseJsonFloatArray(features.EnergyCurveJson);
                 VocalSections = Engine.Analysis.VocalActivity.ParseSections(features.VocalSectionsJson);
-                // #673: a track opened without vocal sections gets them measured in the background (stem model installed).
+                // Automatic measurement is opt-in. Passive browsing/playback must not launch a
+                // multi-gigabyte Demucs separation; the explicit Measure vocals command does that.
                 if (autoMeasureVocals && !Engine.Analysis.VocalActivity.IsMeasured(features))
                     StartVocalMeasurement(trackHash);
 
@@ -3122,6 +3133,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         if (TrackHash is null || Session.TrackHash is null) return;
         if (_libraryService == null || _engineCueService == null) return;
+        int version = _loadVersion;
+        string trackHash = TrackHash;
+        var phrases = _resolvedPhrases.ToList();
 
         var userCues = Session.Cues.Where(c => c.Source == CueSource.User).ToList();
         if (userCues.Count > 0 && _dialogService is not null)
@@ -3132,27 +3146,30 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 confirmLabel: "Re-detect",
                 cancelLabel: "Cancel");
             if (!confirmed) return;
+            if (version != _loadVersion || !string.Equals(TrackHash, trackHash, StringComparison.OrdinalIgnoreCase)) return;
         }
 
         IsGenerating = true;
         try
         {
-            _logger.LogInformation("CueForge: auto-generating cues for {Hash}", TrackHash);
+            _logger.LogInformation("CueForge: auto-generating cues for {Hash}", trackHash);
 
-            var features = await _libraryService.GetAudioFeaturesByHashAsync(TrackHash);
+            var features = await _libraryService.GetAudioFeaturesByHashAsync(trackHash);
+            if (version != _loadVersion || !string.Equals(TrackHash, trackHash, StringComparison.OrdinalIgnoreCase)) return;
             if (features is null)
             {
-                _logger.LogWarning("CueForge: no features found for {Hash}", TrackHash);
+                _logger.LogWarning("CueForge: no features found for {Hash}", trackHash);
                 Session.SetStatus("No analysis data for this track. Analyse it from the Library first.", isError: true);
                 return;
             }
 
-            var analysis = BuildAnalysisResultFromFeatures(features, _resolvedPhrases, await ResolveGenreAsync(features));
+            var analysis = BuildAnalysisResultFromFeatures(features, phrases, await ResolveGenreAsync(features, trackHash));
+            if (version != _loadVersion || !string.Equals(TrackHash, trackHash, StringComparison.OrdinalIgnoreCase)) return;
             analysis.DropRuleGenre = Session.PickedRuleGenre;
             double downbeat = features.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0.0;
 
             var generatedEntities = _engineCueService.GenerateCues(
-                trackHash: TrackHash,
+                trackHash: trackHash,
                 analysis: analysis,
                 downbeatAnchor: downbeat,
                 vocalStart: features.VocalStartSeconds.HasValue ? (double?)features.VocalStartSeconds.Value : null,
@@ -3162,6 +3179,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
             await _ui(() =>
             {
+                if (version != _loadVersion || !string.Equals(TrackHash, trackHash, StringComparison.OrdinalIgnoreCase)) return;
                 var lockedSectionRoles = userCues.Where(u => u.IsSectionMarker).Select(u => u.Role).ToHashSet();
                 var merged = new List<OrbitCue>(userCues);
                 foreach (var auto in generatedEntities.Select(OrbitCue.FromEntity))
@@ -3180,8 +3198,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "CueForge: auto-generate failed for {Hash}", TrackHash);
-            Session.SetStatus("Auto-generate failed; your cues are unchanged. See the log for details.", isError: true);
+            _logger.LogError(ex, "CueForge: auto-generate failed for {Hash}", trackHash);
+            if (version == _loadVersion && string.Equals(TrackHash, trackHash, StringComparison.OrdinalIgnoreCase))
+                Session.SetStatus("Auto-generate failed; your cues are unchanged. See the log for details.", isError: true);
         }
         finally { IsGenerating = false; }
     }
@@ -3239,10 +3258,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     /// <summary>The metadata-first genre (GA8 #253): the library genre is read on every Auto-generate,
     /// so a genre the user just edited is used straight away.</summary>
-    private async Task<Engine.Analysis.GenreFusion.ResolvedGenre?> ResolveGenreAsync(AudioFeaturesEntity features)
+    private async Task<Engine.Analysis.GenreFusion.ResolvedGenre?> ResolveGenreAsync(AudioFeaturesEntity features, string? trackHash = null)
     {
-        if (_libraryService is null || TrackHash is null) return null;
-        var context = await _libraryService.GetTrackGenreContextAsync(TrackHash);
+        string? hash = trackHash ?? TrackHash;
+        if (_libraryService is null || hash is null) return null;
+        var context = await _libraryService.GetTrackGenreContextAsync(hash);
         return Engine.Analysis.GenreFusion.TrackGenreResolver.Resolve(
             context, Engine.Analysis.GenreFusion.AudioGenreOpinion.FromFeatures(features));
     }

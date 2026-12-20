@@ -720,34 +720,44 @@ namespace SLSKDONET.Services
         private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
         {
             Deck? current;
+            long shownMs = 0;
+            float shownFraction = 0;
+            float crossProgress = -1;
+            bool unified = false;
             lock (_deckLock)
             {
                 current = _current;
+                if (current?.BusDeck != null && current.AudioFile != null)
+                {
+                    if (_sharedOutput?.PlaybackState != PlaybackState.Playing || _mixBus.IsPaused)
+                        return;
+
+                    // Read the reader while _deckLock still owns the deck lifetime. Stop() nulls
+                    // _current under this same lock before it disposes the reader, so the progress
+                    // timer can never dereference a disposed AudioFileReader.
+                    double shown = DisplaySeconds(current, playing: true);
+                    shownMs = (long)(shown * 1000);
+                    shownFraction = FractionOf(current, shown);
+                    if (_isCrossfading) crossProgress = (float)_mixBus.TransitionProgress;
+                    unified = true;
+                }
+            }
+            if (unified)
+            {
+                TimeChanged?.Invoke(this, shownMs);
+                PositionChanged?.Invoke(this, shownFraction);
+                if (crossProgress >= 0)
+                {
+                    _crossfadeProgress = crossProgress;
+                    CrossfadeProgressChanged?.Invoke(this, crossProgress);
+                }
+                return;
             }
             if (current?.AudioFile == null) return;
 
             // Unified mix-bus mode (#600 MX1): _mixBus.Read() owns sample-exact transition
             // scheduling and per-block (<= 5.8 ms) gain/EQ automation. The timer only emits
             // UI progress ticks.
-            if (current.BusDeck != null)
-            {
-                if (_sharedOutput?.PlaybackState != PlaybackState.Playing || _mixBus.IsPaused)
-                    return;
-
-                // What is heard now: on a delayed (Bluetooth) output that trails the decoder.
-                double shown = DisplaySeconds(current, playing: true);
-                TimeChanged?.Invoke(this, (long)(shown * 1000));
-                PositionChanged?.Invoke(this, FractionOf(current, shown));
-
-                if (_isCrossfading)
-                {
-                    var progress = _mixBus.TransitionProgress;
-                    _crossfadeProgress = progress;
-                    CrossfadeProgressChanged?.Invoke(this, progress);
-                }
-                return;
-            }
-
             // Legacy per-deck fallback (retained only for reflection-based unit tests that
             // construct a Deck directly with a mock IWavePlayer).
             if (_isCrossfading && current.Output?.PlaybackState == PlaybackState.Stopped)

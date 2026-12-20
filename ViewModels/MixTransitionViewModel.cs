@@ -966,8 +966,14 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 
     public async Task LoadPairAsync(Guid playlistId, Guid outgoingPlaylistTrackId, Guid incomingPlaylistTrackId)
     {
+        // Claim the newest request before the playlist load. LoadPairCore normally claims it, but
+        // two rapid connector clicks can finish their playlist loads out of order. If the older
+        // click claimed the generation only after its await, it would become newest and replace
+        // the pair the user selected last.
+        int generation = ++_loadGeneration;
         StatusMessage = "Loading tracks…";
         var tracks = await _libraryService.LoadPlaylistTracksAsync(playlistId);
+        if (generation != _loadGeneration) return;
         var outgoing = tracks.FirstOrDefault(t => t.Id == outgoingPlaylistTrackId);
         var incoming = tracks.FirstOrDefault(t => t.Id == incomingPlaylistTrackId);
 
@@ -979,7 +985,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             return;
         }
 
-        await LoadPairAsync(playlistId, outgoing, incoming);
+        await LoadPairCoreAsync(playlistId, outgoing, incoming, _transitionRepository, isSet: false, claimedGeneration: generation);
     }
 
     /// <summary>
@@ -1167,9 +1173,11 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     /// <summary>True when the loaded pair belongs to a set (Sets page) rather than a playlist.</summary>
     public bool IsSetContext { get => _isSetContext; private set => this.RaiseAndSetIfChanged(ref _isSetContext, value); }
 
-    private async Task LoadPairCoreAsync(Guid playlistId, PlaylistTrack outgoing, PlaylistTrack incoming, ITransitionRepository store, bool isSet)
+    private async Task LoadPairCoreAsync(Guid playlistId, PlaylistTrack outgoing, PlaylistTrack incoming,
+        ITransitionRepository store, bool isSet, int? claimedGeneration = null)
     {
-        var generation = ++_loadGeneration;
+        int generation = claimedGeneration ?? ++_loadGeneration;
+        if (generation != _loadGeneration) return;
         _store = store;
         IsSetContext = isSet;
         ClearMixPointUndo();

@@ -814,7 +814,7 @@ public class CueForgeViewModelEditingTests
         Assert.Equal("third", vm.TrackHash); // next steps through that playlist
     }
 
-    // ── #673: vocals measured in the background when a track opens ────────────────
+    // ── #673: explicit vocal measurement (never an automatic stem-model launch) ────
 
     private sealed class FakeVocals : IVocalActivityService
     {
@@ -840,7 +840,7 @@ public class CueForgeViewModelEditingTests
         var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
             ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
 
-        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        await vm.LoadTrackAsync(Hash, "Title", "Artist", autoMeasureVocals: true);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while ((vm.VocalSections == null || vm.IsMeasuringVocals) && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
 
@@ -891,7 +891,7 @@ public class CueForgeViewModelEditingTests
         var vm = new CueForgeViewModel(new FakeCueStore(), new FakeTransport(), new AppConfig(), libraryService: library.Object,
             ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocals);
 
-        await vm.LoadTrackAsync(Hash, "Title", "Artist");
+        await vm.LoadTrackAsync(Hash, "Title", "Artist", autoMeasureVocals: true);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (vocals.Measured.Count == 0 && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
         Assert.True(vm.IsMeasuringVocals);
