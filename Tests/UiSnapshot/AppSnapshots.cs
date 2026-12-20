@@ -175,6 +175,13 @@ static class AppSnapshots
             case "CueForge":
                 yield return ("loaded", () => _ = provider.GetRequiredService<CueForgeViewModel>().LoadTrackAsync("t0", "Solar System", "Sub Focus", autoMeasureVocals: false));
                 break;
+            case "Analysis":
+                var analysis = provider.GetRequiredService<AnalysisPageViewModel>();
+                yield return ("todo", () => analysis.ActiveTab = AnalysisTab.ToDo);
+                yield return ("queue", () => analysis.ActiveTab = AnalysisTab.Queue);
+                yield return ("tracks", () => analysis.ActiveTab = AnalysisTab.Tracks);
+                yield return ("insights", () => analysis.ActiveTab = AnalysisTab.Insights);
+                break;
             case "FlowBuilder":
                 var mix = provider.GetRequiredService<FlowBuilderViewModel>();
                 yield return ("playlist", () => mix.PickedPlaylist = mix.Playlists.First(p => p.Id == playlist));
@@ -326,6 +333,14 @@ static class AppSnapshots
                 AddedAt = DateTime.UtcNow.AddHours(-i * 11), Integrity = i % 13 == 4 ? IntegrityLevel.Suspicious : flac ? IntegrityLevel.Gold : IntegrityLevel.Verified,
                 CuePointCount = analysed ? 4 : 0, ReleaseDate = new DateTime(2012 + i % 14, 5, 1),
             });
+            // What earlier integrity scans found: two damaged files and three with glitches.
+            if (i is 5 or 23 or 11 or 30 or 47)
+                db.AudioAnalysis.Add(new AudioAnalysisEntity
+                {
+                    TrackUniqueHash = $"t{i}", CorruptionStatus = i is 5 or 23 ? CorruptionStatus.Fatal : CorruptionStatus.Warning,
+                    CorruptionDetails = i is 5 or 23 ? "FFmpeg: Invalid data found when processing input (pervasive, 212 lines)" : "FFmpeg: [mp3float] overread, skip -7 enddists for 5",
+                    LastIntegrityScanAt = DateTime.UtcNow.AddDays(-2),
+                });
             if (!analysed) continue;
             db.AudioFeatures.Add(Features($"t{i}", bpm, key, genre, energy));
             var bar = 4 * 60 / bpm;
