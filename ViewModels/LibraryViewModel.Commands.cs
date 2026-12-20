@@ -463,11 +463,19 @@ public partial class LibraryViewModel
         }
     }
 
-    private Task ExecutePlayAlbumAsync(object? param) =>
-        ExecutePlayPlaylistCoreAsync(param, mixModeEnabled: false);
+    private Task ExecutePlayAlbumAsync(object? param)
+    {
+        Tracks.IsMixModeEnabled = false;
+        return ExecutePlayPlaylistCoreAsync(param, mixModeEnabled: false);
+    }
 
-    private Task ExecuteMixPlaylistAsync(object? param) =>
-        ExecutePlayPlaylistCoreAsync(param, mixModeEnabled: true);
+    private Task ExecuteMixPlaylistAsync(object? param)
+    {
+        // The header Mix action is the single Mix control: it both starts the mix and turns on the
+        // between-track transition badges / per-row mix behaviour that used to be a second toggle.
+        Tracks.IsMixModeEnabled = true;
+        return ExecutePlayPlaylistCoreAsync(param, mixModeEnabled: true);
+    }
 
     private async Task ExecuteCopyPlaylistTracklistAsync(object? param)
     {

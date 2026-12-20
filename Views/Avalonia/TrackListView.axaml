@@ -274,14 +274,6 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <!-- Mix: per-row transition badges between tracks (downloaded tracks only). -->
-                    <ToggleButton Classes="chip" IsChecked="{Binding IsMixModeEnabled, Mode=TwoWay}"
-                                  ToolTip.Tip="Mix mode: show transition badges between tracks (downloaded tracks only)">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <PathIcon Data="{StaticResource icon_mix}" Width="14" Height="14"/>
-                            <TextBlock Text="Mix" IsVisible="{Binding !IsToolbarNarrow}"/>
-                        </StackPanel>
-                    </ToggleButton>
                     <ToggleButton Classes="chip" IsChecked="{Binding AllowDoubleDropInMix, Mode=TwoWay}"
                                   IsVisible="{Binding IsMixModeEnabled}"
                                   ToolTip.Tip="Optional: let Auto-Mix continue both tracks past the first drop (Drop Sync / Rolling double-drop overlap). Off keeps the normal clean handover.">
