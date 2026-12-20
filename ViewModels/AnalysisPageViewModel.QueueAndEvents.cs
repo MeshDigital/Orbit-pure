@@ -853,22 +853,6 @@ public partial class AnalysisPageViewModel
         return new List<double> { 0.3, 0.45, 0.6, 0.75, 0.68, 0.52, 0.40, 0.35 };
     }
 
-    public void UpdateLayoutMode(double width)
-    {
-        var compact = width < 1180;
-        IsCompactLayout = compact;
-
-        if (!compact)
-        {
-            ActivePaneMode = AnalysisPaneMode.Queue;
-        }
-    }
-
-    private void SetPaneMode(AnalysisPaneMode mode)
-    {
-        ActivePaneMode = mode;
-    }
-
     private static List<double> ParseEnergyCurvePoints(string? energyCurveJson, double? fallbackEnergy)
     {
         if (!string.IsNullOrWhiteSpace(energyCurveJson))
@@ -1029,5 +1013,6 @@ public partial class AnalysisPageViewModel
         this.RaisePropertyChanged(nameof(FilterPerformanceDisplay));
         this.RaisePropertyChanged(nameof(InteractionPerformanceDisplay));
         this.RaisePropertyChanged(nameof(PerformanceDiagnosticsSummary));
+        RaiseTabState();
     }
 }

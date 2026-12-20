@@ -165,13 +165,13 @@ public class AnalysisPageIntegrityScanConfirmationTests : IDisposable
         asked.Clear();
 
         await _vm.FixCorruptCommand.Execute().ToTask();
-        await _vm.FixAllIssuesCommand.Execute().ToTask();
+        await _vm.FixCorruptCommand.Execute().ToTask();
         Assert.Equal(2, asked.Count);
         Assert.All(asked, items => Assert.Single(items));
         Assert.Empty(remediated); // declined
 
         answer = true;
-        await _vm.FixAllIssuesCommand.Execute().ToTask();
+        await _vm.FixCorruptCommand.Execute().ToTask();
         Assert.Equal(new[] { corrupt }, remediated);
         Assert.Equal(new[] { glitch }, _vm.ScanIssues);
 

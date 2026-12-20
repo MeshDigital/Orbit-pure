@@ -33,12 +33,6 @@ public enum AnalysisProcessingState
     Error
 }
 
-public enum AnalysisPaneMode
-{
-    Library,
-    Queue
-}
-
 
 /// <summary>
 /// ViewModel for the Analysis page.
@@ -70,8 +64,6 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     private AnalysisProcessingState _processingState = AnalysisProcessingState.Idle;
     private string? _currentProcessingTrackId;
     private string _searchText = string.Empty;
-    private bool _isCompactLayout;
-    private AnalysisPaneMode _activePaneMode = AnalysisPaneMode.Queue;
     private int _completedAnalysisRuns;
     private double _totalAnalysisSeconds;
     private double _lastFilterMilliseconds;
@@ -135,6 +127,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             this.RaisePropertyChanged(nameof(IsIdle));
             this.RaisePropertyChanged(nameof(IsProcessing));
             this.RaisePropertyChanged(nameof(CanStartAnalysis));
+            this.RaisePropertyChanged(nameof(IsAnyWorkRunning));
         }
     }
 
@@ -194,49 +187,6 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public bool IsIdle => ProcessingState == AnalysisProcessingState.Idle;
     public bool IsProcessing => ProcessingState == AnalysisProcessingState.Processing;
     public bool CanStartAnalysis => !IsProcessing && AnalysisQueue.Any(t => t.AnalysisStatus != AnalysisRunStatus.Completed);
-    public bool IsCompactLayout
-    {
-        get => _isCompactLayout;
-        private set
-        {
-            if (_isCompactLayout == value)
-                return;
-
-            this.RaiseAndSetIfChanged(ref _isCompactLayout, value);
-            this.RaisePropertyChanged(nameof(ShowLibraryPane));
-            this.RaisePropertyChanged(nameof(ShowQueuePane));
-            this.RaisePropertyChanged(nameof(IsLibraryPaneSelected));
-            this.RaisePropertyChanged(nameof(IsQueuePaneSelected));
-            this.RaisePropertyChanged(nameof(QueuePaneColumn));
-            this.RaisePropertyChanged(nameof(QueuePaneColumnSpan));
-            this.RaisePropertyChanged(nameof(LibraryPaneColumnSpan));
-        }
-    }
-
-    public AnalysisPaneMode ActivePaneMode
-    {
-        get => _activePaneMode;
-        private set
-        {
-            if (_activePaneMode == value)
-                return;
-
-            this.RaiseAndSetIfChanged(ref _activePaneMode, value);
-            this.RaisePropertyChanged(nameof(ShowLibraryPane));
-            this.RaisePropertyChanged(nameof(ShowQueuePane));
-            this.RaisePropertyChanged(nameof(IsLibraryPaneSelected));
-            this.RaisePropertyChanged(nameof(IsQueuePaneSelected));
-        }
-    }
-
-    public bool ShowLibraryPane => !IsCompactLayout || ActivePaneMode == AnalysisPaneMode.Library;
-    public bool ShowQueuePane => !IsCompactLayout || ActivePaneMode == AnalysisPaneMode.Queue;
-    public bool IsLibraryPaneSelected => ActivePaneMode == AnalysisPaneMode.Library;
-    public bool IsQueuePaneSelected => ActivePaneMode == AnalysisPaneMode.Queue;
-    public int QueuePaneColumn => IsCompactLayout ? 0 : 2;
-    public int QueuePaneColumnSpan => IsCompactLayout ? 3 : 1;
-    public int LibraryPaneColumnSpan => IsCompactLayout ? 3 : 1;
-
     /// <summary>True when the filtered library list is empty (e.g. search returned no results).</summary>
     public bool IsLibraryEmpty => FilteredLibraryTracks.Count == 0;
 
@@ -282,7 +232,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public string QueueMetricsSummary => $"{QueueTrackCount} queued • {AnalyzedTrackCount} analyzed • {PendingTrackCount} remaining";
     public string IncompleteAnalysisSummary => IncompleteAnalysisTrackCount == 0
         ? "All tracks have sufficient analysis coverage."
-        : $"{CountFormat.Of(IncompleteAnalysisTrackCount, "track")} {(IncompleteAnalysisTrackCount == 1 ? "has" : "have")} incomplete or insufficient analysis data.";
+        : $"{CountFormat.Of(IncompleteAnalysisTrackCount, "track")} {(IncompleteAnalysisTrackCount == 1 ? "has" : "have")} incomplete analysis";
     /// <summary>What the counters above leave out, in plain words; empty (and hidden) when there is nothing to say.</summary>
     public string LibraryCountNotes => DescribeLibraryCounts(IngestionBacklogCount, StaleIndexedCount);
 
@@ -341,8 +291,6 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> CopyPerformanceSnapshotCommand { get; }
     public ReactiveCommand<Unit, Unit> ClearPerformanceProbeHistoryCommand { get; }
 
-    public ReactiveCommand<AnalysisPaneMode, Unit> SetPaneModeCommand { get; }
-
     /// <summary>Runs a full library corruption scan using FFmpeg probe + NAudio frame scan.</summary>
     public ReactiveCommand<Unit, Unit> ScanLibraryIntegrityCommand { get; }
 
@@ -354,6 +302,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             this.RaiseAndSetIfChanged(ref _isIntegrityScanRunning, value);
             this.RaisePropertyChanged(nameof(CanScanIntegrity));
             this.RaisePropertyChanged(nameof(ShowIntegrityPanel));
+            RaiseTabState();
         }
     }
 
@@ -399,6 +348,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         {
             this.RaiseAndSetIfChanged(ref _optionalModelsBannerText, value);
             this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
+            RaiseTabState();
         }
     }
 
@@ -409,7 +359,6 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> DismissOptionalModelsBannerCommand { get; private set; } = null!;
 
     // ── Remediation state ────────────────────────────────────────────────────
-    public ReactiveCommand<Unit, Unit> FixAllIssuesCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> FixCorruptCommand   { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> FixMissingCommand   { get; private set; } = null!;
 
@@ -435,6 +384,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             this.RaiseAndSetIfChanged(ref _isRemediating, value);
             this.RaisePropertyChanged(nameof(CanRemediate));
             this.RaisePropertyChanged(nameof(CanRemediateFlaggedTrack));
+            RaiseTabState();
         }
     }
 
@@ -460,8 +410,8 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             this.RaisePropertyChanged(nameof(CorruptIssueCount));
             this.RaisePropertyChanged(nameof(MissingIssueCount));
             this.RaisePropertyChanged(nameof(GlitchIssueCount));
-            this.RaisePropertyChanged(nameof(HasCorruptAndMissing));
             this.RaisePropertyChanged(nameof(CanRemediate));
+            RaiseTabState();
         }
     }
 
@@ -469,7 +419,6 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public int  CorruptIssueCount  => _scanIssues.Count(e => e.IsCorrupt);
     /// <summary>Playable files with a few bad frames. Only replaced one by one, never by a "fix all".</summary>
     public int  GlitchIssueCount   => _scanIssues.Count(e => e.IsWarning);
-    public bool HasCorruptAndMissing => CorruptIssueCount > 0 && MissingIssueCount > 0;
     public int  MissingIssueCount  => _scanIssues.Count(e => e.IsMissing);
     public bool CanRemediate    => HasScanIssues && !_isRemediating && _remediationService is not null;
 
@@ -566,13 +515,13 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         CopyAnalysisJsonCommand = ReactiveCommand.CreateFromTask<AnalysisTrackItem>(CopyAnalysisJsonAsync);
         CopyPerformanceSnapshotCommand = ReactiveCommand.CreateFromTask(CopyPerformanceSnapshotAsync);
         ClearPerformanceProbeHistoryCommand = ReactiveCommand.Create(ClearPerformanceProbeHistory);
-        SetPaneModeCommand = ReactiveCommand.Create<AnalysisPaneMode>(SetPaneMode);
         RetryLoadLibraryCommand = ReactiveCommand.CreateFromTask(LoadLibraryAsync);
         OpenComponentsSettingsCommand = ReactiveCommand.Create(() => { _eventBus?.Publish(new NavigateToPageEvent("Settings")); });
         DismissOptionalModelsBannerCommand = ReactiveCommand.Create(() =>
         {
             _optionalModelsBannerDismissed = true;
             this.RaisePropertyChanged(nameof(ShowOptionalModelsBanner));
+            RaiseTabState();
             _componentManager?.DismissModelsHint();
         });
         OptionalModelsBannerText = OptionalModelsRecommendationProvider();
@@ -586,8 +535,6 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         ScanLibraryIntegrityCommand = ReactiveCommand.CreateFromTask(ScanLibraryIntegrityAsync, canScan);
 
         var canRemediate = this.WhenAnyValue(x => x.CanRemediate);
-        FixAllIssuesCommand = ReactiveCommand.CreateFromTask(
-            () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsCorrupt || e.IsMissing).ToList()), canRemediate);
         FixCorruptCommand = ReactiveCommand.CreateFromTask(
             () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsCorrupt).ToList()), canRemediate);
         FixMissingCommand = ReactiveCommand.CreateFromTask(
@@ -694,7 +641,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             .Subscribe(_ => ApplyFilter())
             .DisposeWith(_disposables);
 
-        UpdateLayoutMode(1280);
+        InitTabs();
     }
 
 
@@ -725,6 +672,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             _componentManager.Changed -= OnComponentChanged;
             _componentManager.ModelsHintDismissed -= OnModelsHintDismissed;
         }
+        DisposeTabs();
         _cts.Cancel();
         _disposables.Dispose();
         _cts.Dispose();

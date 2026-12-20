@@ -11,15 +11,16 @@
              x:Class="SLSKDONET.Views.Avalonia.AnalysisPage"
              x:DataType="vm:AnalysisPageViewModel"
              x:CompileBindings="True"
-             SizeChanged="OnPageSizeChanged"
              Background="{StaticResource BrushBg1}"
              Foreground="{StaticResource BrushText0}">
 
     <!-- Analysis. Layout contract (DOCS/UI_DESIGN_SYSTEM.md):
          header (title + pipeline state left; run metrics, Start analysis, overflow right)
-         → library stats strip + notices (incomplete analysis, integrity scan) in a capped scroll area
-         → two panes: Library (search + track list) | Queue (staged + finished runs).
-         On narrow windows a segmented Library|Queue switch shows one pane at a time. -->
+         → one tab strip → one tab at full height, so nothing sits in a capped scroll area:
+           Insights  what the library looks like and what is wrong (counts, file health, coverage, metadata)
+           To do     one row per thing worth doing now, each with the button that does it
+           Queue     work in progress: background jobs and the analysis queue
+           Tracks    the library list, to pick tracks for analysis -->
 
     <UserControl.Styles>
         <!-- Track rows: 40px, hover tint. -->
@@ -61,6 +62,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
     </UserControl.Styles>
+
 
     <Grid RowDefinitions="Auto,Auto,*">
 
@@ -136,420 +138,720 @@
             </StackPanel>
         </Grid>
 
-        <!-- ═══ Stats + notices (capped so the panes below always keep their space) ═══════ -->
-        <ScrollViewer Grid.Row="1" MaxHeight="320" Margin="24,0,24,0"
-                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="12">
+        <!-- ═══ Tabs ═════════════════════════════════════════════════════════════════════ -->
+        <Border Grid.Row="1" Classes="segmented" HorizontalAlignment="Left" Margin="24,0,24,16">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton Classes="chip" GroupName="an-tab" IsChecked="{Binding IsInsightsTab, Mode=TwoWay}"
+                             ToolTip.Tip="What your library looks like and what is wrong with it">
+                    <TextBlock Text="Insights"/>
+                </RadioButton>
+                <RadioButton Classes="chip" GroupName="an-tab" IsChecked="{Binding IsToDoTab, Mode=TwoWay}"
+                             ToolTip.Tip="Things worth doing now, each with the button that does it">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="To do"/>
+                        <TextBlock Classes="num" Text="{Binding ToDoCount}" IsVisible="{Binding HasToDo}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Classes="chip" GroupName="an-tab" IsChecked="{Binding IsQueueTab, Mode=TwoWay}"
+                             ToolTip.Tip="What is running: the analysis queue and background jobs">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Classes="status-dot accent" VerticalAlignment="Center" IsVisible="{Binding IsAnyWorkRunning}"/>
+                        <TextBlock Text="Queue"/>
+                        <TextBlock Classes="num" Text="{Binding QueueTrackCount}" IsVisible="{Binding !IsQueueEmpty}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Classes="chip" GroupName="an-tab" IsChecked="{Binding IsTracksTab, Mode=TwoWay}"
+                             ToolTip.Tip="Your library, to pick tracks for analysis">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Tracks"/>
+                        <TextBlock Classes="num" Text="{Binding TotalTrackCount}"/>
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+        </Border>
 
-                <!-- Library stats strip -->
-                <Border Classes="card">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,*,*,*,*">
-                            <StackPanel Grid.Column="0" Spacing="2" ToolTip.Tip="Indexed and physically present on disk">
-                                <TextBlock Classes="section" Text="ON DISK"/>
-                                <TextBlock Classes="stat-value" Text="{Binding OnDiskIndexedTrackCount}"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,24,0">
-                                <TextBlock Classes="section" Text="ANALYSED"/>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Classes="stat-value" Text="{Binding AnalyzedTrackCount}"/>
-                                    <TextBlock Classes="num" Text="{Binding CompletionRateDisplay}"/>
+        <Panel Grid.Row="2" Margin="24,0,24,16">
+
+            <!-- ═══ Insights ═════════════════════════════════════════════════════════════ -->
+            <ScrollViewer x:Name="InsightsTab" IsVisible="{Binding IsInsightsTab}"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="12">
+                    <!-- Library stats strip -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,*,*,*,*">
+                                <StackPanel Grid.Column="0" Spacing="2" ToolTip.Tip="Indexed and physically present on disk">
+                                    <TextBlock Classes="section" Text="ON DISK"/>
+                                    <TextBlock Classes="stat-value" Text="{Binding OnDiskIndexedTrackCount}"/>
                                 </StackPanel>
-                                <ProgressBar Classes="meter" Value="{Binding AnalyzedTrackCount}" Maximum="{Binding TotalTrackCount}"/>
+                                <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,24,0">
+                                    <TextBlock Classes="section" Text="ANALYSED"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Classes="stat-value" Text="{Binding AnalyzedTrackCount}"/>
+                                        <TextBlock Classes="num" Text="{Binding CompletionRateDisplay}"/>
+                                    </StackPanel>
+                                    <ProgressBar Classes="meter" Value="{Binding AnalyzedTrackCount}" Maximum="{Binding TotalTrackCount}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="2" ToolTip.Tip="Tracks with no analysis yet">
+                                    <TextBlock Classes="section" Text="PENDING"/>
+                                    <TextBlock Classes="stat-value" Text="{Binding PendingTrackCount}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Spacing="2" ToolTip.Tip="Tracks staged for the next run">
+                                    <TextBlock Classes="section" Text="QUEUED"/>
+                                    <TextBlock Classes="stat-value" Text="{Binding QueueTrackCount}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="4" Spacing="2" ToolTip.Tip="Pending, on-hold or failed download targets">
+                                    <TextBlock Classes="section" Text="WANTED"/>
+                                    <TextBlock Classes="stat-value" Text="{Binding DesiredDownloadCount}"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Classes="caption" Text="{Binding LibraryCountNotes}" TextWrapping="Wrap"
+                                       IsVisible="{Binding LibraryCountNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- File health: what the integrity scan and analysis found wrong, per file. -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Classes="section" Text="FILE HEALTH"/>
+                                    <TextBlock Classes="caption" Text="Nothing is known to be wrong. Scan files to check every one for damage."
+                                               TextWrapping="Wrap" IsVisible="{Binding !HasFileProblems}"/>
+                                    <TextBlock Classes="caption" Text="{Binding IntegrityScanStatusText}" TextWrapping="Wrap"
+                                               IsVisible="{Binding IntegrityScanStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                    <TextBlock Classes="caption" Text="{Binding RemediationStatusText}" TextWrapping="Wrap"
+                                               IsVisible="{Binding RemediationStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="secondary small" Content="Scan files" VerticalAlignment="Top"
+                                        Command="{Binding ScanLibraryIntegrityCommand}"
+                                        IsEnabled="{Binding CanScanIntegrity}"
+                                        ToolTip.Tip="Decode every local file to find damage (FFmpeg + NAudio). Runs in the background; follow it in the Queue tab."/>
+                            </Grid>
+                            <ProgressBar Classes="meter" Value="{Binding IntegrityScanProgress}" Maximum="100"
+                                         IsVisible="{Binding IsIntegrityScanRunning}"/>
+
+                            <!-- Files the scan flagged -->
+                            <StackPanel Spacing="8" IsVisible="{Binding HasScanIssues}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Border Classes="fact error" Margin="0,0,8,0"
+                                            IsVisible="{Binding CorruptIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
+                                            ToolTip.Tip="Don't decode properly. Replace them from To do.">
+                                        <TextBlock Text="{Binding CorruptIssueCount, StringFormat='{}{0} corrupt'}"/>
+                                    </Border>
+                                    <Border Classes="fact warning" Margin="0,0,8,0"
+                                            IsVisible="{Binding MissingIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
+                                            ToolTip.Tip="Gone from disk. Download them again from To do.">
+                                        <TextBlock Text="{Binding MissingIssueCount, StringFormat='{}{0} missing'}"/>
+                                    </Border>
+                                    <Border Classes="fact" Margin="0,0,8,0"
+                                            IsVisible="{Binding GlitchIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
+                                            ToolTip.Tip="Play, but have a few damaged frames.">
+                                        <TextBlock Text="{Binding GlitchIssueCount, StringFormat='{}{0} with glitches'}"/>
+                                    </Border>
+                                </WrapPanel>
+                                <TextBlock Classes="caption" TextWrapping="Wrap"
+                                           IsVisible="{Binding GlitchIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
+                                           Text="Glitch: the file plays, but a few frames are damaged. Often you hear nothing; sometimes a click or a short dropout. Listen, and download one again from its row only if you can hear it."/>
+                                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding ScanIssues}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <VirtualizingStackPanel/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="svc:CorruptFileScanEntry">
+                                                                <Grid ColumnDefinitions="72,*,Auto,Auto" MinHeight="32">
+                                                                    <Border Grid.Column="0" Classes="fact" Classes.warning="{Binding IsMissing}" Classes.error="{Binding IsCorrupt}"
+                                                                            HorizontalAlignment="Left">
+                                                                        <TextBlock Text="{Binding StatusBadge}"/>
+                                                                    </Border>
+                                                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding DisplayLabel}"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                                               ToolTip.Tip="{Binding FilePath}"/>
+                                                                    <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding Details}"
+                                                                               TextTrimming="CharacterEllipsis" MaxWidth="200" Margin="8,0,0,0"
+                                                                               VerticalAlignment="Center" ToolTip.Tip="{Binding Details}"/>
+                                                                    <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0"
+                                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.RedownloadIssueCommand}"
+                                                                            CommandParameter="{Binding}"
+                                                                            ToolTip.Tip="Download this track again. Asks first.">
+                                                                        <PathIcon Data="{StaticResource icon_download}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                                    </Button>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                </ScrollViewer>
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Spacing="2" ToolTip.Tip="Tracks with no analysis yet">
-                                <TextBlock Classes="section" Text="PENDING"/>
-                                <TextBlock Classes="stat-value" Text="{Binding PendingTrackCount}"/>
+
+                            <!-- Tracks whose analysis is incomplete -->
+                            <StackPanel Spacing="8" IsVisible="{Binding HasIncompleteAnalysisTracks}">
+                                <Border Classes="divider" IsVisible="{Binding HasScanIssues}"/>
+                                <TextBlock Classes="section" Text="INCOMPLETE ANALYSIS"/>
+                                <TextBlock Classes="caption" Text="{Binding IncompleteAnalysisSummary}" TextWrapping="Wrap"/>
+                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding IncompleteAnalysisTracks}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:AnalysisTrackItem">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="28">
+                                                        <TextBlock Grid.Column="0" Classes="caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                                            <Run Text="{Binding Artist}"/>
+                                                            <Run Text="—"/>
+                                                            <Run Text="{Binding Title}"/>
+                                                        </TextBlock>
+                                                        <TextBlock Grid.Column="1" Classes="caption" Classes.error="{Binding IsLikelyCorruptFile}"
+                                                                   Text="{Binding IncompleteAnalysisSummary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                        <Button Grid.Column="2" Classes="icon small danger" Margin="4,0,0,0"
+                                                                IsVisible="{Binding IsLikelyCorruptFile}"
+                                                                Command="{ReflectionBinding $parent[UserControl].DataContext.RemediateTrackCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Move this corrupt file to the Recycle Bin and download it again. Asks first.">
+                                                            <PathIcon Data="{StaticResource icon_delete}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                        </Button>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                </ScrollViewer>
                             </StackPanel>
-                            <StackPanel Grid.Column="3" Spacing="2" ToolTip.Tip="Tracks staged for the next run">
-                                <TextBlock Classes="section" Text="QUEUED"/>
-                                <TextBlock Classes="stat-value" Text="{Binding QueueTrackCount}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Playlist analysis coverage: what this set has, what it lacks, and the run
+                         that fills only the gaps. Per-engine rows so each engine is visible and
+                         callable on its own instead of hiding behind one "Start analysis" button. -->
+                    <Border Classes="card" IsVisible="{Binding HasCoverageData}">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                                    <TextBlock Classes="section" Text="ANALYSIS COVERAGE"/>
+                                    <TextBlock Classes="body" Text="{Binding CoverageHeadline}"/>
+                                    <TextBlock Classes="caption" Text="{Binding CoverageSummary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                            VerticalAlignment="Top">
+                                    <ComboBox MinWidth="200" MaxWidth="280"
+                                              ItemsSource="{Binding CoveragePlaylists}"
+                                              SelectedItem="{Binding SelectedCoveragePlaylist, Mode=TwoWay}"
+                                              ToolTip.Tip="Choose the playlist this coverage report describes. Only tracks that are downloaded and on disk are counted.">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PlaylistChoice">
+                                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Classes="secondary small" Content="Refresh"
+                                            Command="{Binding RefreshCoverageCommand}"
+                                            IsEnabled="{Binding !IsCoverageLoading}"
+                                            ToolTip.Tip="Re-read stored analysis output and on-disk availability for this selection."/>
+                                    <Button Classes="primary small" Content="Fill missing"
+                                            Command="{Binding RunMissingForPlaylistCommand}"
+                                            IsEnabled="{Binding CanRunMissingForPlaylist}"
+                                            ToolTip.Tip="Queue only the engines that are missing anywhere in this playlist — tracks that already have an engine's output are not re-analysed for it."/>
+                                    <Button Classes="secondary small" Content="Force re-analyse"
+                                            Command="{Binding ReanalyzePlaylistCommand}"
+                                            IsEnabled="{Binding !IsCoverageLoading}"
+                                            ToolTip.Tip="Queue every track in this playlist for a full re-analysis, even tracks that already look complete. Use when existing analysis looks stale or wrong."/>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption error"
+                                           Text="{Binding CoverageError}" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasCoverageError}"/>
+                            </Grid>
+
+                            <StackPanel IsVisible="{Binding IsCoverageLoading}" Spacing="4">
+                                <ProgressBar Classes="meter" IsIndeterminate="True"/>
+                                <TextBlock Classes="caption" Text="Measuring analysis coverage…"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="4" Spacing="2" ToolTip.Tip="Pending, on-hold or failed download targets">
-                                <TextBlock Classes="section" Text="WANTED"/>
-                                <TextBlock Classes="stat-value" Text="{Binding DesiredDownloadCount}"/>
+
+                            <ItemsControl ItemsSource="{Binding CoverageRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:EngineCoverageRow">
+                                        <!-- Column 2 is Auto, not a fixed 64: at 12px mono a four-digit
+                                             count ("4163 / 4177") is ~75px and was being clipped to
+                                             "4163 / 417", which made the coverage numbers untrustworthy. -->
+                                        <!-- Column 3 is 96 so "4177 outdated" fits without clipping. -->
+                                        <Grid ColumnDefinitions="150,*,Auto,96,Auto" MinHeight="30">
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Classes="body-sm" Text="{Binding Name}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="0,0,16,0">
+                                                <TextBlock Classes="caption" Text="{Binding Purpose}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Produces}"/>
+                                                <ProgressBar Classes="meter" Value="{Binding Complete}" Maximum="{Binding Total}"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Classes="num" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                       Text="{Binding CompleteOfTotal}" ToolTip.Tip="Tracks with current output / tracks measured (outdated output is not counted)"/>
+                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                <TextBlock Classes="caption" HorizontalAlignment="Right"
+                                                           Classes.success="{Binding IsComplete}"
+                                                           Classes.warning="{Binding !IsComplete}"
+                                                           Text="{Binding MissingLabel}"
+                                                           ToolTip.Tip="{Binding StatusToolTip}"/>
+                                                <TextBlock Classes="caption warning" HorizontalAlignment="Right"
+                                                           IsVisible="{Binding ShowOutdatedLine}"
+                                                           Text="{Binding OutdatedLabel}"
+                                                           ToolTip.Tip="{Binding OutdatedToolTip}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="4" Classes="secondary small" Margin="12,0,0,0"
+                                                    Content="Run"
+                                                    IsVisible="{Binding !IsComplete}"
+                                                    Command="{ReflectionBinding $parent[UserControl].DataContext.RunEngineForPlaylistCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="{Binding ToolTip}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Metadata enrichment: what is filled in and how each source is doing. Start is in To do,
+                         progress in Queue. -->
+                    <Border Classes="card" IsVisible="{Binding HasEnrichment}">
+                        <StackPanel DataContext="{Binding Enrichment}" x:DataType="vm:EnrichmentViewModel" Spacing="8">
+                            <TextBlock Classes="section" Text="METADATA"/>
+                            <TextBlock Classes="body-sm" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
+                            <TextBlock Classes="caption" Text="{Binding DetailText}" TextWrapping="Wrap" IsVisible="{Binding IsIdle}"/>
+                            <TextBlock Classes="caption error" Text="{Binding LastError}" TextWrapping="Wrap" IsVisible="{Binding HasError}"/>
+                                    <ItemsControl ItemsSource="{Binding Providers}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:EnrichmentProviderRowViewModel">
+                                                <Grid ColumnDefinitions="Auto,120,*,Auto" Margin="0,2">
+                                                    <Ellipse Grid.Column="0" Classes="status-dot" Classes.success="{Binding IsOk}"
+                                                             Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}"
+                                                             VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Classes="caption" Text="{Binding StatusText}" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"/>
+                                                    <TextBlock Grid.Column="3" Classes="mono" Text="{Binding CountsText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Developer diagnostics (debugger / Development environment only) -->
+                    <Border Classes="card" IsVisible="{Binding IsDeveloperMode}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="section" Text="DIAGNOSTICS"/>
+                            <TextBlock Classes="mono" Text="{Binding PerformanceDiagnosticsSummary}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Classes="mono" Text="{Binding PerformanceProbeSummary}" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding PerformanceProbeSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <ItemsControl ItemsSource="{Binding PerformanceProbeRuns}" IsVisible="{Binding HasPerformanceProbeRuns}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PerformanceProbeRun">
+                                        <TextBlock Classes="mono" Classes.success="{Binding IsGood}" Classes.warning="{Binding IsWarn}"
+                                                   Classes.error="{Binding IsSlow}" Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ═══ To do ════════════════════════════════════════════════════════════════ -->
+            <Panel x:Name="ToDoTab" IsVisible="{Binding IsToDoTab}">
+                <StackPanel Classes="empty-state" IsVisible="{Binding !HasToDo}">
+                    <PathIcon Data="{StaticResource icon_check}"/>
+                    <TextBlock Classes="h3" Text="Nothing to do"/>
+                    <TextBlock Classes="caption" Text="Every track is analysed and no problems are known. Scan files in Insights to check for damage."/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasToDo}">
+                <StackPanel Spacing="8">
+                    <Border Classes="card" IsVisible="{Binding ShowAnalyseToDo}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <PathIcon Grid.Column="0" Data="{StaticResource icon_music}" Foreground="{StaticResource BrushAccent}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding AnalyseToDoText}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="Analysis gives each track its BPM, key, waveform, cues and genre." TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="primary small" Content="Analyse" Command="{Binding AnalyseUnanalysedCommand}"
+                                        ToolTip.Tip="Queue every track with no analysis and start. Follow it in the Queue tab."/>
                             </StackPanel>
                         </Grid>
-                        <TextBlock Classes="caption" Text="{Binding LibraryCountNotes}" TextWrapping="Wrap"
-                                   IsVisible="{Binding LibraryCountNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Optional AI models recommendation banner -->
-                <Border Classes="callout info" IsVisible="{Binding ShowOptionalModelsBanner}">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                        <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
-                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
-                                  Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Classes="section" Text="RECOMMENDED OPTIONAL MODELS"/>
-                            <TextBlock Classes="caption" Text="{Binding OptionalModelsBannerText}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <Button Grid.Column="2" Classes="secondary small" Content="Download in Components…"
-                                VerticalAlignment="Center" Margin="0,0,8,0"
-                                Command="{Binding OpenComponentsSettingsCommand}"
-                                ToolTip.Tip="Open Settings → Components to download optional AI models"/>
-                        <Button Grid.Column="3" Classes="icon small" VerticalAlignment="Center"
-                                Command="{Binding DismissOptionalModelsBannerCommand}"
-                                ToolTip.Tip="Dismiss for this session">
-                            <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
-                        </Button>
-                    </Grid>
-                </Border>
-
-                <!-- Playlist analysis coverage: what this set has, what it lacks, and the run
-                     that fills only the gaps. Per-engine rows so each engine is visible and
-                     callable on its own instead of hiding behind one "Start analysis" button. -->
-                <Border Classes="card" IsVisible="{Binding HasCoverageData}">
-                    <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                                <TextBlock Classes="section" Text="ANALYSIS COVERAGE"/>
-                                <TextBlock Classes="body" Text="{Binding CoverageHeadline}"/>
-                                <TextBlock Classes="caption" Text="{Binding CoverageSummary}" TextWrapping="Wrap"/>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowCorruptToDo}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <PathIcon Grid.Column="0" Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushError}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding CorruptToDoText}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="They don't decode properly, so they can't be analysed or played reliably. Replacing moves each one to the Recycle Bin and downloads it again." TextWrapping="Wrap"/>
                             </StackPanel>
-                            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                        VerticalAlignment="Top">
-                                <ComboBox MinWidth="200" MaxWidth="280"
-                                          ItemsSource="{Binding CoveragePlaylists}"
-                                          SelectedItem="{Binding SelectedCoveragePlaylist, Mode=TwoWay}"
-                                          ToolTip.Tip="Choose the playlist this coverage report describes. Only tracks that are downloaded and on disk are counted.">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:PlaylistChoice">
-                                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <Button Classes="secondary small" Content="Refresh"
-                                        Command="{Binding RefreshCoverageCommand}"
-                                        IsEnabled="{Binding !IsCoverageLoading}"
-                                        ToolTip.Tip="Re-read stored analysis output and on-disk availability for this selection."/>
-                                <Button Classes="primary small" Content="Fill missing"
-                                        Command="{Binding RunMissingForPlaylistCommand}"
-                                        IsEnabled="{Binding CanRunMissingForPlaylist}"
-                                        ToolTip.Tip="Queue only the engines that are missing anywhere in this playlist — tracks that already have an engine's output are not re-analysed for it."/>
-                                <Button Classes="secondary small" Content="Force re-analyse"
-                                        Command="{Binding ReanalyzePlaylistCommand}"
-                                        IsEnabled="{Binding !IsCoverageLoading}"
-                                        ToolTip.Tip="Queue every track in this playlist for a full re-analysis, even tracks that already look complete. Use when existing analysis looks stale or wrong."/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="ghost small" Content="Show" Command="{Binding ShowTabCommand}"
+                                        CommandParameter="{x:Static vm:AnalysisTab.Insights}"
+                                        ToolTip.Tip="See the list in Insights"/>
+                                <Button Classes="danger small" Content="Replace" Command="{Binding FixCorruptCommand}" IsEnabled="{Binding CanRemediate}"
+                                        ToolTip.Tip="Move the damaged files to the Recycle Bin and download them again. Asks first."/>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption error"
-                                       Text="{Binding CoverageError}" TextWrapping="Wrap"
-                                       IsVisible="{Binding HasCoverageError}"/>
                         </Grid>
-
-                        <StackPanel IsVisible="{Binding IsCoverageLoading}" Spacing="4">
-                            <ProgressBar Classes="meter" IsIndeterminate="True"/>
-                            <TextBlock Classes="caption" Text="Measuring analysis coverage…"/>
-                        </StackPanel>
-
-                        <ItemsControl ItemsSource="{Binding CoverageRows}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:EngineCoverageRow">
-                                    <!-- Column 2 is Auto, not a fixed 64: at 12px mono a four-digit
-                                         count ("4163 / 4177") is ~75px and was being clipped to
-                                         "4163 / 417", which made the coverage numbers untrustworthy. -->
-                                    <!-- Column 3 is 96 so "4177 outdated" fits without clipping. -->
-                                    <Grid ColumnDefinitions="150,*,Auto,96,Auto" MinHeight="30">
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Classes="body-sm" Text="{Binding Name}"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Classes="caption" Text="{Binding Purpose}"
-                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Produces}"/>
-                                            <ProgressBar Classes="meter" Value="{Binding Complete}" Maximum="{Binding Total}"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="2" Classes="num" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                   Text="{Binding CompleteOfTotal}" ToolTip.Tip="Tracks with current output / tracks measured (outdated output is not counted)"/>
-                                        <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                            <TextBlock Classes="caption" HorizontalAlignment="Right"
-                                                       Classes.success="{Binding IsComplete}"
-                                                       Classes.warning="{Binding !IsComplete}"
-                                                       Text="{Binding MissingLabel}"
-                                                       ToolTip.Tip="{Binding StatusToolTip}"/>
-                                            <TextBlock Classes="caption warning" HorizontalAlignment="Right"
-                                                       IsVisible="{Binding ShowOutdatedLine}"
-                                                       Text="{Binding OutdatedLabel}"
-                                                       ToolTip.Tip="{Binding OutdatedToolTip}"/>
-                                        </StackPanel>
-                                        <Button Grid.Column="4" Classes="secondary small" Margin="12,0,0,0"
-                                                Content="Run"
-                                                IsVisible="{Binding !IsComplete}"
-                                                Command="{ReflectionBinding $parent[UserControl].DataContext.RunEngineForPlaylistCommand}"
-                                                CommandParameter="{Binding}"
-                                                ToolTip.Tip="{Binding ToolTip}"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-
-                <Border Classes="card" BorderBrush="{StaticResource BrushWarningBorder}"
-                        IsVisible="{Binding HasIncompleteAnalysisTracks}">
-                    <StackPanel Spacing="8">
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowMissingToDo}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <PathIcon Grid.Column="0" Data="{StaticResource icon_download}" Foreground="{StaticResource BrushWarning}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding MissingToDoText}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="The library points at files that are gone. Downloading again finds a new copy." TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="ghost small" Content="Show" Command="{Binding ShowTabCommand}"
+                                        CommandParameter="{x:Static vm:AnalysisTab.Insights}"
+                                        ToolTip.Tip="See the list in Insights"/>
+                                <Button Classes="secondary small" Content="Download again" Command="{Binding FixMissingCommand}" IsEnabled="{Binding CanRemediate}"
+                                        ToolTip.Tip="Clean up the stale records and queue the missing files for download. Asks first."/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowIncompleteToDo}">
                         <Grid ColumnDefinitions="Auto,*,Auto">
                             <PathIcon Grid.Column="0" Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushWarning}"
                                       Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
-                                      VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding IncompleteAnalysisSummary}"
-                                       TextWrapping="Wrap" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
-                                <Button Classes="danger small" Content="Fix corrupt files"
-                                        IsVisible="{Binding HasIncompleteCorruptTracks}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding IncompleteAnalysisSummary}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="Analysis ran, but parts of it are missing or failed. Re-analysing clears what was stored and runs them again." TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="ghost small" Content="Show" Command="{Binding ShowTabCommand}"
+                                        CommandParameter="{x:Static vm:AnalysisTab.Insights}"
+                                        ToolTip.Tip="See the list in Insights"/>
+                                <Button Classes="danger small" Content="Replace damaged" IsVisible="{Binding HasIncompleteCorruptTracks}"
                                         Command="{Binding RemediateAllIncompleteCorruptCommand}"
-                                        ToolTip.Tip="Move every corrupt file listed here to the Recycle Bin and download it again. Asks first."/>
-                                <Button Classes="secondary small" Content="Re-analyse incomplete"
-                                        Command="{Binding ReanalyzeAllIncompleteCommand}"
-                                        ToolTip.Tip="Clear stale analysis payloads and queue all incomplete tracks again"/>
+                                        ToolTip.Tip="Move the files whose analysis failed because they are damaged to the Recycle Bin and download them again. Asks first."/>
+                                <Button Classes="secondary small" Content="Re-analyse" Command="{Binding ReanalyzeAllIncompleteCommand}"
+                                        ToolTip.Tip="Clear stale analysis and queue every incomplete track again"/>
                             </StackPanel>
                         </Grid>
-                        <Expander Header="Show tracks" IsExpanded="False">
-                            <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding IncompleteAnalysisTracks}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:AnalysisTrackItem">
-                                            <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="28">
-                                                <TextBlock Grid.Column="0" Classes="caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                                                    <Run Text="{Binding Artist}"/>
-                                                    <Run Text="—"/>
-                                                    <Run Text="{Binding Title}"/>
-                                                </TextBlock>
-                                                <TextBlock Grid.Column="1" Classes="caption" Classes.error="{Binding IsLikelyCorruptFile}"
-                                                           Text="{Binding IncompleteAnalysisSummary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                                <Button Grid.Column="2" Classes="icon small danger" Margin="4,0,0,0"
-                                                        IsVisible="{Binding IsLikelyCorruptFile}"
-                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RemediateTrackCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip.Tip="Move this corrupt file to the Recycle Bin and download it again. Asks first.">
-                                                    <PathIcon Data="{StaticResource icon_delete}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
-                                                </Button>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Expander>
-                    </StackPanel>
-                </Border>
-
-                <!-- Loudness & energy backfill: tracks analysed before real LUFS metering or the fixed
-                     energy scale (#697). Hidden when none. -->
-                <Border Classes="callout info"
-                        IsVisible="{Binding LoudnessBackfill.IsVisible, FallbackValue=False}">
-                    <Grid DataContext="{Binding LoudnessBackfill}" x:DataType="vm:LoudnessBackfillViewModel"
-                          ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
-                        <PathIcon Grid.Column="0" Grid.RowSpan="2" Data="{StaticResource icon_waves}"
-                                  Foreground="{StaticResource BrushInfo}"
-                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
-                                  VerticalAlignment="Top" Margin="0,0,12,0"/>
-                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                            <TextBlock Classes="body-sm" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
-                            <TextBlock Classes="caption" Text="{Binding DetailText}" TextWrapping="Wrap"
-                                       IsVisible="{Binding IsIdle}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0"
-                                    VerticalAlignment="Center">
-                            <Button Classes="secondary small" Content="Measure"
-                                    Command="{Binding StartCommand}" IsVisible="{Binding IsIdle}"
-                                    ToolTip.Tip="Read each listed file once and store its integrated loudness (EBU R128) and its energy on the fixed 1–10 scale. Runs in the background, two files at a time, and waits while the analysis queue is busy."/>
-                            <Button Classes="ghost small" Content="Cancel"
-                                    Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}"
-                                    ToolTip.Tip="Stop after the files in progress. What was measured is kept; run it again to continue."/>
-                        </StackPanel>
-                        <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto"
-                              Margin="0,8,0,0" IsVisible="{Binding IsRunning}">
-                            <ProgressBar Grid.Column="0" Classes="meter info" VerticalAlignment="Center"
-                                         Value="{Binding Done}" Maximum="{Binding Total}"/>
-                            <TextBlock Grid.Column="1" Classes="mono" Text="{Binding ProgressText}"
-                                       VerticalAlignment="Center" Margin="12,0,0,0"/>
-                        </Grid>
-                    </Grid>
-                </Border>
-
-                <!-- Library metadata enrichment (Services/Enrichment): count, progress, per-provider status. -->
-                <Border Classes="card" IsVisible="{Binding HasEnrichment}">
-                    <StackPanel DataContext="{Binding Enrichment}" x:DataType="vm:EnrichmentViewModel" Spacing="8">
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowGlitchToDo}">
                         <Grid ColumnDefinitions="Auto,*,Auto">
+                            <PathIcon Grid.Column="0" Data="{StaticResource icon_info}" Foreground="{StaticResource BrushInfo}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding GlitchToDoText}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="They play, but a few frames are damaged. Often you hear nothing; sometimes a click or a short dropout. Listen, and replace only the ones you can hear." TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="secondary small" Content="Review" Command="{Binding ShowTabCommand}"
+                                        CommandParameter="{x:Static vm:AnalysisTab.Insights}"
+                                        ToolTip.Tip="See which files in Insights, and download one again from its row"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowLoudnessToDo}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" DataContext="{Binding LoudnessBackfill}" x:DataType="vm:LoudnessBackfillViewModel">
+                            <PathIcon Grid.Column="0" Data="{StaticResource icon_waves}" Foreground="{StaticResource BrushInfo}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="{Binding DetailText}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="secondary small" Content="Measure" Command="{Binding StartCommand}"
+                                        ToolTip.Tip="Read each listed file once and store its integrated loudness (EBU R128) and its energy on the fixed 1–10 scale. Runs in the background, two files at a time, and waits while the analysis queue is busy."/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowEnrichToDo}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" DataContext="{Binding Enrichment}" x:DataType="vm:EnrichmentViewModel">
                             <PathIcon Grid.Column="0" Data="{StaticResource icon_wand}" Foreground="{StaticResource BrushAccent}"
                                       Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                       VerticalAlignment="Top" Margin="0,2,12,0"/>
-                            <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Classes="section" Text="ENRICHMENT"/>
-                                <TextBlock Classes="body-sm" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
-                                <TextBlock Classes="caption" Text="{Binding DetailText}" TextWrapping="Wrap" IsVisible="{Binding IsIdle}"/>
-                                <TextBlock Classes="caption error" Text="{Binding LastError}" TextWrapping="Wrap" IsVisible="{Binding HasError}"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="{Binding DetailText}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Top">
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
                                 <Button Classes="secondary small" Content="Enrich library" Command="{Binding StartCommand}"
-                                        IsVisible="{Binding CanStart}"
                                         ToolTip.Tip="Look up every track still missing cover art, album, label, year or genre. Runs in the background at each source's rate limit and waits while the analysis queue is busy."/>
-                                <Button Classes="ghost small" Content="Pause" Command="{Binding PauseCommand}"
-                                        IsVisible="{Binding IsRunning}" ToolTip.Tip="Pause after the tracks in progress; the queue is kept."/>
-                                <Button Classes="secondary small" Content="Resume" Command="{Binding ResumeCommand}"
-                                        IsVisible="{Binding IsPaused}" ToolTip.Tip="Continue where it stopped."/>
-                                <Button Classes="ghost small" Content="Cancel" Command="{Binding CancelCommand}"
-                                        IsVisible="{Binding ShowProgress}"
-                                        ToolTip.Tip="Stop and drop the remaining queue. Metadata found so far is kept; run it again to continue."/>
                             </StackPanel>
                         </Grid>
-                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowProgress}">
-                            <ProgressBar Grid.Column="0" Classes="meter" VerticalAlignment="Center"
-                                         Value="{Binding Done}" Maximum="{Binding Total}"/>
-                            <TextBlock Grid.Column="1" Classes="mono" Text="{Binding ProgressText}"
-                                       VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding ShowOptionalModelsBanner}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <PathIcon Grid.Column="0" Data="{StaticResource icon_info}" Foreground="{StaticResource BrushInfo}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                      VerticalAlignment="Top" Margin="0,2,12,0"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="Recommended optional models" TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="{Binding OptionalModelsBannerText}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <Button Classes="secondary small" Content="Open Components…" Command="{Binding OpenComponentsSettingsCommand}"
+                                        ToolTip.Tip="Open Settings → Components to download optional AI models"/>
+                                <Button Classes="icon small" Command="{Binding DismissOptionalModelsBannerCommand}" ToolTip.Tip="Don't recommend these again">
+                                    <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
+                                </Button>
+                            </StackPanel>
                         </Grid>
-                        <ItemsControl ItemsSource="{Binding Providers}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:EnrichmentProviderRowViewModel">
-                                    <Grid ColumnDefinitions="Auto,120,*,Auto" Margin="0,2">
-                                        <Ellipse Grid.Column="0" Classes="status-dot" Classes.success="{Binding IsOk}"
-                                                 Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}"
-                                                 VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding DisplayName}" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="2" Classes="caption" Text="{Binding StatusText}" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"/>
-                                        <TextBlock Grid.Column="3" Classes="mono" Text="{Binding CountsText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
+                    </Border>
+                </StackPanel>
+                </ScrollViewer>
+            </Panel>
 
-                <!-- Integrity scan results (appears once a scan has run; started from the overflow menu) -->
-                <Border Classes="card" IsVisible="{Binding ShowIntegrityPanel}">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="section" Text="FILE INTEGRITY" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Classes="ghost small" Content="Scan again"
-                                    Command="{Binding ScanLibraryIntegrityCommand}"
-                                    IsEnabled="{Binding CanScanIntegrity}"
-                                    ToolTip.Tip="Probe every local file for corruption (FFmpeg + NAudio)"/>
-                        </Grid>
-                        <ProgressBar Classes="meter" Value="{Binding IntegrityScanProgress}" Maximum="100"
-                                     IsVisible="{Binding IsIntegrityScanRunning}"/>
-                        <TextBlock Classes="caption" Text="{Binding IntegrityScanStatusText}" TextWrapping="Wrap"
-                                   IsVisible="{Binding IntegrityScanStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <!-- ═══ Queue ════════════════════════════════════════════════════════════════ -->
+            <DockPanel x:Name="QueueTab" IsVisible="{Binding IsQueueTab}">
+                <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,16" IsVisible="{Binding HasBackgroundJobs}">
+                    <TextBlock Classes="section" Text="RUNNING"/>
+                        <Border Classes="card" IsVisible="{Binding IsIntegrityScanRunning}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="body" Text="Checking files for damage" TextWrapping="Wrap"/>
+                                <ProgressBar Classes="meter" Value="{Binding IntegrityScanProgress}" Maximum="100"/>
+                                <TextBlock Classes="caption" Text="{Binding IntegrityScanStatusText}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" IsVisible="{Binding IsRemediating}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="body" Text="Replacing files" TextWrapping="Wrap"/>
+                                <ProgressBar Classes="meter" IsIndeterminate="True"/>
+                                <TextBlock Classes="caption" Text="{Binding RemediationStatusText}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" IsVisible="{Binding IsLoudnessRunning}">
+                            <StackPanel Spacing="8" DataContext="{Binding LoudnessBackfill}" x:DataType="vm:LoudnessBackfillViewModel">
+                                <TextBlock Classes="body" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <ProgressBar Grid.Column="0" Classes="meter info" VerticalAlignment="Center" Value="{Binding Done}" Maximum="{Binding Total}"/>
+                                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding ProgressText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <Button Grid.Column="2" Classes="ghost small" Content="Cancel" Command="{Binding CancelCommand}" Margin="8,0,0,0"
+                                            ToolTip.Tip="Stop after the files in progress. What was measured is kept; run it again to continue."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" IsVisible="{Binding IsEnrichmentActive}">
+                            <StackPanel Spacing="8" DataContext="{Binding Enrichment}" x:DataType="vm:EnrichmentViewModel">
+                                <TextBlock Classes="body" Text="{Binding NoticeText}" TextWrapping="Wrap"/>
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <ProgressBar Grid.Column="0" Classes="meter" VerticalAlignment="Center" Value="{Binding Done}" Maximum="{Binding Total}"/>
+                                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding ProgressText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0">
+                                        <Button Classes="ghost small" Content="Pause" Command="{Binding PauseCommand}" IsVisible="{Binding IsRunning}"
+                                                ToolTip.Tip="Pause after the tracks in progress; the queue is kept."/>
+                                        <Button Classes="secondary small" Content="Resume" Command="{Binding ResumeCommand}" IsVisible="{Binding IsPaused}"
+                                                ToolTip.Tip="Continue where it stopped."/>
+                                        <Button Classes="ghost small" Content="Cancel" Command="{Binding CancelCommand}"
+                                                ToolTip.Tip="Stop and drop the remaining queue. Metadata found so far is kept; run it again to continue."/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                </StackPanel>
 
-                        <StackPanel Spacing="8" IsVisible="{Binding HasScanIssues}">
-                            <WrapPanel Orientation="Horizontal">
-                                <Border Classes="fact error" Margin="0,0,8,0"
-                                        IsVisible="{Binding CorruptIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}">
-                                    <TextBlock Text="{Binding CorruptIssueCount, StringFormat='{}{0} corrupt'}"/>
-                                </Border>
-                                <Border Classes="fact warning" Margin="0,0,16,0"
-                                        IsVisible="{Binding MissingIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}">
-                                    <TextBlock Text="{Binding MissingIssueCount, StringFormat='{}{0} missing'}"/>
-                                </Border>
-                                <Border Classes="fact" Margin="0,0,16,0"
-                                        IsVisible="{Binding GlitchIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
-                                        ToolTip.Tip="These play, but have a few damaged spots. Replace them one by one below.">
-                                    <TextBlock Text="{Binding GlitchIssueCount, StringFormat='{}{0} with glitches'}"/>
-                                </Border>
-                                <Button Classes="secondary small" Margin="0,0,8,0"
-                                        Command="{Binding FixCorruptCommand}"
-                                        IsEnabled="{Binding CanRemediate}"
-                                        IsVisible="{Binding CorruptIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
-                                        ToolTip.Tip="Move corrupt files to the Recycle Bin and download them again. Asks first.">
-                                    <TextBlock Text="{Binding CorruptIssueCount, StringFormat='Fix corrupt ({0})'}"/>
-                                </Button>
-                                <Button Classes="secondary small" Margin="0,0,8,0"
-                                        Command="{Binding FixMissingCommand}"
-                                        IsEnabled="{Binding CanRemediate}"
-                                        IsVisible="{Binding MissingIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
-                                        ToolTip.Tip="Clean up stale records and queue missing files for download again">
-                                    <TextBlock Text="{Binding MissingIssueCount, StringFormat='Fix missing ({0})'}"/>
-                                </Button>
-                                <Button Classes="danger small"
-                                        Command="{Binding FixAllIssuesCommand}"
-                                        IsEnabled="{Binding CanRemediate}"
-                                        IsVisible="{Binding HasCorruptAndMissing}"
-                                        ToolTip.Tip="Download every corrupt and missing file again. Corrupt files go to the Recycle Bin; files with glitches are left alone. Asks first.">
-                                    <TextBlock Text="Fix both"/>
-                                </Button>
-                            </WrapPanel>
-                            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding ScanIssues}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <VirtualizingStackPanel/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="svc:CorruptFileScanEntry">
-                                            <Grid ColumnDefinitions="72,*,Auto,Auto" MinHeight="32">
-                                                <Border Grid.Column="0" Classes="fact" Classes.warning="{Binding IsMissing}" Classes.error="{Binding IsCorrupt}"
-                                                        HorizontalAlignment="Left">
-                                                    <TextBlock Text="{Binding StatusBadge}"/>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="32" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Classes="section" Text="QUEUE" VerticalAlignment="Center"/>
+                    <TextBlock Classes="num" Text="{Binding QueueTrackCount}"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="caption" Text="{Binding QueueMetricsSummary}" VerticalAlignment="Center"
+                           IsVisible="{Binding !IsQueueEmpty}"/>
+            </Grid>
+
+            <Panel>
+                <StackPanel Classes="empty-state" IsVisible="{Binding IsQueueEmpty}">
+                    <PathIcon Data="{StaticResource icon_queue}"/>
+                    <TextBlock Classes="h3" Text="The analysis queue is empty"/>
+                    <TextBlock Classes="caption" Text="Add tracks with + in the Tracks tab, or analyse every track that has no analysis yet."/>
+                    <Button Classes="secondary" Content="Analyse unanalysed" Command="{Binding AnalyseUnanalysedCommand}"
+                            ToolTip.Tip="Queue every track with no analysis, in the whole library, and start"/>
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsQueueEmpty}">
+                    <ItemsControl ItemsSource="{Binding AnalysisQueue}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AnalysisTrackItem">
+                                <Border Classes="an-row">
+                                    <StackPanel Spacing="4">
+                                        <!-- Title row + status + remove -->
+                                        <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="32">
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="caption" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Panel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                <TextBlock Classes="caption" Text="Queued" IsVisible="{Binding IsQueued}"/>
+                                                <TextBlock Classes="num" Foreground="{StaticResource BrushAccent}" Text="{Binding ProgressPercent, StringFormat='{}{0}%'}" IsVisible="{Binding IsProcessing}"/>
+                                                <PathIcon Data="{StaticResource icon_check}" Foreground="{StaticResource BrushSuccess}"
+                                                          Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                                          IsVisible="{Binding IsCompleted}" ToolTip.Tip="Analysed"/>
+                                                <PathIcon Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushError}"
+                                                          Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                                          IsVisible="{Binding IsFailed}" ToolTip.Tip="Analysis failed"/>
+                                            </Panel>
+                                            <Button Grid.Column="2" Classes="icon small" Margin="4,0,0,0"
+                                                    IsVisible="{Binding !IsProcessing}"
+                                                    Command="{ReflectionBinding $parent[UserControl].DataContext.RemoveFromQueueCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="Remove from queue">
+                                                <PathIcon Data="{StaticResource icon_close}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                            </Button>
+                                        </Grid>
+
+                                        <!-- Processing -->
+                                        <StackPanel Spacing="4" IsVisible="{Binding IsProcessing}">
+                                            <ProgressBar Classes="meter" Value="{Binding ProgressPercent}" Maximum="100"/>
+                                            <TextBlock Classes="caption" Text="{Binding CurrentStep}"/>
+                                        </StackPanel>
+
+                                        <!-- Failed -->
+                                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsFailed}">
+                                            <TextBlock Classes="caption error" Text="Analysis failed. Fix the file or try again." VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Classes="secondary small" Content="Re-analyse"
+                                                    Command="{ReflectionBinding $parent[UserControl].DataContext.ReanalyzeCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="Clear the error and run analysis again"/>
+                                        </Grid>
+
+                                        <!-- Error details (failed runs, or completed runs with a partial error) -->
+                                        <Border Classes="inset" IsVisible="{Binding HasAnalysisError}">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="caption error" Text="Pipeline error"/>
+                                                <TextBlock Classes="mono" Text="{Binding AnalysisError}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Classes="inset" IsVisible="{Binding HasStemError}">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="caption error" Text="Stem separation error"/>
+                                                <TextBlock Classes="mono" Text="{Binding StemError}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Completed: summary + details -->
+                                        <StackPanel Spacing="4" IsVisible="{Binding IsCompleted}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                <Border Grid.Column="0" Classes="fact" Margin="0,0,8,0"
+                                                        IsVisible="{Binding CueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}">
+                                                    <TextBlock Text="{Binding CueCount, StringFormat='{}{0} cues'}"/>
                                                 </Border>
-                                                <TextBlock Grid.Column="1" Classes="caption" Text="{Binding DisplayLabel}"
-                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                                           ToolTip.Tip="{Binding FilePath}"/>
-                                                <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding Details}"
-                                                           TextTrimming="CharacterEllipsis" MaxWidth="200" Margin="8,0,0,0"
-                                                           VerticalAlignment="Center" ToolTip.Tip="{Binding Details}"/>
-                                                <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0"
-                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RedownloadIssueCommand}"
+                                                <TextBlock Grid.Column="1" Classes="caption" Text="{Binding GenreSummary}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                <Button Grid.Column="2" Classes="icon small" Margin="4,0,0,0"
+                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.ReanalyzeCommand}"
                                                         CommandParameter="{Binding}"
-                                                        ToolTip.Tip="Download this track again. Asks first.">
-                                                    <PathIcon Data="{StaticResource icon_download}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                        ToolTip.Tip="Clear results and analyse again">
+                                                    <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                </Button>
+                                                <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0"
+                                                        IsVisible="{ReflectionBinding $parent[UserControl].DataContext.IsDeveloperMode}"
+                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.CopyAnalysisJsonCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip.Tip="Copy the full analysis JSON">
+                                                    <PathIcon Data="{StaticResource icon_copy}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
                                                 </Button>
                                             </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </StackPanel>
 
-                        <ProgressBar Classes="meter" IsIndeterminate="True" IsVisible="{Binding IsRemediating}"/>
-                        <TextBlock Classes="caption" Text="{Binding RemediationStatusText}" TextWrapping="Wrap"
-                                   IsVisible="{Binding RemediationStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                    </StackPanel>
-                </Border>
+                                            <Expander Header="Details" IsExpanded="False">
+                                                <StackPanel Spacing="12">
+                                                    <Border Classes="inset" IsVisible="{Binding HasWaveform}">
+                                                        <controls:WaveformControl WaveformData="{Binding WaveformData}" Height="56"/>
+                                                    </Border>
 
-                <!-- Developer diagnostics (debugger / Development environment only) -->
-                <Border Classes="card" IsVisible="{Binding IsDeveloperMode}">
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="section" Text="DIAGNOSTICS"/>
-                        <TextBlock Classes="mono" Text="{Binding PerformanceDiagnosticsSummary}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Classes="mono" Text="{Binding PerformanceProbeSummary}" TextTrimming="CharacterEllipsis"
-                                   IsVisible="{Binding PerformanceProbeSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                        <ItemsControl ItemsSource="{Binding PerformanceProbeRuns}" IsVisible="{Binding HasPerformanceProbeRuns}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:PerformanceProbeRun">
-                                    <TextBlock Classes="mono" Classes.success="{Binding IsGood}" Classes.warning="{Binding IsWarn}"
-                                               Classes.error="{Binding IsSlow}" Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                                                    <!-- Measured scores as bars -->
+                                                    <Grid ColumnDefinitions="96,*,48" RowDefinitions="Auto,Auto,Auto,Auto">
+                                                        <TextBlock Grid.Row="0" Classes="caption" Text="BPM confidence" IsVisible="{Binding HasMeasuredBpmConfidence}" VerticalAlignment="Center"/>
+                                                        <ProgressBar Grid.Row="0" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredBpmConfidence}" IsVisible="{Binding HasMeasuredBpmConfidence}" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredBpmConfidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredBpmConfidence}"/>
 
-        <!-- ═══ Two-pane body ════════════════════════════════════════════════════════════ -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,*" Margin="24,16,24,16">
+                                                        <TextBlock Grid.Row="1" Classes="caption" Text="Key confidence" IsVisible="{Binding HasMeasuredKeyConfidence}" VerticalAlignment="Center"/>
+                                                        <ProgressBar Grid.Row="1" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredKeyConfidence}" IsVisible="{Binding HasMeasuredKeyConfidence}" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredKeyConfidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredKeyConfidence}"/>
 
-            <!-- Narrow-window pane switch -->
-            <Border Grid.Row="0" Grid.ColumnSpan="3" Classes="segmented" HorizontalAlignment="Left" Margin="0,0,0,12"
-                    IsVisible="{Binding IsCompactLayout}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                    <ToggleButton Classes="chip" Content="Library"
-                                  IsChecked="{Binding IsLibraryPaneSelected, Mode=OneWay}"
-                                  Command="{Binding SetPaneModeCommand}"
-                                  CommandParameter="{x:Static vm:AnalysisPaneMode.Library}"/>
-                    <ToggleButton Classes="chip" Content="Queue"
-                                  IsChecked="{Binding IsQueuePaneSelected, Mode=OneWay}"
-                                  Command="{Binding SetPaneModeCommand}"
-                                  CommandParameter="{x:Static vm:AnalysisPaneMode.Queue}"/>
-                </StackPanel>
-            </Border>
+                                                        <TextBlock Grid.Row="2" Classes="caption" Text="Energy" IsVisible="{Binding HasMeasuredEnergy}" VerticalAlignment="Center"/>
+                                                        <ProgressBar Grid.Row="2" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredEnergy}" IsVisible="{Binding HasMeasuredEnergy}" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredEnergy, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredEnergy}"/>
 
-            <!-- ── Library pane ───────────────────────────────────────────────────────── -->
-            <DockPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="{Binding LibraryPaneColumnSpan}"
-                       IsVisible="{Binding ShowLibraryPane}">
+                                                        <TextBlock Grid.Row="3" Classes="caption" Text="Valence" IsVisible="{Binding HasMeasuredValence}" VerticalAlignment="Center"/>
+                                                        <ProgressBar Grid.Row="3" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredValence}" IsVisible="{Binding HasMeasuredValence}" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredValence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredValence}"/>
+                                                    </Grid>
+
+                                                    <!-- Energy arc -->
+                                                    <StackPanel Spacing="4" IsVisible="{Binding HasEnergyCurve}">
+                                                        <TextBlock Classes="section" Text="ENERGY ARC"/>
+                                                        <controls:SparklineControl Points="{Binding EnergyCurvePoints}" Height="32"
+                                                                                   LineBrush="{StaticResource BrushAccent}"
+                                                                                   FillBrush="{StaticResource BrushAccentSubtle}"/>
+                                                        <TextBlock Classes="caption" Text="{Binding StructuralSummary}"/>
+                                                    </StackPanel>
+
+                                                    <!-- Phrase shape -->
+                                                    <StackPanel Spacing="4" IsVisible="{Binding HasSegmentedEnergy}">
+                                                        <TextBlock Classes="section" Text="PHRASES"/>
+                                                        <controls:SparklineControl Points="{Binding SegmentedEnergyPoints}" Height="24"
+                                                                                   LineBrush="{StaticResource BrushText1}"
+                                                                                   FillBrush="{StaticResource BrushHover}"/>
+                                                        <ItemsControl ItemsSource="{Binding PhraseTimelineBlocks}" IsVisible="{Binding HasPhraseTimeline}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="4"/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:PhraseTimelineBlock">
+                                                                    <Border Classes="phrase" Classes.drop="{Binding IsDrop}"
+                                                                            Width="{Binding WidthPx}" ToolTip.Tip="{Binding Tooltip}">
+                                                                        <TextBlock Classes="caption" Text="{Binding Label}"
+                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                                   TextTrimming="CharacterEllipsis" Margin="4,0"/>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+
+                                                    <!-- Profile summaries -->
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Classes="caption" Text="{Binding HarmonicProfileSummary}" TextWrapping="Wrap"/>
+                                                        <TextBlock Classes="caption" Text="{Binding VocalProfileSummary}" TextWrapping="Wrap"/>
+                                                        <TextBlock Classes="caption" Text="{Binding QualityProfileSummary}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+
+                                                    <!-- Genres as ranked bars -->
+                                                    <StackPanel Spacing="4" IsVisible="{Binding HasGenres}">
+                                                        <TextBlock Classes="section" Text="GENRE"/>
+                                                        <ItemsControl ItemsSource="{Binding AnalysisData.Genres}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="models:GenrePrediction">
+                                                                    <Grid ColumnDefinitions="96,*,48" MinHeight="20">
+                                                                        <TextBlock Classes="caption" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                        <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Confidence}" VerticalAlignment="Center"/>
+                                                                        <TextBlock Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding Confidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Expander>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Panel>
+            </DockPanel>
+
+            <!-- ═══ Tracks ═══════════════════════════════════════════════════════════════ -->
+            <DockPanel x:Name="TracksTab" IsVisible="{Binding IsTracksTab}">
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="32" Margin="0,0,0,8">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <TextBlock Classes="section" Text="LIBRARY" VerticalAlignment="Center"/>
@@ -665,212 +967,6 @@
                     </ScrollViewer>
                 </Panel>
             </DockPanel>
-
-            <!-- ── Divider ────────────────────────────────────────────────────────────── -->
-            <Border Grid.Row="1" Grid.Column="1" Classes="divider vertical" Margin="16,0"
-                    VerticalAlignment="Stretch" IsVisible="{Binding !IsCompactLayout}"/>
-
-            <!-- ── Queue pane ─────────────────────────────────────────────────────────── -->
-            <DockPanel Grid.Row="1" Grid.Column="{Binding QueuePaneColumn}" Grid.ColumnSpan="{Binding QueuePaneColumnSpan}"
-                       IsVisible="{Binding ShowQueuePane}">
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Height="32" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <TextBlock Classes="section" Text="QUEUE" VerticalAlignment="Center"/>
-                        <TextBlock Classes="num" Text="{Binding QueueTrackCount}"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding QueueMetricsSummary}" VerticalAlignment="Center"
-                               IsVisible="{Binding !IsQueueEmpty}"/>
-                </Grid>
-
-                <Panel>
-                    <StackPanel Classes="empty-state" IsVisible="{Binding IsQueueEmpty}">
-                        <PathIcon Data="{StaticResource icon_queue}"/>
-                        <TextBlock Classes="h3" Text="The analysis queue is empty"/>
-                        <TextBlock Classes="caption" Text="Add tracks with + in the library, or queue every unanalysed track at once."/>
-                        <Button Classes="secondary" Content="Queue unanalysed" Command="{Binding QueueAllUnanalyzedCommand}"/>
-                    </StackPanel>
-
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsQueueEmpty}">
-                        <ItemsControl ItemsSource="{Binding AnalysisQueue}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:AnalysisTrackItem">
-                                    <Border Classes="an-row">
-                                        <StackPanel Spacing="4">
-                                            <!-- Title row + status + remove -->
-                                            <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="32">
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                    <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Classes="caption" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"/>
-                                                </StackPanel>
-                                                <Panel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                    <TextBlock Classes="caption" Text="Queued" IsVisible="{Binding IsQueued}"/>
-                                                    <TextBlock Classes="num" Foreground="{StaticResource BrushAccent}" Text="{Binding ProgressPercent, StringFormat='{}{0}%'}" IsVisible="{Binding IsProcessing}"/>
-                                                    <PathIcon Data="{StaticResource icon_check}" Foreground="{StaticResource BrushSuccess}"
-                                                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
-                                                              IsVisible="{Binding IsCompleted}" ToolTip.Tip="Analysed"/>
-                                                    <PathIcon Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushError}"
-                                                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
-                                                              IsVisible="{Binding IsFailed}" ToolTip.Tip="Analysis failed"/>
-                                                </Panel>
-                                                <Button Grid.Column="2" Classes="icon small" Margin="4,0,0,0"
-                                                        IsVisible="{Binding !IsProcessing}"
-                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RemoveFromQueueCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip.Tip="Remove from queue">
-                                                    <PathIcon Data="{StaticResource icon_close}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
-                                                </Button>
-                                            </Grid>
-
-                                            <!-- Processing -->
-                                            <StackPanel Spacing="4" IsVisible="{Binding IsProcessing}">
-                                                <ProgressBar Classes="meter" Value="{Binding ProgressPercent}" Maximum="100"/>
-                                                <TextBlock Classes="caption" Text="{Binding CurrentStep}"/>
-                                            </StackPanel>
-
-                                            <!-- Failed -->
-                                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsFailed}">
-                                                <TextBlock Classes="caption error" Text="Analysis failed. Fix the file or try again." VerticalAlignment="Center"/>
-                                                <Button Grid.Column="1" Classes="secondary small" Content="Re-analyse"
-                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.ReanalyzeCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip.Tip="Clear the error and run analysis again"/>
-                                            </Grid>
-
-                                            <!-- Error details (failed runs, or completed runs with a partial error) -->
-                                            <Border Classes="inset" IsVisible="{Binding HasAnalysisError}">
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Classes="caption error" Text="Pipeline error"/>
-                                                    <TextBlock Classes="mono" Text="{Binding AnalysisError}" TextWrapping="Wrap"/>
-                                                </StackPanel>
-                                            </Border>
-                                            <Border Classes="inset" IsVisible="{Binding HasStemError}">
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Classes="caption error" Text="Stem separation error"/>
-                                                    <TextBlock Classes="mono" Text="{Binding StemError}" TextWrapping="Wrap"/>
-                                                </StackPanel>
-                                            </Border>
-
-                                            <!-- Completed: summary + details -->
-                                            <StackPanel Spacing="4" IsVisible="{Binding IsCompleted}">
-                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                                                    <Border Grid.Column="0" Classes="fact" Margin="0,0,8,0"
-                                                            IsVisible="{Binding CueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}">
-                                                        <TextBlock Text="{Binding CueCount, StringFormat='{}{0} cues'}"/>
-                                                    </Border>
-                                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding GenreSummary}"
-                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                    <Button Grid.Column="2" Classes="icon small" Margin="4,0,0,0"
-                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.ReanalyzeCommand}"
-                                                            CommandParameter="{Binding}"
-                                                            ToolTip.Tip="Clear results and analyse again">
-                                                        <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
-                                                    </Button>
-                                                    <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0"
-                                                            IsVisible="{ReflectionBinding $parent[UserControl].DataContext.IsDeveloperMode}"
-                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.CopyAnalysisJsonCommand}"
-                                                            CommandParameter="{Binding}"
-                                                            ToolTip.Tip="Copy the full analysis JSON">
-                                                        <PathIcon Data="{StaticResource icon_copy}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
-                                                    </Button>
-                                                </Grid>
-
-                                                <Expander Header="Details" IsExpanded="False">
-                                                    <StackPanel Spacing="12">
-                                                        <Border Classes="inset" IsVisible="{Binding HasWaveform}">
-                                                            <controls:WaveformControl WaveformData="{Binding WaveformData}" Height="56"/>
-                                                        </Border>
-
-                                                        <!-- Measured scores as bars -->
-                                                        <Grid ColumnDefinitions="96,*,48" RowDefinitions="Auto,Auto,Auto,Auto">
-                                                            <TextBlock Grid.Row="0" Classes="caption" Text="BPM confidence" IsVisible="{Binding HasMeasuredBpmConfidence}" VerticalAlignment="Center"/>
-                                                            <ProgressBar Grid.Row="0" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredBpmConfidence}" IsVisible="{Binding HasMeasuredBpmConfidence}" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredBpmConfidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredBpmConfidence}"/>
-
-                                                            <TextBlock Grid.Row="1" Classes="caption" Text="Key confidence" IsVisible="{Binding HasMeasuredKeyConfidence}" VerticalAlignment="Center"/>
-                                                            <ProgressBar Grid.Row="1" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredKeyConfidence}" IsVisible="{Binding HasMeasuredKeyConfidence}" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Row="1" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredKeyConfidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredKeyConfidence}"/>
-
-                                                            <TextBlock Grid.Row="2" Classes="caption" Text="Energy" IsVisible="{Binding HasMeasuredEnergy}" VerticalAlignment="Center"/>
-                                                            <ProgressBar Grid.Row="2" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredEnergy}" IsVisible="{Binding HasMeasuredEnergy}" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Row="2" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredEnergy, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredEnergy}"/>
-
-                                                            <TextBlock Grid.Row="3" Classes="caption" Text="Valence" IsVisible="{Binding HasMeasuredValence}" VerticalAlignment="Center"/>
-                                                            <ProgressBar Grid.Row="3" Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding MeasuredValence}" IsVisible="{Binding HasMeasuredValence}" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Row="3" Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding MeasuredValence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}" IsVisible="{Binding HasMeasuredValence}"/>
-                                                        </Grid>
-
-                                                        <!-- Energy arc -->
-                                                        <StackPanel Spacing="4" IsVisible="{Binding HasEnergyCurve}">
-                                                            <TextBlock Classes="section" Text="ENERGY ARC"/>
-                                                            <controls:SparklineControl Points="{Binding EnergyCurvePoints}" Height="32"
-                                                                                       LineBrush="{StaticResource BrushAccent}"
-                                                                                       FillBrush="{StaticResource BrushAccentSubtle}"/>
-                                                            <TextBlock Classes="caption" Text="{Binding StructuralSummary}"/>
-                                                        </StackPanel>
-
-                                                        <!-- Phrase shape -->
-                                                        <StackPanel Spacing="4" IsVisible="{Binding HasSegmentedEnergy}">
-                                                            <TextBlock Classes="section" Text="PHRASES"/>
-                                                            <controls:SparklineControl Points="{Binding SegmentedEnergyPoints}" Height="24"
-                                                                                       LineBrush="{StaticResource BrushText1}"
-                                                                                       FillBrush="{StaticResource BrushHover}"/>
-                                                            <ItemsControl ItemsSource="{Binding PhraseTimelineBlocks}" IsVisible="{Binding HasPhraseTimeline}">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate>
-                                                                        <StackPanel Orientation="Horizontal" Spacing="4"/>
-                                                                    </ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate x:DataType="vm:PhraseTimelineBlock">
-                                                                        <Border Classes="phrase" Classes.drop="{Binding IsDrop}"
-                                                                                Width="{Binding WidthPx}" ToolTip.Tip="{Binding Tooltip}">
-                                                                            <TextBlock Classes="caption" Text="{Binding Label}"
-                                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                                       TextTrimming="CharacterEllipsis" Margin="4,0"/>
-                                                                        </Border>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </StackPanel>
-
-                                                        <!-- Profile summaries -->
-                                                        <StackPanel Spacing="2">
-                                                            <TextBlock Classes="caption" Text="{Binding HarmonicProfileSummary}" TextWrapping="Wrap"/>
-                                                            <TextBlock Classes="caption" Text="{Binding VocalProfileSummary}" TextWrapping="Wrap"/>
-                                                            <TextBlock Classes="caption" Text="{Binding QualityProfileSummary}" TextWrapping="Wrap"/>
-                                                        </StackPanel>
-
-                                                        <!-- Genres as ranked bars -->
-                                                        <StackPanel Spacing="4" IsVisible="{Binding HasGenres}">
-                                                            <TextBlock Classes="section" Text="GENRE"/>
-                                                            <ItemsControl ItemsSource="{Binding AnalysisData.Genres}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate x:DataType="models:GenrePrediction">
-                                                                        <Grid ColumnDefinitions="96,*,48" MinHeight="20">
-                                                                            <TextBlock Classes="caption" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                                            <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Confidence}" VerticalAlignment="Center"/>
-                                                                            <TextBlock Grid.Column="2" Classes="num" HorizontalAlignment="Right" Text="{Binding Confidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
-                                                                        </Grid>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </Expander>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Panel>
-            </DockPanel>
-        </Grid>
+        </Panel>
     </Grid>
 </UserControl>
