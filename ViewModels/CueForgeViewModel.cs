@@ -2548,7 +2548,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private bool EnsurePlayerHasTrack()
     {
         if (TrackHash is null) return false;
-        if (IsAttachedToPlayer) return true;
+        if (IsAttachedToPlayer)
+        {
+            // Bookmark while the shared deck is still playing, then disarm any scheduled mix so
+            // this audition cannot start the preloaded incoming track.
+            _transport.MarkInterrupted();
+            _transport.SuspendMixForCueEditing();
+            return true;
+        }
         if (string.IsNullOrEmpty(_trackFilePath))
         {
             Session.SetStatus("Can't play this track: its audio file wasn't found on disk.", isError: true);
@@ -2561,6 +2568,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             var prev = _transport.CurrentFilePath;
             _borrow = new PlayerBorrow(prev, _transport.Title, _transport.Artist, _transport.PositionFraction, _transport.IsPlaying);
         }
+        _transport.SuspendMixForCueEditing();
         _transport.Pause();
         _transport.LoadPaused(_trackFilePath!, TrackName, TrackArtist);
         this.RaisePropertyChanged(nameof(IsPlaying));
@@ -2884,6 +2892,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private void SetPlayhead(double seconds)
     {
+        // Waveform clicks/scrubs own the transport. This also covers the incoming track while the
+        // shared player is still mixing two other decks, where IsAttachedToPlayer is false.
+        if (IsAttachedToPlayer || _transport.IsPlaying) _transport.MarkInterrupted();
+        _transport.SuspendMixForCueEditing();
         seconds = Math.Clamp(seconds, 0, TrackDuration);
         CurrentPlayPosition = seconds;
         UpdateVocalWarning();
