@@ -114,6 +114,8 @@ public class AppConfig
     // Playback (persisted so crossfade/pitch survive an app restart)
     public bool PlaybackCrossfadeEnabled { get; set; } = false;
     public double PlaybackCrossfadeSeconds { get; set; } = 3.0;
+    /// <summary>When false (default), Auto-Mix exits the outgoing track cleanly on the incoming track's first drop. When true, allows classic DJ double-drop overlap 8–16 bars past the drop.</summary>
+    public bool AutoMixAllowDoubleDrop { get; set; } = false;
     public double PlaybackPitch { get; set; } = 1.0;
     public bool ListeningEqEnabled { get; set; }
     public double ListeningEqLowDb { get; set; }

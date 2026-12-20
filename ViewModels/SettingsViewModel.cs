@@ -656,6 +656,20 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool AutoMixAllowDoubleDrop
+    {
+        get => _config.AutoMixAllowDoubleDrop;
+        set
+        {
+            if (_config.AutoMixAllowDoubleDrop != value)
+            {
+                _config.AutoMixAllowDoubleDrop = value;
+                OnPropertyChanged();
+                SaveSettings();
+            }
+        }
+    }
+
     // Phase 8: Upgrade Scout
     public bool UpgradeScoutEnabled
     {

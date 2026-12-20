@@ -1465,9 +1465,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     {
         if (_outStructure == null || _inStructure == null) return false;
         var kind = SLSKDONET.Engine.Transitions.TransitionPlanner.KindFromPresetName(presetName);
+        bool allowDoubleDrop = (_serviceProvider.GetService(typeof(Configuration.AppConfig)) as Configuration.AppConfig)?.AutoMixAllowDoubleDrop ?? false;
         var plan = kind is { } k
             ? SLSKDONET.Engine.Transitions.TransitionPlanner.PlanKind(_outStructure, _inStructure, k)
-            : SLSKDONET.Engine.Transitions.TransitionPlanner.Plan(_outStructure, _inStructure, _pairScore?.CombinedScore ?? 50);
+            : SLSKDONET.Engine.Transitions.TransitionPlanner.Plan(_outStructure, _inStructure, _pairScore?.CombinedScore ?? 50, allowDoubleDrop);
         if (plan == null)
         {
             TransitionPointReasoning = $"{presetName} doesn't fit these tracks (needs a drop with enough build-up before it).";
@@ -1911,6 +1912,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public static string DescribePreset(string preset) => preset switch
     {
         "Auto" => "Planned from both tracks' structure (phrases, drops, vocals).",
+        "Drop Handover" => "B builds in over 8–16 bars; A ends cleanly on B's first drop.",
         "Rolling" => "Long hard bass swap over the phrase.",
         "Relaxed" => "Bass and mids hand over together, gently.",
         "Drop Sync" => "Lines B's drop up with the end of A's build.",

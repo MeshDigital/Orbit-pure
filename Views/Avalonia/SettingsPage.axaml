@@ -1163,7 +1163,7 @@
                     <StackPanel Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Audio Output Loudness Normalization device driver mode target LUFS WASAPI ASIO WaveOut'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Audio Output Loudness Normalization device driver mode target LUFS WASAPI ASIO WaveOut Auto-Mix double-drop drop handover'}">
                             <TextBlock Classes="section" Text="AUDIO OUTPUT"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -1217,6 +1217,14 @@
                                                            Minimum="-30" Maximum="-6" Increment="0.5" FormatString="F1"/>
                                             <TextBlock Classes="caption unit" Text="LUFS"/>
                                         </StackPanel>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Allow double-drop overlap in Auto-Mix"/>
+                                            <TextBlock Classes="caption" Text="Off (default): the outgoing track finishes cleanly on the incoming track's first drop so drops never clash. On: classic DJ double-drop overlapping 8–16 bars past the drop."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoMixAllowDoubleDrop, Mode=TwoWay}"/>
                                     </Grid>
                                 </StackPanel>
                             </Border>

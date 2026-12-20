@@ -119,7 +119,7 @@ public partial class MixTransitionViewModel
 
     private string BuildAutoTechniqueLabel()
     {
-        if (SelectedPreset is "Rolling" or "Drop Sync" or "Relaxed" or "1-Bar Drop Swap")
+        if (SelectedPreset is "Drop Handover" or "Rolling" or "Drop Sync" or "Relaxed" or "1-Bar Drop Swap")
             return "Auto (EQ swap)";
         if (SelectedPreset is "EchoOut" or "Melt")
             return "Auto (echo-out)";

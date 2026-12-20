@@ -12,12 +12,12 @@ namespace SLSKDONET.Services.Timeline;
 /// </summary>
 public static class TransitionPresetLibrary
 {
-    public static readonly string[] PresetNames = { "Auto", "Rolling", "Relaxed", "Drop Sync", "1-Bar Drop Swap", "Fade", "Rise", "Blend", "Wave", "Melt", "Custom" };
+    public static readonly string[] PresetNames = { "Auto", "Drop Handover", "Rolling", "Relaxed", "Drop Sync", "1-Bar Drop Swap", "Fade", "Rise", "Blend", "Wave", "Melt", "Custom" };
 
     /// <summary>Presets whose timing comes from the track structure (Engine.Transitions.TransitionPlanner),
     /// not just a duration: picking one re-plans the mix-out/mix-in points.</summary>
     public static bool IsStructurePlanned(string? presetName) =>
-        presetName is "Auto" or "Rolling" or "Relaxed" or "Drop Sync" or "1-Bar Drop Swap";
+        presetName is "Auto" or "Drop Handover" or "Rolling" or "Relaxed" or "Drop Sync" or "1-Bar Drop Swap";
 
     public static TransitionModel Build(string presetName, TrackPairCompatibilityScorer.PairScore? pairScore = null, int? durationBarsOverride = null)
     {
@@ -44,6 +44,16 @@ public static class TransitionPresetLibrary
             {
                 Type = TransitionType.Cut,
                 DurationBeats = 1 * 4,
+            },
+            // Default Auto-Mix handover: outgoing exits completely on incoming Drop 1 with the
+            // bass swap landing right on the impact (zero post-drop overlap).
+            "Drop Handover" => new TransitionModel
+            {
+                Type = TransitionType.EqSwap,
+                DurationBeats = 16 * 4,
+                EqSwapLow = true,
+                EqHardLowSwap = true,
+                EqHardLowSwapAtEnd = true,
             },
             // DnB transitions (Vande Veire's auto-DJ), timed by TransitionPlanner. Rolling and Drop
             // Sync centre the window on the incoming drop and swap the bassline exactly there.
