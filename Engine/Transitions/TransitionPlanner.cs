@@ -14,6 +14,8 @@ public sealed record TrackStructure
     public double? IntroCue { get; init; }
     public double? Drop1 { get; init; }
     public double? Drop2 { get; init; }
+    /// <summary>True when Drop 2 is a manual cue or a high-confidence auto-detected drop (not a low-confidence arithmetic guess). Defaults to true for hand-constructed structures.</summary>
+    public bool IsDrop2Trusted { get; init; } = true;
     /// <summary>Last "Outro"-type cue.</summary>
     public double? OutroCue { get; init; }
     /// <summary>Last moment the track is audible (Mixxx's "last sound", -60 dB-ish); the duration when unknown.</summary>
@@ -55,6 +57,10 @@ public enum PlannedTransitionKind
 {
     /// <summary>Outgoing outro into incoming intro, long and smooth (Vande Veire's "relaxed").</summary>
     Relaxed,
+    /// <summary>Incoming Drop 1 lands on outgoing Drop 2; outgoing track exits cleanly ON the drop (zero post-drop overlap).</summary>
+    DropHandover,
+    /// <summary>Incoming Drop 1 lands on outgoing OutroStart; outgoing track exits cleanly ON the drop (zero post-drop overlap).</summary>
+    OutroHandover,
     /// <summary>Incoming drop lands as the outgoing main section ends; hard bass swap on the drop.</summary>
     Rolling,
     /// <summary>Incoming Drop 1 lands on outgoing Drop 2 — the DJ "double drop"; hard bass swap on the drop.</summary>
@@ -77,6 +83,7 @@ public sealed record TransitionPlan(
     /// <summary>Name shown in the UI and passed to TransitionPresetLibrary.</summary>
     public string PresetName => Kind switch
     {
+        PlannedTransitionKind.DropHandover or PlannedTransitionKind.OutroHandover => "Drop Handover",
         PlannedTransitionKind.Rolling => "Rolling",
         PlannedTransitionKind.DropSync => "Drop Sync",
         PlannedTransitionKind.OneBarDropSwap => "1-Bar Drop Swap",
@@ -141,23 +148,35 @@ public static class TransitionPlanner
     /// <summary>
     /// Plans the transition out of <paramref name="outgoing"/> into <paramref name="incoming"/>.
     /// <paramref name="compatibility"/> is the pair's 0–100 key/energy score (TrackPairCompatibilityScorer).
+    /// By default (<paramref name="allowDoubleDrop"/> = false), energetic tempo-locked pairs exit cleanly
+    /// ON the incoming track's first drop (zero post-drop overlap so tracks never clash). When opted in,
+    /// classic DJ double-drop (<see cref="PlannedTransitionKind.DropSync"/> / <see cref="PlannedTransitionKind.Rolling"/>)
+    /// continues overlapping 8–16 bars past the drop.
     /// </summary>
-    public static TransitionPlan Plan(TrackStructure outgoing, TrackStructure incoming, double compatibility)
+    public static TransitionPlan Plan(TrackStructure outgoing, TrackStructure incoming, double compatibility, bool allowDoubleDrop = false)
     {
         var o = ComputeSections(outgoing);
         var i = ComputeSections(incoming);
         bool tempoLocked = TempoLocked(outgoing, incoming);
         bool bothEnergetic = outgoing.Energy >= 0.55 && incoming.Energy >= 0.55;
 
-        // Hand over on the OUTGOING track's SECOND drop: the new track's own drop lands there, with
-        // 8/16 bars of build on each side. This is the default for a tempo-matched, energetic pair
-        // (Drop Sync used to be preset-only) because mixing out at the outro instead left the
-        // incoming drop landing nowhere near a drop. A marked outro is the DJ's own call and wins.
         var candidates = new List<TransitionPlan>();
-        if (tempoLocked && outgoing.OutroStartMarker is null && (bothEnergetic || compatibility >= 60))
-            candidates.AddIfNotNull(DropSync(outgoing, incoming, o, i));
-        if (tempoLocked && (bothEnergetic || compatibility >= 60))
-            candidates.AddIfNotNull(Rolling(outgoing, incoming, o, i));
+        if (allowDoubleDrop)
+        {
+            if (tempoLocked && outgoing.OutroStartMarker is null && outgoing.IsDrop2Trusted && (bothEnergetic || compatibility >= 60))
+                candidates.AddIfNotNull(DropSync(outgoing, incoming, o, i));
+            if (tempoLocked && (bothEnergetic || compatibility >= 60))
+                candidates.AddIfNotNull(Rolling(outgoing, incoming, o, i));
+        }
+        else
+        {
+            if (tempoLocked && (bothEnergetic || compatibility >= 60))
+            {
+                if (outgoing.OutroStartMarker is null && outgoing.IsDrop2Trusted)
+                    candidates.AddIfNotNull(DropHandover(outgoing, incoming, o, i));
+                candidates.AddIfNotNull(OutroHandover(outgoing, incoming, o, i));
+            }
+        }
         candidates.Add(Relaxed(outgoing, incoming, o, i, shortOnly: !tempoLocked));
 
         // Every track gets a fair run: no automatic mix-out before half of it has played.
@@ -194,6 +213,8 @@ public static class TransitionPlanner
         var i = ComputeSections(incoming);
         return kind switch
         {
+            PlannedTransitionKind.DropHandover => DropHandover(outgoing, incoming, o, i),
+            PlannedTransitionKind.OutroHandover => OutroHandover(outgoing, incoming, o, i),
             PlannedTransitionKind.DropSync => DropSync(outgoing, incoming, o, i),
             PlannedTransitionKind.OneBarDropSwap => OneBarDropSwap(outgoing, incoming, o, i),
             PlannedTransitionKind.Rolling => Rolling(outgoing, incoming, o, i),
@@ -223,6 +244,7 @@ public static class TransitionPlanner
 
     public static PlannedTransitionKind? KindFromPresetName(string? presetName) => presetName switch
     {
+        "Drop Handover" => PlannedTransitionKind.DropHandover,
         "Rolling" => PlannedTransitionKind.Rolling,
         "Drop Sync" => PlannedTransitionKind.DropSync,
         "1-Bar Drop Swap" => PlannedTransitionKind.OneBarDropSwap,
@@ -238,7 +260,7 @@ public static class TransitionPlanner
 
     /// <summary>The earliest mix-out a plan of <paramref name="kind"/> may use.</summary>
     private static double FloorFor(PlannedTransitionKind kind, double durationSeconds, double generalFloor) =>
-        kind == PlannedTransitionKind.DropSync
+        kind is PlannedTransitionKind.DropHandover or PlannedTransitionKind.DropSync
             ? Math.Min(generalFloor, MinDropPlayFraction * durationSeconds)
             : generalFloor;
 
@@ -272,6 +294,42 @@ public static class TransitionPlanner
         double target = i.IntroStart;
         return Build(PlannedTransitionKind.Relaxed, out_, in_, source, target, bars, bar,
             shortOnly ? $"Relaxed · {bars} bars (tempos {PctText(out_, in_)} apart)" : $"Relaxed · {bars} bars, outro into intro");
+    }
+
+    /// <summary>
+    /// Incoming Drop 1 lands on Outgoing Drop 2, and the outgoing track exits completely ON that
+    /// drop (zero post-drop overlap). Safer default than <see cref="DropSync"/> when grids aren't
+    /// micro-aligned or tracks have dense leads/vocals after the drop.
+    /// </summary>
+    private static TransitionPlan? DropHandover(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)
+    {
+        if (out_.Drop2 is not { } outDrop || in_.Drop1 is not { } inDrop) return null;
+        double bar = o.BarSeconds;
+        int bars = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, 16));
+        if (bars < 8) return null;
+        double source = outDrop - bars * bar;
+        double target = inDrop - bars * bar;
+        if (source < 0 || target < 0 || outDrop > o.OutroEnd + 1e-6) return null;
+        return Build(PlannedTransitionKind.DropHandover, out_, in_, source, target, bars, bar,
+            $"Drop Handover · exits cleanly on Drop 2 ({bars} bars in)");
+    }
+
+    /// <summary>
+    /// Incoming Drop 1 lands on the outgoing track's <see cref="TrackSections.OutroStart"/>, and
+    /// the outgoing track exits completely ON that drop (zero post-drop overlap). Used when Drop 2
+    /// is missing, untrusted, or clashes with vocals.
+    /// </summary>
+    private static TransitionPlan? OutroHandover(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)
+    {
+        if (in_.Drop1 is not { } inDrop) return null;
+        double bar = o.BarSeconds;
+        int bars = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, 16));
+        if (bars < 8) return null;
+        double source = o.OutroStart - bars * bar;
+        double target = inDrop - bars * bar;
+        if (source < 0 || target < 0 || o.OutroStart > o.OutroEnd + 1e-6) return null;
+        return Build(PlannedTransitionKind.OutroHandover, out_, in_, source, target, bars, bar,
+            $"Drop Handover · exits cleanly as main section ends ({bars} bars in)");
     }
 
     private static TransitionPlan? Rolling(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)

@@ -1465,9 +1465,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     {
         if (_outStructure == null || _inStructure == null) return false;
         var kind = SLSKDONET.Engine.Transitions.TransitionPlanner.KindFromPresetName(presetName);
+        bool allowDoubleDrop = (_serviceProvider.GetService(typeof(Configuration.AppConfig)) as Configuration.AppConfig)?.AutoMixAllowDoubleDrop ?? false;
         var plan = kind is { } k
             ? SLSKDONET.Engine.Transitions.TransitionPlanner.PlanKind(_outStructure, _inStructure, k)
-            : SLSKDONET.Engine.Transitions.TransitionPlanner.Plan(_outStructure, _inStructure, _pairScore?.CombinedScore ?? 50);
+            : SLSKDONET.Engine.Transitions.TransitionPlanner.Plan(_outStructure, _inStructure, _pairScore?.CombinedScore ?? 50, allowDoubleDrop);
         if (plan == null)
         {
             TransitionPointReasoning = $"{presetName} doesn't fit these tracks (needs a drop with enough build-up before it).";

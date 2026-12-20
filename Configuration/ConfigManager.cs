@@ -195,6 +195,7 @@ public class ConfigManager
                 // [Playback]
                 PlaybackCrossfadeEnabled = bool.TryParse(config["Playback:CrossfadeEnabled"], out var pce) && pce,
                 PlaybackCrossfadeSeconds = double.TryParse(config["Playback:CrossfadeSeconds"], out var pcs) ? pcs : 3.0,
+                AutoMixAllowDoubleDrop = bool.TryParse(config["Playback:AutoMixAllowDoubleDrop"], out var amdd) && amdd,
                 PlaybackPitch = double.TryParse(config["Playback:Pitch"], out var pp) ? pp : 1.0,
                 ListeningEqEnabled = bool.TryParse(config["Playback:EqEnabled"], out var eqOn) && eqOn,
                 ListeningEqLowDb = double.TryParse(config["Playback:EqLowDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqLow) ? eqLow : 0,
@@ -457,6 +458,7 @@ public class ConfigManager
         iniContent.AppendLine("[Playback]");
         iniContent.AppendLine($"CrossfadeEnabled = {config.PlaybackCrossfadeEnabled}");
         iniContent.AppendLine($"CrossfadeSeconds = {config.PlaybackCrossfadeSeconds}");
+        iniContent.AppendLine($"AutoMixAllowDoubleDrop = {config.AutoMixAllowDoubleDrop}");
         iniContent.AppendLine($"Pitch = {config.PlaybackPitch}");
         iniContent.AppendLine($"EqEnabled = {config.ListeningEqEnabled}");
         iniContent.AppendLine(FormattableString.Invariant($"EqLowDb = {config.ListeningEqLowDb}"));
