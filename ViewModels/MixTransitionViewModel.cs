@@ -1542,29 +1542,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     private void RebuildAutomationCurves()
     {
         const int samplePoints = 64;
+        // The same region playback builds (AutoMixBusSampleProvider.BuildRegion), so the curve
+        // shown is the curve heard; a hand-copied region here missed newer flags.
         var engine = new TransitionEngine();
-        var region = new TransitionRegion
-        {
-            OutgoingTrackId = "A",
-            IncomingTrackId = "B",
-            StartSample = 0,
-            EndSample = samplePoints,
-            Type = LiveModel.Type.ToAutomationType(),
-            Curve = SLSKDONET.Services.Audio.TransitionCurve.SCurve,
-            WaveDuckDepth = LiveModel.WaveDuckDepth,
-            EchoDecayFactor = LiveModel.EchoDecayFactor,
-            EqConfig = new EqBandSwapConfig
-            {
-                SwapLow = LiveModel.EqSwapLow,
-                SwapMid = LiveModel.EqSwapMid,
-                SwapHigh = LiveModel.EqSwapHigh,
-                LowCrossover = LiveModel.EqLowCrossoverHz,
-                HighCrossover = LiveModel.EqHighCrossoverHz,
-                HardLowSwap = LiveModel.EqHardLowSwap,
-                HardLowSwapAtEnd = LiveModel.EqHardLowSwapAtEnd,
-            },
-        };
-        engine.AddTransition(region);
+        var region = SLSKDONET.Services.Audio.AutoMixBusSampleProvider.BuildRegion(LiveModel, samplePoints);
 
         var outgoingCurve = new float[samplePoints];
         var incomingCurve = new float[samplePoints];
@@ -1912,7 +1893,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public static string DescribePreset(string preset) => preset switch
     {
         "Auto" => "Planned from both tracks' structure (phrases, drops, vocals).",
-        "Drop Handover" => "B builds in over 8–16 bars; A ends cleanly on B's first drop.",
+        "Drop Handover" => "B comes in at 85 % without bass, gets louder halfway, takes the bass three quarters in; A plays on at full level until B's first drop.",
         "Rolling" => "Long hard bass swap over the phrase.",
         "Relaxed" => "Bass and mids hand over together, gently.",
         "Drop Sync" => "Lines B's drop up with the end of A's build.",

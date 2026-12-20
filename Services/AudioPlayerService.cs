@@ -337,6 +337,22 @@ namespace SLSKDONET.Services
         /// to know a mix was even happening, let alone how far through it was or which preset.</summary>
         public bool IsCrossfading => _isCrossfading;
 
+        public float IncomingPosition
+        {
+            get
+            {
+                Deck? incoming;
+                lock (_deckLock)
+                {
+                    if (!_isCrossfading) return 0f;
+                    incoming = _next;
+                }
+                return incoming?.AudioFile is { Length: > 0 } file && !incoming.IsDisposed
+                    ? (float)Math.Clamp(file.Position / (double)file.Length, 0, 1)
+                    : 0f;
+            }
+        }
+
         /// <summary>0.0-1.0 progress through the active crossfade; 0 when none is active.</summary>
         public double CrossfadeProgress => _crossfadeProgress;
 

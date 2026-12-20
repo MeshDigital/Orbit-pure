@@ -109,6 +109,15 @@ public class EqBandSwapConfig
     /// <summary>With <see cref="HardLowSwap"/>, keep the outgoing bass through the window and
     /// swap it at the very end instead of the midpoint (1-Bar Drop Swap).</summary>
     public bool HardLowSwapAtEnd { get; set; }
+
+    /// <summary>
+    /// Drop Handover shape, as a DJ does it on a mixer: the incoming track plays from the start at
+    /// <see cref="TransitionEngine.DropHandoverIncomingStartGain"/> with its bass cut, rises to full
+    /// level after the first half of the window, takes the bass from the outgoing track three
+    /// quarters in, and the outgoing track keeps its full level until the window ends on the
+    /// incoming drop. Replaces the gain and Low-band curves of the plain EQ swap.
+    /// </summary>
+    public bool DropHandoverShape { get; set; }
     
     /// <summary>Whether to swap the Mid band.</summary>
     public bool SwapMid { get; set; } = false;
@@ -266,8 +275,48 @@ public class TransitionEngine
         };
     }
 
+    /// <summary>Drop Handover: incoming level from the first beat (85 %, so it is clearly audible).</summary>
+    public const float DropHandoverIncomingStartGain = 0.85f;
+
+    /// <summary>Drop Handover: share of the window after which the incoming track rises to full level
+    /// (8 of 16 bars).</summary>
+    public const double DropHandoverRiseStart = 0.5;
+
+    /// <summary>Drop Handover: share of the window at which the bass swaps to the incoming track
+    /// (12 of 16 bars); the rise to full level ends here too.</summary>
+    public const double DropHandoverBassSwap = 0.75;
+
+    /// <summary>
+    /// Drop Handover gains at <paramref name="timeProgress"/> (linear time, 0-1). See
+    /// <see cref="EqBandSwapConfig.DropHandoverShape"/>. Mid and high stay at full on both decks;
+    /// the outgoing track leaves when the window ends, on the incoming drop.
+    /// </summary>
+    private static TransitionAutomation CalculateDropHandover(double timeProgress)
+    {
+        double t = Math.Clamp(timeProgress, 0.0, 1.0);
+        double rise = Math.Clamp((t - DropHandoverRiseStart) / (DropHandoverBassSwap - DropHandoverRiseStart), 0.0, 1.0);
+        rise = rise * rise * (3 - 2 * rise); // smoothstep, no audible corner
+        float incomingGain = (float)(DropHandoverIncomingStartGain + (1.0 - DropHandoverIncomingStartGain) * rise);
+        bool bassSwapped = t >= DropHandoverBassSwap;
+
+        return new TransitionAutomation
+        {
+            OutgoingGain = 1.0f,
+            IncomingGain = incomingGain,
+            OutgoingLowGain = bassSwapped ? 0f : 1f,
+            OutgoingMidGain = 1.0f,
+            OutgoingHighGain = 1.0f,
+            IncomingLowGain = bassSwapped ? 1f : 0f,
+            IncomingMidGain = 1.0f,
+            IncomingHighGain = 1.0f,
+        };
+    }
+
     private TransitionAutomation CalculateEqSwap(double progress, EqBandSwapConfig config, double timeProgress)
     {
+        if (config.DropHandoverShape)
+            return CalculateDropHandover(timeProgress);
+
         // EQ Swap: The key DJ technique
         // As progress increases, we fade OUT the bass on track A and fade IN the bass on track B
         // This prevents muddy bass collision during the transition. The swapped bands only

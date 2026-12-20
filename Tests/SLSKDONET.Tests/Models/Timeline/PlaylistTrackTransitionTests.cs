@@ -76,6 +76,20 @@ public class PlaylistTrackTransitionTests
         Assert.True(model.EqHardLowSwapAtEnd);
     }
 
+    /// <summary>"Drop Handover" was missing from the preset-name mapping, so a saved Drop Handover
+    /// lost its hard bass swap and blended the bass gradually.</summary>
+    [Fact]
+    public void ToTransitionModel_MapsDropHandoverToItsShape_WithAHardBassSwap()
+    {
+        var transition = new PlaylistTrackTransition { PresetName = "Drop Handover", Type = TransitionType.EqSwap };
+
+        var model = transition.ToTransitionModel();
+
+        Assert.True(model.EqHardLowSwap);
+        Assert.True(model.EqDropHandoverShape);
+        Assert.False(model.EqHardLowSwapAtEnd);
+    }
+
     [Fact]
     public void ToTransitionModel_LeavesEqSwapDefaults_WhenNotSet()
     {

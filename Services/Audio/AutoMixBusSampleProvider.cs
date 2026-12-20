@@ -563,6 +563,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
             HighCrossover = model.EqHighCrossoverHz,
             HardLowSwap = model.EqHardLowSwap,
             HardLowSwapAtEnd = model.EqHardLowSwapAtEnd,
+            DropHandoverShape = model.EqDropHandoverShape,
         },
     };
 }

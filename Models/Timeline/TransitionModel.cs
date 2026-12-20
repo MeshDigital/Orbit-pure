@@ -99,6 +99,12 @@ public class TransitionModel
     /// bass hand-over exactly on the impact.</summary>
     public bool EqHardLowSwapAtEnd { get; set; }
 
+    /// <summary>Drop Handover shape: the incoming track plays at 85 % without bass from the start,
+    /// rises to full level after half the window, takes the bass three quarters in, and the outgoing
+    /// track stays at full level until the incoming drop. See
+    /// <see cref="SLSKDONET.Services.Audio.EqBandSwapConfig.DropHandoverShape"/>.</summary>
+    public bool EqDropHandoverShape { get; set; }
+
     // ── DoubleDrop loop config ──────────────────────────────────────────
 
     /// <summary>Bar length of the looped tail for <see cref="TransitionType.DoubleDrop"/> — 8 or

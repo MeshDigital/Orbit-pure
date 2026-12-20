@@ -323,6 +323,7 @@ namespace SLSKDONET.ViewModels
                 if (SetProperty(ref _isCrossfading, value))
                 {
                     OnPropertyChanged(nameof(ShowUpcomingTransitionLabel));
+                    OnPropertyChanged(nameof(IsIncomingTrackVisible));
                     RefreshTransportCanExecute();
                 }
             }
@@ -333,6 +334,48 @@ namespace SLSKDONET.ViewModels
             IsCrossfading = false;
             CrossfadeProgressPercent = 0;
             ActiveCrossfadePresetName = null;
+            IncomingTrack = null;
+            IncomingPosition = 0;
+        }
+
+        private PlaylistTrackViewModel? _incomingTrack;
+        /// <summary>The track mixing in while a crossfade runs. The engine keeps the outgoing track as
+        /// <see cref="CurrentTrack"/> until the mix ends, so without this the incoming track had no
+        /// waveform on screen until the outgoing one had fully played out.</summary>
+        public PlaylistTrackViewModel? IncomingTrack
+        {
+            get => _incomingTrack;
+            private set
+            {
+                if (SetProperty(ref _incomingTrack, value))
+                {
+                    OnPropertyChanged(nameof(IsIncomingTrackVisible));
+                    OnPropertyChanged(nameof(IncomingTrackCaption));
+                }
+            }
+        }
+
+        private float _incomingPosition;
+        /// <summary>0.0-1.0 playhead of <see cref="IncomingTrack"/>.</summary>
+        public float IncomingPosition
+        {
+            get => _incomingPosition;
+            private set => SetProperty(ref _incomingPosition, value);
+        }
+
+        /// <summary>True while a track is mixing in, so its waveform lane shows.</summary>
+        public bool IsIncomingTrackVisible => IsCrossfading && IncomingTrack is not null;
+
+        /// <summary>"Mixing in: Artist – Title", for the incoming lane's label and tooltip.</summary>
+        public string IncomingTrackCaption => IncomingTrack is { } t
+            ? $"Mixing in: {t.Artist} – {t.Title}"
+            : "";
+
+        /// <summary>Called when a crossfade starts: the incoming track is the one the engine preloaded.</summary>
+        private void BeginIncomingTrackDisplay()
+        {
+            IncomingTrack = _preloadedQueueIndex is int idx && idx >= 0 && idx < Queue.Count ? Queue[idx] : null;
+            IncomingPosition = _playerService.IncomingPosition;
         }
 
         private void RefreshTransportCanExecute()
@@ -1468,6 +1511,7 @@ namespace SLSKDONET.ViewModels
                     IsCrossfading = true;
                     CrossfadeProgressPercent = 0;
                     ActiveCrossfadePresetName = e.EventArgs.PresetName;
+                    BeginIncomingTrackDisplay();
                     BeginTrackingActiveMixPlay(e.EventArgs.PresetName);
                 }))
                 .DisposeWith(_disposables);
@@ -1475,7 +1519,11 @@ namespace SLSKDONET.ViewModels
             Observable.FromEventPattern<double>(h => _playerService.CrossfadeProgressChanged += h, h => _playerService.CrossfadeProgressChanged -= h)
                 .Sample(TimeSpan.FromMilliseconds(50))
                 .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(e => CrossfadeProgressPercent = e.EventArgs * 100.0)
+                .Subscribe(e =>
+                {
+                    CrossfadeProgressPercent = e.EventArgs * 100.0;
+                    if (IncomingTrack is not null) IncomingPosition = _playerService.IncomingPosition;
+                })
                 .DisposeWith(_disposables);
 
             Observable.FromEventPattern(h => _playerService.CrossfadeEnded += h, h => _playerService.CrossfadeEnded -= h)
@@ -1484,6 +1532,8 @@ namespace SLSKDONET.ViewModels
                     IsCrossfading = false;
                     CrossfadeProgressPercent = 0;
                     ActiveCrossfadePresetName = null;
+                    IncomingTrack = null;
+                    IncomingPosition = 0;
                     _ = RecordCompletedMixPlayAsync();
                 }))
                 .DisposeWith(_disposables);

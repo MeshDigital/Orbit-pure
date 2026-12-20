@@ -14,6 +14,10 @@ namespace SLSKDONET.Services
         double Duration { get; } // Duration in seconds
         long Time { get; }   // Current time in ms
         float Position { get; set; } // 0.0 to 1.0
+
+        /// <summary>Position (0.0 to 1.0) of the track mixing in while a crossfade runs, or 0 when
+        /// nothing is mixing in. The current deck stays the outgoing track until the mix ends.</summary>
+        float IncomingPosition { get; }
         int Volume { get; set; }     // 0 to 100
         bool IsVisualizerActive { get; } // Phase 2: High-Performance rendering coordination
 

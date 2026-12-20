@@ -148,14 +148,15 @@ public class TransitionPlannerTests
     }
 
     [Fact]
-    public void TransitionPresetLibrary_DropHandover_UsesHardLowSwapAtEnd()
+    public void TransitionPresetLibrary_DropHandover_UsesTheDropHandoverShape()
     {
         var model = SLSKDONET.Services.Timeline.TransitionPresetLibrary.Build("Drop Handover");
 
         Assert.Equal(SLSKDONET.Models.Timeline.TransitionType.EqSwap, model.Type);
         Assert.True(model.EqSwapLow);
         Assert.True(model.EqHardLowSwap);
-        Assert.True(model.EqHardLowSwapAtEnd);
+        Assert.True(model.EqDropHandoverShape);
+        Assert.False(model.EqHardLowSwapAtEnd); // the bass swaps three quarters in, before the drop
         Assert.True(SLSKDONET.Services.Timeline.TransitionPresetLibrary.IsStructurePlanned("Drop Handover"));
     }
 
