@@ -366,6 +366,61 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     public ReactiveCommand<Unit, Unit> OpenIncomingMixTrackCommand { get; }
 
+    // ── The player is on another track ────────────────────────────────────
+
+    private bool _isPlayingOtherTrack;
+    /// <summary>The player is playing a track other than the one open here. Its playhead can't be
+    /// drawn on this waveform, so a strip names it and shows how far it is.</summary>
+    public bool IsPlayingOtherTrack
+    {
+        get => _isPlayingOtherTrack;
+        private set => this.RaiseAndSetIfChanged(ref _isPlayingOtherTrack, value);
+    }
+
+    private string _playingOtherTrackSummary = string.Empty;
+    public string PlayingOtherTrackSummary
+    {
+        get => _playingOtherTrackSummary;
+        private set => this.RaiseAndSetIfChanged(ref _playingOtherTrackSummary, value);
+    }
+
+    private double _playingOtherTrackProgressPercent;
+    public double PlayingOtherTrackProgressPercent
+    {
+        get => _playingOtherTrackProgressPercent;
+        private set => this.RaiseAndSetIfChanged(ref _playingOtherTrackProgressPercent, value);
+    }
+
+    private bool _canOpenPlayingTrack;
+    public bool CanOpenPlayingTrack
+    {
+        get => _canOpenPlayingTrack;
+        private set => this.RaiseAndSetIfChanged(ref _canOpenPlayingTrack, value);
+    }
+
+    public ReactiveCommand<Unit, Unit> OpenPlayingTrackCommand { get; }
+
+    private void RefreshPlayingOtherTrack(double fraction, double lengthSeconds)
+    {
+        bool other = _transport.IsPlaying && TrackHash is not null && !IsAttachedToPlayer;
+        IsPlayingOtherTrack = other;
+        if (!other)
+        {
+            CanOpenPlayingTrack = false;
+            return;
+        }
+        string title = string.IsNullOrWhiteSpace(_transport.Title) ? "Another track" : _transport.Title;
+        string label = string.IsNullOrWhiteSpace(_transport.Artist) ? title : $"{_transport.Artist} — {title}";
+        double length = Math.Max(0, lengthSeconds);
+        double at = Math.Clamp(fraction, 0, 1) * length;
+        PlayingOtherTrackSummary = length > 0
+            ? $"Playing: {label} · {SLSKDONET.Utils.NumFormat.DurationMs((long)(at * 1000))} / {SLSKDONET.Utils.NumFormat.DurationMs((long)(length * 1000))}"
+            : $"Playing: {label}";
+        PlayingOtherTrackProgressPercent = Math.Clamp(fraction, 0, 1) * 100;
+        CanOpenPlayingTrack = _transport.CurrentTrackHash is { Length: > 0 } hash
+            && !string.Equals(hash, TrackHash, StringComparison.OrdinalIgnoreCase);
+    }
+
     // ── Waveform Data ──────────────────────────────────────────────────────
 
     private byte[]? _waveformLow;
@@ -1646,6 +1701,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 await LoadTrackAsync(incoming.Hash, incoming.Title, incoming.Artist);
         }, this.WhenAnyValue(x => x.CanOpenIncomingMixTrack));
 
+        OpenPlayingTrackCommand = ReactiveCommand.CreateFromTask(async () =>
+        {
+            if (_transport.CurrentTrackHash is { Length: > 0 } hash)
+                await LoadTrackAsync(hash, _transport.Title, _transport.Artist);
+        }, this.WhenAnyValue(x => x.CanOpenPlayingTrack));
+
         _transport.CurrentTrackChanged
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(track => _ = OnPlayerTrackChangedAsync(track))
@@ -1663,7 +1724,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
         _transport.IsPlayingChanged
             .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(_ => this.RaisePropertyChanged(nameof(IsPlaying)))
+            .Subscribe(_ =>
+            {
+                this.RaisePropertyChanged(nameof(IsPlaying));
+                RefreshPlayingOtherTrack(_transport.PositionFraction, _transport.LengthSeconds);
+            })
             .DisposeWith(_disposables);
 
         // Playhead sync at ~30 fps — only while the player actually holds this track, so the
@@ -2373,7 +2438,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             // made the first cue click seek an empty engine (ignored) and then Play loaded the file
             // from 0:00 — "the first cue I click plays from the start". Not attached → the click
             // borrows the player: load, seek, then play.
-            return _transport.LoadedFilePath is { Length: > 0 } loaded && SameAudioFile(loaded, _trackFilePath);
+            if (_transport.LoadedFilePath is not { Length: > 0 } loaded) return false;
+            if (SameAudioFile(loaded, _trackFilePath)) return true;
+            // The library's copy of this track can be a different file from the playlist row the
+            // queue plays (same audio hash, e.g. a FLAC in Downloads and one in the library). The
+            // engine holding exactly the queue track's file, and that track being this one, is
+            // still this track playing.
+            return string.Equals(_transport.CurrentTrackHash, TrackHash, StringComparison.OrdinalIgnoreCase)
+                && SameAudioFile(loaded, _transport.CurrentTrackFilePath);
         }
     }
 
@@ -2534,6 +2606,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private void OnPlayerPosition(double fraction, double lengthSeconds)
     {
+        RefreshPlayingOtherTrack(fraction, lengthSeconds);
         if (!IsAttachedToPlayer || _isScrubbing) return;
         if (!_durationKnown && lengthSeconds > 0 && Math.Abs(TrackDuration - lengthSeconds) > 0.5)
             TrackDuration = lengthSeconds;
