@@ -306,10 +306,10 @@ public sealed class AnalyzeTrackStructureJob
     /// Rekordbox re-run. For picking up a <see cref="Engine.Cueing.CueGenerationService"/> logic
     /// change across many tracks without paying for a full re-analysis: cue placement is a pure
     /// function of already-stored data, so this is a cheap DB round-trip per track instead of an
-    /// audio-decode + DSP pass. Returns false (not an exception) when the track has never been
-    /// fully analysed yet — there's nothing to remap cues from.
+    /// audio-decode + DSP pass. A rich outcome distinguishes regenerated, locked, not analysed,
+    /// empty generation and failure; only cancellation is thrown.
     /// </summary>
-    public async Task<bool> RegenerateCuesOnlyAsync(string trackUniqueHash, CancellationToken cancellationToken = default)
+    public async Task<CueRegenerationOutcome> RegenerateCuesOnlyAsync(string trackUniqueHash, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -319,7 +319,7 @@ public sealed class AnalyzeTrackStructureJob
                 _logger.LogInformation(
                     "[AnalyzeTrackStructureJob] Cues-only regen skipped for {Hash}: no analysis data yet (needs a full analysis first).",
                     trackUniqueHash);
-                return false;
+                return CueRegenerationOutcome.NoAnalysis;
             }
 
             // Same phrase precedence as Auto-generate: TrackPhrases is the current store; the legacy
@@ -330,7 +330,7 @@ public sealed class AnalyzeTrackStructureJob
             var analysisPipelineResult = Engine.Analysis.AnalysisPipelineResultBuilder.Build(features, phrases, resolvedGenre);
             double downbeatAnchor = features.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0.0;
 
-            var cues = await _cueGenerationService.GenerateAndPersistCuesAsync(
+            var write = await _cueGenerationService.GenerateAndPersistCuesAsync(
                 trackUniqueHash,
                 analysisPipelineResult,
                 downbeatAnchor,
@@ -338,7 +338,15 @@ public sealed class AnalyzeTrackStructureJob
                 features.VocalEndSeconds.HasValue ? (double?)features.VocalEndSeconds.Value : null,
                 features.VocalIntensity > 0 ? (double?)features.VocalIntensity : null,
                 cancellationToken);
+            if (write.Status == CueSetWriteStatus.Locked)
+            {
+                _logger.LogInformation(
+                    "[AnalyzeTrackStructureJob] Cues-only regen skipped for {Hash}: cue set is locked by a saved transition or the user.",
+                    trackUniqueHash);
+                return CueRegenerationOutcome.Locked;
+            }
 
+            var cues = write.Cues;
             if (cues.Count == 0)
             {
                 _logger.LogWarning(
@@ -347,13 +355,13 @@ public sealed class AnalyzeTrackStructureJob
                     trackUniqueHash, features.Bpm, features.TrackDuration,
                     analysisPipelineResult.PhraseSegments.Count,
                     analysisPipelineResult.SubBassReturnTimestamps.Count + analysisPipelineResult.NoveltyDropSignatures.Count);
-                return false;
+                return CueRegenerationOutcome.NoCues;
             }
 
             _logger.LogInformation(
                 "[AnalyzeTrackStructureJob] Cues-only regen finished for {Hash}: {CueCount} cue points.",
                 trackUniqueHash, cues.Count);
-            return true;
+            return CueRegenerationOutcome.Regenerated;
         }
         catch (OperationCanceledException)
         {
@@ -362,7 +370,7 @@ public sealed class AnalyzeTrackStructureJob
         catch (Exception ex)
         {
             _logger.LogError(ex, "[AnalyzeTrackStructureJob] Cues-only regen failed for {Hash}", trackUniqueHash);
-            return false;
+            return CueRegenerationOutcome.Failed;
         }
     }
 

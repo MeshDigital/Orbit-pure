@@ -12,7 +12,7 @@ using SLSKDONET.Engine.Analysis.CueDetr;
 
 namespace SLSKDONET.Services.AudioAnalysis;
 
-public sealed record CueDetrRegenResult(bool Success, int CueCount, int AiPoints, int Agreed, bool RanModel, string? Error = null);
+public sealed record CueDetrRegenResult(bool Success, int CueCount, int AiPoints, int Agreed, bool RanModel, string? Error = null, bool Locked = false);
 
 /// <summary>
 /// Regenerates a track's auto cues with CUE-DETR in the loop (see <see cref="CueSourceMode"/>).
@@ -72,6 +72,16 @@ public sealed class CueDetrCueService
         if (features == null || features.Bpm <= 0 || features.TrackDuration <= 0)
             return new(false, 0, 0, 0, false, "not analysed yet");
 
+        // Cheap pre-check before the (possibly expensive) model run. The replace below re-checks
+        // atomically, because a transition saved while the model is running must still win.
+        await using (var protectionDb = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
+        {
+            if (await CueSetProtectionRules.IsLockedAsync(protectionDb, trackHash, ct).ConfigureAwait(false))
+                return new(false, 0, 0, 0, false,
+                    "Cues are locked because a saved transition depends on them. Unlock them in Cue Forge first.",
+                    Locked: true);
+        }
+
         List<CueDetrPoint> points = new();
         bool ran = false;
         if (mode != CueSourceMode.Orbit)
@@ -103,7 +113,11 @@ public sealed class CueDetrCueService
             features.VocalStartSeconds, features.VocalEndSeconds,
             features.VocalIntensity > 0 ? features.VocalIntensity : null);
         var cues = CueDetrFusion.Apply(orbit, points, trackHash, features.Bpm, anchor, features.TrackDuration, mode);
-        await _generator.ReplaceAutoCuesAsync(trackHash, cues, ct).ConfigureAwait(false);
+        var write = await _generator.ReplaceAutoCuesAsync(trackHash, cues, ct).ConfigureAwait(false);
+        if (write.Status == CueSetWriteStatus.Locked)
+            return new(false, 0, 0, 0, ran,
+                "Cues are locked because a saved transition depends on them. Unlock them in Cue Forge first.",
+                Locked: true);
 
         int agreed = cues.Count(c => c.Label.EndsWith(CueDetrFusion.AgreeSuffix, StringComparison.Ordinal));
         _logger.LogInformation("[CueDetr] {Hash}: {Mode} → {Cues} cues ({Ai} AI points, {Agreed} agreed{Ran})",

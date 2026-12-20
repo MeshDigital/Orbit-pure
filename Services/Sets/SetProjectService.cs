@@ -509,7 +509,11 @@ public sealed class SetProjectService : ISetProjectService
         foreach (var transition in transitions)
         {
             if (slotIdMap.TryGetValue(transition.OutgoingItemId, out var from) && slotIdMap.TryGetValue(transition.IncomingItemId, out var to))
-                db.Transitions.Add(CloneTransition(transition, Guid.NewGuid(), copy.Id, from, to));
+            {
+                var clone = CloneTransition(transition, Guid.NewGuid(), copy.Id, from, to);
+                db.Transitions.Add(clone);
+                ProtectTransitionTracks(db, clone);
+            }
         }
 
         var edges = await db.SetStoryEdges
@@ -675,12 +679,27 @@ public sealed class SetProjectService : ISetProjectService
         {
             if (liveSlotIds.Contains(transition.OutgoingItemId) && liveSlotIds.Contains(transition.IncomingItemId)
                 && takenPairs.Add((transition.OutgoingItemId, transition.IncomingItemId)))
-                db.Transitions.Add(CloneTransition(transition, transition.Id, set.Id, transition.OutgoingItemId, transition.IncomingItemId));
+            {
+                var restoredTransition = CloneTransition(transition, transition.Id, set.Id, transition.OutgoingItemId, transition.IncomingItemId);
+                db.Transitions.Add(restoredTransition);
+                ProtectTransitionTracks(db, restoredTransition);
+            }
         }
 
         set.LastModifiedAt = DateTime.UtcNow;
         await db.SaveChangesAsync().ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>A copied or undo-restored saved transition is still a live saved choice: protect
+    /// both tracks' full cue sets in the same SaveChanges as the restored row.</summary>
+    private static void ProtectTransitionTracks(AppDbContext db, TransitionEntity transition)
+    {
+        var now = DateTime.UtcNow;
+        if (!string.IsNullOrWhiteSpace(transition.OutgoingTrackHash))
+            CueSetProtectionRules.LockInContext(db, transition.OutgoingTrackHash, CueSetProtectionRules.SavedSetTransitionReason, now);
+        if (!string.IsNullOrWhiteSpace(transition.IncomingTrackHash))
+            CueSetProtectionRules.LockInContext(db, transition.IncomingTrackHash, CueSetProtectionRules.SavedSetTransitionReason, now);
     }
 
     public async Task<SetSlotAlternateEntity?> AddAlternateAsync(Guid slotId, string trackUniqueHash)

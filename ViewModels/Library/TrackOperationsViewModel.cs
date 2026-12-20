@@ -609,17 +609,22 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
 
         if (targets.Count == 1)
         {
-            var ok = await _cueStructureJob.RegenerateCuesOnlyAsync(targets[0].GlobalId);
-            _notificationService.Show("Regenerate Cues",
-                ok ? $"Regenerated cues for '{targets[0].Title}'." : $"'{targets[0].Title}' hasn't been analysed yet — nothing to regenerate from.",
-                ok ? Views.NotificationType.Success : Views.NotificationType.Warning);
+            var outcome = await _cueStructureJob.RegenerateCuesOnlyAsync(targets[0].GlobalId);
+            var (message, kind) = outcome switch
+            {
+                CueRegenerationOutcome.Regenerated => ($"Regenerated cues for '{targets[0].Title}'.", Views.NotificationType.Success),
+                CueRegenerationOutcome.Locked => ($"Cues for '{targets[0].Title}' are locked because a saved transition depends on them. Unlock them in Cue Forge first.", Views.NotificationType.Warning),
+                CueRegenerationOutcome.NoAnalysis => ($"'{targets[0].Title}' hasn't been analysed yet — nothing to regenerate from.", Views.NotificationType.Warning),
+                _ => ($"Couldn't regenerate cues for '{targets[0].Title}'. See the log for details.", Views.NotificationType.Warning),
+            };
+            _notificationService.Show("Regenerate Cues", message, kind);
             return;
         }
 
         if (_bulkCoordinator.IsRunning) return;
         await _bulkCoordinator.RunOperationAsync(
             targets,
-            (t, ct) => _cueStructureJob.RegenerateCuesOnlyAsync(t.GlobalId, ct),
+            async (t, ct) => await _cueStructureJob.RegenerateCuesOnlyAsync(t.GlobalId, ct) == CueRegenerationOutcome.Regenerated,
             "Regenerate Cues");
     }
 

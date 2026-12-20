@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
+using SLSKDONET.Events;
 using SLSKDONET.Models.Timeline;
 using SLSKDONET.Services.Repositories;
 
@@ -20,10 +21,12 @@ public sealed class SetTransitionRepository : ITransitionRepository
 {
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly IEventBus? _eventBus;
 
-    public SetTransitionRepository(IDbContextFactory<AppDbContext> dbFactory)
+    public SetTransitionRepository(IDbContextFactory<AppDbContext> dbFactory, IEventBus? eventBus = null)
     {
         _dbFactory = dbFactory;
+        _eventBus = eventBus;
     }
 
     public async Task<PlaylistTrackTransition?> GetTransitionAsync(Guid outgoingSlotId, Guid incomingSlotId)
@@ -87,7 +90,18 @@ public sealed class SetTransitionRepository : ITransitionRepository
                 db.Entry(existing).CurrentValues.SetValues(updated);
             }
 
+            // Same guarantee for sets: saving the pair protects both tracks globally, atomically
+            // with the transition, and survives later removal of this set/transition.
+            var now = transition.UpdatedAtUtc;
+            if (!string.IsNullOrEmpty(outHash))
+                CueSetProtectionRules.LockInContext(db, outHash, CueSetProtectionRules.SavedSetTransitionReason, now);
+            if (!string.IsNullOrEmpty(inHash))
+                CueSetProtectionRules.LockInContext(db, inHash, CueSetProtectionRules.SavedSetTransitionReason, now);
+
             await db.SaveChangesAsync().ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(outHash)) _eventBus?.Publish(new CueSetProtectionChangedEvent(outHash));
+            if (!string.IsNullOrEmpty(inHash) && !string.Equals(inHash, outHash, StringComparison.OrdinalIgnoreCase))
+                _eventBus?.Publish(new CueSetProtectionChangedEvent(inHash));
         }
         finally
         {
