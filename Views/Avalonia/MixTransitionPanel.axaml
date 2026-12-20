@@ -182,7 +182,9 @@
                 <!-- Mix points: the cue each track mixes on, its time, and why it was picked. -->
                 <StackPanel Spacing="6">
                     <TextBlock Classes="section" Text="MIX POINTS"/>
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,4,Auto">
+                    <!-- Each row ends in a link to that track in Cue Forge, the main place to work on cues and
+                         mixes; Cue Forge's Back link returns to this pair. -->
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,4,Auto">
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="caption" Text="Out" VerticalAlignment="Center"/>
                         <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono" Text="{Binding SourceTriggerDisplay}" VerticalAlignment="Center" Margin="8,0"/>
                         <ComboBox Grid.Row="0" Grid.Column="2" Classes="small" HorizontalAlignment="Stretch"
@@ -204,6 +206,10 @@
                         <Button Grid.Row="0" Grid.Column="4" Classes="icon small" Command="{Binding NudgeForwardCommand}" ToolTip.Tip="Mix-out one beat later">
                             <PathIcon Data="{StaticResource icon_chevron_right}" Width="14" Height="14"/>
                         </Button>
+                        <Button Grid.Row="0" Grid.Column="5" Classes="ghost small" Margin="8,0,0,0" Command="{Binding OpenOutgoingInCueForgeCommand}"
+                                ToolTip.Tip="{Binding OutgoingTrack.Title, StringFormat='Open {0} in Cue Forge to work on its cues; Back returns to this transition'}">
+                            <TextBlock Text="Cue Forge"/>
+                        </Button>
                         <TextBlock Grid.Row="2" Grid.Column="0" Classes="caption" Text="In" VerticalAlignment="Center"/>
                         <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding TargetTriggerDisplay}" VerticalAlignment="Center" Margin="8,0"/>
                         <ComboBox Grid.Row="2" Grid.Column="2" Classes="small" HorizontalAlignment="Stretch"
@@ -224,6 +230,10 @@
                         </Button>
                         <Button Grid.Row="2" Grid.Column="4" Classes="icon small" Command="{Binding NudgeIncomingForwardCommand}" ToolTip.Tip="Mix-in one beat later">
                             <PathIcon Data="{StaticResource icon_chevron_right}" Width="14" Height="14"/>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="5" Classes="ghost small" Margin="8,0,0,0" Command="{Binding OpenIncomingInCueForgeCommand}"
+                                ToolTip.Tip="{Binding IncomingTrack.Title, StringFormat='Open {0} in Cue Forge to work on its cues; Back returns to this transition'}">
+                            <TextBlock Text="Cue Forge"/>
                         </Button>
                     </Grid>
                     <TextBlock Classes="caption" Text="{Binding TransitionPointReasoning}" TextWrapping="Wrap"
