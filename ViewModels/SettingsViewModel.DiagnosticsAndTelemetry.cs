@@ -466,6 +466,12 @@ public partial class SettingsViewModel
         _historyImport = historyImport;
         KeyboardMappings = keyboardMappings;
         _dialogService = dialogService;
+        OutputDelay = new Settings.OutputDelayViewModel(
+            config,
+            SaveSettings,
+            () => Services.Audio.OutputDelaySettings.ResolveDeviceKey(_config.AudioOutputMode, _config.AudioOutputDeviceName, Services.Audio.AudioOutputBackend.Current),
+            ResolveAudioPlayer,
+            () => new Services.Audio.ClickTrackPlayer(_config.AudioOutputMode, _config.AudioOutputDeviceName, Settings.OutputDelayViewModel.ClickPeriodSeconds));
 
         // Epic #508 / #512: Do NOT silently back-fill DefaultSpotifyClientId when empty.
         // Empty SpotifyClientId means "no Spotify app configured" (public links still work without sign-in).

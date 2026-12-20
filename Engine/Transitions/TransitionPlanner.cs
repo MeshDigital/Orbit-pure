@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -38,6 +38,10 @@ public sealed record TrackStructure
     public double? MixOutMarker { get; init; }
     /// <summary>Beat ticks (the grid), for local-BPM lookups on variable-tempo tracks (#226).</summary>
     public IReadOnlyList<double>? BeatGrid { get; init; }
+    /// <summary>Bars of the countdown cues that really sit before Drop 1 ([IN -32] [IN -16] → 32, 16).</summary>
+    public IReadOnlyCollection<int> Drop1Countdowns { get; init; } = Array.Empty<int>();
+    /// <summary>Bars of the countdown cues that really sit before Drop 2 ([IN2 -32] → 32).</summary>
+    public IReadOnlyCollection<int> Drop2Countdowns { get; init; } = Array.Empty<int>();
 
     /// <summary>The BPM of the tempo section containing <paramref name="seconds"/> (issue #226).</summary>
     public double LocalBpmAt(double seconds) =>
@@ -80,6 +84,10 @@ public sealed record TransitionPlan(
     bool VocalClash,
     string Reason)
 {
+    /// <summary>Bars from the window start to the incoming drop (Drop Handover, Drop Sync, Rolling);
+    /// 32 when both tracks are phrased in 32s (<see cref="TransitionPlanner.LongRunUp"/>).</summary>
+    public int? RunUpBars { get; init; }
+
     /// <summary>Name shown in the UI and passed to TransitionPresetLibrary.</summary>
     public string PresetName => Kind switch
     {
@@ -161,19 +169,33 @@ public static class TransitionPlanner
         bool bothEnergetic = outgoing.Energy >= 0.55 && incoming.Energy >= 0.55;
 
         var candidates = new List<TransitionPlan>();
+        // Both tracks phrased in 32s (they carry 32-bar countdowns): try the long run-up first; when
+        // it starts too early in the outgoing track or puts vocals on vocals, the 16-bar one follows.
+        bool longOnDrop2 = LongRunUp(outgoing, incoming, outAnchoredOnDrop2: true);
+        bool longOnOutro = LongRunUp(outgoing, incoming, outAnchoredOnDrop2: false);
         if (allowDoubleDrop)
         {
             if (tempoLocked && outgoing.OutroStartMarker is null && outgoing.IsDrop2Trusted && (bothEnergetic || compatibility >= 60))
+            {
+                if (longOnDrop2) candidates.AddIfNotNull(LongOnly(DropSync(outgoing, incoming, o, i, LongRunUpBars)));
                 candidates.AddIfNotNull(DropSync(outgoing, incoming, o, i));
+            }
             if (tempoLocked && (bothEnergetic || compatibility >= 60))
+            {
+                if (longOnOutro) candidates.AddIfNotNull(LongOnly(Rolling(outgoing, incoming, o, i, LongRunUpBars)));
                 candidates.AddIfNotNull(Rolling(outgoing, incoming, o, i));
+            }
         }
         else
         {
             if (tempoLocked && (bothEnergetic || compatibility >= 60))
             {
                 if (outgoing.OutroStartMarker is null && outgoing.IsDrop2Trusted)
+                {
+                    if (longOnDrop2) candidates.AddIfNotNull(LongOnly(DropHandover(outgoing, incoming, o, i, LongRunUpBars)));
                     candidates.AddIfNotNull(DropHandover(outgoing, incoming, o, i));
+                }
+                if (longOnOutro) candidates.AddIfNotNull(LongOnly(OutroHandover(outgoing, incoming, o, i, LongRunUpBars)));
                 candidates.AddIfNotNull(OutroHandover(outgoing, incoming, o, i));
             }
         }
@@ -211,13 +233,19 @@ public static class TransitionPlanner
     {
         var o = ComputeSections(outgoing);
         var i = ComputeSections(incoming);
+        bool longOnDrop2 = LongRunUp(outgoing, incoming, outAnchoredOnDrop2: true);
+        bool longOnOutro = LongRunUp(outgoing, incoming, outAnchoredOnDrop2: false);
         return kind switch
         {
-            PlannedTransitionKind.DropHandover => DropHandover(outgoing, incoming, o, i),
-            PlannedTransitionKind.OutroHandover => OutroHandover(outgoing, incoming, o, i),
-            PlannedTransitionKind.DropSync => DropSync(outgoing, incoming, o, i),
+            PlannedTransitionKind.DropHandover =>
+                (longOnDrop2 ? LongOnly(DropHandover(outgoing, incoming, o, i, LongRunUpBars)) : null) ?? DropHandover(outgoing, incoming, o, i),
+            PlannedTransitionKind.OutroHandover =>
+                (longOnOutro ? LongOnly(OutroHandover(outgoing, incoming, o, i, LongRunUpBars)) : null) ?? OutroHandover(outgoing, incoming, o, i),
+            PlannedTransitionKind.DropSync =>
+                (longOnDrop2 ? LongOnly(DropSync(outgoing, incoming, o, i, LongRunUpBars)) : null) ?? DropSync(outgoing, incoming, o, i),
             PlannedTransitionKind.OneBarDropSwap => OneBarDropSwap(outgoing, incoming, o, i),
-            PlannedTransitionKind.Rolling => Rolling(outgoing, incoming, o, i),
+            PlannedTransitionKind.Rolling =>
+                (longOnOutro ? LongOnly(Rolling(outgoing, incoming, o, i, LongRunUpBars)) : null) ?? Rolling(outgoing, incoming, o, i),
             _ => Relaxed(outgoing, incoming, o, i, shortOnly: !TempoLocked(outgoing, incoming)),
         };
     }
@@ -227,6 +255,25 @@ public static class TransitionPlanner
     /// mix point (#226): the outgoing track's tempo where it is mixed out and the incoming track's where
     /// it is mixed in — a variable-tempo track's overall BPM says nothing about its outro.
     /// </summary>
+    /// <summary>Bars of run-up before the incoming drop when both tracks are phrased in 32s.</summary>
+    public const int LongRunUpBars = 32;
+
+    /// <summary>
+    /// The incoming track's Drop 1 has a 32-bar countdown, and the outgoing track is phrased in 32s
+    /// where it hands over: a 32-bar countdown before its Drop 2 for a drop-anchored mix, or any
+    /// 32-bar countdown for one anchored on its outro. Then the incoming track can start 32 bars
+    /// before its drop instead of 16, and take over gradually.
+    /// </summary>
+    public static bool LongRunUp(TrackStructure outgoing, TrackStructure incoming, bool outAnchoredOnDrop2) =>
+        incoming.Drop1Countdowns.Contains(LongRunUpBars)
+        && (outAnchoredOnDrop2
+            ? outgoing.Drop2Countdowns.Contains(LongRunUpBars)
+            : outgoing.Drop1Countdowns.Contains(LongRunUpBars) || outgoing.Drop2Countdowns.Contains(LongRunUpBars));
+
+    /// <summary>The plan only when it really got the 32-bar run-up (otherwise it duplicates the 16-bar one).</summary>
+    private static TransitionPlan? LongOnly(TransitionPlan? plan) =>
+        plan is { RunUpBars: LongRunUpBars } ? plan : null;
+
     private static bool TempoLocked(TrackStructure a, TrackStructure b)
     {
         double outBpm = MixOutBpm(a), inBpm = MixInBpm(b);
@@ -301,17 +348,17 @@ public static class TransitionPlanner
     /// drop (zero post-drop overlap). Safer default than <see cref="DropSync"/> when grids aren't
     /// micro-aligned or tracks have dense leads/vocals after the drop.
     /// </summary>
-    private static TransitionPlan? DropHandover(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)
+    private static TransitionPlan? DropHandover(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i, int maxBars = 16)
     {
         if (out_.Drop2 is not { } outDrop || in_.Drop1 is not { } inDrop) return null;
         double bar = o.BarSeconds;
-        int bars = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, 16));
+        int bars = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, maxBars));
         if (bars < 8) return null;
         double source = outDrop - bars * bar;
         double target = inDrop - bars * bar;
         if (source < 0 || target < 0 || outDrop > o.OutroEnd + 1e-6) return null;
         return Build(PlannedTransitionKind.DropHandover, out_, in_, source, target, bars, bar,
-            $"Drop Handover · exits cleanly on Drop 2 ({bars} bars in)");
+            $"Drop Handover · exits cleanly on Drop 2 ({bars} bars in)") with { RunUpBars = bars };
     }
 
     /// <summary>
@@ -319,46 +366,48 @@ public static class TransitionPlanner
     /// the outgoing track exits completely ON that drop (zero post-drop overlap). Used when Drop 2
     /// is missing, untrusted, or clashes with vocals.
     /// </summary>
-    private static TransitionPlan? OutroHandover(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)
+    private static TransitionPlan? OutroHandover(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i, int maxBars = 16)
     {
         if (in_.Drop1 is not { } inDrop) return null;
         double bar = o.BarSeconds;
-        int bars = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, 16));
+        int bars = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, maxBars));
         if (bars < 8) return null;
         double source = o.OutroStart - bars * bar;
         double target = inDrop - bars * bar;
         if (source < 0 || target < 0 || o.OutroStart > o.OutroEnd + 1e-6) return null;
         return Build(PlannedTransitionKind.OutroHandover, out_, in_, source, target, bars, bar,
-            $"Drop Handover · exits cleanly as main section ends ({bars} bars in)");
+            $"Drop Handover · exits cleanly as main section ends ({bars} bars in)") with { RunUpBars = bars };
     }
 
-    private static TransitionPlan? Rolling(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)
+    private static TransitionPlan? Rolling(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i, int maxRunUp = 16)
     {
         if (in_.Drop1 is not { } inDrop) return null;
         double bar = o.BarSeconds;
-        // Half the window before the drop (incoming build under the outgoing main section),
-        // half after (outgoing outro under the incoming drop).
-        int half = QuantiseDown(Math.Min(Math.Min((inDrop - i.IntroStart) / bar, o.OutroBars), 16));
-        if (half < 8) return null;
-        double source = o.OutroStart - half * bar;
-        double target = inDrop - half * bar;
+        // The run-up before the drop (incoming build under the outgoing main section), then up to
+        // 16 bars after (outgoing outro under the incoming drop).
+        int after = QuantiseDown(Math.Min(Math.Min((inDrop - i.IntroStart) / bar, o.OutroBars), 16));
+        if (after < 8) return null;
+        int before = maxRunUp > 16 ? Math.Max(after, QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, maxRunUp))) : after;
+        double source = o.OutroStart - before * bar;
+        double target = inDrop - before * bar;
         if (source < 0 || target < 0) return null;
-        return Build(PlannedTransitionKind.Rolling, out_, in_, source, target, half * 2, bar,
-            $"Rolling · drop lands as the outgoing main section ends ({half}+{half} bars)");
+        return Build(PlannedTransitionKind.Rolling, out_, in_, source, target, before + after, bar,
+            $"Rolling · drop lands as the outgoing main section ends ({before}+{after} bars)") with { RunUpBars = before };
     }
 
-    private static TransitionPlan? DropSync(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i)
+    private static TransitionPlan? DropSync(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i, int maxRunUp = 16)
     {
         if (out_.Drop2 is not { } outDrop || in_.Drop1 is not { } inDrop) return null;
         double bar = o.BarSeconds;
-        int half = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, 16));
-        if (half < 8) return null;
-        double source = outDrop - half * bar;
-        double target = inDrop - half * bar;
-        // The outgoing track must still be playing through the second half of the window.
-        if (source < 0 || target < 0 || outDrop + half * bar > o.OutroEnd) return null;
-        return Build(PlannedTransitionKind.DropSync, out_, in_, source, target, half * 2, bar,
-            $"Drop Sync · both drops land together ({half}+{half} bars)");
+        int after = QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, 16));
+        if (after < 8) return null;
+        int before = maxRunUp > 16 ? Math.Max(after, QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, maxRunUp))) : after;
+        double source = outDrop - before * bar;
+        double target = inDrop - before * bar;
+        // The outgoing track must still be playing through the part after the drops.
+        if (source < 0 || target < 0 || outDrop + after * bar > o.OutroEnd) return null;
+        return Build(PlannedTransitionKind.DropSync, out_, in_, source, target, before + after, bar,
+            $"Drop Sync · both drops land together ({before}+{after} bars)") with { RunUpBars = before };
     }
 
     /// <summary>

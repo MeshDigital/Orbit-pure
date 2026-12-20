@@ -9,6 +9,16 @@ namespace SLSKDONET.Tests.ViewModels;
 
 public class PlayerViewModelUiTests
 {
+    [Theory]
+    [InlineData(174.0, 1.0, "174 BPM")]
+    [InlineData(178.0, 174.0 / 178.0, "174.0 BPM (178)")]  // tempo-matched in a mix
+    [InlineData(174.0, 175.0 / 174.0, "175.0 BPM (174)")]  // mix target tempo
+    [InlineData(null, 1.0, "— BPM")]
+    public void PlayingBpm_ShowsTheTempoYouHear(double? fileBpm, double speed, string expected)
+    {
+        Assert.Equal(expected, PlayerViewModel.FormatPlayingBpm(fileBpm, speed));
+    }
+
     [Fact]
     public void BuildTrackContextSummary_ReturnsFriendlyFallback_WhenNoTrackLoaded()
     {

@@ -196,6 +196,8 @@ public class ConfigManager
                 PlaybackCrossfadeEnabled = bool.TryParse(config["Playback:CrossfadeEnabled"], out var pce) && pce,
                 PlaybackCrossfadeSeconds = double.TryParse(config["Playback:CrossfadeSeconds"], out var pcs) ? pcs : 3.0,
                 AutoMixAllowDoubleDrop = bool.TryParse(config["Playback:AutoMixAllowDoubleDrop"], out var amdd) && amdd,
+                MixTargetTempoEnabled = bool.TryParse(config["Playback:MixTargetTempoEnabled"], out var mtte) && mtte,
+                MixTargetBpm = double.TryParse(config["Playback:MixTargetBpm"], NumberStyles.Float, CultureInfo.InvariantCulture, out var mtb) && mtb is >= 60 and <= 200 ? mtb : 174.0,
                 PlaybackPitch = double.TryParse(config["Playback:Pitch"], out var pp) ? pp : 1.0,
                 ListeningEqEnabled = bool.TryParse(config["Playback:EqEnabled"], out var eqOn) && eqOn,
                 ListeningEqLowDb = double.TryParse(config["Playback:EqLowDb"], NumberStyles.Float, CultureInfo.InvariantCulture, out var eqLow) ? eqLow : 0,
@@ -205,6 +207,7 @@ public class ConfigManager
                 // WasapiExclusive is no longer offered (it locked the device and broke mixing) — heal it to Shared.
                 AudioOutputMode = config["Playback:AudioOutputMode"] is { Length: > 0 } outMode && outMode != "WasapiExclusive" ? outMode : "WasapiShared",
                 AudioOutputDeviceName = string.IsNullOrEmpty(config["Playback:AudioOutputDeviceName"]) ? null : config["Playback:AudioOutputDeviceName"],
+                OutputDelays = config["Playback:OutputDelays"] ?? string.Empty,
                 LoudnessNormalizationEnabled = bool.TryParse(config["Playback:LoudnessNormalizationEnabled"], out var lne) && lne,
                 LoudnessNormalizationTargetLufs = double.TryParse(config["Playback:LoudnessNormalizationTargetLufs"], out var lntl) ? lntl : -14.0,
 
@@ -459,6 +462,8 @@ public class ConfigManager
         iniContent.AppendLine($"CrossfadeEnabled = {config.PlaybackCrossfadeEnabled}");
         iniContent.AppendLine($"CrossfadeSeconds = {config.PlaybackCrossfadeSeconds}");
         iniContent.AppendLine($"AutoMixAllowDoubleDrop = {config.AutoMixAllowDoubleDrop}");
+        iniContent.AppendLine($"MixTargetTempoEnabled = {config.MixTargetTempoEnabled}");
+        iniContent.AppendLine(FormattableString.Invariant($"MixTargetBpm = {config.MixTargetBpm}"));
         iniContent.AppendLine($"Pitch = {config.PlaybackPitch}");
         iniContent.AppendLine($"EqEnabled = {config.ListeningEqEnabled}");
         iniContent.AppendLine(FormattableString.Invariant($"EqLowDb = {config.ListeningEqLowDb}"));
@@ -467,6 +472,7 @@ public class ConfigManager
         iniContent.AppendLine($"VisualAutoChange = {config.VisualAutoChange}");
         iniContent.AppendLine($"AudioOutputMode = {config.AudioOutputMode}");
         iniContent.AppendLine($"AudioOutputDeviceName = {config.AudioOutputDeviceName}");
+        iniContent.AppendLine($"OutputDelays = {config.OutputDelays}");
         iniContent.AppendLine($"LoudnessNormalizationEnabled = {config.LoudnessNormalizationEnabled}");
         iniContent.AppendLine($"LoudnessNormalizationTargetLufs = {config.LoudnessNormalizationTargetLufs}");
 

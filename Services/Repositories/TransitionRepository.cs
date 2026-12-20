@@ -214,8 +214,11 @@ public class TransitionRepository : ITransitionRepository
             "Auto" => ("Auto", TransitionType.Crossfade),
             "Crossfade" => ("Fade", TransitionType.Crossfade),
             "FilterSweep" => ("Rise", TransitionType.FilterSweep),
-            "EqSwap" => ("Blend", TransitionType.Crossfade),
-            "WaveDuck" => ("Wave", TransitionType.Crossfade),
+            // Playback builds the saved transition from this type, so it must be the real one:
+            // Crossfade here made a saved EQ swap or Wave play as a plain crossfade.
+            "EqSwap" => ("Blend", TransitionType.EqSwap),
+            "WaveDuck" => ("Wave", TransitionType.WaveDuck),
+            _ when TransitionEntity.IsCuePlannedName(t) => (t!, TransitionType.EqSwap),
             "EchoOut" => ("Melt", TransitionType.EchoOut),
             "Loop" => ("DoubleDrop", TransitionType.DoubleDrop),
             "Cut" => ("Cut", TransitionType.Cut),

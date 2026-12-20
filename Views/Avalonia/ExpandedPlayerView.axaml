@@ -229,7 +229,7 @@
                                    TextAlignment="Center" HorizontalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                        <Border Classes="meta"><TextBlock Text="{Binding CurrentTrack.BpmDisplay, StringFormat='{}{0} BPM'}"/></Border>
+                        <Border Classes="meta" ToolTip.Tip="Tempo playing now (the track's own BPM in brackets when it is sped up or slowed down)"><TextBlock Text="{Binding PlayingBpmText}"/></Border>
                         <Border Classes="meta"><TextBlock Text="{Binding CurrentTrack.CamelotDisplay}"/></Border>
                         <Border Classes="meta"><TextBlock Text="{Binding CurrentTrackEnergyBadge}"/></Border>
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsCrossfading}">

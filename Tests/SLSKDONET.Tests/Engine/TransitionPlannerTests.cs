@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Engine.Transitions;
 using SLSKDONET.Services;
@@ -148,14 +148,15 @@ public class TransitionPlannerTests
     }
 
     [Fact]
-    public void TransitionPresetLibrary_DropHandover_UsesHardLowSwapAtEnd()
+    public void TransitionPresetLibrary_DropHandover_UsesTheDropHandoverShape()
     {
         var model = SLSKDONET.Services.Timeline.TransitionPresetLibrary.Build("Drop Handover");
 
         Assert.Equal(SLSKDONET.Models.Timeline.TransitionType.EqSwap, model.Type);
         Assert.True(model.EqSwapLow);
         Assert.True(model.EqHardLowSwap);
-        Assert.True(model.EqHardLowSwapAtEnd);
+        Assert.True(model.EqDropHandoverShape);
+        Assert.False(model.EqHardLowSwapAtEnd); // the bass swaps three quarters in, before the drop
         Assert.True(SLSKDONET.Services.Timeline.TransitionPresetLibrary.IsStructurePlanned("Drop Handover"));
     }
 
@@ -450,5 +451,112 @@ public class TransitionPlannerTests
         double snapped = TransitionPlanner.SnapToBarGrid(ticks[164] + 0.10, track, bar);
 
         Assert.Equal(ticks[164], snapped, precision: 6);
+    }
+}
+
+/// <summary>32-bar run-up: when both tracks carry 32-bar countdowns, the incoming track can start
+/// 32 bars before its drop instead of 16 and take over gradually; the bass still swaps late.</summary>
+public class TransitionPlannerLongRunUpTests
+{
+    private const double Bpm = 174;
+    private static readonly double Bar = 240.0 / Bpm;
+    private const double Downbeat = 0.5;
+    private static double AtBar(int bars) => Downbeat + bars * Bar;
+
+    private static TrackStructure Dnb(int[]? drop1Countdowns = null, int[]? drop2Countdowns = null) => new()
+    {
+        DurationSeconds = 300, Bpm = Bpm, FirstDownbeat = Downbeat,
+        Drop1 = AtBar(32), Drop2 = AtBar(96), OutroCue = 295, LastSound = 298, Energy = 0.8,
+        Drop1Countdowns = drop1Countdowns ?? System.Array.Empty<int>(),
+        Drop2Countdowns = drop2Countdowns ?? System.Array.Empty<int>(),
+    };
+
+    [Fact]
+    public void DropHandover_BothPhrasedIn32s_Starts32BarsBeforeTheDrop()
+    {
+        var outgoing = Dnb(new[] { 32, 16, 8 }, new[] { 32, 16, 8 });
+        var incoming = Dnb(new[] { 32, 16, 8 }, new[] { 32, 16, 8 });
+
+        var plan = TransitionPlanner.Plan(outgoing, incoming, compatibility: 80);
+
+        Assert.Equal(PlannedTransitionKind.DropHandover, plan.Kind);
+        Assert.Equal(32, plan.DurationBars);
+        Assert.Equal(32, plan.RunUpBars);
+        Assert.Equal(AtBar(64), plan.SourceTriggerSeconds, 3); // 32 bars before outgoing Drop 2
+        Assert.Equal(AtBar(0), plan.TargetTriggerSeconds, 3);  // 32 bars before incoming Drop 1
+    }
+
+    [Theory]
+    [InlineData(false, true)]  // only the outgoing track has a 32 before its Drop 2
+    [InlineData(true, false)]  // only the incoming track has a 32 before its Drop 1
+    public void DropHandover_OnlyOneTrackPhrasedIn32s_Keeps16Bars(bool incoming32, bool outgoing32)
+    {
+        var outgoing = Dnb(drop2Countdowns: outgoing32 ? new[] { 32, 16, 8 } : new[] { 16, 8 });
+        var incoming = Dnb(drop1Countdowns: incoming32 ? new[] { 32, 16, 8 } : new[] { 16, 8 });
+
+        var plan = TransitionPlanner.Plan(outgoing, incoming, compatibility: 80);
+
+        Assert.Equal(PlannedTransitionKind.DropHandover, plan.Kind);
+        Assert.Equal(16, plan.DurationBars);
+        Assert.Equal(AtBar(80), plan.SourceTriggerSeconds, 3);
+    }
+
+    [Fact]
+    public void DropSync_LongRunUp_32BeforeTheDrops_16After_BassSwapsOnTheDrop()
+    {
+        var outgoing = Dnb(new[] { 32, 16 }, new[] { 32, 16 });
+        var incoming = Dnb(new[] { 32, 16 }, new[] { 32, 16 });
+
+        var plan = TransitionPlanner.Plan(outgoing, incoming, compatibility: 80, allowDoubleDrop: true);
+
+        Assert.Equal(PlannedTransitionKind.DropSync, plan.Kind);
+        Assert.Equal(48, plan.DurationBars);
+        Assert.Equal(32, plan.RunUpBars);
+        Assert.Equal(AtBar(64), plan.SourceTriggerSeconds, 3);
+
+        var model = SLSKDONET.Services.Timeline.TransitionPresetLibrary.Build(plan.PresetName, null, plan.DurationBars);
+        Assert.True(model.EqHardLowSwap);
+        Assert.Equal(32.0 / 48.0, model.EqHardLowSwapPoint!.Value, 9); // the incoming drop
+    }
+
+    [Fact]
+    public void Rolling_LongRunUpBeforeHalfTheTrack_FallsBackTo16()
+    {
+        // A 32-bar run-up into Rolling would start at bar 96 (133 s), before half of the 300 s track.
+        var outgoing = Dnb(new[] { 32, 16 }, new[] { 32, 16 }) with { IsDrop2Trusted = false };
+        var incoming = Dnb(new[] { 32, 16 });
+
+        var plan = TransitionPlanner.Plan(outgoing, incoming, compatibility: 80, allowDoubleDrop: true);
+
+        Assert.Equal(PlannedTransitionKind.Rolling, plan.Kind);
+        Assert.Equal(32, plan.DurationBars); // 16 + 16
+        Assert.Equal(16, plan.RunUpBars);
+    }
+
+    [Theory]
+    [InlineData("Drop Sync", 48, 32.0 / 48.0)]
+    [InlineData("Rolling", 40, 32.0 / 40.0)]
+    [InlineData("Drop Sync", 32, null)]      // 16 + 16: drop in the middle (engine default)
+    [InlineData("Drop Handover", 48, null)]  // has its own shape
+    public void HardLowSwapPoint_FollowsTheRunUp(string preset, double bars, double? expected)
+    {
+        Assert.Equal(expected, SLSKDONET.Services.Timeline.TransitionPresetLibrary.HardLowSwapPointFor(preset, bars));
+    }
+
+    [Fact]
+    public void Countdowns_CountOnlyWhereTheyReallySitBeforeTheDrop()
+    {
+        double drop = AtBar(64);
+        var cues = new List<CuePointEntity>
+        {
+            new() { Type = CuePointType.Build, Label = "[IN -32]", TimestampInSeconds = drop - 32 * Bar },
+            new() { Type = CuePointType.Build, Label = "[IN -16]", TimestampInSeconds = drop - 16 * Bar + 0.2 },
+            new() { Type = CuePointType.Build, Label = "[IN -8]", TimestampInSeconds = drop - 20 * Bar }, // moved by hand
+            new() { Type = CuePointType.Drop, Label = "[DROP 1]", TimestampInSeconds = drop },
+        };
+
+        var bars = TransitionPlanService.CountdownsBefore(cues, drop, Bpm);
+
+        Assert.Equal(new[] { 16, 32 }, bars);
     }
 }

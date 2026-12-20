@@ -82,6 +82,10 @@ public class TransitionEntity
     /// <summary>
     /// Maps legacy (PresetName, TransitionType) columns onto the unified <see cref="Technique"/> name.
     /// </summary>
+    /// <summary>The transitions TransitionPlanner times from the tracks' cues.</summary>
+    public static bool IsCuePlannedName(string? name) =>
+        name is "Drop Handover" or "Drop Sync" or "Rolling" or "Relaxed" or "1-Bar Drop Swap";
+
     public static string MapLegacyTechnique(string? presetName, string? transitionType)
     {
         var preset = presetName?.Trim();
@@ -89,6 +93,10 @@ public class TransitionEntity
 
         if (string.Equals(preset, "Auto", StringComparison.OrdinalIgnoreCase))
             return "Auto";
+        // Transitions timed from cues keep their own name: mapped by type they were stored as
+        // "EqSwap" and came back as a plain Blend, losing the hard bass swap on the drop.
+        if (IsCuePlannedName(preset))
+            return preset!;
         if (string.Equals(preset, "Fade", StringComparison.OrdinalIgnoreCase))
             return "Crossfade";
         if (string.Equals(preset, "Rise", StringComparison.OrdinalIgnoreCase))

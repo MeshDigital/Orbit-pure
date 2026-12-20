@@ -453,6 +453,54 @@ public class BeatGridEditServiceTests
         Assert.Equal(expected, BpmSplitRepairService.ScaleFactorFor(grid, manual));
     }
 
+    /// <summary>Live report: after "Use suggestion" the "Analysis suggests a different grid" banner
+    /// came straight back, because the applied suggestion stayed stored and Cue Forge's reload read it.</summary>
+    [Fact]
+    public async Task UseSuggestion_AppliesTheGrid_AndClearsTheStoredSuggestion_UndoBringsItBack()
+    {
+        var hash = Guid.NewGuid().ToString("N");
+        var service = CreateService();
+        await SeedTrackAsync(hash);
+
+        try
+        {
+            var suggested = ConstantGrid(0.25, 174.0, 60.0);
+            await using (var seed = new AppDbContext())
+            {
+                var f = await seed.AudioFeatures.FirstAsync(x => x.TrackUniqueHash == hash);
+                f.AnalysedGridJson = JsonSerializer.Serialize(new { bpm = 174.0, downbeat = 0.25, beats = suggested, source = GridWriteRules.SourceAnalysis });
+                await seed.SaveChangesAsync();
+            }
+            var before = await service.GetSnapshotAsync(hash, CancellationToken.None);
+            Assert.NotNull(before);
+
+            var result = await service.UseSuggestionAsync(hash, CancellationToken.None);
+            Assert.True(result.Success, result.Reason);
+
+            await using (var db = new AppDbContext())
+            {
+                var features = await db.AudioFeatures.AsNoTracking().FirstAsync(f => f.TrackUniqueHash == hash);
+                Assert.Equal(174.0f, features.Bpm);
+                Assert.Equal(0.25, features.DownbeatOffsetSeconds, 4);
+                Assert.Null(GridWriteRules.ParseSuggestion(features.AnalysedGridJson)); // no banner on reload
+            }
+
+            // Ctrl+Z restores the grid and the pending suggestion with it.
+            var undo = await service.RestoreSnapshotAsync(hash, before!, CancellationToken.None);
+            Assert.True(undo.Success, undo.Reason);
+            await using (var db = new AppDbContext())
+            {
+                var features = await db.AudioFeatures.AsNoTracking().FirstAsync(f => f.TrackUniqueHash == hash);
+                Assert.Equal((float)Bpm, features.Bpm);
+                Assert.NotNull(GridWriteRules.ParseSuggestion(features.AnalysedGridJson));
+            }
+        }
+        finally
+        {
+            await CleanupAsync(hash);
+        }
+    }
+
     private static void AssertBeatsMatchBpm(double[] beats, double bpm)
     {
         double median = BeatGridEditService.MedianInterval(beats);

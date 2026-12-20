@@ -278,6 +278,10 @@ public sealed class BeatGridEditService : IBeatGridEditService
         if (suggestion.Bpm < MinBpm || suggestion.Bpm > MaxBpm)
             return GridEditResult.Failed($"The suggested BPM {suggestion.Bpm:0.#} is outside the supported range.");
 
+        // The suggestion is now the grid, so it is no longer pending. Leaving it stored kept the
+        // "Analysis suggests a different grid" banner up after Use suggestion (the reload read it
+        // back) and on every later visit. Undo restores it from the snapshot taken before this edit.
+        features.AnalysedGridJson = null;
         return await WriteGridAsync(hash, features, suggestion.Bpm, suggestion.Beats, suggestion.Downbeat, ct, PhraseFollow.KeepSeconds).ConfigureAwait(false);
     }
 

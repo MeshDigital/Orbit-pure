@@ -26,6 +26,68 @@ public class TransitionEngineAutomationTests
         Curve = TransitionCurve.SCurve,
     };
 
+    /// <summary>
+    /// Drop Handover as asked for: the incoming track is audible from its first beat at 85 % with
+    /// no bass, rises to full after half the window, takes the bass three quarters in, and the
+    /// outgoing track keeps full level until the window ends on the incoming drop.
+    /// </summary>
+    [Theory]
+    [InlineData(0.00, 0.85f, 0f, 1f, 1f)]
+    [InlineData(0.25, 0.85f, 0f, 1f, 1f)]
+    [InlineData(0.49, 0.85f, 0f, 1f, 1f)]
+    [InlineData(0.74, -1f, 0f, 1f, 1f)]   // rising, bass not swapped yet
+    [InlineData(0.75, 1.00f, 1f, 0f, 1f)] // bass swapped, full level
+    [InlineData(0.99, 1.00f, 1f, 0f, 1f)] // outgoing still at full level just before the drop
+    public void DropHandover_IncomingAudibleWithoutBass_ThenLouder_ThenBassSwap_OutgoingFullUntilTheDrop(
+        double progress, float incomingGain, float incomingLow, float outgoingLow, float outgoingGain)
+    {
+        var engine = new TransitionEngine();
+        var region = MakeRegion(TransitionType.EqSwap);
+        region.EqConfig = new EqBandSwapConfig { SwapLow = true, HardLowSwap = true, DropHandoverShape = true };
+
+        var a = engine.CalculateAutomation(region, (long)Math.Round(progress * SamplePoints));
+
+        if (incomingGain >= 0) Assert.Equal(incomingGain, a.IncomingGain, 3);
+        else Assert.InRange(a.IncomingGain, 0.85f, 1.0f);
+        Assert.Equal(incomingLow, a.IncomingLowGain);
+        Assert.Equal(outgoingLow, a.OutgoingLowGain);
+        Assert.Equal(outgoingGain, a.OutgoingGain);
+        Assert.Equal(1f, a.IncomingMidGain);
+        Assert.Equal(1f, a.IncomingHighGain);
+    }
+
+    [Theory]
+    [InlineData(0.60, false)]
+    [InlineData(0.66, false)]
+    [InlineData(0.67, true)]   // 32 of 48 bars: the incoming drop
+    [InlineData(0.90, true)]
+    public void HardBassSwap_AtTheGivenPoint_NotTheMidpoint(double progress, bool swapped)
+    {
+        var engine = new TransitionEngine();
+        var region = MakeRegion(TransitionType.EqSwap);
+        region.EqConfig = new EqBandSwapConfig { SwapLow = true, HardLowSwap = true, HardLowSwapPoint = 32.0 / 48.0 };
+
+        var a = engine.CalculateAutomation(region, (long)Math.Round(progress * SamplePoints));
+
+        Assert.Equal(swapped ? 1f : 0f, a.IncomingLowGain);
+        Assert.Equal(swapped ? 0f : 1f, a.OutgoingLowGain);
+    }
+
+    [Fact]
+    public void DropHandover_IncomingRisesSmoothly_NeverDips()
+    {
+        var engine = new TransitionEngine();
+        var region = MakeRegion(TransitionType.EqSwap);
+        region.EqConfig = new EqBandSwapConfig { SwapLow = true, HardLowSwap = true, DropHandoverShape = true };
+
+        var curve = Enumerable.Range(0, SamplePoints).Select(i => engine.CalculateAutomation(region, i).IncomingGain).ToArray();
+
+        for (int i = 1; i < curve.Length; i++)
+            Assert.True(curve[i] >= curve[i - 1] - 1e-6, $"Incoming gain dipped at {i}: {curve[i - 1]} -> {curve[i]}");
+        Assert.Equal(0.85f, curve[0], 3);
+        Assert.Equal(1.0f, curve[^1], 3);
+    }
+
     [Fact]
     public void WaveDuck_ProducesRhythmicDips_DistinctFromCrossfade()
     {

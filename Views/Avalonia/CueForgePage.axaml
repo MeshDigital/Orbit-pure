@@ -7,6 +7,7 @@
              xmlns:conv="clr-namespace:SLSKDONET.Converters"
              xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
              xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
              x:Class="SLSKDONET.Views.Avalonia.CueForgePage"
              x:Name="Root"
@@ -164,9 +165,41 @@
                              IsVisible="{Binding !HasBrowserStatus}" SelectionMode="Single" Background="Transparent">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:CueBrowserItem">
-                                <StackPanel Spacing="2" Margin="0,4">
+                                <StackPanel Spacing="2" Margin="0,4" Background="Transparent">
+                                    <StackPanel.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Play mix from here" Command="{Binding PlayMixFromHere}" CommandParameter="{Binding}"
+                                                      IsEnabled="{Binding PlayMixFromHere, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                      ToolTip.Tip="Plays this playlist as a mix, starting at this track">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Data="{StaticResource icon_play}" Width="14" Height="14"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Transition to the next track…" Command="{Binding NextTransition.Open}"
+                                                      IsVisible="{Binding HasConnector}">
+                                                <MenuItem.Icon>
+                                                    <PathIcon Data="{StaticResource icon_mix}" Width="14" Height="14"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </StackPanel.ContextMenu>
                                     <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Classes="caption" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"/>
+                                    <!-- Connector to the next track (#911 HC1): what playback will do; click to choose. -->
+                                    <Button Classes="ghost small" Margin="0,4,0,0" Padding="4,2"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            IsVisible="{Binding HasConnector}"
+                                            Command="{Binding NextTransition.Open}"
+                                            ToolTip.Tip="{Binding NextTransition.Detail}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <PathIcon Data="{StaticResource icon_mix}" Width="12" Height="12" Margin="0,0,8,0"
+                                                      Foreground="{StaticResource BrushText2}"/>
+                                            <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding NextTransition.Label}"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <Ellipse Grid.Column="2" Width="6" Height="6" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                     Fill="{StaticResource BrushAccent}" IsVisible="{Binding NextTransition.IsSaved}"/>
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -551,6 +584,22 @@
                                 Command="{Binding OpenIncomingMixTrackCommand}"
                                 IsVisible="{Binding CanOpenIncomingMixTrack}"
                                 ToolTip.Tip="Switch Cue Forge to the incoming track currently mixing in"/>
+                    </Grid>
+                </Border>
+                <!-- The player is playing another track: say which, and how far it is -->
+                <Border Margin="24,8,24,0" Padding="12,6" Classes="inset"
+                        IsVisible="{Binding IsPlayingOtherTrack}">
+                    <Grid ColumnDefinitions="Auto,*,120,Auto">
+                        <PathIcon Grid.Column="0" Data="{StaticResource icon_play}" Width="12" Height="12"
+                                  Foreground="{StaticResource BrushAccent}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Classes="caption mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding PlayingOtherTrackSummary}" ToolTip.Tip="{Binding PlayingOtherTrackSummary}"/>
+                        <ProgressBar Grid.Column="2" Classes="meter" Minimum="0" Maximum="100"
+                                     Value="{Binding PlayingOtherTrackProgressPercent}" VerticalAlignment="Center" Margin="12,0"/>
+                        <Button Grid.Column="3" Classes="secondary small" Content="Open"
+                                Command="{Binding OpenPlayingTrackCommand}"
+                                IsVisible="{Binding CanOpenPlayingTrack}"
+                                ToolTip.Tip="Open the track that is playing in Cue Forge"/>
                     </Grid>
                 </Border>
             </StackPanel>
@@ -1225,5 +1274,15 @@
                 </Grid>
             </Border>
         </StackPanel>
+
+        <!-- ═══ Transition overlay (#911 HC2): opened from a connector in the track list, next to it,
+             so the waveform and cues stay in view. The same panel as the Library side panel. ═══ -->
+        <Border Grid.Column="1" Grid.Row="0" Grid.RowSpan="4" ZIndex="10"
+                Width="560" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                Background="{StaticResource BrushBg1}" BorderBrush="{StaticResource BrushBorder1}" BorderThickness="1"
+                CornerRadius="{StaticResource RadiusLg}" BoxShadow="{StaticResource ShadowLg}" ClipToBounds="True"
+                IsVisible="{Binding Transitions.IsInspectorOpen, FallbackValue=False}">
+            <views:MixTransitionPanel DataContext="{Binding Transitions.Inspector}"/>
+        </Border>
     </Grid>
 </UserControl>

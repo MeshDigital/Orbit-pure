@@ -293,6 +293,7 @@ public sealed class EqSwapProvider : ISampleProvider
     private readonly bool _swapHigh;
     private readonly bool _hardLowSwap;
     private readonly bool _hardLowSwapAtEnd;
+    private readonly double _hardLowSwapPoint;
     private readonly float _lowCrossoverHz;
     private readonly float _highCrossoverHz;
     private long _positionSamples;
@@ -308,7 +309,7 @@ public sealed class EqSwapProvider : ISampleProvider
         ISampleProvider outgoing, ISampleProvider incoming, long durationSamples,
         bool swapLow = true, bool swapMid = false, bool swapHigh = false,
         float lowCrossoverHz = 250f, float highCrossoverHz = 4000f,
-        bool hardLowSwap = false, bool hardLowSwapAtEnd = false)
+        bool hardLowSwap = false, bool hardLowSwapAtEnd = false, double? hardLowSwapPoint = null)
     {
         if (outgoing.WaveFormat.SampleRate != incoming.WaveFormat.SampleRate ||
             outgoing.WaveFormat.Channels != incoming.WaveFormat.Channels)
@@ -321,6 +322,7 @@ public sealed class EqSwapProvider : ISampleProvider
         _swapHigh = swapHigh;
         _hardLowSwap = hardLowSwap;
         _hardLowSwapAtEnd = hardLowSwapAtEnd;
+        _hardLowSwapPoint = Math.Clamp(hardLowSwapPoint ?? 0.5, 0.0, 1.0);
         _lowCrossoverHz = lowCrossoverHz;
         _highCrossoverHz = highCrossoverHz;
         DurationSamples = Math.Max(1, durationSamples);
@@ -367,7 +369,7 @@ public sealed class EqSwapProvider : ISampleProvider
                 // Midpoint swap for Rolling/Drop Sync; end-of-window swap for 1-Bar Drop Swap.
                 // The end swap deliberately keeps the outgoing bass through the whole window and
                 // hands it over only when the incoming drop lands.
-                bool afterSwap = _hardLowSwapAtEnd ? t >= 1.0 - 1e-9 : t >= 0.5;
+                bool afterSwap = _hardLowSwapAtEnd ? t >= 1.0 - 1e-9 : t >= _hardLowSwapPoint;
                 outLowGain = afterSwap ? 0f : 1f;
                 inLowGain = afterSwap ? 1f : 0f;
             }
@@ -719,7 +721,7 @@ public static class TransitionDsp
                 outgoing, incoming, durationSamples,
                 model.EqSwapLow, model.EqSwapMid, model.EqSwapHigh,
                 model.EqLowCrossoverHz, model.EqHighCrossoverHz,
-                model.EqHardLowSwap, model.EqHardLowSwapAtEnd),
+                model.EqHardLowSwap, model.EqHardLowSwapAtEnd, model.EqHardLowSwapPoint),
             TransitionType.WaveDuck => new WaveDuckProvider(
                 outgoing, incoming, durationSamples,
                 beatPeriodSeconds: 60.0 / projectBpm,

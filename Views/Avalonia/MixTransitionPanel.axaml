@@ -3,13 +3,16 @@
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:tr="clr-namespace:SLSKDONET.Services.Transitions"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
              x:Class="SLSKDONET.Views.Avalonia.MixTransitionPanel"
              x:DataType="vm:MixTransitionViewModel"
              x:CompileBindings="True"
              Background="{StaticResource BrushBg1}" Foreground="{StaticResource BrushText0}">
 
-    <!-- Layout: preview component · mix-point reasoning · TEMPO · PRESETS · BAR LENGTH ·
-         CUSTOM parameters (Custom preset only) · Save. Empty state when no track pair is loaded. -->
+    <!-- Layout, choice first: pair header · TECHNIQUE (+ what it does, bar length) · HOW IT PLAYS
+         (the overlay for the chosen technique) · MIX POINTS (cue + time per track, why) · Preview ·
+         the two-waveform cue editor, collapsed · tempo / custom / rating · Save. Empty state when no
+         track pair is loaded. -->
     <UserControl.Styles>
         <Style Selector="Border.param-row">
             <Setter Property="Background" Value="{StaticResource BrushBg2}"/>
@@ -55,7 +58,26 @@
             <ScrollViewer Grid.Row="0">
             <StackPanel Spacing="12" Margin="16,12">
 
-                <controls:MixPreviewComponent/>
+                <!-- Pair header: which transition this is, Auto-Mix for the whole set, close. -->
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="section" Text="TRANSITION"/>
+                        <TextBlock Classes="body" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding OutgoingTrack.Title}"/>
+                            <Run Text=" → "/>
+                            <Run Text="{Binding IncomingTrack.Title}"/>
+                        </TextBlock>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="icon small" Command="{Binding OpenInFlowBuilderCommand}"
+                            IsVisible="{Binding !IsSetContext}" VerticalAlignment="Center"
+                            ToolTip.Tip="Open this playlist in Auto-Mix for full-option editing">
+                        <PathIcon Data="{StaticResource icon_open_external}" Width="14" Height="14"/>
+                    </Button>
+                    <Button Grid.Column="2" Classes="icon small" Command="{Binding CancelCommand}" Margin="4,0,0,0"
+                            VerticalAlignment="Center" ToolTip.Tip="Close">
+                        <PathIcon Data="{StaticResource dismiss_regular}" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
 
                 <!-- Needs attention: either deck is missing analysis or has no cues. -->
                 <Border IsVisible="{Binding HasAttention}" Padding="12,8"
@@ -81,25 +103,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Shows the system's reasoning, not just its pick: SuggestTransitionPointsAsync's
-                     tempo/key/vocal-aware mix-out (A) / mix-in (B) points. -->
-                <Border Classes="card"
-                        IsVisible="{Binding TransitionPointReasoning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <StackPanel Spacing="4">
-                        <StackPanel Orientation="Horizontal" Spacing="16">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <TextBlock Classes="caption" Text="Mix-out" VerticalAlignment="Center"/>
-                                <TextBlock Classes="mono" Text="{Binding SourceTriggerDisplay}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <TextBlock Classes="caption" Text="Mix-in" VerticalAlignment="Center"/>
-                                <TextBlock Classes="mono" Text="{Binding TargetTriggerDisplay}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                        <TextBlock Classes="caption" Text="{Binding TransitionPointReasoning}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Border>
-
                 <!-- Technique dropdown (#531): Auto by default, plus real DJ techniques and any existing saved templates. -->
                 <StackPanel Spacing="6">
                     <TextBlock Classes="section" Text="TECHNIQUE"/>
@@ -113,6 +116,7 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+                    <TextBlock Classes="caption" Text="{Binding SelectedPresetDescription}" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <!-- Bar length: segmented control. -->
@@ -143,6 +147,123 @@
                         </ItemsControl>
                     </Border>
                 </StackPanel>
+
+                <!-- How the chosen transition plays: both tracks as they overlap, tempo-matched, with
+                     each track's gain and the EQ hand-over. Changes with the technique and length. -->
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="section" Text="HOW IT PLAYS" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="icon small" Command="{Binding UndoMixPointCommand}"
+                                ToolTip.Tip="Undo the last mix-point change: overlay drag, nudge or cue pick (Ctrl+Z)">
+                            <PathIcon Data="{StaticResource icon_undo}" Width="14" Height="14"/>
+                        </Button>
+                    </Grid>
+                    <TextBlock Classes="mono muted" Text="{Binding OverlaySummary}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding OverlaySummary}"/>
+                    <Border Classes="inset" Height="96" Padding="0" ClipToBounds="True"
+                            ToolTip.Tip="A and B as they will overlap, tempo-matched. Drag to shift where B comes in: it snaps to cues, otherwise to B's bars; hold Shift for beats, Alt for free movement. Lines: each track's gain; dashed: EQ swap.">
+                        <controls:TransitionOverlayControl Model="{Binding Overlay}"
+                                                           OutgoingWaveform="{Binding WaveformDataA}"
+                                                           IncomingWaveform="{Binding WaveformDataB}"
+                                                           PlayheadSeconds="{Binding OverlayPlayheadSeconds}"
+                                                           ShiftIncomingCommand="{Binding SetMixInFromOverlayCommand}"
+                                                           OutgoingFill="{StaticResource BrushOverlayOutgoing}"
+                                                           IncomingFill="{StaticResource BrushOverlayIncoming}"
+                                                           OutgoingCurveBrush="{StaticResource BrushAccent}"
+                                                           IncomingCurveBrush="{StaticResource BrushInfo}"
+                                                           OverlapFill="{StaticResource BrushOverlayOverlap}"
+                                                           GridBrush="{StaticResource BrushBorder0}"
+                                                           LabelBrush="{StaticResource BrushText2}"
+                                                           MarkerBrush="{StaticResource BrushText1}"
+                                                           PlayheadBrush="{StaticResource BrushText0}"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Mix points: the cue each track mixes on, its time, and why it was picked. -->
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="section" Text="MIX POINTS"/>
+                    <!-- Each row ends in a link to that track in Cue Forge, the main place to work on cues and
+                         mixes; Cue Forge's Back link returns to this pair. -->
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,4,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="caption" Text="Out" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono" Text="{Binding SourceTriggerDisplay}" VerticalAlignment="Center" Margin="8,0"/>
+                        <ComboBox Grid.Row="0" Grid.Column="2" Classes="small" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding OutgoingPickableCues}" SelectedItem="{Binding OutgoingMixCue}"
+                                  PlaceholderText="between cues" ToolTip.Tip="Put the mix-out exactly on any cue of the outgoing track">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:OrbitCue">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Ellipse Width="6" Height="6" Fill="{Binding Color}" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="body-sm" Text="{Binding Name}"/>
+                                            <TextBlock Classes="mono muted" Text="{Binding TimestampDisplay}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Row="0" Grid.Column="3" Classes="icon small" Margin="4,0,0,0" Command="{Binding NudgeBackCommand}" ToolTip.Tip="Mix-out one beat earlier">
+                            <PathIcon Data="{StaticResource icon_chevron_left}" Width="14" Height="14"/>
+                        </Button>
+                        <Button Grid.Row="0" Grid.Column="4" Classes="icon small" Command="{Binding NudgeForwardCommand}" ToolTip.Tip="Mix-out one beat later">
+                            <PathIcon Data="{StaticResource icon_chevron_right}" Width="14" Height="14"/>
+                        </Button>
+                        <Button Grid.Row="0" Grid.Column="5" Classes="ghost small" Margin="8,0,0,0" Command="{Binding OpenOutgoingInCueForgeCommand}"
+                                ToolTip.Tip="{Binding OutgoingTrack.Title, StringFormat='Open {0} in Cue Forge to work on its cues; Back returns to this transition'}">
+                            <TextBlock Text="Cue Forge"/>
+                        </Button>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="caption" Text="In" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding TargetTriggerDisplay}" VerticalAlignment="Center" Margin="8,0"/>
+                        <ComboBox Grid.Row="2" Grid.Column="2" Classes="small" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding IncomingPickableCues}" SelectedItem="{Binding IncomingMixCue}"
+                                  PlaceholderText="between cues" ToolTip.Tip="Put the mix-in exactly on any cue of the incoming track">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:OrbitCue">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Ellipse Width="6" Height="6" Fill="{Binding Color}" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="body-sm" Text="{Binding Name}"/>
+                                            <TextBlock Classes="mono muted" Text="{Binding TimestampDisplay}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Row="2" Grid.Column="3" Classes="icon small" Margin="4,0,0,0" Command="{Binding NudgeIncomingBackCommand}" ToolTip.Tip="Mix-in one beat earlier">
+                            <PathIcon Data="{StaticResource icon_chevron_left}" Width="14" Height="14"/>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="4" Classes="icon small" Command="{Binding NudgeIncomingForwardCommand}" ToolTip.Tip="Mix-in one beat later">
+                            <PathIcon Data="{StaticResource icon_chevron_right}" Width="14" Height="14"/>
+                        </Button>
+                        <Button Grid.Row="2" Grid.Column="5" Classes="ghost small" Margin="8,0,0,0" Command="{Binding OpenIncomingInCueForgeCommand}"
+                                ToolTip.Tip="{Binding IncomingTrack.Title, StringFormat='Open {0} in Cue Forge to work on its cues; Back returns to this transition'}">
+                            <TextBlock Text="Cue Forge"/>
+                        </Button>
+                    </Grid>
+                    <TextBlock Classes="caption" Text="{Binding TransitionPointReasoning}" TextWrapping="Wrap"
+                               IsVisible="{Binding TransitionPointReasoning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                </StackPanel>
+
+                <!-- Preview: plays the blend from a few bars before the mix-out. -->
+                <Panel>
+                    <Button Classes="secondary" Command="{Binding PlayCommand}" IsVisible="{Binding !IsPlaying}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            ToolTip.Tip="Play this transition from a few bars before the mix-out">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource play_regular}" Width="14" Height="14"/>
+                            <TextBlock Text="Preview transition"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="secondary" Command="{Binding PauseCommand}" IsVisible="{Binding IsPlaying}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Stop the preview">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource pause_regular}" Width="14" Height="14"/>
+                            <TextBlock Text="Stop preview"/>
+                        </StackPanel>
+                    </Button>
+                </Panel>
+
+                <!-- Both tracks' full waveforms, every cue, cue editing and auditioning: the long tail,
+                     so collapsed until wanted. -->
+                <Expander Header="Waveforms and cue editing" IsExpanded="False" HorizontalAlignment="Stretch">
+                    <controls:MixPreviewComponent Margin="0,8,0,0"/>
+                </Expander>
 
                 <!-- Hand-correct either track's BPM (feeds the Auto preset's tempo-jump detection
                      and bar-length→duration math). Collapsed by default: it's the long tail, not

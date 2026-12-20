@@ -76,6 +76,9 @@ public class CueForgeViewModelEditingTests
         public string Artist { get; set; } = "";
         public double PositionFraction { get; set; }
         public double LengthSeconds { get; set; }
+        public double OutputDelaySeconds { get; set; }
+        public string? CurrentTrackFilePath { get; set; }
+        public double DecoderPositionSeconds { get; set; }
         public readonly List<string> Loads = new();
         public readonly List<double> Seeks = new();
         public readonly Subject<CueForgeTrackRef?> TrackChanges = new();
@@ -521,6 +524,82 @@ public class CueForgeViewModelEditingTests
 
         await vm.Session.UndoCommand.Execute();
         Assert.Equal(20.0, Assert.Single(vm.Session.Cues).Timestamp, 6);
+    }
+
+    [Fact]
+    public async Task Attached_WhenTheQueuePlaysThisTrackFromAnotherCopyOfTheFile()
+    {
+        var (vm, _, player) = await CreateLoaded(); // Cue Forge resolved C:/music/track-a.flac
+        player.CurrentFilePath = "D:/downloads/track-a copy.flac";
+        player.CurrentTrackHash = Hash;
+        player.CurrentTrackFilePath = "D:/downloads/track-a copy.flac";
+        Assert.True(vm.IsAttachedToPlayer);
+
+        // The engine holds some other file (Cue Forge borrowed it): not this track.
+        player.CurrentTrackFilePath = "D:/downloads/somewhere-else.flac";
+        Assert.False(vm.IsAttachedToPlayer);
+        vm.Dispose();
+    }
+
+    [Fact]
+    public async Task AnotherTrackPlaying_ShowsWhichAndHowFar_AndOpenSwitchesToIt()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        player.IsPlaying = true;
+        player.CurrentFilePath = "C:/music/other.mp3";
+        player.CurrentTrackHash = "track-b";
+        player.Title = "Other";
+        player.Artist = "Someone";
+        typeof(CueForgeViewModel).GetMethod("OnPlayerPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(vm, new object[] { 0.5, 200.0 });
+
+        Assert.True(vm.IsPlayingOtherTrack);
+        Assert.Equal("Playing: Someone — Other · 1:40 / 3:20", vm.PlayingOtherTrackSummary);
+        Assert.Equal(50, vm.PlayingOtherTrackProgressPercent, 6);
+        Assert.True(vm.CanOpenPlayingTrack);
+
+        await vm.OpenPlayingTrackCommand.Execute();
+        Assert.Equal("track-b", vm.TrackHash);
+        vm.Dispose();
+    }
+
+    [Fact]
+    public async Task ThisTrackPlaying_NoOtherTrackStrip()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        player.IsPlaying = true;
+        player.CurrentFilePath = "C:/music/track-a.flac";
+        player.CurrentTrackHash = Hash;
+        typeof(CueForgeViewModel).GetMethod("OnPlayerPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(vm, new object[] { 0.25, 300.0 });
+
+        Assert.False(vm.IsPlayingOtherTrack);
+        Assert.Equal(75.0, vm.CurrentPlayPosition, 6);
+        vm.Dispose();
+    }
+
+    [Theory]
+    [InlineData(0.0, 11.9, 11.9, false)]   // wired: the shown position is the decoder's
+    [InlineData(0.0, 12.0, 12.0, true)]
+    [InlineData(0.25, 11.75, 12.0, true)]  // Bluetooth: shown trails, the decoder is at the loop end
+    [InlineData(0.25, 11.5, 11.75, false)]
+    public async Task LoopAudition_JumpsBack_WhenTheAudioReachesTheLoopEnd(double outputDelay, double shown, double decoder, bool jumps)
+    {
+        var (vm, _, player) = await CreateLoaded();
+        await vm.SeekPlayheadCommand.Execute(4.0);
+        await vm.Session.SetQuickLoopCommand.Execute("4"); // loop 4 s – 12 s
+        vm.IsAuditioningLoop = true;
+        Assert.True(vm.IsAuditioningLoop);
+        player.Seeks.Clear();
+
+        player.OutputDelaySeconds = outputDelay;
+        player.DecoderPositionSeconds = decoder;
+        typeof(CueForgeViewModel).GetMethod("OnPlayerPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(vm, new object[] { shown / 300.0, 300.0 });
+
+        if (jumps) Assert.Equal(4.0 / 300.0, Assert.Single(player.Seeks), 6);
+        else Assert.Empty(player.Seeks);
+        vm.Dispose();
     }
 
     [Fact]

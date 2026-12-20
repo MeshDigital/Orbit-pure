@@ -55,6 +55,10 @@ namespace SLSKDONET.Services
             public SLSKDONET.Models.Timeline.TransitionModel? PendingTransition;
             public double PendingTransitionBpm = 128.0;
 
+            /// <summary>This file's analysed BPM, when known. With the mix target tempo on, decides
+            /// the speed the deck rests at (see AudioPlayerService.RestSpeed).</summary>
+            public double? FileBpm;
+
             /// <summary>Display name of the preset behind <see cref="PendingTransition"/> (e.g.
             /// "Wave") — carried purely for UI visibility (CrossfadeStartedEventArgs.PresetName),
             /// not consulted by the DSP itself.</summary>
@@ -88,6 +92,14 @@ namespace SLSKDONET.Services
             public readonly object SeekLock = new();
             public double? RequestedSeekSeconds;
             public bool SeekWorkerRunning;
+
+            /// <summary>File position (seconds) this deck last started, resumed or was seeked from.
+            /// The shown playhead holds here until that sound has come out of a delayed (Bluetooth)
+            /// output — see <see cref="SLSKDONET.Services.Audio.OutputDelayClock"/>.</summary>
+            public double DisplayAnchorSeconds;
+
+            /// <summary>Marks "playback (re)starts from here" for the output-delay playhead.</summary>
+            public void AnchorDisplayHere() => DisplayAnchorSeconds = AudioFile?.CurrentTime.TotalSeconds ?? 0;
 
             /// <summary>Set by <see cref="Dispose"/> before the output is stopped. WASAPI raises
             /// <c>PlaybackStopped</c> synchronously from <c>Stop()</c> (verified on NAudio 2.2.1,
@@ -316,6 +328,57 @@ namespace SLSKDONET.Services
         /// <summary>Test seam: overrides the queried output device sample rate. Production leaves this null.</summary>
         internal Func<int>? PreferredSampleRateOverride { get; set; }
 
+        /// <summary>Test seam: names the output device the delay is looked up for. Production leaves this null.</summary>
+        internal Func<string>? OutputDeviceKeyOverride { get; set; }
+
+        private double _outputDelaySeconds;
+        /// <summary>The configured playback delay of the output in use (0 for most wired outputs). The
+        /// shown playhead trails the decoder by this much so it matches what you hear.</summary>
+        public double OutputDelaySeconds => _outputDelaySeconds;
+
+        /// <summary>Re-reads the delay saved for the configured output device (Settings → Playback).</summary>
+        public void RefreshOutputDelay()
+        {
+            try
+            {
+                string key = OutputDeviceKeyOverride?.Invoke()
+                    ?? SLSKDONET.Services.Audio.OutputDelaySettings.ResolveDeviceKey(_config.AudioOutputMode, _config.AudioOutputDeviceName, AudioOutputBackend.Current);
+                int ms = SLSKDONET.Services.Audio.OutputDelaySettings.Get(_config.OutputDelays, key);
+                _outputDelaySeconds = ms / 1000.0;
+                if (ms > 0)
+                    Serilog.Log.Information("[AudioPlayerService] Output delay for {Device}: {Ms} ms", key, ms);
+            }
+            catch (Exception ex)
+            {
+                _outputDelaySeconds = 0;
+                Serilog.Log.Warning(ex, "[AudioPlayerService] Could not read the output delay; showing the playhead uncompensated");
+            }
+        }
+
+        /// <summary>File seconds to show for <paramref name="deck"/>: what is being heard now.</summary>
+        private double DisplaySeconds(Deck deck, bool playing)
+        {
+            double decoder = deck.AudioFile?.CurrentTime.TotalSeconds ?? 0;
+            return SLSKDONET.Services.Audio.OutputDelayClock.DisplaySeconds(
+                decoder, deck.DisplayAnchorSeconds, _outputDelaySeconds, deck.VariSpeed?.Speed ?? 1.0, playing);
+        }
+
+        private static float FractionOf(Deck deck, double seconds)
+        {
+            double total = deck.AudioFile?.TotalTime.TotalSeconds ?? 0;
+            return total > 0 ? (float)Math.Clamp(seconds / total, 0, 1) : 0f;
+        }
+
+        /// <summary>The playhead as shown (ms): <see cref="Time"/> minus the output delay while playing.</summary>
+        internal long DisplayTimeMs
+        {
+            get
+            {
+                var deck = _current;
+                return deck?.AudioFile == null ? 0 : (long)(DisplaySeconds(deck, IsPlaying) * 1000);
+            }
+        }
+
         /// <summary>Test seam: replaces <see cref="SLSKDONET.Services.Audio.ExactSeek.Seek"/> for background seeks. Production leaves this null.</summary>
         internal Action<AudioFileReader, string, double>? SeekActionOverride { get; set; }
 
@@ -336,6 +399,22 @@ namespace SLSKDONET.Services
         /// entirely internally (the <c>_isCrossfading</c> field) with no way for any ViewModel
         /// to know a mix was even happening, let alone how far through it was or which preset.</summary>
         public bool IsCrossfading => _isCrossfading;
+
+        public float IncomingPosition
+        {
+            get
+            {
+                Deck? incoming;
+                lock (_deckLock)
+                {
+                    if (!_isCrossfading) return 0f;
+                    incoming = _next;
+                }
+                return incoming?.AudioFile is { Length: > 0 } && !incoming.IsDisposed
+                    ? FractionOf(incoming, DisplaySeconds(incoming, IsPlaying))
+                    : 0f;
+            }
+        }
 
         /// <summary>0.0-1.0 progress through the active crossfade; 0 when none is active.</summary>
         public double CrossfadeProgress => _crossfadeProgress;
@@ -365,10 +444,42 @@ namespace SLSKDONET.Services
             {
                 _pitch = value;
                 _mixBus.TargetPlaybackSpeed = value > 0 ? value : 1.0;
-                if (_current?.VariSpeed != null) _current.VariSpeed.Speed = value;
-                if (_next?.VariSpeed != null) _next.VariSpeed.Speed = value;
+                if (_current is { VariSpeed: not null } current) current.VariSpeed.Speed = RestSpeed(current);
+                if (_next is { VariSpeed: not null } next) next.VariSpeed.Speed = RestSpeed(next);
                 RefreshScheduledBusTransition();
             }
+        }
+
+        /// <summary>Speed multiplier that plays a <paramref name="fileBpm"/> track at
+        /// <paramref name="targetBpm"/> (half/double time folded), or 1 when the target is off, the
+        /// BPM unknown, or the track too far from the target (more than the tempo-sync limit).</summary>
+        public static double TargetTempoRatio(bool enabled, double targetBpm, double? fileBpm) =>
+            enabled && targetBpm > 0 && fileBpm is > 0 ? TempoSyncRatio(targetBpm, fileBpm.Value) : 1.0;
+
+        /// <summary>The speed <paramref name="deck"/> plays at outside a mix: the pitch fader, times the
+        /// mix target tempo ratio when that is on and the track is near it.</summary>
+        private double RestSpeed(Deck deck) =>
+            (_pitch > 0 ? _pitch : 1.0) * TargetTempoRatio(_config.MixTargetTempoEnabled, _config.MixTargetBpm, deck.FileBpm);
+
+        /// <summary>Speed the current track is playing at (1 = its own tempo).</summary>
+        public double CurrentPlaybackSpeed => _current?.VariSpeed?.Speed ?? 1.0;
+
+        /// <summary>Re-applies the mix target tempo (Settings changed) to what is playing. During a
+        /// mix the decks stay tempo-matched; the incoming one settles at the new rest speed after.</summary>
+        public void ApplyTargetTempo()
+        {
+            Deck? current, next;
+            bool crossfading;
+            lock (_deckLock)
+            {
+                current = _current;
+                next = _next;
+                crossfading = _isCrossfading;
+            }
+            if (crossfading) return;
+            if (current?.VariSpeed != null) current.VariSpeed.Speed = RestSpeed(current);
+            if (next?.VariSpeed != null) next.VariSpeed.Speed = RestSpeed(next);
+            RefreshScheduledBusTransition();
         }
 
         private bool _crossfadeEnabled;
@@ -469,6 +580,7 @@ namespace SLSKDONET.Services
             {
                 _isCrossfading = true;
                 _crossfadeProgress = 0;
+                _next?.AnchorDisplayHere();
             }
             System.Threading.Tasks.Task.Run(() => CrossfadeStarted?.Invoke(this, new CrossfadeStartedEventArgs
             {
@@ -527,9 +639,11 @@ namespace SLSKDONET.Services
             if (nextToPromote != null)
             {
                 nextToPromote.WaitForSeek();
+                if (nextToPromote.VariSpeed != null) nextToPromote.VariSpeed.Speed = RestSpeed(nextToPromote);
                 double speed = Math.Max(0.01, nextToPromote.VariSpeed?.Speed ?? 1.0);
                 long offsetFrames = (long)Math.Round(((nextToPromote.AudioFile?.CurrentTime.TotalSeconds ?? 0) / speed) * _mixBus.WaveFormat.SampleRate);
                 _mixBus.SetActiveDeck(nextToPromote.BusDeck, offsetFrames);
+                nextToPromote.AnchorDisplayHere();
                 System.Threading.Tasks.Task.Run(() =>
                 {
                     LengthChanged?.Invoke(this, (long)(nextToPromote.AudioFile?.TotalTime.TotalMilliseconds ?? 0));
@@ -557,6 +671,7 @@ namespace SLSKDONET.Services
             if (current?.AudioFile == null || next?.BusDeck == null)
             {
                 _mixBus.CancelScheduledTransition();
+                ScheduledMixStartSeconds = ScheduledMixDurationSeconds = null;
                 return;
             }
 
@@ -564,6 +679,7 @@ namespace SLSKDONET.Services
             if (!CrossfadeEnabled && pendingTransition == null)
             {
                 _mixBus.CancelScheduledTransition();
+                ScheduledMixStartSeconds = ScheduledMixDurationSeconds = null;
                 return;
             }
 
@@ -573,6 +689,8 @@ namespace SLSKDONET.Services
                 ? LatestMixStart(sourceTrigger, totalSeconds, effectiveSeconds)
                 : Math.Max(0, totalSeconds - effectiveSeconds);
 
+            ScheduledMixStartSeconds = plannedStartSeconds;
+            ScheduledMixDurationSeconds = effectiveSeconds;
             double speed = Math.Max(0.01, current.VariSpeed?.Speed ?? 1.0);
             long startFrame = (long)Math.Round((plannedStartSeconds / speed) * _mixBus.WaveFormat.SampleRate);
             long durationFrames = Math.Max(1, (long)Math.Round(effectiveSeconds * _mixBus.WaveFormat.SampleRate));
@@ -616,8 +734,10 @@ namespace SLSKDONET.Services
                 if (_sharedOutput?.PlaybackState != PlaybackState.Playing || _mixBus.IsPaused)
                     return;
 
-                TimeChanged?.Invoke(this, (long)current.AudioFile.CurrentTime.TotalMilliseconds);
-                PositionChanged?.Invoke(this, Position);
+                // What is heard now: on a delayed (Bluetooth) output that trails the decoder.
+                double shown = DisplaySeconds(current, playing: true);
+                TimeChanged?.Invoke(this, (long)(shown * 1000));
+                PositionChanged?.Invoke(this, FractionOf(current, shown));
 
                 if (_isCrossfading)
                 {
@@ -743,6 +863,7 @@ namespace SLSKDONET.Services
             {
                 var deck = _current;
                 if (deck?.AudioFile == null) return;
+                deck.DisplayAnchorSeconds = Math.Clamp(value, 0f, 1f) * deck.AudioFile.TotalTime.TotalSeconds;
 
                 if (!SLSKDONET.Services.Audio.ExactSeek.NeedsDecodeForward(deck.FilePath))
                 {
@@ -875,7 +996,7 @@ namespace SLSKDONET.Services
             IsVisualizerActive = count > 0;
         }
 
-        public void Play(string filePath, double? trackLoudnessLufs = null) => OpenDevice(filePath, autoPlay: true, trackLoudnessLufs);
+        public void Play(string filePath, double? trackLoudnessLufs = null, double? fileBpm = null) => OpenDevice(filePath, autoPlay: true, trackLoudnessLufs, fileBpm);
 
         /// <summary>
         /// Opens the file and initializes the output device without starting playback.
@@ -884,7 +1005,7 @@ namespace SLSKDONET.Services
         /// Play()-then-immediately-Pause() sequence still lets a moment of real audio through
         /// the WASAPI buffer before the pause takes effect, which is audible as a brief blip.
         /// </summary>
-        public void LoadWithoutPlaying(string filePath, double? trackLoudnessLufs = null) => OpenDevice(filePath, autoPlay: false, trackLoudnessLufs);
+        public void LoadWithoutPlaying(string filePath, double? trackLoudnessLufs = null, double? fileBpm = null) => OpenDevice(filePath, autoPlay: false, trackLoudnessLufs, fileBpm);
 
         /// <summary>
         /// Opens and initializes the output device for the track that will play next, without
@@ -910,6 +1031,7 @@ namespace SLSKDONET.Services
                 deck.Gain!.Volume = 0f;
                 deck.PendingTransition = transition;
                 deck.PendingTransitionBpm = transitionBpm is > 0 ? transitionBpm.Value : 128.0;
+                if (transitionBpm is > 0) deck.FileBpm = transitionBpm;
                 deck.PendingTransitionPresetName = presetName;
                 deck.PendingSourceTriggerSeconds = sourceTriggerSeconds;
                 deck.PendingTargetTriggerSeconds = targetTriggerSeconds;
@@ -965,6 +1087,12 @@ namespace SLSKDONET.Services
             }
 
             next.PendingSourceBpm = outgoingBpm is > 0 ? outgoingBpm : null;
+            if (transitionBpm is > 0) next.FileBpm = transitionBpm;
+            if (outgoingBpm is > 0)
+            {
+                // Recorded only; changing speed mid-track would be an audible jump.
+                lock (_deckLock) { if (_current is { FileBpm: null } cur) cur.FileBpm = outgoingBpm; }
+            }
             next.PendingTransition = transition;
             next.PendingTransitionBpm = transitionBpm is > 0 ? transitionBpm.Value : 128.0;
             next.PendingTransitionPresetName = presetName;
@@ -996,6 +1124,41 @@ namespace SLSKDONET.Services
                 next.SeekInBackground(0);
             }
             RefreshScheduledBusTransition();
+        }
+
+        /// <summary>Where the scheduled mix starts in the current track, in its own seconds; null when none.</summary>
+        public double? ScheduledMixStartSeconds { get; private set; }
+
+        /// <summary>How long the scheduled mix lasts, in seconds; null when none.</summary>
+        public double? ScheduledMixDurationSeconds { get; private set; }
+
+        /// <summary>
+        /// Undoes a mix that is playing: the incoming track stops and goes back to its mix-in point,
+        /// still preloaded, and the current track plays on from <paramref name="outgoingSeconds"/>.
+        /// The mix is scheduled again from there, so it plays again when the current track reaches
+        /// its mix-out point. False when no mix is playing.
+        /// </summary>
+        public bool AbortMix(double outgoingSeconds)
+        {
+            Deck? current, next;
+            lock (_deckLock)
+            {
+                current = _current;
+                next = _next;
+                if (!_isCrossfading || current?.AudioFile == null || next?.AudioFile == null) return false;
+                _isCrossfading = false;
+                _crossfadeProgress = 0;
+            }
+            // Under the bus lock: after this the incoming deck isn't read, so it can be repositioned.
+            _mixBus.CancelScheduledTransition();
+            double mixIn = next.PendingTargetTriggerSeconds is double t && t < next.AudioFile.TotalTime.TotalSeconds ? t : 0;
+            next.SeekInBackground(mixIn);
+
+            double total = current.AudioFile.TotalTime.TotalSeconds;
+            if (total > 0)
+                Position = (float)(Math.Clamp(outgoingSeconds, 0, total) / total); // re-schedules the mix
+            Serilog.Log.Information("[Mix] Mix undone: back to {Seconds:0.0}s in the outgoing track", outgoingSeconds);
+            return true;
         }
 
         /// <summary>Discards any preloaded next track (e.g. the queue changed before it was needed).</summary>
@@ -1074,7 +1237,7 @@ namespace SLSKDONET.Services
             return true;
         }
 
-        private void OpenDevice(string filePath, bool autoPlay, double? trackLoudnessLufs = null)
+        private void OpenDevice(string filePath, bool autoPlay, double? trackLoudnessLufs = null, double? fileBpm = null)
         {
             Stop();
 
@@ -1084,6 +1247,8 @@ namespace SLSKDONET.Services
                 // (no-op once _sharedOutput is open, so tracks with different rates never restart the device).
                 EnsureSessionBusRate();
                 var deck = CreateDeck(filePath, trackLoudnessLufs);
+                deck.FileBpm = fileBpm is > 0 ? fileBpm : null;
+                if (deck.VariSpeed != null) deck.VariSpeed.Speed = RestSpeed(deck);
                 deck.Gain!.Volume = _masterVolumeFraction * deck.LoudnessGain;
                 _mixBus.MasterVolume = _masterVolumeFraction;
                 _mixBus.SetActiveDeck(deck.BusDeck, 0);
@@ -1093,6 +1258,7 @@ namespace SLSKDONET.Services
                     _current = deck;
                 }
                 var output = EnsureSharedOutput();
+                deck.AnchorDisplayHere();
                 if (autoPlay) output.Play();
                 LengthChanged?.Invoke(this, (long)deck.AudioFile!.TotalTime.TotalMilliseconds);
                 PausableChanged?.Invoke(this, EventArgs.Empty);
@@ -1211,6 +1377,7 @@ namespace SLSKDONET.Services
             // master volume (AudioEndpointVolume), not a per-stream level. All real gain — master
             // volume, crossfades, loudness — goes through deck.Gain / _mixBus.MasterVolume.
             _sharedOutput = OutputFactory?.Invoke(_listeningEq) ?? CreateConfiguredOutputDevice(_listeningEq);
+            RefreshOutputDelay();
             return _sharedOutput;
         }
 
@@ -1263,6 +1430,10 @@ namespace SLSKDONET.Services
                 try { old.Stop(); }
                 catch (Exception ex) { Serilog.Log.Debug(ex, "[AudioPlayerService] Stopping previous output device"); }
                 old.Dispose();
+                RefreshOutputDelay();
+                Deck? playing;
+                lock (_deckLock) { playing = _current; }
+                playing?.AnchorDisplayHere();
                 if (wasPlaying) fresh.Play();
             }
             catch (Exception ex)
@@ -1279,6 +1450,7 @@ namespace SLSKDONET.Services
             Fx = deck.Fx,
             GetSpeed = deck.VariSpeed != null ? () => deck.VariSpeed.Speed : null,
             SetSpeed = deck.VariSpeed != null ? s => deck.VariSpeed.Speed = s : null,
+            GetRestSpeed = () => RestSpeed(deck),
             LoudnessGain = deck.LoudnessGain,
             PrepareBeforeStart = () =>
             {
@@ -1780,10 +1952,19 @@ namespace SLSKDONET.Services
                 {
                     _mixBus.IsPaused = true;
                     _sharedOutput.Pause();
+                    // Paused, the decoder position is where the sound stopped and where it resumes:
+                    // let a playhead that trailed it (output delay) catch up.
+                    if (_outputDelaySeconds > 0 && current.AudioFile != null)
+                    {
+                        TimeChanged?.Invoke(this, (long)current.AudioFile.CurrentTime.TotalMilliseconds);
+                        PositionChanged?.Invoke(this, Position);
+                    }
                 }
                 else
                 {
                     current.WaitForSeek();
+                    current.AnchorDisplayHere();
+                    if (_isCrossfading) next?.AnchorDisplayHere();
                     _mixBus.IsPaused = false;
                     _sharedOutput.Play();
                 }

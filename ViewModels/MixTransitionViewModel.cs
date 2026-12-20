@@ -473,6 +473,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         get => _selectedPreset;
         set
         {
+            // A preset set from outside is the user's choice; ApplyStructurePlan("Auto") marks its own pick.
+            _autoPickedPreset = false;
             this.RaiseAndSetIfChanged(ref _selectedPreset, value);
             this.RaisePropertyChanged(nameof(IsCustomMode));
             this.RaisePropertyChanged(nameof(SelectedPresetDescription));
@@ -878,7 +880,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         if (LiveModel.Type.ToAutomationType() != SLSKDONET.Services.Audio.TransitionType.EqSwap || w <= 0) return Array.Empty<OverlayMarker>();
         if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap && LiveModel.EqHardLowSwapAtEnd)
             return new[] { new OverlayMarker(w, "Bass swap") };
-        if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap) return new[] { new OverlayMarker(w / 2, "Bass swap") };
+        if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap) return new[] { new OverlayMarker(w * (LiveModel.EqHardLowSwapPoint ?? 0.5), "Bass swap") };
         var bands = new List<string>();
         if (LiveModel.EqSwapLow) bands.Add("low");
         if (LiveModel.EqSwapMid) bands.Add("mid");
@@ -1316,8 +1318,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(CustomLoopRepeats));
         _durationBars = applied?.DurationBars ?? 16;
         this.RaisePropertyChanged(nameof(DurationBars));
+        _autoPickedPreset = false;
         _selectedPreset = applied?.PresetName ?? "Auto";
         this.RaisePropertyChanged(nameof(SelectedPreset));
+        this.RaisePropertyChanged(nameof(SelectedPresetDescription));
         this.RaisePropertyChanged(nameof(IsCustomMode));
         _nudgeSeconds = 0;
         this.RaisePropertyChanged(nameof(NudgeSeconds));
@@ -1475,17 +1479,26 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             return false;
         }
 
+        // Auto is what playback does: when the tempos can't sync (or a grid is missing) it echoes
+        // out at the plan's points (PlaybackTransitionDecider), so the editor says and plays that too.
+        bool echoOut = kind == null && TransitionPresetLibrary.RequiresUnreadyFallback(
+            _outStructure, _inStructure, OutgoingTrack?.Model?.BPM, IncomingTrack?.Model?.BPM);
+
         _nudgeSeconds = 0;
         this.RaisePropertyChanged(nameof(NudgeSeconds));
         SourceTriggerSeconds = plan.SourceTriggerSeconds;
         TargetTriggerSeconds = plan.TargetTriggerSeconds;
-        _durationBars = plan.DurationBars;
+        _durationBars = echoOut ? (int)(TransitionPresetLibrary.BuildUnreadyFallback().DurationBeats / 4) : plan.DurationBars;
         this.RaisePropertyChanged(nameof(DurationBars));
-        _selectedPreset = plan.PresetName;
+        _autoPickedPreset = kind == null;
+        _selectedPreset = echoOut ? "EchoOut" : plan.PresetName;
         this.RaisePropertyChanged(nameof(SelectedPreset));
+        this.RaisePropertyChanged(nameof(SelectedPresetDescription));
         this.RaisePropertyChanged(nameof(IsCustomMode));
-        TransitionPointReasoning = (kind == null ? "Auto picked " : "") + plan.Reason
-            + (plan.VocalClash && !plan.Reason.Contains("vocals") ? " · vocals overlap" : "");
+        TransitionPointReasoning = echoOut
+            ? "Auto echoes out: the tempos are too far apart to sync (or a beat grid is missing), so it doesn't beat-mix."
+            : (kind == null ? "Auto picked " : "") + plan.Reason
+              + (plan.VocalClash && !plan.Reason.Contains("vocals") ? " · vocals overlap" : "");
         RebuildLiveModel();
         return true;
     }
@@ -1542,29 +1555,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     private void RebuildAutomationCurves()
     {
         const int samplePoints = 64;
+        // The same region playback builds (AutoMixBusSampleProvider.BuildRegion), so the curve
+        // shown is the curve heard; a hand-copied region here missed newer flags.
         var engine = new TransitionEngine();
-        var region = new TransitionRegion
-        {
-            OutgoingTrackId = "A",
-            IncomingTrackId = "B",
-            StartSample = 0,
-            EndSample = samplePoints,
-            Type = LiveModel.Type.ToAutomationType(),
-            Curve = SLSKDONET.Services.Audio.TransitionCurve.SCurve,
-            WaveDuckDepth = LiveModel.WaveDuckDepth,
-            EchoDecayFactor = LiveModel.EchoDecayFactor,
-            EqConfig = new EqBandSwapConfig
-            {
-                SwapLow = LiveModel.EqSwapLow,
-                SwapMid = LiveModel.EqSwapMid,
-                SwapHigh = LiveModel.EqSwapHigh,
-                LowCrossover = LiveModel.EqLowCrossoverHz,
-                HighCrossover = LiveModel.EqHighCrossoverHz,
-                HardLowSwap = LiveModel.EqHardLowSwap,
-                HardLowSwapAtEnd = LiveModel.EqHardLowSwapAtEnd,
-            },
-        };
-        engine.AddTransition(region);
+        var region = SLSKDONET.Services.Audio.AutoMixBusSampleProvider.BuildRegion(LiveModel, samplePoints);
 
         var outgoingCurve = new float[samplePoints];
         var incomingCurve = new float[samplePoints];
@@ -1907,12 +1901,24 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     }
 
     // ── Presets ──────────────────────────────────────────────────────────────────────────
-    public string SelectedPresetDescription => DescribePreset(SelectedPreset);
+    public string SelectedPresetDescription => _autoPickedPreset
+        ? $"Auto picked {PresetDisplayName(SelectedPreset)} from both tracks' cues: {DescribePreset(SelectedPreset)}"
+        : DescribePreset(SelectedPreset);
+
+    /// <summary>How a preset is named in the UI: the dropdown's names, not the stored ones.</summary>
+    public static string PresetDisplayName(string preset) => preset switch
+    {
+        "EchoOut" or "Melt" => "Echo-out",
+        "Fade" => "Crossfade",
+        "Rise" => "Filter sweep",
+        "Blend" => "EQ swap",
+        _ => preset,
+    };
 
     public static string DescribePreset(string preset) => preset switch
     {
         "Auto" => "Planned from both tracks' structure (phrases, drops, vocals).",
-        "Drop Handover" => "B builds in over 8–16 bars; A ends cleanly on B's first drop.",
+        "Drop Handover" => "B comes in at 85 % without bass, gets louder halfway, takes the bass three quarters in; A plays on at full level until B's first drop.",
         "Rolling" => "Long hard bass swap over the phrase.",
         "Relaxed" => "Bass and mids hand over together, gently.",
         "Drop Sync" => "Lines B's drop up with the end of A's build.",
@@ -1921,7 +1927,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         "Rise" => "Filter sweep into the incoming track.",
         "Blend" => "EQ bass swap: lows hand over, mids and highs blend.",
         "Wave" => "Rhythmic gain dip on every downbeat.",
-        "Melt" => "Echo out the outgoing track.",
+        "Melt" or "EchoOut" => "Echo out the outgoing track.",
         "Custom" => "Your own echo, filter, EQ-swap and loop settings.",
         _ => string.Empty,
     };

@@ -36,6 +36,12 @@ public interface ICueForgeTransport
     string? LoadedFilePath => CurrentFilePath;
     /// <summary>Length of the loaded file in seconds; 0 when unknown.</summary>
     double LengthSeconds { get; }
+    /// <summary>Output delay (Bluetooth) that <see cref="PositionChanged"/> trails the decoder by, in seconds.</summary>
+    double OutputDelaySeconds => 0;
+    /// <summary>The file of the queue's current track (<see cref="CurrentTrackHash"/>), or null.</summary>
+    string? CurrentTrackFilePath => null;
+    /// <summary>Where the decoder is, in seconds — ahead of the shown position by <see cref="OutputDelaySeconds"/>.</summary>
+    double DecoderPositionSeconds => PositionFraction * LengthSeconds;
 
     IObservable<bool> IsPlayingChanged { get; }
     IObservable<(double Fraction, double LengthSeconds)> PositionChanged { get; }
@@ -102,6 +108,9 @@ public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
     public string Artist => _player.TrackArtist;
     public double PositionFraction => _player.Position;
     public double LengthSeconds => _player.LengthMs / 1000.0;
+    public double OutputDelaySeconds => _player.OutputDelaySeconds;
+    public string? CurrentTrackFilePath => _player.CurrentTrack?.Model?.ResolvedFilePath;
+    public double DecoderPositionSeconds => _player.DecoderPositionSeconds;
 
     public IObservable<bool> IsPlayingChanged { get; }
     public IObservable<(double Fraction, double LengthSeconds)> PositionChanged { get; }

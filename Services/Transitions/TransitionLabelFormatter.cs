@@ -15,7 +15,7 @@ public sealed record TransitionLabelInfo(
 
 /// <summary>
 /// Pure formatter turning a <see cref="ResolvedTransition"/> into the concise human label shown
-/// in the queue and in Now Playing ("Auto · phrase-aligned", "Auto · echo-out · tempo jump",
+/// in the queue and in Now Playing ("Auto · Drop Handover", "Auto · phrase-aligned", "Auto · echo-out · tempo jump",
 /// "Yours · cue to cue", "From your earlier mix").
 /// </summary>
 public static class TransitionLabelFormatter
@@ -77,7 +77,9 @@ public static class TransitionLabelFormatter
                 return new TransitionLabelInfo("Auto · echo-out", IsFromEarlierMix: false);
             }
 
-            return new TransitionLabelInfo("Auto · phrase-aligned", IsFromEarlierMix: false);
+            // Name the transition the planner picked: that is what playback will do
+            // (the player already says "Next via Relaxed").
+            return new TransitionLabelInfo($"Auto · {resolved.AutoPlan.PresetName}", IsFromEarlierMix: false);
         }
 
         if (resolved.OutgoingStructure is { BeatGrid: null or { Count: 0 } }
@@ -95,7 +97,8 @@ public static class TransitionLabelFormatter
         "Crossfade" or "Fade" => "crossfade",
         "EchoOut" or "Melt" => "echo-out",
         "FilterSweep" or "Rise" => "filter sweep",
-        "EqSwap" or "Blend" or "Rolling" or "Drop Sync" or "Relaxed" or "1-Bar Drop Swap" => "EQ swap",
+        "Drop Handover" or "Drop Sync" or "Rolling" or "Relaxed" or "1-Bar Drop Swap" => technique,
+        "EqSwap" or "Blend" => "EQ swap",
         "Loop" or "DoubleDrop" => "loop",
         "Wave" or "WaveDuck" => "wave",
         null or "" or "Auto" => "phrase-aligned",

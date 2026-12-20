@@ -44,7 +44,7 @@ public class MixModeAndTransitionLabelsTests
             new TrackStructure { Bpm = 174, DurationSeconds = 240, BeatGrid = grid });
 
         var label = TransitionLabelFormatter.Format(resolved);
-        Assert.Equal("Auto · phrase-aligned", label.Text);
+        Assert.Equal("Auto · Rolling", label.Text); // names the transition playback will use
         Assert.False(label.IsFromEarlierMix);
     }
 

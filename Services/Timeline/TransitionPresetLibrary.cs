@@ -45,15 +45,17 @@ public static class TransitionPresetLibrary
                 Type = TransitionType.Cut,
                 DurationBeats = 1 * 4,
             },
-            // Default Auto-Mix handover: outgoing exits completely on incoming Drop 1 with the
-            // bass swap landing right on the impact (zero post-drop overlap).
+            // Default Auto-Mix handover, as a DJ rides it: the incoming track is audible (85 %,
+            // no bass) from its first beat, rises to full after half the build, takes the bass
+            // three quarters in, and the outgoing track stays at full level until the incoming
+            // drop, where it leaves (zero post-drop overlap).
             "Drop Handover" => new TransitionModel
             {
                 Type = TransitionType.EqSwap,
                 DurationBeats = 16 * 4,
                 EqSwapLow = true,
                 EqHardLowSwap = true,
-                EqHardLowSwapAtEnd = true,
+                EqDropHandoverShape = true,
             },
             // DnB transitions (Vande Veire's auto-DJ), timed by TransitionPlanner. Rolling and Drop
             // Sync centre the window on the incoming drop and swap the bassline exactly there.
@@ -77,9 +79,25 @@ public static class TransitionPresetLibrary
         {
             model.DurationBeats = durationBarsOverride.Value * 4.0;
         }
+        model.EqHardLowSwapPoint = HardLowSwapPointFor(presetName, model.DurationBeats / 4.0);
 
         return model;
     }
+
+    /// <summary>Bars of run-up before the drop in a long double-drop window (see
+    /// <see cref="HardLowSwapPointFor"/>): both tracks phrased in 32s (they carry [IN -32] cues).</summary>
+    public const int LongRunUpBars = 32;
+
+    /// <summary>
+    /// Where the bass swaps (0–1 of the window) for presets that swap it on the incoming drop. Drop
+    /// Sync and Rolling centre the drop (16+16, 8+8); a window longer than 32 bars is a 32-bar run-up
+    /// plus at most 16 after the drop (TransitionPlanner), so the drop — and the swap — sits 32 bars
+    /// in. Null keeps the engine's default (midpoint, or the end for the 1-Bar Drop Swap).
+    /// </summary>
+    public static double? HardLowSwapPointFor(string? presetName, double durationBars) =>
+        presetName is "Drop Sync" or "Rolling" && durationBars > LongRunUpBars + 1e-6
+            ? LongRunUpBars / durationBars
+            : null;
 
     /// <summary>
     /// Tempo-jump threshold above which beat-matched blending is replaced by an echo-out or cut

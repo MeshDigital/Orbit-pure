@@ -7,9 +7,10 @@ using SLSKDONET.Services.Transitions;
 namespace SLSKDONET.ViewModels;
 
 /// <summary>
-/// One entry in the unified Technique dropdown (Epic #517 / #531): built-in DJ techniques
-/// (Auto, Cut, Crossfade, Echo-out, Filter sweep, EQ swap, Loop), plus any legacy user templates
-/// from <c>TransitionTemplates</c> under a divider when non-empty.
+/// One entry in the unified Technique dropdown (Epic #517 / #531): Auto, the transitions timed from
+/// the tracks' cues (Drop Handover, Drop Sync, Rolling, Relaxed, 1-Bar Drop Swap), the fixed-length
+/// techniques (Cut, Crossfade, Echo-out, Filter sweep, EQ swap, Loop, Custom), plus any legacy user
+/// templates from <c>TransitionTemplates</c> under a divider when non-empty.
 /// </summary>
 public sealed record TechniqueOption(
     string Key,
@@ -25,6 +26,14 @@ public partial class MixTransitionViewModel
 {
     private bool _syncingTechnique;
     private TechniqueOption? _selectedTechniqueOption;
+
+    /// <summary>The transitions TransitionPlanner times from both tracks' cues, in the order the
+    /// dropdown lists them. Playback picks one of these when the pair is left on Auto.</summary>
+    internal static readonly string[] CuePlannedTechniques = { "Drop Handover", "Drop Sync", "Rolling", "Relaxed", "1-Bar Drop Swap" };
+
+    /// <summary>True when <see cref="SelectedPreset"/> holds the transition Auto picked, not one the
+    /// user chose: the dropdown then stays on Auto and names the pick ("Auto · Relaxed").</summary>
+    private bool _autoPickedPreset;
 
     /// <summary>
     /// Unified Technique dropdown items (Epic #517 / #531). Replaces the preset chip catalogue.
@@ -58,6 +67,8 @@ public partial class MixTransitionViewModel
             {
                 _syncingTechnique = false;
             }
+            // Picking Auto re-plans while syncing is suppressed: show what it picked now.
+            RefreshAutoTechniqueOption();
         }
     }
 
@@ -70,9 +81,23 @@ public partial class MixTransitionViewModel
             if (_syncingTechnique) return;
             if (e.PropertyName is nameof(SelectedPreset) or nameof(SelectedUserPreset) or nameof(CustomLoopEnabled))
             {
-                SyncSelectedTechniqueFromState();
+                RefreshAutoTechniqueOption();
             }
         };
+    }
+
+    /// <summary>Renames the Auto entry after a (re)plan and re-selects the entry matching the state.</summary>
+    private void RefreshAutoTechniqueOption()
+    {
+        string label = BuildAutoTechniqueLabel();
+        int index = TechniqueOptions.ToList().FindIndex(o => o.Key == "Auto");
+        if (index >= 0 && TechniqueOptions[index].Label != label)
+        {
+            _syncingTechnique = true;
+            try { TechniqueOptions[index] = new TechniqueOption("Auto", label); }
+            finally { _syncingTechnique = false; }
+        }
+        SyncSelectedTechniqueFromState();
     }
 
     internal void RebuildTechniqueOptions()
@@ -81,6 +106,13 @@ public partial class MixTransitionViewModel
         var items = new System.Collections.Generic.List<TechniqueOption>
         {
             new("Auto", autoLabel),
+            new("DividerCues", "─── Timed from cues ───", IsEnabled: false, IsDivider: true),
+        };
+        foreach (var name in CuePlannedTechniques)
+            items.Add(new(name, name));
+        items.AddRange(new TechniqueOption[]
+        {
+            new("DividerFixed", "─── Fixed length ───", IsEnabled: false, IsDivider: true),
             new("Cut", "Cut"),
             new("Crossfade", "Crossfade"),
             new("EchoOut", "Echo-out"),
@@ -90,7 +122,7 @@ public partial class MixTransitionViewModel
             // The echo / filter / EQ-swap settings were only reachable through Loop or a saved
             // template, and a saved Custom transition showed as "Auto" (2026-11-28 test-drive).
             new("Custom", "Custom…"),
-        };
+        });
 
         if (UserPresets.Count > 0)
         {
@@ -117,14 +149,8 @@ public partial class MixTransitionViewModel
         }
     }
 
-    private string BuildAutoTechniqueLabel()
-    {
-        if (SelectedPreset is "Drop Handover" or "Rolling" or "Drop Sync" or "Relaxed" or "1-Bar Drop Swap")
-            return "Auto (EQ swap)";
-        if (SelectedPreset is "EchoOut" or "Melt")
-            return "Auto (echo-out)";
-        return "Auto (phrase-aligned)";
-    }
+    internal string BuildAutoTechniqueLabel() =>
+        _autoPickedPreset && SelectedPreset != "Auto" ? $"Auto · {PresetDisplayName(SelectedPreset)}" : "Auto";
 
     private void ApplyBuiltInTechnique(string key)
     {
@@ -162,6 +188,10 @@ public partial class MixTransitionViewModel
                 CustomLoopEnabled = false;
                 SelectedPreset = "Custom";
                 break;
+            case var cuePlanned when Array.IndexOf(CuePlannedTechniques, cuePlanned) >= 0:
+                CustomLoopEnabled = false;
+                SelectedPreset = cuePlanned;
+                break;
         }
     }
 
@@ -175,7 +205,7 @@ public partial class MixTransitionViewModel
 
         if (match is null)
         {
-            string key = MapPresetToTechniqueKey(SelectedPreset, CustomLoopEnabled == true);
+            string key = _autoPickedPreset ? "Auto" : MapPresetToTechniqueKey(SelectedPreset, CustomLoopEnabled == true);
             match = TechniqueOptions.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.Ordinal))
                     ?? TechniqueOptions.FirstOrDefault();
         }
@@ -203,6 +233,7 @@ public partial class MixTransitionViewModel
             "Blend" or "EqSwap" => "EqSwap",
             "Loop" or "DoubleDrop" => "Loop",
             "Custom" => "Custom",
+            _ when Array.IndexOf(CuePlannedTechniques, presetName) >= 0 => presetName!,
             _ => "Auto",
         };
     }

@@ -71,8 +71,13 @@ public class PlaylistTrackTransition
         if (LoopBars.HasValue) model.LoopBars = LoopBars.Value;
         if (LoopRepeats.HasValue) model.LoopRepeats = LoopRepeats.Value;
         // Not a stored column: the hard bass swap on the drop is what these presets are.
-        model.EqHardLowSwap = PresetName is "Rolling" or "Drop Sync" or "1-Bar Drop Swap";
+        // "Drop Handover" was missing here, so a saved Drop Handover blended the bass gradually.
+        model.EqHardLowSwap = PresetName is "Rolling" or "Drop Sync" or "1-Bar Drop Swap" or "Drop Handover";
         model.EqHardLowSwapAtEnd = PresetName is "1-Bar Drop Swap";
+        model.EqDropHandoverShape = PresetName is "Drop Handover";
+        // Relaxed hands the mids over with the bass; only Custom stores the EQ flags.
+        if (!EqSwapMid.HasValue && PresetName is "Relaxed") model.EqSwapMid = true;
+        model.EqHardLowSwapPoint = SLSKDONET.Services.Timeline.TransitionPresetLibrary.HardLowSwapPointFor(PresetName, model.DurationBeats / 4.0);
 
         return model;
     }

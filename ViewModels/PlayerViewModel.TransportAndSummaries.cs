@@ -387,6 +387,7 @@ namespace SLSKDONET.ViewModels
             OnPropertyChanged(nameof(CurrentTrackTransitionPlanSummary));
             OnPropertyChanged(nameof(CurrentTrackStatusBadge));
             OnPropertyChanged(nameof(CurrentTrackTempoBadge));
+            OnPropertyChanged(nameof(PlayingBpmText));
             OnPropertyChanged(nameof(CurrentTrackKeyBadge));
             OnPropertyChanged(nameof(CurrentTrackEnergyBadge));
             OnPropertyChanged(nameof(CurrentTrackCueBadge));
@@ -477,7 +478,7 @@ namespace SLSKDONET.ViewModels
         public void LoadTrackPaused(string filePath, string title, string artist, double? loudnessLufs = null)
             => _ = LoadTrackCore(filePath, title, artist, autoPlay: false, loudnessLufs);
 
-        private bool LoadTrackCore(string filePath, string title, string artist, bool autoPlay, double? loudnessLufs = null)
+        private bool LoadTrackCore(string filePath, string title, string artist, bool autoPlay, double? loudnessLufs = null, double? fileBpm = null)
         {
             Serilog.Log.Debug("[PlayerViewModel] LoadTrackCore called with: {Path} (autoPlay={AutoPlay})", filePath, autoPlay);
 
@@ -502,9 +503,9 @@ namespace SLSKDONET.ViewModels
                     // output, so any waveform-click or hover preview stops first.
                     _libraryPreviewPlayer?.StopPreview();
                     _transitionPreviewPlayer?.StopPreview();
-                    _playerService.Play(filePath, loudnessLufs);
+                    _playerService.Play(filePath, loudnessLufs, fileBpm);
                 }
-                else _playerService.LoadWithoutPlaying(filePath, loudnessLufs);
+                else _playerService.LoadWithoutPlaying(filePath, loudnessLufs, fileBpm);
                 IsPlaying = autoPlay;
 
                 // Hide loading state

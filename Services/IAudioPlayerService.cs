@@ -14,6 +14,10 @@ namespace SLSKDONET.Services
         double Duration { get; } // Duration in seconds
         long Time { get; }   // Current time in ms
         float Position { get; set; } // 0.0 to 1.0
+
+        /// <summary>Position (0.0 to 1.0) of the track mixing in while a crossfade runs, or 0 when
+        /// nothing is mixing in. The current deck stays the outgoing track until the mix ends.</summary>
+        float IncomingPosition { get; }
         int Volume { get; set; }     // 0 to 100
         bool IsVisualizerActive { get; } // Phase 2: High-Performance rendering coordination
 
@@ -35,6 +39,25 @@ namespace SLSKDONET.Services
 
         /// <summary>Moves playback onto the output device currently selected in Settings, without stopping.</summary>
         void ApplyOutputSettings();
+
+        /// <summary>Playback delay of the output in use (Bluetooth), in seconds. <see cref="TimeChanged"/>,
+        /// <see cref="PositionChanged"/> and <see cref="IncomingPosition"/> already trail the decoder by
+        /// it, so they show what is heard; <see cref="Time"/> and <see cref="Position"/> stay the
+        /// decoder's (where playback continues from).</summary>
+        double OutputDelaySeconds => 0;
+
+        /// <summary>Re-reads the delay saved for the configured output device.</summary>
+        void RefreshOutputDelay() { }
+
+        /// <summary>Where the scheduled mix starts in the current track (seconds); null when none.</summary>
+        double? ScheduledMixStartSeconds => null;
+
+        /// <summary>How long the scheduled mix lasts (seconds); null when none.</summary>
+        double? ScheduledMixDurationSeconds => null;
+
+        /// <summary>Undoes a mix that is playing: the current track plays on from
+        /// <paramref name="outgoingSeconds"/> and the mix is scheduled again. False when none is playing.</summary>
+        bool AbortMix(double outgoingSeconds) => false;
 
         /// <summary>Enables/disables the Cue Forge metronome click, scheduled from the beat grid (issue #222).</summary>
         void SetMetronome(System.Collections.Generic.IReadOnlyList<double>? beatTimes, double downbeatSeconds, bool enabled);
@@ -78,9 +101,18 @@ namespace SLSKDONET.Services
         event EventHandler<OutputFallbackEventArgs>? OutputFellBack;
 
         /// <param name="trackLoudnessLufs">The track's already-analyzed integrated loudness (LUFS), if known — used for loudness-normalized playback when enabled in Settings. Null plays at unadjusted gain.</param>
-        void Play(string uri, double? trackLoudnessLufs = null);
+        /// <param name="fileBpm">The track's analysed BPM, if known — with the mix target tempo on, a
+        /// track near the target plays at it.</param>
+        void Play(string uri, double? trackLoudnessLufs = null, double? fileBpm = null);
         /// <summary>Opens and initializes the output device without starting playback.</summary>
-        void LoadWithoutPlaying(string uri, double? trackLoudnessLufs = null);
+        void LoadWithoutPlaying(string uri, double? trackLoudnessLufs = null, double? fileBpm = null);
+
+        /// <summary>Speed the current track plays at (1 = its own tempo): changed by the pitch fader,
+        /// tempo matching in a mix and the mix target tempo.</summary>
+        double CurrentPlaybackSpeed => 1.0;
+
+        /// <summary>Re-applies the mix target tempo setting to what is playing.</summary>
+        void ApplyTargetTempo() { }
 
         /// <summary>Opens and initializes the output device for the next track ahead of time so
         /// the transition when the current track ends is a near-instant swap (gapless) or a

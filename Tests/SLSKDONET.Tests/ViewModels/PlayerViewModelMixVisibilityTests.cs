@@ -72,6 +72,45 @@ public class PlayerViewModelMixVisibilityTests
         method.Invoke(sut, null);
     }
 
+    /// <summary>Live report: during a mix the incoming track had no waveform anywhere; the outgoing
+    /// one stayed on screen until it had played out. The incoming lane shows the preloaded track
+    /// with its own playhead while the crossfade runs, and goes when it ends.</summary>
+    [Fact]
+    public void CrossfadeStart_ShowsTheIncomingTrackAndItsPosition_CrossfadeEnd_HidesIt()
+    {
+        var playlistId = Guid.NewGuid();
+        var sut = CreateSut(out var playerService, out _);
+        var current = CreateTrack(playlistId);
+        var incoming = new PlaylistTrackViewModel(new PlaylistTrack
+        {
+            Id = Guid.NewGuid(), PlaylistId = playlistId, Artist = "ShockOne", Title = "Ready To Go",
+            Status = TrackStatus.Downloaded,
+        });
+        sut.Queue.Add(current);
+        sut.Queue.Add(incoming);
+        SetField(sut, "_currentQueueIndex", 0);
+        SetField(sut, "_currentTrack", current);
+        SetField(sut, "_preloadedQueueIndex", 1);
+        playerService.SetupGet(p => p.IncomingPosition).Returns(0.12f);
+
+        Assert.False(sut.IsIncomingTrackVisible);
+
+        sut.IsCrossfading = true;
+        typeof(PlayerViewModel).GetMethod("BeginIncomingTrackDisplay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, null);
+
+        Assert.Same(incoming, sut.IncomingTrack);
+        Assert.Same(current, sut.CurrentTrack); // the engine keeps the outgoing track current until the mix ends
+        Assert.True(sut.IsIncomingTrackVisible);
+        Assert.Equal(0.12f, sut.IncomingPosition);
+        Assert.Equal("Mixing in: ShockOne – Ready To Go", sut.IncomingTrackCaption);
+
+        typeof(PlayerViewModel).GetMethod("ClearActiveCrossfadeUiState", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, null);
+
+        Assert.Null(sut.IncomingTrack);
+        Assert.False(sut.IsIncomingTrackVisible);
+        Assert.Equal(0f, sut.IncomingPosition);
+    }
+
     [Fact]
     public async Task UpdateQueueTransitionBadgesAsync_ShowsBadgeOnEveryNonLastTrack_AndClearsOnLast()
     {

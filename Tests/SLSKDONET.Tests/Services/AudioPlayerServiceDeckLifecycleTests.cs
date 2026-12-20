@@ -156,6 +156,150 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
     }
 
     [Fact]
+    public void AbortMix_PutsTheOutgoingTrackBack_AndTheMixPlaysAgainFromItsStart()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        int starts = 0, ends = 0;
+        var restarted = new ManualResetEventSlim(false);
+        var first = new ManualResetEventSlim(false);
+        sut.CrossfadeStarted += (_, _) => { if (Interlocked.Increment(ref starts) == 1) first.Set(); else restarted.Set(); };
+        sut.CrossfadeEnded += (_, _) => Interlocked.Increment(ref ends);
+
+        var trackA = NewWav(seconds: 4.0, amplitude: 0.25f);
+        var trackB = NewWav(seconds: 4.0, amplitude: 0.75f);
+        var transition = new SLSKDONET.Models.Timeline.TransitionModel
+        {
+            Type = SLSKDONET.Models.Timeline.TransitionType.EqSwap,
+            DurationBeats = 4, // 2 s at 120 BPM
+            EqSwapLow = true,
+        };
+        sut.Play(trackA);
+        sut.PreloadNext(trackB, transition: transition, transitionBpm: 120.0, sourceTriggerSeconds: 1.0, targetTriggerSeconds: 0.5, presetName: "Blend");
+        Assert.Equal(1.0, sut.ScheduledMixStartSeconds!.Value, 3);
+
+        var source = _outputs[0].Source!;
+        var buf = new float[2048];
+        for (int i = 0; i < 200 && !sut.IsCrossfading; i++) source.Read(buf, 0, buf.Length);
+        Assert.True(first.Wait(TestTimeouts.Background), "the mix should start");
+        Assert.True(sut.IsCrossfading);
+
+        Assert.True(sut.AbortMix(0.5));
+
+        Assert.False(sut.IsCrossfading);
+        Assert.Equal(trackA, sut.LoadedFilePath);          // still the outgoing track, not its start
+        Assert.Equal(0.5, sut.Position * 4.0, 1);
+        Assert.Equal(1.0, sut.ScheduledMixStartSeconds!.Value, 3); // the mix is armed again
+        Assert.Equal(0, Volatile.Read(ref ends));           // undone, not completed
+
+        for (int i = 0; i < 200 && !restarted.IsSet; i++) source.Read(buf, 0, buf.Length);
+        Assert.True(restarted.Wait(TestTimeouts.Background), "the mix should play again at its mix-out point");
+    }
+
+    [Fact]
+    public void AbortMix_WithoutAMix_DoesNothing()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        sut.Play(NewWav(seconds: 4.0));
+        Assert.False(sut.AbortMix(1.0));
+    }
+
+    [Fact]
+    public void OutputDelay_ShownPlayheadTrailsTheDecoder_HoldsAfterStartAndSeek_AndCatchesUpOnPause()
+    {
+        var config = new AppConfig { OutputDelays = "Buds=200|Speakers=40" };
+        using var sut = NewService(stopRaisesEventSynchronously: true, config);
+        sut.OutputDeviceKeyOverride = () => "Buds";
+
+        sut.Play(NewWav(seconds: 4.0));
+        Assert.Equal(0.2, sut.OutputDelaySeconds, 6);
+        var source = _outputs[0].Source!;
+        var buf = new float[2048];
+        void PlayFor(double seconds)
+        {
+            int reads = (int)Math.Ceiling(seconds * 44100 * 2 / buf.Length);
+            for (int i = 0; i < reads; i++) source.Read(buf, 0, buf.Length);
+        }
+
+        // Just started: the first sound hasn't come out yet, so the playhead holds at the start.
+        PlayFor(0.1);
+        Assert.True(sut.Time > 50, $"decoder should have moved, was {sut.Time} ms");
+        Assert.Equal(0, sut.DisplayTimeMs);
+
+        // Running: the playhead trails the decoder by the delay.
+        PlayFor(0.5);
+        Assert.InRange(sut.DisplayTimeMs, sut.Time - 201, sut.Time - 199);
+
+        // Seek: holds at the target until that sound arrives, never jumps back before it.
+        sut.Position = 0.5f;
+        Assert.Equal(2000, sut.DisplayTimeMs, 1.0);
+        PlayFor(0.1);
+        Assert.Equal(2000, sut.DisplayTimeMs, 1.0);
+        PlayFor(0.3);
+        Assert.InRange(sut.DisplayTimeMs, sut.Time - 201, sut.Time - 199);
+
+        // Paused: playback resumes from the decoder position, so that is what's shown.
+        long? emitted = null;
+        sut.TimeChanged += (_, ms) => emitted = ms;
+        sut.Pause();
+        Assert.Equal(sut.Time, sut.DisplayTimeMs);
+        Assert.Equal(sut.Time, emitted);
+
+        // Another device: its own delay.
+        sut.OutputDeviceKeyOverride = () => "Speakers";
+        sut.RefreshOutputDelay();
+        Assert.Equal(0.04, sut.OutputDelaySeconds, 6);
+    }
+
+    [Theory]
+    [InlineData(true, 175.0, 174.0, 175.0 / 174.0)]
+    [InlineData(true, 175.0, 87.0, 175.0 / 174.0)]  // half time folds
+    [InlineData(true, 175.0, 128.0, 1.0)]           // too far: keeps its own tempo
+    [InlineData(true, 175.0, null, 1.0)]            // BPM unknown
+    [InlineData(false, 175.0, 174.0, 1.0)]          // setting off
+    public void TargetTempoRatio_PlaysNearbyTracksAtTheTarget(bool enabled, double target, double? fileBpm, double expected)
+    {
+        Assert.Equal(expected, AudioPlayerService.TargetTempoRatio(enabled, target, fileBpm), 9);
+    }
+
+    [Fact]
+    public void MixTargetTempo_ATrackStartsAtTheTarget_AndTheSettingAppliesLive()
+    {
+        var config = new AppConfig { MixTargetTempoEnabled = true, MixTargetBpm = 175.0 };
+        using var sut = NewService(stopRaisesEventSynchronously: true, config);
+
+        sut.Play(NewWav(seconds: 2.0), fileBpm: 174.0);
+        Assert.Equal(175.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+
+        config.MixTargetTempoEnabled = false;
+        sut.ApplyTargetTempo();
+        Assert.Equal(1.0, sut.CurrentPlaybackSpeed, 9);
+
+        config.MixTargetTempoEnabled = true;
+        config.MixTargetBpm = 172.0;
+        sut.ApplyTargetTempo();
+        Assert.Equal(172.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+
+        // The pitch fader multiplies on top instead of wiping the target out.
+        sut.Pitch = 1.02;
+        Assert.Equal(1.02 * 172.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+    }
+
+    [Fact]
+    public void OutputDelay_None_ShownPlayheadIsTheDecoder()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        sut.OutputDeviceKeyOverride = () => "Wired";
+        sut.Play(NewWav(seconds: 2.0));
+        var source = _outputs[0].Source!;
+        var buf = new float[2048];
+        for (int i = 0; i < 20; i++) source.Read(buf, 0, buf.Length);
+
+        Assert.Equal(0, sut.OutputDelaySeconds);
+        Assert.True(sut.Time > 0);
+        Assert.Equal(sut.Time, sut.DisplayTimeMs);
+    }
+
+    [Fact]
     public void SessionRunsAtDeviceNativeRate_DoesNotRestartDeviceAcrossDifferentTrackSampleRates()
     {
         using var sut = NewService(stopRaisesEventSynchronously: true);
@@ -286,9 +430,9 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         Assert.False(seekTask.IsFaulted, "SeekInBackground must catch and log errors instead of faulting the task");
     }
 
-    private AudioPlayerService NewService(bool stopRaisesEventSynchronously)
+    private AudioPlayerService NewService(bool stopRaisesEventSynchronously, AppConfig? config = null)
     {
-        var sut = new AudioPlayerService(new AppConfig());
+        var sut = new AudioPlayerService(config ?? new AppConfig());
         // Drive nothing by timer: these tests are about the explicit play/stop calls.
         Get<System.Timers.Timer>(sut, "_timer")!.Stop();
         sut.OutputFactory = source =>
