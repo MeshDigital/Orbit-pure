@@ -183,6 +183,9 @@ public sealed class CueSessionRegistry
     /// <summary>The shared drop cue template.</summary>
     public CueTemplateSettings Templates { get; }
 
+    /// <summary>Raised after a session has persisted cue rows, so live playback can replan.</summary>
+    public event Action<string>? CuesSaved;
+
     internal void Add(CueEditorSession session)
     {
         lock (_gate) _sessions.Add(new WeakReference<CueEditorSession>(session));
@@ -214,5 +217,6 @@ public sealed class CueSessionRegistry
     {
         foreach (var peer in PeersOf(source))
             await peer.OnStoreChangedElsewhereAsync(source);
+        if (source.TrackHash is { Length: > 0 } hash) CuesSaved?.Invoke(hash);
     }
 }

@@ -2185,6 +2185,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         RefreshDirtyState();
         StatusMessage = "Transition saved.";
         SavedStateChanged?.Invoke(this, EventArgs.Empty);
+        if (OutgoingTrack != null && IncomingTrack != null)
+            _eventBus.Publish(new SLSKDONET.Events.MixTransitionSavedEvent(OutgoingTrack.Id, IncomingTrack.Id));
     }
 
     /// <summary>Deletes this pair's saved transition, so playback goes back to the Auto plan, and
@@ -2208,6 +2210,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         RefreshDirtyState();
         StatusMessage = "Saved transition removed · playback uses the Auto plan.";
         SavedStateChanged?.Invoke(this, EventArgs.Empty);
+        if (OutgoingTrack != null && IncomingTrack != null)
+            _eventBus.Publish(new SLSKDONET.Events.MixTransitionSavedEvent(OutgoingTrack.Id, IncomingTrack.Id));
     }
 
     private async Task SaveBpmAsync(bool isOutgoing)

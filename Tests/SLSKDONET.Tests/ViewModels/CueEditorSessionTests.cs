@@ -290,6 +290,20 @@ public class CueEditorSessionTests
     }
 
     [Fact]
+    public async Task Save_NotifiesLiveConsumers_ThatTheTracksCuesChanged()
+    {
+        var registry = new CueSessionRegistry(new AppConfig());
+        var savedHashes = new List<string>();
+        registry.CuesSaved += savedHashes.Add;
+        var (s, _, _) = Create(registry: registry);
+        s.AddCueAtCommand.Execute(4.0).Subscribe();
+
+        Assert.True(await s.SaveAsync());
+
+        Assert.Equal(new[] { Hash }, savedHashes);
+    }
+
+    [Fact]
     public async Task SaveFailure_KeepsTheEdits_AndTheDirtyFlag_AndReportsAnError()
     {
         var (s, store, _) = Create();
