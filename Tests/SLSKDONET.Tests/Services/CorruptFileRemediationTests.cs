@@ -97,6 +97,28 @@ public sealed class CorruptFileRemediationTests : IDisposable
         Assert.Equal(new[] { ("corrupt", "Corrupt"), ("glitch", "Glitch") }, issues.Select(i => (i.Hash, i.StatusBadge)));
     }
 
+    [Fact]
+    public async Task Keep_takes_a_glitch_off_for_good_until_the_file_turns_out_damaged()
+    {
+        await AddTrackAsync("glitch", CorruptionStatus.Warning, "FFmpeg: invalid sync code");
+        await AddTrackAsync("corrupt", CorruptionStatus.Fatal, "FFmpeg: broken");
+        var scan = new LibraryCorruptionScanService(new Factory(_options), null!, NullLogger<LibraryCorruptionScanService>.Instance);
+
+        await scan.KeepAsync("glitch");
+        await scan.KeepAsync("corrupt"); // only glitches can be kept
+        Assert.Equal(new[] { "corrupt" }, (await scan.LoadKnownIssuesAsync()).Select(i => i.Hash));
+
+        // Another scan or analysis run that finds the same glitches leaves it kept.
+        await LibraryCorruptionScanService.SaveResultAsync(new Factory(_options), NullLogger.Instance, "glitch", CorruptionStatus.Warning, "FFmpeg: other frame", CancellationToken.None);
+        Assert.Equal(new[] { "corrupt" }, (await scan.LoadKnownIssuesAsync()).Select(i => i.Hash));
+        await using (var db = new AppDbContext(_options))
+            Assert.Equal(CorruptionStatus.Kept, db.AudioAnalysis.Single(a => a.TrackUniqueHash == "glitch").CorruptionStatus);
+
+        // Found damaged later: back on the list.
+        await LibraryCorruptionScanService.SaveResultAsync(new Factory(_options), NullLogger.Instance, "glitch", CorruptionStatus.Fatal, "FFmpeg: broken now", CancellationToken.None);
+        Assert.Equal(new[] { ("corrupt", "Corrupt"), ("glitch", "Corrupt") }, (await scan.LoadKnownIssuesAsync()).Select(i => (i.Hash, i.StatusBadge)));
+    }
+
     private async Task<CorruptFileScanEntry> AddTrackAsync(string hash, CorruptionStatus status, string? details)
     {
         var path = Path.Combine(_dir, hash + ".flac");

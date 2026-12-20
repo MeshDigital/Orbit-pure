@@ -252,7 +252,7 @@
                                 </WrapPanel>
                                 <TextBlock Classes="caption" TextWrapping="Wrap"
                                            IsVisible="{Binding GlitchIssueCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"
-                                           Text="Glitch: the file plays, but a few frames are damaged. Often you hear nothing; sometimes a click or a short dropout. Listen, and download one again from its row only if you can hear it."/>
+                                           Text="Glitch: the file plays, but a few frames are damaged. Often you hear nothing; sometimes a click or a short dropout. Play it from its row: keep it if it sounds fine, or download it again if you can hear the damage."/>
                                 <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
                                                     <ItemsControl ItemsSource="{Binding ScanIssues}">
                                                         <ItemsControl.ItemsPanel>
@@ -262,7 +262,7 @@
                                                         </ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="svc:CorruptFileScanEntry">
-                                                                <Grid ColumnDefinitions="72,*,Auto,Auto" MinHeight="32">
+                                                                <Grid ColumnDefinitions="72,*,Auto,Auto,Auto,Auto" MinHeight="32">
                                                                     <Border Grid.Column="0" Classes="fact" Classes.warning="{Binding IsMissing}" Classes.error="{Binding IsCorrupt}"
                                                                             HorizontalAlignment="Left">
                                                                         <TextBlock Text="{Binding StatusBadge}"/>
@@ -273,7 +273,19 @@
                                                                     <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding Details}"
                                                                                TextTrimming="CharacterEllipsis" MaxWidth="200" Margin="8,0,0,0"
                                                                                VerticalAlignment="Center" ToolTip.Tip="{Binding Details}"/>
-                                                                    <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0"
+                                                                    <Button Grid.Column="3" Classes="icon small" Margin="4,0,0,0" IsVisible="{Binding IsWarning}"
+                                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.PlayIssueCommand}"
+                                                                            CommandParameter="{Binding}"
+                                                                            ToolTip.Tip="Play it, to hear whether the glitches are audible">
+                                                                        <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                                    </Button>
+                                                                    <Button Grid.Column="4" Classes="icon small" Margin="4,0,0,0" IsVisible="{Binding IsWarning}"
+                                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.KeepIssueCommand}"
+                                                                            CommandParameter="{Binding}"
+                                                                            ToolTip.Tip="Sounds fine: keep it. It leaves this list, and later scans that find the same glitches leave it off.">
+                                                                        <PathIcon Data="{StaticResource icon_check}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                                                    </Button>
+                                                                    <Button Grid.Column="5" Classes="icon small" Margin="4,0,0,0"
                                                                             Command="{ReflectionBinding $parent[UserControl].DataContext.RedownloadIssueCommand}"
                                                                             CommandParameter="{Binding}"
                                                                             ToolTip.Tip="Download this track again. Asks first.">
@@ -541,12 +553,12 @@
                                       VerticalAlignment="Top" Margin="0,2,12,0"/>
                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Classes="body" Text="{Binding GlitchToDoText}" TextWrapping="Wrap"/>
-                                <TextBlock Classes="caption" Text="They play, but a few frames are damaged. Often you hear nothing; sometimes a click or a short dropout. Listen, and replace only the ones you can hear." TextWrapping="Wrap"/>
+                                <TextBlock Classes="caption" Text="They play, but a few frames are damaged. Often you hear nothing; sometimes a click or a short dropout. Play each one, then keep it or download it again." TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center">
                                 <Button Classes="secondary small" Content="Review" Command="{Binding ShowTabCommand}"
                                         CommandParameter="{x:Static vm:AnalysisTab.Insights}"
-                                        ToolTip.Tip="See which files in Insights, and download one again from its row"/>
+                                        ToolTip.Tip="See the files in Insights, where each row can play, keep or download it again"/>
                             </StackPanel>
                         </Grid>
                     </Border>

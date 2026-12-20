@@ -21,6 +21,12 @@ public interface ILibraryCorruptionScanService
 
     /// <summary>Damaged files found by earlier scans and analysis runs that are still in the library.</summary>
     Task<IReadOnlyList<CorruptFileScanEntry>> LoadKnownIssuesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The user listened to a file with glitches and keeps it: it leaves the issue list and later
+    /// glitch findings don't bring it back (<see cref="CorruptionStatus.Kept"/>).
+    /// </summary>
+    Task KeepAsync(string trackHash, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -63,6 +69,16 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
             targets = rows.Select(e => (e.UniqueHash, e.FilePath, e.Artist, e.Title)).ToList();
+        }
+
+        HashSet<string> kept;
+        await using (var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false))
+        {
+            kept = (await db.AudioAnalysis.AsNoTracking()
+                .Where(a => a.CorruptionStatus == CorruptionStatus.Kept)
+                .Select(a => a.TrackUniqueHash)
+                .ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ToHashSet(StringComparer.Ordinal);
         }
 
         _logger.LogInformation("[LibraryScan] Starting corruption scan — {Count} tracks", targets.Count);
@@ -110,15 +126,20 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
                     _logger.LogError(ex, "[LibraryScan] Unexpected error scanning {File}", filePath);
                 }
 
+                // Glitches the user listened to and kept: not an issue any more (SaveResultAsync keeps the mark).
+                if (status == CorruptionStatus.Warning && kept.Contains(hash))
+                    status = CorruptionStatus.Kept;
+
                 switch (status)
                 {
-                    case CorruptionStatus.Clean:   Interlocked.Increment(ref clean);   break;
+                    case CorruptionStatus.Clean:
+                    case CorruptionStatus.Kept:    Interlocked.Increment(ref clean);   break;
                     case CorruptionStatus.Warning: Interlocked.Increment(ref warned);  break;
                     case CorruptionStatus.Fatal:   Interlocked.Increment(ref fatal);   break;
                     default:                       Interlocked.Increment(ref unchecked_); break;
                 }
 
-                if (status != CorruptionStatus.Clean)
+                if (status is not (CorruptionStatus.Clean or CorruptionStatus.Kept))
                     _logger.LogWarning("[LibraryScan] {Status} — {File}: {Details}",
                         status, Path.GetFileName(filePath), details);
             }
@@ -171,6 +192,22 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
                 .ToList();
         }, cancellationToken);
 
+    public async Task KeepAsync(string trackHash, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var entity = await db.AudioAnalysis
+            .FirstOrDefaultAsync(a => a.TrackUniqueHash == trackHash, cancellationToken).ConfigureAwait(false);
+        // Only a file with glitches can be kept: a damaged one stays on the list until it is replaced.
+        if (entity is null || entity.CorruptionStatus != CorruptionStatus.Warning)
+        {
+            _logger.LogWarning("[LibraryScan] Keep ignored for {Hash}: status is {Status}", trackHash, entity?.CorruptionStatus);
+            return;
+        }
+        entity.CorruptionStatus = CorruptionStatus.Kept;
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("[LibraryScan] Kept {Hash} after listening ({Details})", trackHash, entity.CorruptionDetails);
+    }
+
     private Task PersistAsync(string trackHash, CorruptionStatus status, string? details, CancellationToken ct) =>
         SaveResultAsync(_dbFactory, _logger, trackHash, status, details, ct);
 
@@ -193,6 +230,15 @@ public sealed class LibraryCorruptionScanService : ILibraryCorruptionScanService
             {
                 entity = new AudioAnalysisEntity { TrackUniqueHash = trackHash };
                 db.AudioAnalysis.Add(entity);
+            }
+
+            // A kept file stays kept when a scan or an analysis run finds glitches again (or reports it
+            // as kept); being damaged, or clean after all, replaces the mark.
+            if (entity.CorruptionStatus == CorruptionStatus.Kept && status is CorruptionStatus.Warning or CorruptionStatus.Kept)
+            {
+                entity.LastIntegrityScanAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                return;
             }
 
             entity.CorruptionStatus    = status;

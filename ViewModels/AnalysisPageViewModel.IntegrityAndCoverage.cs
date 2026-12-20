@@ -155,6 +155,38 @@ public partial class AnalysisPageViewModel
         }
     }
 
+    private void PlayIssue(CorruptFileScanEntry entry)
+    {
+        if (!entry.IsWarning) return; // damaged files may not decode at all; only glitches are worth a listen
+        _eventBus.Publish(new PlayTrackRequestEvent(new PlaylistTrackViewModel(new PlaylistTrack
+        {
+            TrackUniqueHash = entry.Hash,
+            Artist = entry.Artist,
+            Title = entry.Title,
+            ResolvedFilePath = entry.FilePath,
+            Status = TrackStatus.Downloaded,
+        })));
+    }
+
+    internal async Task KeepIssueAsync(CorruptFileScanEntry entry)
+    {
+        if (!entry.IsWarning || _corruptionScanService is null) return;
+        try
+        {
+            await _corruptionScanService.KeepAsync(entry.Hash, _cts.Token);
+            ScanIssues = ScanIssues.Where(e => e.Hash != entry.Hash).ToList();
+        }
+        catch (OperationCanceledException)
+        {
+            // intentional: page is closing.
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "AnalysisPage: keeping {File} failed", entry.FilePath);
+            RemediationStatusText = $"Couldn't keep {entry.DisplayLabel}: {ex.Message}";
+        }
+    }
+
     /// <summary>Fills the integrity list with what earlier scans and analysis runs found.</summary>
     private async Task LoadKnownIssuesAsync()
     {

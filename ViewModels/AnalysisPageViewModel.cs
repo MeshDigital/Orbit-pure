@@ -373,6 +373,12 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     /// <summary>Replaces one file from the integrity list, including playable ones with glitches.</summary>
     public ReactiveCommand<CorruptFileScanEntry, Unit> RedownloadIssueCommand { get; private set; } = null!;
 
+    /// <summary>Plays a file with glitches in the player, to hear whether the damage is audible.</summary>
+    public ReactiveCommand<CorruptFileScanEntry, Unit> PlayIssueCommand { get; private set; } = null!;
+
+    /// <summary>Keeps a file with glitches that sounds fine: it leaves the list, and later scans leave it off.</summary>
+    public ReactiveCommand<CorruptFileScanEntry, Unit> KeepIssueCommand { get; private set; } = null!;
+
     /// <summary>Same as <see cref="RemediateTrackCommand"/>, applied to every currently-flagged corrupt track at once.</summary>
     public ReactiveCommand<Unit, Unit> RemediateAllIncompleteCorruptCommand { get; private set; } = null!;
 
@@ -541,6 +547,8 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
             () => ConfirmAndRemediateAsync(_scanIssues.Where(e => e.IsMissing).ToList()), canRemediate);
         RedownloadIssueCommand = ReactiveCommand.CreateFromTask<CorruptFileScanEntry>(
             entry => ConfirmAndRemediateAsync(new[] { entry }), canRemediate);
+        PlayIssueCommand = ReactiveCommand.Create<CorruptFileScanEntry>(PlayIssue);
+        KeepIssueCommand = ReactiveCommand.CreateFromTask<CorruptFileScanEntry>(KeepIssueAsync);
 
         var canRemediateFlaggedTrack = this.WhenAnyValue(x => x.CanRemediateFlaggedTrack);
         RemediateTrackCommand = ReactiveCommand.CreateFromTask<AnalysisTrackItem>(
