@@ -49,6 +49,16 @@ namespace SLSKDONET.Services
         /// <summary>Re-reads the delay saved for the configured output device.</summary>
         void RefreshOutputDelay() { }
 
+        /// <summary>Where the scheduled mix starts in the current track (seconds); null when none.</summary>
+        double? ScheduledMixStartSeconds => null;
+
+        /// <summary>How long the scheduled mix lasts (seconds); null when none.</summary>
+        double? ScheduledMixDurationSeconds => null;
+
+        /// <summary>Undoes a mix that is playing: the current track plays on from
+        /// <paramref name="outgoingSeconds"/> and the mix is scheduled again. False when none is playing.</summary>
+        bool AbortMix(double outgoingSeconds) => false;
+
         /// <summary>Enables/disables the Cue Forge metronome click, scheduled from the beat grid (issue #222).</summary>
         void SetMetronome(System.Collections.Generic.IReadOnlyList<double>? beatTimes, double downbeatSeconds, bool enabled);
 

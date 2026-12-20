@@ -386,9 +386,51 @@ namespace SLSKDONET.ViewModels
             return null;
         }
         
+        /// <summary>The outgoing track's structure (drops, tempo) from the last mix decision, by track hash.</summary>
+        private (string? Hash, SLSKDONET.Engine.Transitions.TrackStructure? Structure) _mixOutgoingStructure;
+
+        /// <summary>Bars before the drop that Previous returns to during a mix.</summary>
+        internal const int PreviousDuringMixBars = 16;
+
+        /// <summary>
+        /// Where Previous puts the outgoing track while a mix plays: 16 bars before its last drop
+        /// before the mix ends (so you hear that drop again), but never past the mix-out point, so
+        /// the mix plays again from its start, lined up. Without a known drop: 16 bars before the
+        /// mix-out point. Never the start of the track.
+        /// </summary>
+        internal static double PreviousDuringMixSeconds(double mixStartSeconds, double mixDurationSeconds, double bpm, params double?[] drops)
+        {
+            double bar = 240.0 / (bpm > 0 ? bpm : 174.0);
+            double mixEnd = mixStartSeconds + Math.Max(0, mixDurationSeconds);
+            double? drop = drops.Where(d => d is > 0 && d <= mixEnd + 0.01).Max();
+            double target = (drop ?? mixStartSeconds) - PreviousDuringMixBars * bar;
+            return Math.Max(0, Math.Min(target, mixStartSeconds));
+        }
+
+        /// <summary>Previous while a mix plays: undo the mix and go back before the drop (see
+        /// <see cref="PreviousDuringMixSeconds"/>). False when no mix can be undone.</summary>
+        private bool TryUndoMixForPrevious()
+        {
+            if (!IsCrossfading) return false;
+            // A mix started by hand ("Mix now") has no scheduled start: count back from where it is.
+            double start = _playerService.ScheduledMixStartSeconds ?? _playerService.Time / 1000.0;
+            var structure = _mixOutgoingStructure.Hash == CurrentTrack?.Model?.TrackUniqueHash ? _mixOutgoingStructure.Structure : null;
+            double bpm = structure?.Bpm is > 0 ? structure.Bpm : CurrentTrack?.Model?.BPM ?? 0;
+            double target = PreviousDuringMixSeconds(start, _playerService.ScheduledMixDurationSeconds ?? 0, bpm,
+                structure?.Drop1, structure?.Drop2);
+            if (!_playerService.AbortMix(target)) return false;
+            // Undone, not completed: no mix play is logged, and the incoming lane goes away.
+            _activeMixOutgoingHash = _activeMixIncomingHash = _activeMixTechnique = null;
+            ClearActiveCrossfadeUiState();
+            return true;
+        }
+
         private void PlayPreviousTrack()
         {
             if (!Queue.Any()) return;
+
+            // During a mix: back into the outgoing track just before its drop, never to its start.
+            if (IsCrossfading && TryUndoMixForPrevious()) return;
             
             // If more than 3 seconds into track, restart current track
             if (Position > 0.05f)
@@ -606,6 +648,8 @@ namespace SLSKDONET.ViewModels
             var decision = await new SLSKDONET.Services.Transitions.PlaybackTransitionDecider(
                     _transitionResolver, _transitionRepository, _transitionPlanService)
                 .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming));
+            // Previous during this mix goes back to just before the outgoing track's drop.
+            _mixOutgoingStructure = (outgoing.Model?.TrackUniqueHash, decision.OutgoingStructure);
 
             if (decision.Path == SLSKDONET.Services.Transitions.PlaybackTransitionPath.Planned && decision.Plan is { } plan)
             {

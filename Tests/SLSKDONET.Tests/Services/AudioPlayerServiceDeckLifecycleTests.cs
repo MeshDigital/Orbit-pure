@@ -156,6 +156,54 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
     }
 
     [Fact]
+    public void AbortMix_PutsTheOutgoingTrackBack_AndTheMixPlaysAgainFromItsStart()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        int starts = 0, ends = 0;
+        var restarted = new ManualResetEventSlim(false);
+        var first = new ManualResetEventSlim(false);
+        sut.CrossfadeStarted += (_, _) => { if (Interlocked.Increment(ref starts) == 1) first.Set(); else restarted.Set(); };
+        sut.CrossfadeEnded += (_, _) => Interlocked.Increment(ref ends);
+
+        var trackA = NewWav(seconds: 4.0, amplitude: 0.25f);
+        var trackB = NewWav(seconds: 4.0, amplitude: 0.75f);
+        var transition = new SLSKDONET.Models.Timeline.TransitionModel
+        {
+            Type = SLSKDONET.Models.Timeline.TransitionType.EqSwap,
+            DurationBeats = 4, // 2 s at 120 BPM
+            EqSwapLow = true,
+        };
+        sut.Play(trackA);
+        sut.PreloadNext(trackB, transition: transition, transitionBpm: 120.0, sourceTriggerSeconds: 1.0, targetTriggerSeconds: 0.5, presetName: "Blend");
+        Assert.Equal(1.0, sut.ScheduledMixStartSeconds!.Value, 3);
+
+        var source = _outputs[0].Source!;
+        var buf = new float[2048];
+        for (int i = 0; i < 200 && !sut.IsCrossfading; i++) source.Read(buf, 0, buf.Length);
+        Assert.True(first.Wait(TestTimeouts.Background), "the mix should start");
+        Assert.True(sut.IsCrossfading);
+
+        Assert.True(sut.AbortMix(0.5));
+
+        Assert.False(sut.IsCrossfading);
+        Assert.Equal(trackA, sut.LoadedFilePath);          // still the outgoing track, not its start
+        Assert.Equal(0.5, sut.Position * 4.0, 1);
+        Assert.Equal(1.0, sut.ScheduledMixStartSeconds!.Value, 3); // the mix is armed again
+        Assert.Equal(0, Volatile.Read(ref ends));           // undone, not completed
+
+        for (int i = 0; i < 200 && !restarted.IsSet; i++) source.Read(buf, 0, buf.Length);
+        Assert.True(restarted.Wait(TestTimeouts.Background), "the mix should play again at its mix-out point");
+    }
+
+    [Fact]
+    public void AbortMix_WithoutAMix_DoesNothing()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        sut.Play(NewWav(seconds: 4.0));
+        Assert.False(sut.AbortMix(1.0));
+    }
+
+    [Fact]
     public void OutputDelay_ShownPlayheadTrailsTheDecoder_HoldsAfterStartAndSeek_AndCatchesUpOnPause()
     {
         var config = new AppConfig { OutputDelays = "Buds=200|Speakers=40" };

@@ -671,6 +671,7 @@ namespace SLSKDONET.Services
             if (current?.AudioFile == null || next?.BusDeck == null)
             {
                 _mixBus.CancelScheduledTransition();
+                ScheduledMixStartSeconds = ScheduledMixDurationSeconds = null;
                 return;
             }
 
@@ -678,6 +679,7 @@ namespace SLSKDONET.Services
             if (!CrossfadeEnabled && pendingTransition == null)
             {
                 _mixBus.CancelScheduledTransition();
+                ScheduledMixStartSeconds = ScheduledMixDurationSeconds = null;
                 return;
             }
 
@@ -687,6 +689,8 @@ namespace SLSKDONET.Services
                 ? LatestMixStart(sourceTrigger, totalSeconds, effectiveSeconds)
                 : Math.Max(0, totalSeconds - effectiveSeconds);
 
+            ScheduledMixStartSeconds = plannedStartSeconds;
+            ScheduledMixDurationSeconds = effectiveSeconds;
             double speed = Math.Max(0.01, current.VariSpeed?.Speed ?? 1.0);
             long startFrame = (long)Math.Round((plannedStartSeconds / speed) * _mixBus.WaveFormat.SampleRate);
             long durationFrames = Math.Max(1, (long)Math.Round(effectiveSeconds * _mixBus.WaveFormat.SampleRate));
@@ -1120,6 +1124,41 @@ namespace SLSKDONET.Services
                 next.SeekInBackground(0);
             }
             RefreshScheduledBusTransition();
+        }
+
+        /// <summary>Where the scheduled mix starts in the current track, in its own seconds; null when none.</summary>
+        public double? ScheduledMixStartSeconds { get; private set; }
+
+        /// <summary>How long the scheduled mix lasts, in seconds; null when none.</summary>
+        public double? ScheduledMixDurationSeconds { get; private set; }
+
+        /// <summary>
+        /// Undoes a mix that is playing: the incoming track stops and goes back to its mix-in point,
+        /// still preloaded, and the current track plays on from <paramref name="outgoingSeconds"/>.
+        /// The mix is scheduled again from there, so it plays again when the current track reaches
+        /// its mix-out point. False when no mix is playing.
+        /// </summary>
+        public bool AbortMix(double outgoingSeconds)
+        {
+            Deck? current, next;
+            lock (_deckLock)
+            {
+                current = _current;
+                next = _next;
+                if (!_isCrossfading || current?.AudioFile == null || next?.AudioFile == null) return false;
+                _isCrossfading = false;
+                _crossfadeProgress = 0;
+            }
+            // Under the bus lock: after this the incoming deck isn't read, so it can be repositioned.
+            _mixBus.CancelScheduledTransition();
+            double mixIn = next.PendingTargetTriggerSeconds is double t && t < next.AudioFile.TotalTime.TotalSeconds ? t : 0;
+            next.SeekInBackground(mixIn);
+
+            double total = current.AudioFile.TotalTime.TotalSeconds;
+            if (total > 0)
+                Position = (float)(Math.Clamp(outgoingSeconds, 0, total) / total); // re-schedules the mix
+            Serilog.Log.Information("[Mix] Mix undone: back to {Seconds:0.0}s in the outgoing track", outgoingSeconds);
+            return true;
         }
 
         /// <summary>Discards any preloaded next track (e.g. the queue changed before it was needed).</summary>
