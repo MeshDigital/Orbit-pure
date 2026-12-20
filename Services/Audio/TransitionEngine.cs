@@ -122,6 +122,10 @@ public class EqBandSwapConfig
     /// incoming drop. Replaces the gain and Low-band curves of the plain EQ swap.
     /// </summary>
     public bool DropHandoverShape { get; set; }
+
+    /// <summary>The fader shape of a cue-timed transition (see <see cref="SLSKDONET.Models.Timeline.DjFaderShape"/>).
+    /// It wins over <see cref="DropHandoverShape"/> and replaces the gain and Low-band curves.</summary>
+    public SLSKDONET.Models.Timeline.DjFaderShape? DjShape { get; set; }
     
     /// <summary>Whether to swap the Mid band.</summary>
     public bool SwapMid { get; set; } = false;
@@ -295,17 +299,13 @@ public class TransitionEngine
     /// <see cref="EqBandSwapConfig.DropHandoverShape"/>. Mid and high stay at full on both decks;
     /// the outgoing track leaves when the window ends, on the incoming drop.
     /// </summary>
-    private static TransitionAutomation CalculateDropHandover(double timeProgress)
+    private static TransitionAutomation CalculateDjShape(SLSKDONET.Models.Timeline.DjFaderShape shape, double timeProgress)
     {
-        double t = Math.Clamp(timeProgress, 0.0, 1.0);
-        double rise = Math.Clamp((t - DropHandoverRiseStart) / (DropHandoverBassSwap - DropHandoverRiseStart), 0.0, 1.0);
-        rise = rise * rise * (3 - 2 * rise); // smoothstep, no audible corner
-        float incomingGain = (float)(DropHandoverIncomingStartGain + (1.0 - DropHandoverIncomingStartGain) * rise);
-        bool bassSwapped = t >= DropHandoverBassSwap;
+        var (outgoingGain, incomingGain, bassSwapped) = shape.Evaluate(timeProgress);
 
         return new TransitionAutomation
         {
-            OutgoingGain = 1.0f,
+            OutgoingGain = outgoingGain,
             IncomingGain = incomingGain,
             OutgoingLowGain = bassSwapped ? 0f : 1f,
             OutgoingMidGain = 1.0f,
@@ -318,8 +318,9 @@ public class TransitionEngine
 
     private TransitionAutomation CalculateEqSwap(double progress, EqBandSwapConfig config, double timeProgress)
     {
-        if (config.DropHandoverShape)
-            return CalculateDropHandover(timeProgress);
+        var shape = config.DjShape ?? (config.DropHandoverShape ? SLSKDONET.Models.Timeline.DjFaderShape.DropHandover : null);
+        if (shape is not null)
+            return CalculateDjShape(shape, timeProgress);
 
         // EQ Swap: The key DJ technique
         // As progress increases, we fade OUT the bass on track A and fade IN the bass on track B

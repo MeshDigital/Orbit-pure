@@ -88,6 +88,63 @@ public class TransitionEngineAutomationTests
         Assert.Equal(1.0f, curve[^1], 3);
     }
 
+    /// <summary>
+    /// Drop Sync and Rolling ran a crossfade across the whole window, so track A faded from the first
+    /// bar of the run-up while B was still a quiet build. The mix went thin until B's drop ("A is
+    /// minimised and we wait for track 2 to make up"). Now A stays at full level until the drops,
+    /// the bass swaps on the drop, and A fades only over the bars after it.
+    /// </summary>
+    [Theory]
+    [InlineData("Drop Sync", 48, 32.0 / 48.0)] // 32-bar run-up + 16 after
+    [InlineData("Drop Sync", 32, 0.5)]         // 16 + 16
+    [InlineData("Rolling", 48, 32.0 / 48.0)]
+    public void DropSync_KeepsTrackAAtFullUntilTheDrop_ThenFadesItAfter(string preset, int bars, double drop)
+    {
+        var model = SLSKDONET.Services.Timeline.TransitionPresetLibrary.Build(preset, durationBarsOverride: bars);
+        var region = AutoMixBusSampleProvider.BuildRegion(model, SamplePoints);
+        var engine = new TransitionEngine();
+        int dropSample = (int)Math.Ceiling(drop * SamplePoints);
+
+        for (int i = 0; i < dropSample; i++)
+        {
+            var a = engine.CalculateAutomation(region, i);
+            Assert.True(a.OutgoingGain == 1f, $"A dipped to {a.OutgoingGain} at {i}/{SamplePoints}, before the drop");
+            Assert.Equal(1f, a.OutgoingLowGain);
+            Assert.Equal(0f, a.IncomingLowGain);
+            Assert.InRange(a.IncomingGain, 0.85f, 1f);
+        }
+
+        var onDrop = engine.CalculateAutomation(region, dropSample);
+        Assert.Equal(1f, onDrop.IncomingGain, 3);
+        Assert.Equal(1f, onDrop.IncomingLowGain);
+        Assert.Equal(0f, onDrop.OutgoingLowGain);
+
+        var outCurve = Enumerable.Range(dropSample, SamplePoints - dropSample)
+            .Select(i => engine.CalculateAutomation(region, i).OutgoingGain).ToArray();
+        for (int i = 1; i < outCurve.Length; i++)
+            Assert.True(outCurve[i] <= outCurve[i - 1] + 1e-6, $"A came back up after the drop at {i}");
+        Assert.True(outCurve[^1] < 0.05f, $"A should be gone by the end, was {outCurve[^1]}");
+    }
+
+    [Fact]
+    public void DropHandover_FromThePresetLibrary_IsUnchanged()
+    {
+        var model = SLSKDONET.Services.Timeline.TransitionPresetLibrary.Build("Drop Handover");
+        var engine = new TransitionEngine();
+        var shaped = AutoMixBusSampleProvider.BuildRegion(model, SamplePoints);
+        var flagOnly = MakeRegion(TransitionType.EqSwap);
+        flagOnly.EqConfig = new EqBandSwapConfig { SwapLow = true, HardLowSwap = true, DropHandoverShape = true };
+
+        for (int i = 0; i < SamplePoints; i += 7)
+        {
+            var a = engine.CalculateAutomation(shaped, i);
+            var b = engine.CalculateAutomation(flagOnly, i);
+            Assert.Equal(b.OutgoingGain, a.OutgoingGain, 5);
+            Assert.Equal(b.IncomingGain, a.IncomingGain, 5);
+            Assert.Equal(b.IncomingLowGain, a.IncomingLowGain);
+        }
+    }
+
     [Fact]
     public void WaveDuck_ProducesRhythmicDips_DistinctFromCrossfade()
     {

@@ -80,6 +80,7 @@ public static class TransitionPresetLibrary
             model.DurationBeats = durationBarsOverride.Value * 4.0;
         }
         model.EqHardLowSwapPoint = HardLowSwapPointFor(presetName, model.DurationBeats / 4.0);
+        model.EqDjShape = DjFaderShape.ForPreset(presetName, model.EqHardLowSwapPoint);
 
         return model;
     }

@@ -145,6 +145,7 @@
         <StackPanel Grid.Row="3" Margin="16,0,16,12" Spacing="4" IsVisible="{Binding !IsGhost}">
             <Border Classes="inset" Padding="0" ClipToBounds="True" IsVisible="{Binding HasWaveformData}">
                 <controls:WaveformControl WaveformData="{Binding WaveformData}" Cues="{Binding Cues}"
+                                          controls:LivePlayhead.TrackHash="{Binding GlobalId}"
                                           Height="48" IsEditing="False"/>
             </Border>
             <controls:PhraseSegmentStrip Segments="{Binding PhraseSegments}" Height="8"

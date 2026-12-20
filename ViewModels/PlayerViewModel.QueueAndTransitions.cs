@@ -392,11 +392,24 @@ namespace SLSKDONET.ViewModels
         /// <summary>Bars before the drop that Previous returns to during a mix.</summary>
         internal const int PreviousDuringMixBars = 16;
 
+        /// <summary>Previous during a mix always leaves at least this much of the outgoing track on
+        /// its own before the mix starts again (16 beats). Without it, a Drop Handover (whose window
+        /// is exactly the 16 bars before the drop) put the track back right on its mix-out point: the
+        /// mix restarted at once, and every further Previous landed on the same spot.</summary>
+        internal const int PreviousLeadInBars = 4;
+
+        /// <summary>A second Previous this soon after undoing a mix goes to the track before, rather
+        /// than restarting this one from 0:00.</summary>
+        internal static readonly TimeSpan PreviousAgainWindow = TimeSpan.FromSeconds(3);
+
+        private DateTime _mixUndoneAtUtc = DateTime.MinValue;
+
         /// <summary>
         /// Where Previous puts the outgoing track while a mix plays: 16 bars before its last drop
-        /// before the mix ends (so you hear that drop again), but never past the mix-out point, so
-        /// the mix plays again from its start, lined up. Without a known drop: 16 bars before the
-        /// mix-out point. Never the start of the track.
+        /// before the mix ends (so you hear that drop again), and always at least
+        /// <see cref="PreviousLeadInBars"/> before the mix-out point, so the mix plays again from its
+        /// start, lined up. Without a known drop: 16 bars before the mix-out point. Never the start of
+        /// the track.
         /// </summary>
         internal static double PreviousDuringMixSeconds(double mixStartSeconds, double mixDurationSeconds, double bpm, params double?[] drops)
         {
@@ -404,7 +417,7 @@ namespace SLSKDONET.ViewModels
             double mixEnd = mixStartSeconds + Math.Max(0, mixDurationSeconds);
             double? drop = drops.Where(d => d is > 0 && d <= mixEnd + 0.01).Max();
             double target = (drop ?? mixStartSeconds) - PreviousDuringMixBars * bar;
-            return Math.Max(0, Math.Min(target, mixStartSeconds));
+            return Math.Max(0, Math.Min(target, mixStartSeconds - PreviousLeadInBars * bar));
         }
 
         /// <summary>Previous while a mix plays: undo the mix and go back before the drop (see
@@ -422,6 +435,7 @@ namespace SLSKDONET.ViewModels
             // Undone, not completed: no mix play is logged, and the incoming lane goes away.
             _activeMixOutgoingHash = _activeMixIncomingHash = _activeMixTechnique = null;
             ClearActiveCrossfadeUiState();
+            _mixUndoneAtUtc = DateTime.UtcNow;
             return true;
         }
 
@@ -431,9 +445,13 @@ namespace SLSKDONET.ViewModels
 
             // During a mix: back into the outgoing track just before its drop, never to its start.
             if (IsCrossfading && TryUndoMixForPrevious()) return;
-            
+
+            // Pressed again right after undoing a mix: the track before, never this one from 0:00.
+            bool againAfterUndo = DateTime.UtcNow - _mixUndoneAtUtc < PreviousAgainWindow;
+            _mixUndoneAtUtc = DateTime.MinValue;
+
             // If more than 3 seconds into track, restart current track
-            if (Position > 0.05f)
+            if (Position > 0.05f && !againAfterUndo)
             {
                 Seek(0);
                 return;

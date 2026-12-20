@@ -88,6 +88,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         IncomingEditor = new TrackCueEditorViewModel("Incoming", cuePointService, libraryPreviewPlayer, editorLogger, cueSessions);
         // Every edit (add, drag, rename, delete, undo, reload…) bumps CueRevision: republish the
         // decks' cues so the waveforms and the mix-out / mix-in cue choices follow live.
+        // The app's player: when it plays A or B (or mixes B in), the decks and the overlay show where.
+        if (serviceProvider.GetService(typeof(NowPlayingClock)) is NowPlayingClock clock)
+            _nowPlaying = clock.Samples.ObserveOn(RxApp.MainThreadScheduler).Subscribe(ApplyNowPlaying);
         OutgoingEditor.Session.WhenAnyValue(s => s.CueRevision).Subscribe(_ => RefreshCueViews());
         IncomingEditor.Session.WhenAnyValue(s => s.CueRevision).Subscribe(_ => RefreshCueViews());
         OutgoingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); NudgeSeconds = 0; SourceTriggerSeconds = t; };
@@ -266,6 +269,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     {
         _previewPositionPoll?.Dispose();
         _previewPositionPoll = null;
+        _nowPlaying?.Dispose();
+        _nowPlaying = null;
         _previewPlayer.PreviewStopped -= OnPreviewStopped;
         if (_libraryPreviewPlayer != null) _libraryPreviewPlayer.PreviewStopped -= OnLibraryPreviewStopped;
         OutgoingEditor.Dispose();
@@ -293,7 +298,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         get
         {
             var duration = OutgoingDurationSeconds;
-            var at = PreviewPlayheadOutgoingSeconds ?? EffectiveSourceTriggerSeconds;
+            var at = _previewPositionSeconds.HasValue
+                ? PreviewPlayheadOutgoingSeconds ?? EffectiveSourceTriggerSeconds
+                : _liveOutgoingSeconds ?? EffectiveSourceTriggerSeconds;
             return duration > 0 ? (float)Math.Clamp(at / duration, 0.0, 1.0) : 1f;
         }
     }
@@ -303,7 +310,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         get
         {
             var duration = IncomingDurationSeconds;
-            var at = PreviewPlayheadIncomingSeconds ?? TargetTriggerSeconds;
+            var at = _previewPositionSeconds.HasValue
+                ? PreviewPlayheadIncomingSeconds ?? TargetTriggerSeconds
+                : _liveIncomingSeconds ?? TargetTriggerSeconds;
             return duration > 0 ? (float)Math.Clamp(at / duration, 0.0, 1.0) : 0f;
         }
     }
@@ -846,7 +855,49 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public TransitionOverlayModel? Overlay { get => _overlay; private set => this.RaiseAndSetIfChanged(ref _overlay, value); }
 
     /// <summary>The preview position on the overlay's timeline (0 = mix-out), null when not previewing.</summary>
-    public double? OverlayPlayheadSeconds => IsPlaying && _previewPositionSeconds is double p ? p - _activePreviewLeadInSeconds : null;
+    public double? OverlayPlayheadSeconds => IsPlaying && _previewPositionSeconds is double p
+        ? p - _activePreviewLeadInSeconds
+        : LiveOverlaySeconds(Overlay, _liveOutgoingSeconds, _liveIncomingSeconds);
+
+    // ── The app's player (NowPlayingClock) ──────────────────────────────────────────────
+    private IDisposable? _nowPlaying;
+    private double? _liveOutgoingSeconds;
+    private double? _liveIncomingSeconds;
+
+    /// <summary>Where the app's player is in A, or null when it isn't playing A.</summary>
+    public double? LiveOutgoingSeconds => _liveOutgoingSeconds;
+
+    /// <summary>Where the app's player is in B (playing it, or mixing it in), or null.</summary>
+    public double? LiveIncomingSeconds => _liveIncomingSeconds;
+
+    /// <summary>The player's position on the overlay's shared timeline. A counts first: during the mix
+    /// both are playing, and the mix is timed from A's mix-out point.</summary>
+    public static double? LiveOverlaySeconds(TransitionOverlayModel? overlay, double? outgoingSeconds, double? incomingSeconds)
+    {
+        if (overlay is null) return null;
+        if (outgoingSeconds is double a) return (a - overlay.SourceTrigger) / Math.Max(1e-6, overlay.OutgoingRate);
+        if (incomingSeconds is double b) return (b - overlay.TargetTrigger) / Math.Max(1e-6, overlay.IncomingRate);
+        return null;
+    }
+
+    private NowPlayingSample _lastNowPlaying = NowPlayingSample.Nothing;
+
+    internal void ApplyNowPlaying(NowPlayingSample sample) => ApplyNowPlaying(sample, force: false);
+
+    private void ApplyNowPlaying(NowPlayingSample sample, bool force)
+    {
+        _lastNowPlaying = sample;
+        double? outgoing = sample.SecondsOf(OutgoingTrack?.GlobalId, OutgoingDurationSeconds);
+        double? incoming = sample.SecondsOf(IncomingTrack?.GlobalId, IncomingDurationSeconds);
+        if (!force && outgoing == _liveOutgoingSeconds && incoming == _liveIncomingSeconds) return;
+        _liveOutgoingSeconds = outgoing;
+        _liveIncomingSeconds = incoming;
+        this.RaisePropertyChanged(nameof(LiveOutgoingSeconds));
+        this.RaisePropertyChanged(nameof(LiveIncomingSeconds));
+        this.RaisePropertyChanged(nameof(ProgressA));
+        this.RaisePropertyChanged(nameof(ProgressB));
+        this.RaisePropertyChanged(nameof(OverlayPlayheadSeconds));
+    }
 
     /// <summary>"16 bars · 30.0 s · B +1.6 %" under the overlay header.</summary>
     public string OverlaySummary => Overlay is not { } o ? string.Empty
@@ -871,6 +922,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
                 overlay.SourceTrigger, overlay.IncomingRate, overlay.IncomingDuration)
         };
         this.RaisePropertyChanged(nameof(OverlaySummary));
+        // A new pair or new mix points: place the player's playhead again, even while it is paused
+        // (the clock only sends changes).
+        ApplyNowPlaying(_lastNowPlaying, force: true);
     }
 
     /// <summary>EQ hand-over points of the current blend (drawn on the overlay).</summary>
@@ -880,6 +934,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         if (LiveModel.Type.ToAutomationType() != SLSKDONET.Services.Audio.TransitionType.EqSwap || w <= 0) return Array.Empty<OverlayMarker>();
         if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap && LiveModel.EqHardLowSwapAtEnd)
             return new[] { new OverlayMarker(w, "Bass swap") };
+        // The fader shape says where its bass swaps; Drop Handover's is three quarters in, not halfway.
+        var shape = LiveModel.EqDjShape ?? (LiveModel.EqDropHandoverShape ? DjFaderShape.DropHandover : null);
+        if (shape is not null) return new[] { new OverlayMarker(w * shape.BassSwap, "Bass swap") };
         if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap) return new[] { new OverlayMarker(w * (LiveModel.EqHardLowSwapPoint ?? 0.5), "Bass swap") };
         var bands = new List<string>();
         if (LiveModel.EqSwapLow) bands.Add("low");
@@ -1919,9 +1976,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     {
         "Auto" => "Planned from both tracks' structure (phrases, drops, vocals).",
         "Drop Handover" => "B comes in at 85 % without bass, gets louder halfway, takes the bass three quarters in; A plays on at full level until B's first drop.",
-        "Rolling" => "Long hard bass swap over the phrase.",
+        "Rolling" => "B's drop lands as A's main section ends. B comes in at 85 % without bass and is at full level by its drop; A plays at full level until then, the bass swaps on the drop, and A fades out over the bars after it.",
         "Relaxed" => "Bass and mids hand over together, gently.",
-        "Drop Sync" => "Lines B's drop up with the end of A's build.",
+        "Drop Sync" => "Both drops land together. B comes in at 85 % without bass and is at full level by the drop; A plays at full level until then, the bass swaps on the drop, and A fades out over the bars after it.",
         "1-Bar Drop Swap" => "Holds the bass to the last bar, then swaps hard into B's drop.",
         "Fade" => "Plain equal-power crossfade.",
         "Rise" => "Filter sweep into the incoming track.",

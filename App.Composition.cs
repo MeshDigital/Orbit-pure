@@ -218,6 +218,9 @@ public partial class App
         services.AddHttpClient<Services.Lyrics.ILyricsService, Services.Lyrics.LrclibLyricsService>(c => c.Timeout = TimeSpan.FromSeconds(20));
         services.AddSingleton<ViewModels.LyricsViewModel>();
         services.AddSingleton<PlayerViewModel>();
+        // Where the player is, for every waveform of the playing track (see NowPlayingClock).
+        services.AddSingleton(sp => new SLSKDONET.Services.Audio.NowPlayingClock(
+            () => SLSKDONET.Services.Audio.NowPlayingClock.FromPlayer(sp.GetRequiredService<PlayerViewModel>())));
 
         // Entertainment Engine Services
         services.AddSingleton<IAmbientModeService, AmbientModeService>();

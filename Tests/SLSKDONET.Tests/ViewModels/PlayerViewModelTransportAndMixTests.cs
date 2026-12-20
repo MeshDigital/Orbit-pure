@@ -282,6 +282,51 @@ public sealed class PlayerViewModelTransportAndMixTests : IDisposable
             t1.Model!.ResolvedFilePath, null, null, null, null, null, null), Times.Once);
     }
 
+    /// <summary>
+    /// Previous during a mix undoes it (the outgoing track goes back before the mix-out point). A
+    /// second Previous right after that goes to the track before. Before this, it restarted the
+    /// outgoing track from 0:00, which is what the user asked never to happen in a mix.
+    /// </summary>
+    [Fact]
+    public void PreviousAgain_RightAfterUndoingAMix_GoesToTheTrackBefore_NotTo0_00()
+    {
+        var t0 = CreateTrack("pv0");
+        var t1 = CreateTrack("pv1");
+        var sut = CreateSut(out var playerService, out _, t0, t1);
+        sut.CurrentQueueIndex = 1;
+        sut.Position = 0.5f;
+        playerService.Setup(p => p.ScheduledMixStartSeconds).Returns(100.0);
+        playerService.Setup(p => p.ScheduledMixDurationSeconds).Returns(22.0);
+        playerService.Setup(p => p.AbortMix(It.IsAny<double>())).Returns(true);
+
+        sut.IsCrossfading = true;
+        sut.PreviousTrackCommand.Execute(null);
+
+        playerService.Verify(p => p.AbortMix(It.Is<double>(s => s < 100.0)), Times.Once);
+        Assert.False(sut.IsCrossfading);
+
+        try { sut.PreviousTrackCommand.Execute(null); }
+        catch (Exception) { /* loading the track before needs the full player; only the choice is under test */ }
+
+        playerService.VerifySet(p => p.Position = 0f, Times.Never());
+        Assert.Equal(0, sut.CurrentQueueIndex);
+    }
+
+    [Fact]
+    public void Previous_WithoutAMixJustUndone_StillRestartsTheTrack()
+    {
+        var t0 = CreateTrack("pr0");
+        var t1 = CreateTrack("pr1");
+        var sut = CreateSut(out var playerService, out _, t0, t1);
+        sut.CurrentQueueIndex = 1;
+        sut.Position = 0.5f;
+
+        sut.PreviousTrackCommand.Execute(null);
+
+        playerService.VerifySet(p => p.Position = 0f, Times.Once());
+        Assert.Equal(1, sut.CurrentQueueIndex);
+    }
+
     private static void SetField(object instance, string name, object? value)
     {
         var field = instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)

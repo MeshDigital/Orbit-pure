@@ -134,6 +134,9 @@ public class TransitionOverlayTests
         Assert.Equal(vm.Overlay.WindowSeconds / 2, swap.Seconds, 6);
         Assert.NotEmpty(vm.Overlay.OutgoingGain);
 
+        vm.SelectedPreset = "Drop Handover";                     // its bass swaps three quarters in, where it plays
+        Assert.Equal(vm.Overlay!.WindowSeconds * 0.75, Assert.Single(vm.Overlay.Markers).Seconds, 6);
+
         vm.IncomingBpm = 132;                                    // tempo correction follows a BPM fix
         Assert.Equal(128.0 / 132.0, vm.Overlay!.IncomingRate, 9);
     }
@@ -257,6 +260,47 @@ public class TransitionOverlayTests
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The transition editor shows where the app's player is whenever it plays A or B: before, its
+    /// deck playheads sat on the mix points and the overlay had no playhead except during Preview
+    /// ("every track at all times shows the indicator where in the waveform we are").
+    /// </summary>
+    [Fact]
+    public async Task ThePlayersPosition_ShowsOnTheDecksAndTheOverlay_WhenItPlaysAOrB()
+    {
+        var vm = await LoadedEditorAsync();
+        var o = vm.Overlay!;
+        float pickA = vm.ProgressA;
+
+        // A is playing, 4 s before its mix-out point.
+        vm.ApplyNowPlaying(new NowPlayingSample("hash-A", (o.SourceTrigger - 4) / 300.0, 300, null, 0, true));
+        Assert.Equal((o.SourceTrigger - 4) / 300.0, vm.ProgressA, 4);
+        Assert.Equal(-4 / o.OutgoingRate, vm.OverlayPlayheadSeconds!.Value, 3);
+
+        // After the mix B is the current track, 10 s past its mix-in point.
+        vm.ApplyNowPlaying(new NowPlayingSample("hash-B", (o.TargetTrigger + 10) / 300.0, 300, null, 0, true));
+        Assert.Equal((o.TargetTrigger + 10) / 300.0, vm.ProgressB, 4);
+        Assert.Equal(10 / o.IncomingRate, vm.OverlayPlayheadSeconds!.Value, 3);
+
+        // Some other track: the decks go back to showing the mix points, and the overlay has no playhead.
+        vm.ApplyNowPlaying(new NowPlayingSample("hash-Z", 0.5, 300, null, 0, true));
+        Assert.Equal(pickA, vm.ProgressA, 4);
+        Assert.Null(vm.OverlayPlayheadSeconds);
+    }
+
+    [Fact]
+    public void NowPlayingSample_FindsTheTrack_AsCurrentOrMixingIn()
+    {
+        var s = new NowPlayingSample("a", 0.25, 200, "b", 0.1, true);
+
+        Assert.Equal(0.25, s.FractionOf("A"));          // hashes compare without case
+        Assert.Equal(0.1, s.FractionOf("b"));
+        Assert.Null(s.FractionOf("c"));
+        Assert.Null(s.FractionOf(null));
+        Assert.Equal(50, s.SecondsOf("a", 999)!.Value, 6); // the player's own length for the current track
+        Assert.Equal(30, s.SecondsOf("b", 300)!.Value, 6); // the track's length for the one mixing in
+    }
 
     private static async Task<MixTransitionViewModel> LoadedEditorAsync(ILibraryPreviewPlayer? preview = null, List<CuePointEntity>? cueRows = null)
     {
