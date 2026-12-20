@@ -109,7 +109,8 @@ public partial class AnalysisPageViewModel
             (damagedCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(damagedCount, "damaged file", "damaged files")} will be moved to the Recycle Bin and downloaded again. " : string.Empty) +
             (glitchCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(glitchCount, "file with glitches", "files with glitches")} will be moved to the Recycle Bin and downloaded again. They play now; until a new copy arrives they don't. " : string.Empty) +
             (missingCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(missingCount, "missing file", "missing files")} will be downloaded again. " : string.Empty) +
-            "Until a new copy arrives these tracks are not in your library, and their analysis starts over.";
+            "They stay in your library and in their playlists, with your rating, colour, play count and comments. " +
+            "Until a new copy arrives they show as missing, and their analysis starts over.";
 
         // Fail safe: without a dialog service (tests / headless) we can't get an explicit
         // confirmation, so we must not delete anything.
