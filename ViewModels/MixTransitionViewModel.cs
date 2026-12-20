@@ -1912,6 +1912,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public static string DescribePreset(string preset) => preset switch
     {
         "Auto" => "Planned from both tracks' structure (phrases, drops, vocals).",
+        "Drop Handover" => "B builds in over 8–16 bars; A ends cleanly on B's first drop.",
         "Rolling" => "Long hard bass swap over the phrase.",
         "Relaxed" => "Bass and mids hand over together, gently.",
         "Drop Sync" => "Lines B's drop up with the end of A's build.",
