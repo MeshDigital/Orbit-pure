@@ -97,8 +97,11 @@ public class BackgroundActivityHubTests
         gate.SetResult(new LibraryImportResult { Added = 3000, FilesFound = 3000 });
         sw.Restart();
         // Wait for what's asserted: the hub's "done" state lands just after the import stops running
-        // (CI under coverage asserted in between and saw an empty chip).
-        while (!hub.Import.IsFinished && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(5);
+        // (CI under coverage asserted in between and saw an empty chip). ApplyNow sets Import.IsFinished
+        // before ChipText, and it runs on the import's thread here, not this one: wait for the chip too,
+        // or this thread can read between the two (CI on macOS and Windows saw "" again).
+        while (!(hub.Import.IsFinished && hub.ChipText.StartsWith("Import done", StringComparison.Ordinal))
+               && sw.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(5);
         Assert.True(hub.Import.IsFinished);
         Assert.Equal("Import done · 3,000 added", hub.ChipText);
 
