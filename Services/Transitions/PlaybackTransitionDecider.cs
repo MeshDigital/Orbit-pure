@@ -41,7 +41,10 @@ public sealed record PlaybackTransitionDecision(
     ResolvedTransitionSource? ResolvedSource,
     TransitionPlan? Plan,
     TrackStructure? OutgoingStructure,
-    TrackStructure? IncomingStructure);
+    TrackStructure? IncomingStructure)
+{
+    public EnhancedMixPlan? Enhanced { get; init; }
+}
 
 /// <summary>
 /// Decides how real playback mixes one pair: a saved transition first, then the echo-out fallback
@@ -82,7 +85,8 @@ public sealed class PlaybackTransitionDecider
     }
 
     public async Task<PlaybackTransitionDecision> DecideAsync(
-        PlaybackPairTrack outgoing, PlaybackPairTrack incoming, CancellationToken ct = default)
+        PlaybackPairTrack outgoing, PlaybackPairTrack incoming, CancellationToken ct = default,
+        TrackStructure? followingStructure = null, bool allowEnhanced = false)
     {
         var bpm = incoming.FileBpm is > 0 ? incoming.FileBpm.Value : 128.0;
         double? outgoingBpm = outgoing.FileBpm is > 0 ? outgoing.FileBpm : null;
@@ -143,6 +147,19 @@ public sealed class PlaybackTransitionDecider
         if (saved != null)
             return Make(PlaybackTransitionPath.Saved, saved.ToTransitionModel(), saved.PresetName,
                 saved.SourceTriggerSeconds, saved.TargetTriggerSeconds);
+
+        EnhancedMixPlan? enhanced = null;
+        if (allowEnhanced && planned is { } enhancedInput)
+        {
+            enhanced = EnhancedMixPlanner.Plan(enhancedInput.Outgoing, enhancedInput.Incoming, followingStructure);
+            if (enhanced != null)
+            {
+                var chosen = enhanced.Primary;
+                return Make(PlaybackTransitionPath.Planned,
+                    Timeline.TransitionPresetLibrary.Build(chosen.PresetName, score, chosen.DurationBars),
+                    chosen.PresetName, chosen.SourceTriggerSeconds, chosen.TargetTriggerSeconds) with { Enhanced = enhanced };
+            }
+        }
 
         if (Timeline.TransitionPresetLibrary.RequiresUnreadyFallback(planned?.Outgoing, planned?.Incoming, outgoingBpm, bpm))
         {

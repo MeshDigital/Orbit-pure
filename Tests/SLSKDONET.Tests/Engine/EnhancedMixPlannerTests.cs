@@ -77,4 +77,25 @@ public class EnhancedMixPlannerTests
         Assert.Contains("next:", plan.Summary);
         Assert.DoesNotContain(plan.Conflicts, c => c.Contains("runway"));
     }
+
+    [Fact]
+    public void PlannedBassRampAndVocalDuck_AreReadableByTheLiveAutomationExecutor()
+    {
+        var probe = EnhancedMixPlanner.Plan(Dnb(), Dnb())!;
+        double source = probe.Primary.SourceTriggerSeconds;
+        var a = Dnb() with { VocalSections = new[] { new VocalSection(source + 1, source + 3) } };
+        var b = Dnb() with { VocalSections = System.Array.Empty<VocalSection>() };
+        var plan = EnhancedMixPlanner.Plan(a, b)!;
+        double drop = plan.Primary.RunUpBars!.Value * Bar;
+        double lowRamp = plan.BassSpans[1].CrossfadeSeconds;
+
+        Assert.Equal(0, SLSKDONET.Services.Audio.AutoMixBusSampleProvider.ValueAt(
+            plan.Automation, EnhancedMixDeck.Incoming, MixAutomationBand.LowEq, drop, 1));
+        Assert.Equal(1, SLSKDONET.Services.Audio.AutoMixBusSampleProvider.ValueAt(
+            plan.Automation, EnhancedMixDeck.Incoming, MixAutomationBand.LowEq, drop + lowRamp + 0.001, 0));
+        Assert.True(SLSKDONET.Services.Audio.AutoMixBusSampleProvider.ValueAt(
+            plan.Automation, EnhancedMixDeck.Incoming, MixAutomationBand.MidEq, 2, 1) < 0.3);
+        Assert.Equal(1, SLSKDONET.Services.Audio.AutoMixBusSampleProvider.ValueAt(
+            plan.Automation, EnhancedMixDeck.Incoming, MixAutomationBand.MidEq, 4, 1));
+    }
 }
