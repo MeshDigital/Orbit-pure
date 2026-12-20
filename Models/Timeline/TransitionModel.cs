@@ -99,6 +99,11 @@ public class TransitionModel
     /// bass hand-over exactly on the impact.</summary>
     public bool EqHardLowSwapAtEnd { get; set; }
 
+    /// <summary>With <see cref="EqHardLowSwap"/>: where in the window (0–1) the bass swaps — on the
+    /// incoming drop. Null is the midpoint (a drop centred in the window). A Drop Sync or Rolling mix
+    /// with a 32-bar run-up has its drop two thirds in. See TransitionPresetLibrary.HardLowSwapPointFor.</summary>
+    public double? EqHardLowSwapPoint { get; set; }
+
     /// <summary>Drop Handover shape: the incoming track plays at 85 % without bass from the start,
     /// rises to full level after half the window, takes the bass three quarters in, and the outgoing
     /// track stays at full level until the incoming drop. See

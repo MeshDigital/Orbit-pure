@@ -878,7 +878,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         if (LiveModel.Type.ToAutomationType() != SLSKDONET.Services.Audio.TransitionType.EqSwap || w <= 0) return Array.Empty<OverlayMarker>();
         if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap && LiveModel.EqHardLowSwapAtEnd)
             return new[] { new OverlayMarker(w, "Bass swap") };
-        if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap) return new[] { new OverlayMarker(w / 2, "Bass swap") };
+        if (LiveModel.EqSwapLow && LiveModel.EqHardLowSwap) return new[] { new OverlayMarker(w * (LiveModel.EqHardLowSwapPoint ?? 0.5), "Bass swap") };
         var bands = new List<string>();
         if (LiveModel.EqSwapLow) bands.Add("low");
         if (LiveModel.EqSwapMid) bands.Add("mid");

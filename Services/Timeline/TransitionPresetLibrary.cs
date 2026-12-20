@@ -79,9 +79,25 @@ public static class TransitionPresetLibrary
         {
             model.DurationBeats = durationBarsOverride.Value * 4.0;
         }
+        model.EqHardLowSwapPoint = HardLowSwapPointFor(presetName, model.DurationBeats / 4.0);
 
         return model;
     }
+
+    /// <summary>Bars of run-up before the drop in a long double-drop window (see
+    /// <see cref="HardLowSwapPointFor"/>): both tracks phrased in 32s (they carry [IN -32] cues).</summary>
+    public const int LongRunUpBars = 32;
+
+    /// <summary>
+    /// Where the bass swaps (0–1 of the window) for presets that swap it on the incoming drop. Drop
+    /// Sync and Rolling centre the drop (16+16, 8+8); a window longer than 32 bars is a 32-bar run-up
+    /// plus at most 16 after the drop (TransitionPlanner), so the drop — and the swap — sits 32 bars
+    /// in. Null keeps the engine's default (midpoint, or the end for the 1-Bar Drop Swap).
+    /// </summary>
+    public static double? HardLowSwapPointFor(string? presetName, double durationBars) =>
+        presetName is "Drop Sync" or "Rolling" && durationBars > LongRunUpBars + 1e-6
+            ? LongRunUpBars / durationBars
+            : null;
 
     /// <summary>
     /// Tempo-jump threshold above which beat-matched blending is replaced by an echo-out or cut

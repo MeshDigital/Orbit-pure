@@ -56,6 +56,23 @@ public class TransitionEngineAutomationTests
         Assert.Equal(1f, a.IncomingHighGain);
     }
 
+    [Theory]
+    [InlineData(0.60, false)]
+    [InlineData(0.66, false)]
+    [InlineData(0.67, true)]   // 32 of 48 bars: the incoming drop
+    [InlineData(0.90, true)]
+    public void HardBassSwap_AtTheGivenPoint_NotTheMidpoint(double progress, bool swapped)
+    {
+        var engine = new TransitionEngine();
+        var region = MakeRegion(TransitionType.EqSwap);
+        region.EqConfig = new EqBandSwapConfig { SwapLow = true, HardLowSwap = true, HardLowSwapPoint = 32.0 / 48.0 };
+
+        var a = engine.CalculateAutomation(region, (long)Math.Round(progress * SamplePoints));
+
+        Assert.Equal(swapped ? 1f : 0f, a.IncomingLowGain);
+        Assert.Equal(swapped ? 0f : 1f, a.OutgoingLowGain);
+    }
+
     [Fact]
     public void DropHandover_IncomingRisesSmoothly_NeverDips()
     {

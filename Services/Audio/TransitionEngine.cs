@@ -110,6 +110,10 @@ public class EqBandSwapConfig
     /// swap it at the very end instead of the midpoint (1-Bar Drop Swap).</summary>
     public bool HardLowSwapAtEnd { get; set; }
 
+    /// <summary>With <see cref="HardLowSwap"/> (not at the end): where in the window (0–1) the bass
+    /// swaps. Null is the midpoint.</summary>
+    public double? HardLowSwapPoint { get; set; }
+
     /// <summary>
     /// Drop Handover shape, as a DJ does it on a mixer: the incoming track plays from the start at
     /// <see cref="TransitionEngine.DropHandoverIncomingStartGain"/> with its bass cut, rises to full
@@ -336,7 +340,7 @@ public class TransitionEngine
             // end of the window, so the incoming bass slams in on the impact.
             bool afterSwap = config.HardLowSwapAtEnd
                 ? timeProgress >= 1.0 - 1e-9
-                : timeProgress >= 0.5;
+                : timeProgress >= Math.Clamp(config.HardLowSwapPoint ?? 0.5, 0.0, 1.0);
             outLow = afterSwap ? 0f : 1f;
             inLow = afterSwap ? 1f : 0f;
         }

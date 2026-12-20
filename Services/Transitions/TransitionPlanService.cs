@@ -78,7 +78,24 @@ public sealed class TransitionPlanService
             MixInMarker = ordered.FirstOrDefault(c => c.Type == CuePointType.MixIn)?.TimestampInSeconds,
             MixOutMarker = ordered.LastOrDefault(c => c.Type == CuePointType.MixOut)?.TimestampInSeconds,
             BeatGrid = SLSKDONET.Services.AudioAnalysis.BeatGridFitter.ParseTicks(f.BeatGridJson),
+            Drop1Countdowns = drops.Count > 0 ? CountdownsBefore(ordered, drops[0].TimestampInSeconds, f.Bpm) : Array.Empty<int>(),
+            Drop2Countdowns = drops.Count > 1 ? CountdownsBefore(ordered, drops[1].TimestampInSeconds, f.Bpm) : Array.Empty<int>(),
         };
+    }
+
+    /// <summary>Bars of the countdown cues ("[IN -32]", "[IN2 -16]") that really sit that many bars
+    /// before <paramref name="drop"/> (within one bar) — the label alone could belong to the other drop.</summary>
+    public static IReadOnlyCollection<int> CountdownsBefore(IReadOnlyList<CuePointEntity> cues, double drop, double bpm)
+    {
+        double bar = 240.0 / (bpm > 0 ? bpm : 174.0);
+        var bars = new SortedSet<int>();
+        foreach (var c in cues)
+        {
+            if (c.Type != CuePointType.Build) continue;
+            if (SLSKDONET.Engine.Cueing.DropCountdownCues.CountdownBars(c.Label) is not int n || n <= 0) continue;
+            if (Math.Abs(c.TimestampInSeconds - (drop - n * bar)) <= bar) bars.Add(n);
+        }
+        return bars;
     }
 
     /// <summary>Tracks shorter than this are treated as unanalysed (corrupt durations).</summary>

@@ -75,6 +75,7 @@ public class PlaylistTrackTransition
         model.EqHardLowSwap = PresetName is "Rolling" or "Drop Sync" or "1-Bar Drop Swap" or "Drop Handover";
         model.EqHardLowSwapAtEnd = PresetName is "1-Bar Drop Swap";
         model.EqDropHandoverShape = PresetName is "Drop Handover";
+        model.EqHardLowSwapPoint = SLSKDONET.Services.Timeline.TransitionPresetLibrary.HardLowSwapPointFor(PresetName, model.DurationBeats / 4.0);
 
         return model;
     }
