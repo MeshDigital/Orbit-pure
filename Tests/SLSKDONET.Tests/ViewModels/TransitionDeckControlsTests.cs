@@ -213,6 +213,17 @@ public class TransitionDeckControlsTests
     }
 
     [Fact]
+    public async Task UnsupportedLiveLoop_IsNotOfferedAsAChoice()
+    {
+        var vm = await LoadedEditorAsync();
+
+        // The live bus cannot loop a deck yet; only the offline renderer can. Keep the legacy
+        // mapping for existing saved rows, but do not offer a choice that silently becomes a fade.
+        Assert.DoesNotContain(vm.TechniqueOptions, o => o.Key == "Loop");
+        Assert.DoesNotContain(vm.TechniqueOptions, o => o.Label == "Loop");
+    }
+
+    [Fact]
     public async Task TheCueTimedTransitions_AreChoices_AndPickingOneSelectsIt()
     {
         var vm = await LoadedEditorAsync();

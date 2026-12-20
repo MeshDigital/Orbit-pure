@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using SLSKDONET.Configuration;
 using SLSKDONET.Models;
 using SLSKDONET.Models.Timeline;
 using SLSKDONET.Services.Repositories;
@@ -29,6 +30,22 @@ namespace SLSKDONET.Tests.ViewModels;
 /// </summary>
 public class TrackListViewModelMixBadgeTests
 {
+    [Fact]
+    public void DoubleDropOptIn_IsOffByDefault_AndPersistsOnTheSharedConfig()
+    {
+        var config = new AppConfig();
+        var sut = CreateSut(new Mock<ITransitionRepository>().Object);
+        SetField(sut, "_config", config);
+
+        Assert.False(config.AutoMixAllowDoubleDrop);
+        Assert.False(sut.AllowDoubleDropInMix);
+
+        sut.AllowDoubleDropInMix = true;
+
+        Assert.True(sut.AllowDoubleDropInMix);
+        Assert.True(config.AutoMixAllowDoubleDrop);
+    }
+
     private static TrackListViewModel CreateSut(ITransitionRepository transitionRepository)
     {
         var sut = (TrackListViewModel)RuntimeHelpers_GetUninitializedObject(typeof(TrackListViewModel));

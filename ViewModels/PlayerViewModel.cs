@@ -612,6 +612,12 @@ namespace SLSKDONET.ViewModels
             RefreshTransportCanExecute();
         }
 
+        /// <summary>
+        /// A Mix planning option changed in the Library toolbar. Re-resolve the already preloaded
+        /// next track now instead of waiting for the following track change.
+        /// </summary>
+        internal void ReplanMixForChangedOptions() => SyncPreloadedTransitionForMixMode();
+
         /// <summary>Gapless/crossfade: when enabled, the preloaded next track overlaps and
         /// fades in while the current one fades out, instead of a hard cut at track boundaries.</summary>
         public bool IsCrossfadeEnabled
