@@ -83,6 +83,14 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     private bool _isRemediating;
     private string _remediationStatusText = string.Empty;
     private IReadOnlyList<CorruptFileScanEntry> _scanIssues = Array.Empty<CorruptFileScanEntry>();
+    private bool _derivedStatsDirty = true;
+    private int _analyzedTrackCount;
+    private int _pendingTrackCount;
+    private int _incompleteAnalysisCount;
+    private bool _hasIncompleteCorruptTracks;
+    private int _stemsReadyCount;
+    private IReadOnlyList<AnalysisTrackItem> _incompleteAnalysisTracks = Array.Empty<AnalysisTrackItem>();
+    private bool _isViewActive = true;
 
     // ── Collections ─────────────────────────────────────────────────────────────
 
@@ -199,18 +207,55 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public int StaleIndexedCount => _staleIndexedCount;
     public int DesiredDownloadCount => _desiredDownloadCount;
     public int IngestionBacklogCount => _ingestionBacklogCount;
-    public int AnalyzedTrackCount => LibraryTracks.Count(t => t.HasAnalysis);
-    public int PendingTrackCount => LibraryTracks.Count(t => !t.HasAnalysis);
+    public int AnalyzedTrackCount { get { EnsureDerivedStats(); return _analyzedTrackCount; } }
+    public int PendingTrackCount { get { EnsureDerivedStats(); return _pendingTrackCount; } }
     public int QueueTrackCount => AnalysisQueue.Count;
-    public int IncompleteAnalysisTrackCount => LibraryTracks.Count(t => t.HasIncompleteAnalysis);
+    public int IncompleteAnalysisTrackCount { get { EnsureDerivedStats(); return _incompleteAnalysisCount; } }
     public bool HasIncompleteAnalysisTracks => IncompleteAnalysisTrackCount > 0;
-    public bool HasIncompleteCorruptTracks => LibraryTracks.Any(t => t.HasIncompleteAnalysis && t.IsLikelyCorruptFile);
-    public IReadOnlyList<AnalysisTrackItem> IncompleteAnalysisTracks => LibraryTracks
-        .Where(t => t.HasIncompleteAnalysis)
-        .OrderBy(t => t.Artist)
-        .ThenBy(t => t.Title)
-        .ToList();
-    public int StemsReadyCount => LibraryTracks.Count(t => t.StemsReady);
+    public bool HasIncompleteCorruptTracks { get { EnsureDerivedStats(); return _hasIncompleteCorruptTracks; } }
+    public IReadOnlyList<AnalysisTrackItem> IncompleteAnalysisTracks
+    {
+        get { EnsureDerivedStats(); return _incompleteAnalysisTracks; }
+    }
+    public int StemsReadyCount { get { EnsureDerivedStats(); return _stemsReadyCount; } }
+
+    /// <summary>Recomputes every library-derived counter once per data change, not once per binding.</summary>
+    private void EnsureDerivedStats()
+    {
+        if (!_derivedStatsDirty) return;
+        int analyzed = 0, pending = 0, incomplete = 0, stems = 0;
+        bool corrupt = false;
+        var incompleteItems = new List<AnalysisTrackItem>();
+        foreach (var track in LibraryTracks)
+        {
+            if (track.HasAnalysis) analyzed++; else pending++;
+            if (track.HasIncompleteAnalysis)
+            {
+                incomplete++;
+                incompleteItems.Add(track);
+                if (track.IsLikelyCorruptFile) corrupt = true;
+            }
+            if (track.StemsReady) stems++;
+        }
+        _analyzedTrackCount = analyzed;
+        _pendingTrackCount = pending;
+        _incompleteAnalysisCount = incomplete;
+        _hasIncompleteCorruptTracks = corrupt;
+        _stemsReadyCount = stems;
+        _incompleteAnalysisTracks = incompleteItems.Count == 0
+            ? Array.Empty<AnalysisTrackItem>()
+            : incompleteItems.OrderBy(t => t.Artist).ThenBy(t => t.Title).ToList();
+        _derivedStatsDirty = false;
+    }
+
+    /// <summary>Called by AnalysisPage when its cached control enters or leaves the visual tree.</summary>
+    public void OnViewActivated()
+    {
+        _isViewActive = true;
+        RefreshComputedState();
+    }
+
+    public void OnViewDeactivated() => _isViewActive = false;
     public bool HasQueueMetrics => QueueTrackCount > 0 || _completedAnalysisRuns > 0 || IsProcessing;
     public bool IsDeveloperMode => Debugger.IsAttached || string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
     public string AvgAnalysisTimeDisplay => _completedAnalysisRuns == 0 ? "—" : NumFormat.Ui($"{_totalAnalysisSeconds / _completedAnalysisRuns:F1}s");

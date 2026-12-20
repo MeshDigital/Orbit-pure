@@ -102,6 +102,20 @@ public partial class LibraryService
         }
     }
 
+    public async Task<List<PlaylistJob>> LoadPlaylistHeadersAsync()
+    {
+        try
+        {
+            var entities = await _databaseService.LoadPlaylistHeadersAsync().ConfigureAwait(false);
+            return entities.Select(EntityToPlaylistJob).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load playlist headers from database");
+            return new List<PlaylistJob>();
+        }
+    }
+
     public async Task<PlaylistJob?> FindPlaylistJobAsync(Guid playlistId)
     {
         try

@@ -4,6 +4,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Avalonia.Threading;
 using SkiaSharp;
 using System;
 using System.Collections.Generic;
@@ -166,11 +167,16 @@ public sealed class OrbitVisualizerCanvas : Control
             // fullscreen player used to keep the FFT running for the whole session.
             bool visible = IsEffectivelyVisible && Bounds.Width >= 4 && Bounds.Height >= 4;
             SetFeedingFft(visible);
-            if (visible)
+            if (!visible)
             {
-                Step(dt);
-                InvalidateVisual();
+                // IsVisible overlays stay in the visual tree. Do not keep a display-rate render loop
+                // alive behind them: poll at 4 Hz until the surface can actually be seen again.
+                _lastFrameTime = null;
+                DispatcherTimer.RunOnce(RequestFrame, TimeSpan.FromMilliseconds(250));
+                return;
             }
+            Step(dt);
+            InvalidateVisual();
         }
         catch (Exception ex)
         {

@@ -229,7 +229,11 @@ public class SpotifyImportViewModel : INotifyPropertyChanged, IDisposable
         if (_libraryService == null) return;
         try
         {
-            var jobs = await _libraryService.LoadAllPlaylistJobsAsync();
+            // The cards need headers only. The fallback keeps lightweight test doubles working;
+            // the real library reads playlist rows without Include(Tracks).
+            var jobs = _libraryService is IPlaylistHeaderReader headers
+                ? await headers.LoadPlaylistHeadersAsync()
+                : await _libraryService.LoadAllPlaylistJobsAsync();
             var recent = jobs
                 .Where(j => !j.IsDeleted && !j.IsSmartPlaylist && IsImportSource(j.SourceType))
                 .OrderByDescending(j => j.CreatedAt)
@@ -1092,4 +1096,3 @@ public class WebShortcutPresetViewModel
         }
     }
 }
-

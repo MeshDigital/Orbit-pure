@@ -375,3 +375,12 @@ public interface ILibraryService
     /// </summary>
     Task<(int Reset, int Checked, int Relinked)> ReconcileLibraryAsync();
 }
+
+/// <summary>
+/// Optional fast path for screens that only need playlist headers. The full job loader also
+/// materializes every track in every playlist, which is unnecessary for recent-import cards.
+/// </summary>
+public interface IPlaylistHeaderReader
+{
+    Task<List<PlaylistJob>> LoadPlaylistHeadersAsync();
+}

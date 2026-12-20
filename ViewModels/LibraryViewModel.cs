@@ -33,6 +33,8 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     private readonly System.Reactive.Subjects.Subject<System.Reactive.Unit> _intelligenceContextRefreshRequests = new();
     private readonly System.Reactive.Subjects.Subject<System.Reactive.Unit> _selectionInspectorRefreshRequests = new();
     private bool _isDisposed;
+    private bool _isViewActive = true;
+    private bool _reloadWhenVisible;
 
     private readonly ILogger<LibraryViewModel> _logger;
     private readonly INavigationService _navigationService;
@@ -949,7 +951,13 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         _disposables.Add(_eventBus.GetEvent<TrackRemovedEvent>().Subscribe(evt => OnLibraryTrackRemoved(evt.TrackGlobalId)));
         // A track was added outside the download pipeline (e.g. an Edit Lab render): reload quietly.
         _disposables.Add(_eventBus.GetEvent<SLSKDONET.Events.LibraryUpdatedEvent>().Subscribe(evt =>
-            Dispatcher.UIThread.Post(() => _ = ReloadAfterExternalAddAsync(evt.Reason))));
+            Dispatcher.UIThread.Post(() =>
+            {
+                // Backfills/renders can finish while Library is hidden. Mark it stale instead of
+                // reloading every playlist and the selected track list on the hidden page.
+                if (!_isViewActive) { _reloadWhenVisible = true; return; }
+                _ = ReloadAfterExternalAddAsync(evt.Reason);
+            })));
         // Playlist Overview stats should update live as tracks land in whichever playlist is
         // currently open, not just when the user re-selects it — filtered so an import into a
         // different playlist elsewhere doesn't trigger a pointless refresh.
@@ -1422,6 +1430,17 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
             _logger.LogWarning(ex, "Library reload after external add failed ({Reason})", reason);
         }
     }
+
+    /// <summary>LibraryPage calls these on every attach/detach; the VM itself is a singleton.</summary>
+    public void OnViewActivated()
+    {
+        _isViewActive = true;
+        if (!_reloadWhenVisible) return;
+        _reloadWhenVisible = false;
+        _ = ReloadAfterExternalAddAsync("updates while Library was hidden");
+    }
+
+    public void OnViewDeactivated() => _isViewActive = false;
 
     private void OnFileIngestionCompleted(FileIngestionCompletedEvent evt)
     {

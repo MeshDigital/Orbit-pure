@@ -90,6 +90,8 @@ public partial class LibraryPage : UserControl
         var totalSw = System.Diagnostics.Stopwatch.StartNew();
         var stepSw = System.Diagnostics.Stopwatch.StartNew();
         base.OnLoaded(e);
+        AttachLibraryViewModel(DataContext as LibraryViewModel);
+        (DataContext as LibraryViewModel)?.OnViewActivated();
         _logger?.LogInformation("[PERF] LibraryPage.OnLoaded: base.OnLoaded took {Ms}ms", stepSw.ElapsedMilliseconds);
         
         // BUGFIX: Ensure projects are loaded when user navigates to Library page
@@ -141,6 +143,7 @@ public partial class LibraryPage : UserControl
 
     protected override void OnUnloaded(RoutedEventArgs e)
     {
+        (DataContext as LibraryViewModel)?.OnViewDeactivated();
         base.OnUnloaded(e);
         AttachLibraryViewModel(null);
     }

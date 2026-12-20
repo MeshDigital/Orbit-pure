@@ -38,6 +38,18 @@ public partial class DatabaseService
             .ConfigureAwait(false);
     });
 
+    /// <summary>Playlist headers only — no Include(Tracks), no per-track materialization.</summary>
+    public Task<List<PlaylistJobEntity>> LoadPlaylistHeadersAsync() => Task.Run(async () =>
+    {
+        using var context = new AppDbContext();
+        return await context.Projects
+            .AsNoTracking()
+            .Where(j => !j.IsDeleted)
+            .OrderByDescending(j => j.CreatedAt)
+            .ToListAsync()
+            .ConfigureAwait(false);
+    });
+
     public async Task<PlaylistJobEntity?> LoadPlaylistJobAsync(Guid jobId)
     {
         using var context = new AppDbContext();
