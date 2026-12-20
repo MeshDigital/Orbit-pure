@@ -81,7 +81,23 @@ public sealed class RekordboxPssiService : IRekordboxPssiService
                 var parsed = RekordboxAnlzParser.TryParse(bytes);
                 if (parsed?.Phrases is not { Count: > 0 }) continue;
 
-                var segments = ConvertToPhraseSegments(parsed.Mood, parsed.Phrases, bpm, downbeatAnchor, beatGridSeconds);
+                var datPath = Path.ChangeExtension(extPath, ".DAT");
+                IReadOnlyList<RekordboxBeat>? datBeats = null;
+                if (File.Exists(datPath))
+                {
+                    try
+                    {
+                        var datParsed = RekordboxAnlzParser.TryParse(await File.ReadAllBytesAsync(datPath, ct).ConfigureAwait(false));
+                        datBeats = datParsed?.BeatGrid;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogDebug(ex, "[RekordboxPssi] Could not read sibling .DAT beat grid for {Path}; using fallback grid", datPath);
+                    }
+                }
+
+                var effectiveGrid = ResolvePhraseBeatGrid(datBeats, beatGridSeconds);
+                var segments = ConvertToPhraseSegments(parsed.Mood, parsed.Phrases, bpm, downbeatAnchor, effectiveGrid);
                 if (segments.Count == 0) continue;
 
                 _logger.LogInformation(
@@ -228,6 +244,10 @@ public sealed class RekordboxPssiService : IRekordboxPssiService
     {
         [1] = "Intro", [8] = "Breakdown" /* "Bridge" */, [9] = "Drop" /* "Chorus" */, [10] = "Outro",
     };
+
+    internal static IReadOnlyList<double>? ResolvePhraseBeatGrid(
+        IReadOnlyList<RekordboxBeat>? datBeats, IReadOnlyList<double>? fallbackGrid) =>
+        datBeats is { Count: > 0 } ? datBeats.Select(b => b.TimeSeconds).ToList() : fallbackGrid;
 
     // Internal (not private) so RekordboxPssiServiceTests can verify the beat-grid-vs-constant-BPM
     // conversion logic directly, without needing to fake a real USBANLZ folder on disk.

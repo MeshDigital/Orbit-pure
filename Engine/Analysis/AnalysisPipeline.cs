@@ -72,6 +72,12 @@ public sealed class AnalysisPipelineResult
     /// <summary>Samples per band in <see cref="Waveform"/>.</summary>
     public int WaveformSampleCount { get; set; }
 
+    /// <summary>Stored per-beat timestamps (seconds) from <see cref="Data.Entities.AudioFeaturesEntity.BeatGridJson"/> when available.</summary>
+    public IReadOnlyList<double> BeatTimes { get; set; } = Array.Empty<double>();
+
+    /// <summary>True when bar phase (which beat is Beat 1) comes from a trusted source (user-verified or Rekordbox PQTZ grid).</summary>
+    public bool TrustBarPhase { get; set; }
+
     /// <summary>
     /// Detected first-drop timestamp reported by the analysis (the value shown as "Time till drop"),
     /// when one is stored. It is a consensus of the analysis rather than a single raw DSP candidate,

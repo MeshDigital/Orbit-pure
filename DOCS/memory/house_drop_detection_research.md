@@ -1,6 +1,6 @@
 # House Drop Detection ~0.5 s Offset Research
 
-Status: Draft
+Status: Completed
 Date: 2026-12-20
 Scope: Root-cause audit of ~0.5 s (1-beat) drop placement offset on house / four-on-the-floor tracks and concrete improvement plan.
 Context: Investigation triggered by Cue Forge screenshot showing `F [DROP 2]` and `Drop · 4` landing on beat 2 of bar 64 (on the green pre-drop ramp, ~1 beat before the red bass/kick attack), shifting derived `-8` and `-16` bar countdown cues by the same amount.
@@ -72,8 +72,23 @@ Entry point: `Engine/Cueing/CueGenerationService.cs` (`GenerateCuesWithPath`, li
    - Run `Tests/CueBenchmark` (`--user-drops` and `--without-rekordbox`) against a **read-only copy** of `library.db` to measure `-1 beat / 0 beat / +1 beat` hit rates on house tracks and verify DnB/other genres do not regress.
    - Add targeted failing-first unit regression tests for each fix and run `.\Tools\validate.ps1`.
 
+## Implemented Changes
+
+- **`Engine/Analysis/AnalysisPipeline.cs` & `Engine/Analysis/AnalysisPipelineResultBuilder.cs`**: Added `BeatTimes` (parsed from `BeatGridJson`) and `TrustBarPhase` (`GridVerified`, `GridSource == "Rekordbox"`, or `GridSource == "User"`).
+- **`Engine/Cueing/WaveformDropFinder.cs`**:
+  - Extended `Find` with optional `beatTimes` and `trustBarPhase` parameters and added `RefineDropTime` to refine non-waveform DSP fallback picks against the waveform bass edge.
+  - Replaced integer `Math.Round` bucket indexing in `Band.Mean` with exact fractional prefix-sum interpolation.
+  - Added stored `BeatTimes` grid support (aligned within half a beat of `downbeat`).
+  - Upgraded beat refinement to combine 1-bar edge and 1-beat local attack weighted by full-bass arrival ratio, with a stricter `VerifiedOffBarMargin = 0.25` when `trustBarPhase` is true and Beat 1 already reaches `ArrivalFloorRatio = 0.65` of drop bass.
+- **`Engine/Analysis/SubBassDropoutEngine.cs` & `Services/AudioAnalysis/BeatGridFitter.cs`**: Exposed shared `SubBassDropoutEngine.ReturnWindowCompensationSeconds = 0.25` (keeping `DetectDropoutEvents` backward-compatible with persisted `SubBassReturnTimestampsJson` rows) and reused it in `BeatGridFitter`.
+- **`Engine/Cueing/CueGenerationService.cs`**: Passed `BeatTimes` / `TrustBarPhase` into `WaveformDropFinder`, applied `ReturnWindowCompensationSeconds` when consuming `SubBassReturnTimestamps` (DSP voting, phrase-segment DSP rescue, and heuristic path), refined non-waveform DSP fallback drops via `WaveformDropFinder.RefineDropTime`, and snapped phrase/DSP drops onto stored `BeatTimes` when aligned.
+- **`Engine/Cueing/CueGenerationService.cs` (`SnapDropToGrid`)**: Uses the 8-bar phrase line only when it is already the nearest beat (`<= 0.5 * beat`); otherwise snaps to the nearest beat so compensated returns are not pulled up to a full bar off.
+- **`Engine/Analysis/StructuralStrippingEngine.cs`**: Reports the return window's center (`(i + 0.5) * windowSeconds`) as the unbiased estimate instead of the raw window start (which was up to one 250 ms window early).
+- **`Services/Rekordbox/RekordboxPssiService.cs`**: Loaded the sibling `.DAT` PQTZ beat grid in `AnalyzeAsync` via `ResolvePhraseBeatGrid` so 1-based PSSI beat indices align with Rekordbox's own Beat 1 instead of ORBIT's `BeatGridJson[0]`.
+- **Tests**: Added regression tests in `WaveformDropFinderTests.cs`, `CueGenerationServiceTests.cs`, `StructuralStrippingEngineTests.cs`, and `RekordboxPssiServiceTests.cs`.
+
 ## Verification Notes
 
-- Findings are based on static code inspection of the repository and visual inspection of the supplied Cue Forge screenshot.
-- No source code was modified, no build/tests were run, and no live or copied database / audio file was inspected during this research pass.
-- Open question: confirm whether the track in the screenshot used Rekordbox PSSI phrases or pure ORBIT analysis to verify whether root cause #3 fired alongside #1/#2.
+- Unit tests, Architecture guards, build, and analyzer checks were executed via `Tools/validate.ps1`.
+- Not yet executed: `Tests/CueBenchmark` (`--user-drops`, `--without-rekordbox`) against a read-only copy of a live track library, and manual UI inspection in Cue Forge.
+- Pre-existing unrelated `MEMORY_INDEX.md` entries remain unedited (noted during `Tools/validate-memory-governance.ps1`).

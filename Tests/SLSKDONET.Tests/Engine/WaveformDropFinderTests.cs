@@ -89,6 +89,141 @@ public sealed class WaveformDropFinderTests
         Assert.Empty(WaveformDropFinder.Find(TwoDrops(), Samples, Duration, 0, Downbeat));
     }
 
+    [Fact]
+    public void Find_DoesNotJumpOneBeatEarly_OnPreDropFillOrRiser()
+    {
+        var blob = new byte[Samples * 3];
+        for (int i = 0; i < Samples; i++)
+        {
+            double bar = (i / 8.0 - Downbeat) / Bar;
+            byte low = bar >= 32 && bar < 64 ? (byte)200
+                : bar >= 31.75 && bar < 32 ? (byte)115
+                : bar >= 16 && bar < 31.75 ? (byte)30
+                : (byte)40;
+            blob[i] = low;
+            blob[Samples + i] = blob[2 * Samples + i] = 90;
+        }
+
+        var drops = WaveformDropFinder.Find(blob, Samples, Duration, Bpm, Downbeat);
+
+        Assert.Equal(At(32), Assert.Single(drops).Time, 3);
+    }
+
+    [Fact]
+    public void Find_DoesNotJumpOneBeatEarly_OnSilenceGapThenPreDropSwell()
+    {
+        var blob = new byte[Samples * 3];
+        for (int i = 0; i < Samples; i++)
+        {
+            double bar = (i / 8.0 - Downbeat) / Bar;
+            byte low = bar >= 32 && bar < 64 ? (byte)200
+                : bar >= 31.75 && bar < 32 ? (byte)105
+                : bar >= 31.5 && bar < 31.75 ? (byte)10
+                : bar >= 24 && bar < 31.5 ? (byte)80
+                : (byte)40;
+            blob[i] = low;
+            blob[Samples + i] = blob[2 * Samples + i] = 90;
+        }
+
+        var drops = WaveformDropFinder.Find(blob, Samples, Duration, Bpm, Downbeat);
+
+        Assert.Equal(At(32), Assert.Single(drops).Time, 3);
+    }
+
+    [Fact]
+    public void Find_TrustedBarPhase_StaysOnBeatOne_DespiteLoudPreDropFill_ButRescuesSilentBeatOne()
+    {
+        var loudFill = new byte[Samples * 3];
+        var silentBeatOne = new byte[Samples * 3];
+        for (int i = 0; i < Samples; i++)
+        {
+            double bar = (i / 8.0 - Downbeat) / Bar;
+            loudFill[i] = bar >= 32 && bar < 64 ? (byte)200
+                : bar >= 31.75 && bar < 32 ? (byte)135
+                : bar >= 16 && bar < 31.75 ? (byte)30
+                : (byte)40;
+            silentBeatOne[i] = bar >= 32.25 && bar < 64 ? (byte)200
+                : bar >= 32 && bar < 32.25 ? (byte)20
+                : (byte)40;
+            loudFill[Samples + i] = loudFill[2 * Samples + i] = 90;
+            silentBeatOne[Samples + i] = silentBeatOne[2 * Samples + i] = 90;
+        }
+
+        var keptDrops = WaveformDropFinder.Find(loudFill, Samples, Duration, Bpm, Downbeat, trustBarPhase: true);
+        var rescuedDrops = WaveformDropFinder.Find(silentBeatOne, Samples, Duration, Bpm, Downbeat, trustBarPhase: true);
+
+        Assert.Equal(At(32), Assert.Single(keptDrops).Time, 3);
+        Assert.Equal(At(32.25), Assert.Single(rescuedDrops).Time, 3);
+    }
+
+    [Fact]
+    public void Find_UsesVariableBeatTimes_WhenProvided()
+    {
+        var beatTimes = new double[Bars * 4];
+        beatTimes[0] = Downbeat;
+        double driftedBeat = 0.5 + 0.35 / 64.0;
+        for (int i = 1; i < beatTimes.Length; i++)
+        {
+            double step = i >= 16 * 4 && i < 32 * 4 ? driftedBeat : 0.5;
+            beatTimes[i] = beatTimes[i - 1] + step;
+        }
+        double duration = beatTimes[^1] + 0.5;
+        int samples = (int)Math.Round(duration * 8);
+        double dropStart = beatTimes[32 * 4];
+        double dropEnd = beatTimes[64 * 4];
+        var blob = new byte[samples * 3];
+        for (int i = 0; i < samples; i++)
+        {
+            double t = i / 8.0;
+            blob[i] = (byte)(t >= dropStart && t < dropEnd ? 200 : 40);
+            blob[samples + i] = blob[2 * samples + i] = 90;
+        }
+
+        var drops = WaveformDropFinder.Find(blob, samples, duration, Bpm, Downbeat, beatTimes: beatTimes);
+
+        Assert.Equal(dropStart, Assert.Single(drops).Time, 3);
+    }
+
+    [Fact]
+    public void Find_NonIntegerBpm128_FindsExactDropBeat()
+    {
+        const double bpm = 128.0, bar = 240.0 / bpm, downbeat = 0.3;
+        double duration = downbeat + Bars * bar;
+        int samples = (int)Math.Round(duration * 8);
+        var blob = new byte[samples * 3];
+        for (int i = 0; i < samples; i++)
+        {
+            double b = (i / 8.0 - downbeat) / bar;
+            bool loud = (b >= 32 && b < 64) || (b >= 80 && b < 112);
+            blob[i] = (byte)(loud ? 200 : 40);
+            blob[samples + i] = blob[2 * samples + i] = 90;
+        }
+
+        var drops = WaveformDropFinder.Find(blob, samples, duration, bpm, downbeat);
+
+        Assert.Equal(2, drops.Count);
+        Assert.Equal(downbeat + 32 * bar, drops[0].Time, 3);
+        Assert.Equal(downbeat + 80 * bar, drops[1].Time, 3);
+    }
+
+    [Theory]
+    [InlineData(GridWriteRules.SourceRekordbox, false, true)]
+    [InlineData(GridWriteRules.SourceUser, false, true)]
+    [InlineData(GridWriteRules.SourceAnalysis, true, true)]
+    [InlineData(GridWriteRules.SourceAnalysis, false, false)]
+    public void Builder_PopulatesBeatTimesAndTrustBarPhase(string gridSource, bool gridVerified, bool expectedTrust)
+    {
+        var f = Features();
+        f.BeatGridJson = "[0.5, 1.0, 1.5, 2.0]";
+        f.GridSource = gridSource;
+        f.GridVerified = gridVerified;
+
+        var built = AnalysisPipelineResultBuilder.Build(f);
+
+        Assert.Equal(new[] { 0.5, 1.0, 1.5, 2.0 }, built.BeatTimes);
+        Assert.Equal(expectedTrust, built.TrustBarPhase);
+    }
+
     private static AudioFeaturesEntity Features(string hash = "h") => new()
     {
         TrackUniqueHash = hash,

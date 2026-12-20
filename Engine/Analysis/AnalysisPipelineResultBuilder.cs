@@ -66,6 +66,14 @@ public static class AnalysisPipelineResultBuilder
             result.WaveformSampleCount = f.WaveformBlobSampleCount;
         }
 
+        var beatTimes = ParseJsonDoubleList(f.BeatGridJson);
+        if (beatTimes.Count > 0)
+            result.BeatTimes = beatTimes;
+
+        result.TrustBarPhase = f.GridVerified
+            || string.Equals(f.GridSource, Services.AudioAnalysis.GridWriteRules.SourceRekordbox, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(f.GridSource, Services.AudioAnalysis.GridWriteRules.SourceUser, StringComparison.OrdinalIgnoreCase);
+
         // Detected first-drop timestamp (the value behind the header's "Time till drop"). It is a
         // reported consensus of the analysis rather than a single DSP candidate, so the generator
         // may use it to corroborate a drop candidate — see CueGenerationService's candidate merge.

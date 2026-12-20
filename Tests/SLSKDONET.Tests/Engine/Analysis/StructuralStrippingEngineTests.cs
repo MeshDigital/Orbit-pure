@@ -71,6 +71,21 @@ public class StructuralStrippingEngineTests
     }
 
     [Fact]
+    public void DetectStructuralStripping_InterpolatesReturnTimestamp_CloserToTrueOnset()
+    {
+        var signal = BuildSignal(
+            (8.0, 1.0f),
+            (10.125, null),
+            (8.0, 1.0f));
+
+        var engine = new StructuralStrippingEngine();
+        var (_, returns) = engine.DetectStructuralStripping(signal, SampleRate);
+
+        Assert.NotEmpty(returns);
+        Assert.Contains(returns, t => t >= 17.975 && t <= 18.275);
+    }
+
+    [Fact]
     public void DetectStructuralStripping_QuietButStillPeriodicKick_DoesNotFlagAsBreakdown()
     {
         var signal = BuildSignal(
