@@ -106,11 +106,39 @@ namespace SLSKDONET.ViewModels
             Dispatcher.UIThread.Post(() =>
             {
                 ScheduleUpdateQueueTransitionBadges();
-                if (CurrentTrack != null && _preloadedQueueIndex != null &&
-                    (MixTransitionVm?.OutgoingTrack?.Id == CurrentTrack.Id || MixTransitionVm?.OutgoingTrack == null))
+                if (MixTransitionVm?.OutgoingTrack is { } outgoing && MixTransitionVm.IncomingTrack is { } incoming)
+                {
+                    RefreshMixPlanIfAffected(outgoing.Id, incoming.Id);
+                }
+                else if (CurrentTrack != null && _preloadedQueueIndex != null && MixTransitionVm?.OutgoingTrack == null)
                 {
                     SchedulePreloadNext();
                 }
+            });
+        }
+
+        /// <summary>A transition was saved/forgotten in any editor instance; replan the live pair.</summary>
+        private void RefreshMixPlanIfAffected(Guid outgoingId, Guid incomingId)
+        {
+            if (!IsMixSessionActive || CurrentTrack == null) return;
+            int? nextIndex = PeekNextIndex();
+            if (nextIndex is not int idx || idx < 0 || idx >= Queue.Count) return;
+            if (CurrentTrack.Id == outgoingId && Queue[idx].Id == incomingId)
+                SchedulePreloadNext();
+        }
+
+        private void OnCuePointsSaved(string trackHash)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!IsMixSessionActive || CurrentTrack == null) return;
+                int? nextIndex = PeekNextIndex();
+                if (nextIndex is not int idx || idx < 0 || idx >= Queue.Count) return;
+                string? currentHash = CurrentTrack.Model?.TrackUniqueHash;
+                string? nextHash = Queue[idx].Model?.TrackUniqueHash;
+                if (string.Equals(trackHash, currentHash, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(trackHash, nextHash, StringComparison.OrdinalIgnoreCase))
+                    SchedulePreloadNext();
             });
         }
 
@@ -607,6 +635,7 @@ namespace SLSKDONET.ViewModels
         }
 
         private readonly SLSKDONET.Services.Transitions.TransitionPlanService? _transitionPlanService;
+        private int _transitionAttachVersion;
         private readonly SLSKDONET.Services.Transitions.ITransitionResolver? _transitionResolver;
         private readonly SLSKDONET.Services.Transitions.ITransitionPlayLogService? _transitionPlayLog;
         private string? _activeMixOutgoingHash;
@@ -663,9 +692,13 @@ namespace SLSKDONET.ViewModels
                 return;
             }
 
+            int version = ++_transitionAttachVersion;
             var decision = await new SLSKDONET.Services.Transitions.PlaybackTransitionDecider(
                     _transitionResolver, _transitionRepository, _transitionPlanService)
                 .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming));
+            // A cue save / transition save while this lookup was in flight starts a newer attach.
+            // Never let the older database snapshot overwrite the freshly planned transition.
+            if (version != _transitionAttachVersion) return;
             // Previous during this mix goes back to just before the outgoing track's drop.
             _mixOutgoingStructure = (outgoing.Model?.TrackUniqueHash, decision.OutgoingStructure);
 

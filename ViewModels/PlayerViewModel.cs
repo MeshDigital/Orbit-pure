@@ -41,7 +41,8 @@ namespace SLSKDONET.ViewModels
             OnPropertyChanged(name);
             return true;
         }
-        private readonly IAudioPlayerService _playerService;
+    private readonly IAudioPlayerService _playerService;
+    private readonly CueSessionRegistry? _cueSessions;
         private readonly AppConfig? _config;
         private readonly ConfigManager? _configManager;
         private readonly SLSKDONET.Services.Repositories.ITransitionRepository? _transitionRepository;
@@ -1284,12 +1285,14 @@ namespace SLSKDONET.ViewModels
             return true;
         }
 
-        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null, SLSKDONET.Services.Audio.NowPlayingClock? nowPlayingClock = null)
+        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null, SLSKDONET.Services.Audio.NowPlayingClock? nowPlayingClock = null, CueSessionRegistry? cueSessions = null)
         {
             Lyrics = lyrics;
             if (lyrics != null) lyrics.Seek = SeekToSeconds;
             ToggleLyricsCommand = new RelayCommand(ToggleLyrics, () => Lyrics != null);
             _transitionPlayLog = transitionPlayLog;
+            _cueSessions = cueSessions;
+            if (cueSessions != null) cueSessions.CuesSaved += OnCuePointsSaved;
             _notificationService = notificationService;
             _playerService = playerService;
             _databaseService = databaseService;
@@ -1406,6 +1409,10 @@ namespace SLSKDONET.ViewModels
                             m.Loudness = evt.Lufs;
                 });
             }).DisposeWith(_disposables);
+
+            eventBus.GetEvent<SLSKDONET.Events.MixTransitionSavedEvent>().Subscribe(evt =>
+                Dispatcher.UIThread.Post(() => RefreshMixPlanIfAffected(evt.OutgoingPlaylistTrackId, evt.IncomingPlaylistTrackId)))
+                .DisposeWith(_disposables);
 
             eventBus.GetEvent<AnalysisQueueStatusChangedEvent>().Subscribe(evt =>
             {
@@ -1845,6 +1852,7 @@ namespace SLSKDONET.ViewModels
                 {
                     MixTransitionVm.SavedStateChanged -= OnMixTransitionSavedStateChanged;
                 }
+                if (_cueSessions != null) _cueSessions.CuesSaved -= OnCuePointsSaved;
                 
                 // Dispose items in queue if they are IDisposable
                 foreach (var item in Queue)
