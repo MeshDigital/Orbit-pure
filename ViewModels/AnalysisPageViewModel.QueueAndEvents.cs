@@ -981,6 +981,8 @@ public partial class AnalysisPageViewModel
 
     private void RefreshComputedState()
     {
+        _derivedStatsDirty = true;
+        if (!_isViewActive) return; // the attach handler refreshes once when the page is shown again
         _refreshRequestSubject.OnNext(System.Reactive.Unit.Default);
     }
 

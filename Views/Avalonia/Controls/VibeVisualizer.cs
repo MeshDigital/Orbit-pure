@@ -143,6 +143,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
             _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
             _renderTimer.Tick += (_, _) => 
             {
+                if (!IsEffectivelyVisible) return;
                 // Always invalidate to allow for ambient animations (breathing/floating)
                 InvalidateVisual();
             };

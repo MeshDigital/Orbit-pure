@@ -15,6 +15,7 @@ public partial class QueuePanel : UserControl
     private readonly DragAdornerService _dragAdorner = new();
     private Point? _dragStartPoint;
     private ListBoxItem? _insertionTargetContainer;
+    private ListBox? _itemListBox;
 
     public QueuePanel()
     {
@@ -28,15 +29,32 @@ public partial class QueuePanel : UserControl
         base.OnLoaded(e);
         
         // Find the ListBox and attach pointer events to items
-        var listBox = this.FindDescendantOfType<ListBox>();
-        if (listBox != null)
+        var listBox = _itemListBox ?? this.FindDescendantOfType<ListBox>();
+        if (listBox != null && !ReferenceEquals(_itemListBox, listBox))
         {
+            _itemListBox = listBox;
             listBox.AddHandler(PointerPressedEvent, OnItemPointerPressed, RoutingStrategies.Tunnel);
             listBox.AddHandler(PointerMovedEvent, OnItemPointerMoved, RoutingStrategies.Tunnel);
             listBox.AddHandler(PointerReleasedEvent, OnItemPointerReleased, RoutingStrategies.Tunnel);
             
             DragDrop.SetAllowDrop(listBox, true);
         }
+    }
+
+    protected override void OnUnloaded(RoutedEventArgs e)
+    {
+        if (_itemListBox is { } listBox)
+        {
+            // OnLoaded runs again every time the cached Now Playing page is reattached. Remove the
+            // previous visit's handlers or every pointer event runs one more copy per visit.
+            listBox.RemoveHandler(PointerPressedEvent, OnItemPointerPressed);
+            listBox.RemoveHandler(PointerMovedEvent, OnItemPointerMoved);
+            listBox.RemoveHandler(PointerReleasedEvent, OnItemPointerReleased);
+        }
+        _itemListBox = null;
+        _dragStartPoint = null;
+        HideInsertionLine();
+        base.OnUnloaded(e);
     }
 
     private void OnItemPointerPressed(object? sender, PointerPressedEventArgs e)

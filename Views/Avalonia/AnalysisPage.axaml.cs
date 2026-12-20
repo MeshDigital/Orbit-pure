@@ -15,5 +15,17 @@ namespace SLSKDONET.Views.Avalonia
             InitializeComponent();
             DataContext = viewModel;
         }
+
+        protected override void OnAttachedToVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            (DataContext as AnalysisPageViewModel)?.OnViewActivated();
+        }
+
+        protected override void OnDetachedFromVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)
+        {
+            (DataContext as AnalysisPageViewModel)?.OnViewDeactivated();
+            base.OnDetachedFromVisualTree(e);
+        }
     }
 }

@@ -20,7 +20,7 @@ namespace SLSKDONET.Services;
 /// Manages persistent library data (LibraryEntry, PlaylistJob, PlaylistTrack).
 /// Now UI-agnostic and focused purely on data management.
 /// </summary>
-public partial class LibraryService : ILibraryService
+public partial class LibraryService : ILibraryService, IPlaylistHeaderReader
 {
     private readonly ILogger<LibraryService> _logger;
     private readonly DatabaseService _databaseService;

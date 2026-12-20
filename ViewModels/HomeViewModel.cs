@@ -542,7 +542,10 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _logger.LogDebug("[Dashboard] Refresh started");
-        Dispatcher.UIThread.Post(() => IsLoadingDashboard = true);
+        // A revisit refreshes in place. Only the very first load has no content to preserve; hiding
+        // populated stats behind a spinner made every Home return after 30 s feel like a cold open.
+        bool showLoading = _lastRefreshedAtUtc is null;
+        if (showLoading) Dispatcher.UIThread.Post(() => IsLoadingDashboard = true);
         try
         {
             // Each loader gets its own thread-pool hop: Sqlite's "async" queries and File.Exists
@@ -581,7 +584,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         finally
         {
             Interlocked.Exchange(ref _refreshInFlight, 0);
-            Dispatcher.UIThread.Post(() => IsLoadingDashboard = false);
+            if (showLoading) Dispatcher.UIThread.Post(() => IsLoadingDashboard = false);
         }
     }
 
