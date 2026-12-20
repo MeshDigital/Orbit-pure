@@ -266,6 +266,44 @@ public sealed class AutoMixBusSampleProviderTests
     }
 
     [Fact]
+    public void PostTransition_SettlesAtTheIncomingDecksRestSpeed_NotTheGlobalPitch()
+    {
+        // Mix target tempo: a 174 track tempo-matched to a 170 outgoing (×0.977) settles at 175
+        // (×1.0057), not back at its own 174.
+        const int sampleRate = 8000;
+        double speed = 170.0 / 174.0;
+        double rest = 175.0 / 174.0;
+        var bus = new AutoMixBusSampleProvider(sampleRate) { TargetPlaybackSpeed = 1.0 };
+        var outGain = new VolumeSampleProvider(new ConstantSampleProvider(0.1f, sampleRate)) { Volume = 1f };
+        var inGain = new VolumeSampleProvider(new ConstantSampleProvider(0.1f, sampleRate)) { Volume = 1f };
+        var outDeck = new MixBusDeck { Source = outGain, Gain = outGain };
+        var inDeck = new MixBusDeck
+        {
+            Source = inGain,
+            Gain = inGain,
+            GetSpeed = () => speed,
+            SetSpeed = s => speed = s,
+            GetRestSpeed = () => rest,
+        };
+
+        bus.SetActiveDeck(outDeck);
+        bus.ScheduleTransition(new ScheduledMixTransition
+        {
+            Incoming = inDeck, StartFrame = 0, DurationFrames = 512, Region = null, DurationSeconds = 512.0 / sampleRate,
+        });
+        var buf = new float[256 * 2];
+        bus.Read(buf, 0, buf.Length);
+        bus.Read(buf, 0, buf.Length);
+
+        var bigBuf = new float[1024 * 2];
+        for (int i = 0; i < 62; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        Assert.InRange(speed, 170.0 / 174.0 + 0.005, rest - 0.005); // on its way up, smoothly
+
+        for (int i = 0; i < 72; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        Assert.Equal(rest, speed, 6);
+    }
+
+    [Fact]
     public void TransitionFx_EchoOut_ProducesDelayedTailAfterInputStops()
     {
         const int sampleRate = 8000;

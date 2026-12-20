@@ -55,6 +55,10 @@ namespace SLSKDONET.Services
             public SLSKDONET.Models.Timeline.TransitionModel? PendingTransition;
             public double PendingTransitionBpm = 128.0;
 
+            /// <summary>This file's analysed BPM, when known. With the mix target tempo on, decides
+            /// the speed the deck rests at (see AudioPlayerService.RestSpeed).</summary>
+            public double? FileBpm;
+
             /// <summary>Display name of the preset behind <see cref="PendingTransition"/> (e.g.
             /// "Wave") — carried purely for UI visibility (CrossfadeStartedEventArgs.PresetName),
             /// not consulted by the DSP itself.</summary>
@@ -440,10 +444,42 @@ namespace SLSKDONET.Services
             {
                 _pitch = value;
                 _mixBus.TargetPlaybackSpeed = value > 0 ? value : 1.0;
-                if (_current?.VariSpeed != null) _current.VariSpeed.Speed = value;
-                if (_next?.VariSpeed != null) _next.VariSpeed.Speed = value;
+                if (_current is { VariSpeed: not null } current) current.VariSpeed.Speed = RestSpeed(current);
+                if (_next is { VariSpeed: not null } next) next.VariSpeed.Speed = RestSpeed(next);
                 RefreshScheduledBusTransition();
             }
+        }
+
+        /// <summary>Speed multiplier that plays a <paramref name="fileBpm"/> track at
+        /// <paramref name="targetBpm"/> (half/double time folded), or 1 when the target is off, the
+        /// BPM unknown, or the track too far from the target (more than the tempo-sync limit).</summary>
+        public static double TargetTempoRatio(bool enabled, double targetBpm, double? fileBpm) =>
+            enabled && targetBpm > 0 && fileBpm is > 0 ? TempoSyncRatio(targetBpm, fileBpm.Value) : 1.0;
+
+        /// <summary>The speed <paramref name="deck"/> plays at outside a mix: the pitch fader, times the
+        /// mix target tempo ratio when that is on and the track is near it.</summary>
+        private double RestSpeed(Deck deck) =>
+            (_pitch > 0 ? _pitch : 1.0) * TargetTempoRatio(_config.MixTargetTempoEnabled, _config.MixTargetBpm, deck.FileBpm);
+
+        /// <summary>Speed the current track is playing at (1 = its own tempo).</summary>
+        public double CurrentPlaybackSpeed => _current?.VariSpeed?.Speed ?? 1.0;
+
+        /// <summary>Re-applies the mix target tempo (Settings changed) to what is playing. During a
+        /// mix the decks stay tempo-matched; the incoming one settles at the new rest speed after.</summary>
+        public void ApplyTargetTempo()
+        {
+            Deck? current, next;
+            bool crossfading;
+            lock (_deckLock)
+            {
+                current = _current;
+                next = _next;
+                crossfading = _isCrossfading;
+            }
+            if (crossfading) return;
+            if (current?.VariSpeed != null) current.VariSpeed.Speed = RestSpeed(current);
+            if (next?.VariSpeed != null) next.VariSpeed.Speed = RestSpeed(next);
+            RefreshScheduledBusTransition();
         }
 
         private bool _crossfadeEnabled;
@@ -603,6 +639,7 @@ namespace SLSKDONET.Services
             if (nextToPromote != null)
             {
                 nextToPromote.WaitForSeek();
+                if (nextToPromote.VariSpeed != null) nextToPromote.VariSpeed.Speed = RestSpeed(nextToPromote);
                 double speed = Math.Max(0.01, nextToPromote.VariSpeed?.Speed ?? 1.0);
                 long offsetFrames = (long)Math.Round(((nextToPromote.AudioFile?.CurrentTime.TotalSeconds ?? 0) / speed) * _mixBus.WaveFormat.SampleRate);
                 _mixBus.SetActiveDeck(nextToPromote.BusDeck, offsetFrames);
@@ -955,7 +992,7 @@ namespace SLSKDONET.Services
             IsVisualizerActive = count > 0;
         }
 
-        public void Play(string filePath, double? trackLoudnessLufs = null) => OpenDevice(filePath, autoPlay: true, trackLoudnessLufs);
+        public void Play(string filePath, double? trackLoudnessLufs = null, double? fileBpm = null) => OpenDevice(filePath, autoPlay: true, trackLoudnessLufs, fileBpm);
 
         /// <summary>
         /// Opens the file and initializes the output device without starting playback.
@@ -964,7 +1001,7 @@ namespace SLSKDONET.Services
         /// Play()-then-immediately-Pause() sequence still lets a moment of real audio through
         /// the WASAPI buffer before the pause takes effect, which is audible as a brief blip.
         /// </summary>
-        public void LoadWithoutPlaying(string filePath, double? trackLoudnessLufs = null) => OpenDevice(filePath, autoPlay: false, trackLoudnessLufs);
+        public void LoadWithoutPlaying(string filePath, double? trackLoudnessLufs = null, double? fileBpm = null) => OpenDevice(filePath, autoPlay: false, trackLoudnessLufs, fileBpm);
 
         /// <summary>
         /// Opens and initializes the output device for the track that will play next, without
@@ -990,6 +1027,7 @@ namespace SLSKDONET.Services
                 deck.Gain!.Volume = 0f;
                 deck.PendingTransition = transition;
                 deck.PendingTransitionBpm = transitionBpm is > 0 ? transitionBpm.Value : 128.0;
+                if (transitionBpm is > 0) deck.FileBpm = transitionBpm;
                 deck.PendingTransitionPresetName = presetName;
                 deck.PendingSourceTriggerSeconds = sourceTriggerSeconds;
                 deck.PendingTargetTriggerSeconds = targetTriggerSeconds;
@@ -1045,6 +1083,12 @@ namespace SLSKDONET.Services
             }
 
             next.PendingSourceBpm = outgoingBpm is > 0 ? outgoingBpm : null;
+            if (transitionBpm is > 0) next.FileBpm = transitionBpm;
+            if (outgoingBpm is > 0)
+            {
+                // Recorded only; changing speed mid-track would be an audible jump.
+                lock (_deckLock) { if (_current is { FileBpm: null } cur) cur.FileBpm = outgoingBpm; }
+            }
             next.PendingTransition = transition;
             next.PendingTransitionBpm = transitionBpm is > 0 ? transitionBpm.Value : 128.0;
             next.PendingTransitionPresetName = presetName;
@@ -1154,7 +1198,7 @@ namespace SLSKDONET.Services
             return true;
         }
 
-        private void OpenDevice(string filePath, bool autoPlay, double? trackLoudnessLufs = null)
+        private void OpenDevice(string filePath, bool autoPlay, double? trackLoudnessLufs = null, double? fileBpm = null)
         {
             Stop();
 
@@ -1164,6 +1208,8 @@ namespace SLSKDONET.Services
                 // (no-op once _sharedOutput is open, so tracks with different rates never restart the device).
                 EnsureSessionBusRate();
                 var deck = CreateDeck(filePath, trackLoudnessLufs);
+                deck.FileBpm = fileBpm is > 0 ? fileBpm : null;
+                if (deck.VariSpeed != null) deck.VariSpeed.Speed = RestSpeed(deck);
                 deck.Gain!.Volume = _masterVolumeFraction * deck.LoudnessGain;
                 _mixBus.MasterVolume = _masterVolumeFraction;
                 _mixBus.SetActiveDeck(deck.BusDeck, 0);
@@ -1365,6 +1411,7 @@ namespace SLSKDONET.Services
             Fx = deck.Fx,
             GetSpeed = deck.VariSpeed != null ? () => deck.VariSpeed.Speed : null,
             SetSpeed = deck.VariSpeed != null ? s => deck.VariSpeed.Speed = s : null,
+            GetRestSpeed = () => RestSpeed(deck),
             LoudnessGain = deck.LoudnessGain,
             PrepareBeforeStart = () =>
             {

@@ -1163,7 +1163,7 @@
                     <StackPanel Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Audio Output Loudness Normalization device driver mode target LUFS WASAPI ASIO WaveOut Auto-Mix double-drop drop handover'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Audio Output Loudness Normalization device driver mode target LUFS WASAPI ASIO WaveOut Auto-Mix double-drop drop handover tempo BPM speed pitch'}">
                             <TextBlock Classes="section" Text="AUDIO OUTPUT"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -1225,6 +1225,25 @@
                                             <TextBlock Classes="caption" Text="Off (default): the outgoing track finishes cleanly on the incoming track's first drop so drops never clash. On: classic DJ double-drop overlapping 8–16 bars past the drop."/>
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoMixAllowDoubleDrop, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Play the mix at one tempo"/>
+                                            <TextBlock Classes="caption" Text="Tracks within 6% of the target play at it (half and double time count), so 174s run at 175. Like a turntable, the key moves with the speed. Tracks further away keep their own tempo."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding MixTargetTempoEnabled, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding MixTargetTempoEnabled}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Target tempo"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <NumericUpDown Value="{Binding MixTargetBpm, Mode=TwoWay}"
+                                                           Minimum="60" Maximum="200" Increment="0.5" FormatString="0.0"
+                                                           AutomationProperties.Name="Target tempo in BPM"/>
+                                            <TextBlock Classes="caption unit" Text="BPM"/>
+                                        </StackPanel>
                                     </Grid>
                                 </StackPanel>
                             </Border>

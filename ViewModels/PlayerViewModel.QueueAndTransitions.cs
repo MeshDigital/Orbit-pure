@@ -430,7 +430,7 @@ namespace SLSKDONET.ViewModels
                 bool loaded = false;
                 if (!string.IsNullOrEmpty(filePath) && System.IO.File.Exists(filePath))
                 {
-                    loaded = LoadTrackCore(filePath, track.Title ?? "Unknown", track.Artist ?? "Unknown", autoPlay: true, track.Model?.Loudness);
+                    loaded = LoadTrackCore(filePath, track.Title ?? "Unknown", track.Artist ?? "Unknown", autoPlay: true, track.Model?.Loudness, track.Model?.BPM);
                 }
                 else
                 {

@@ -91,9 +91,18 @@ namespace SLSKDONET.Services
         event EventHandler<OutputFallbackEventArgs>? OutputFellBack;
 
         /// <param name="trackLoudnessLufs">The track's already-analyzed integrated loudness (LUFS), if known — used for loudness-normalized playback when enabled in Settings. Null plays at unadjusted gain.</param>
-        void Play(string uri, double? trackLoudnessLufs = null);
+        /// <param name="fileBpm">The track's analysed BPM, if known — with the mix target tempo on, a
+        /// track near the target plays at it.</param>
+        void Play(string uri, double? trackLoudnessLufs = null, double? fileBpm = null);
         /// <summary>Opens and initializes the output device without starting playback.</summary>
-        void LoadWithoutPlaying(string uri, double? trackLoudnessLufs = null);
+        void LoadWithoutPlaying(string uri, double? trackLoudnessLufs = null, double? fileBpm = null);
+
+        /// <summary>Speed the current track plays at (1 = its own tempo): changed by the pitch fader,
+        /// tempo matching in a mix and the mix target tempo.</summary>
+        double CurrentPlaybackSpeed => 1.0;
+
+        /// <summary>Re-applies the mix target tempo setting to what is playing.</summary>
+        void ApplyTargetTempo() { }
 
         /// <summary>Opens and initializes the output device for the next track ahead of time so
         /// the transition when the current track ends is a near-instant swap (gapless) or a

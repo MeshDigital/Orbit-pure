@@ -680,6 +680,34 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Settings → Playback: play tracks near the target at one tempo (see AppConfig.MixTargetTempoEnabled).</summary>
+    public bool MixTargetTempoEnabled
+    {
+        get => _config.MixTargetTempoEnabled;
+        set
+        {
+            if (_config.MixTargetTempoEnabled == value) return;
+            _config.MixTargetTempoEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            ResolveAudioPlayer()?.ApplyTargetTempo();
+        }
+    }
+
+    public double MixTargetBpm
+    {
+        get => _config.MixTargetBpm;
+        set
+        {
+            double clamped = Math.Round(Math.Clamp(value, 60, 200), 1);
+            if (Math.Abs(_config.MixTargetBpm - clamped) < 1e-9) return;
+            _config.MixTargetBpm = clamped;
+            OnPropertyChanged();
+            SaveSettings();
+            ResolveAudioPlayer()?.ApplyTargetTempo();
+        }
+    }
+
     // Phase 8: Upgrade Scout
     public bool UpgradeScoutEnabled
     {

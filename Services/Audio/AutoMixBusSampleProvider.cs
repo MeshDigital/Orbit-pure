@@ -28,6 +28,9 @@ internal sealed class MixBusDeck
     public TransitionFxSampleProvider? Fx { get; init; }
     public Func<double>? GetSpeed { get; init; }
     public Action<double>? SetSpeed { get; init; }
+    /// <summary>The speed this deck settles at once a mix into it is done (its own tempo, or the
+    /// mix target tempo). Null settles at <see cref="AutoMixBusSampleProvider.TargetPlaybackSpeed"/>.</summary>
+    public Func<double>? GetRestSpeed { get; init; }
     public float LoudnessGain { get; set; } = 1f;
     /// <summary>Starting file offset in output frames (e.g., when preloaded at a mix-in cue &gt; 0 s).</summary>
     public long InitialFrameOffset { get; set; }
@@ -89,7 +92,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     private long _speedRampRemainingFrames;
     private double _speedRampStartSpeed = 1.0;
 
-    /// <summary>Duration over which a tempo-matched incoming deck ramps back toward <see cref="TargetPlaybackSpeed"/> after a mix completes.</summary>
+    /// <summary>Duration over which a tempo-matched incoming deck ramps to its rest speed (<see cref="MixBusDeck.GetRestSpeed"/>) after a mix completes.</summary>
     internal const double SpeedRampBackSeconds = 16.0;
 
     /// <summary>User's target playback speed (matches <c>AudioPlayerService.Pitch</c>).</summary>
@@ -424,20 +427,27 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         }
     }
 
+    private double RestSpeedLocked(MixBusDeck deck)
+    {
+        double rest = deck.GetRestSpeed?.Invoke() ?? _targetPlaybackSpeed;
+        return rest > 0 ? rest : _targetPlaybackSpeed;
+    }
+
     private void AdvanceSpeedRampLocked(MixBusDeck active, int blockFrames)
     {
         if (_speedRampRemainingFrames <= 0 || active.SetSpeed == null || _speedRampTotalFrames <= 0)
             return;
 
+        double rest = RestSpeedLocked(active);
         _speedRampRemainingFrames = Math.Max(0, _speedRampRemainingFrames - blockFrames);
         if (_speedRampRemainingFrames == 0)
         {
-            active.SetSpeed(_targetPlaybackSpeed);
+            active.SetSpeed(rest);
             return;
         }
 
         double progress = 1.0 - (_speedRampRemainingFrames / (double)_speedRampTotalFrames);
-        double speed = _speedRampStartSpeed + ((_targetPlaybackSpeed - _speedRampStartSpeed) * progress);
+        double speed = _speedRampStartSpeed + ((rest - _speedRampStartSpeed) * progress);
         active.SetSpeed(speed);
     }
 
@@ -460,7 +470,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         if (incoming.GetSpeed != null && incoming.SetSpeed != null)
         {
             double currentSpeed = incoming.GetSpeed();
-            if (Math.Abs(currentSpeed - _targetPlaybackSpeed) > 1e-4)
+            if (Math.Abs(currentSpeed - RestSpeedLocked(incoming)) > 1e-4)
             {
                 _speedRampStartSpeed = currentSpeed;
                 _speedRampTotalFrames = Math.Max(1L, (long)Math.Round(SpeedRampBackSeconds * WaveFormat.SampleRate));

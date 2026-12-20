@@ -519,6 +519,30 @@ namespace SLSKDONET.ViewModels
             private set => SetProperty(ref _analysisLaneSummary, value);
         }
         public string CurrentTrackStatusBadge => BuildStatusBadge(_currentTrack);
+        private double _playbackSpeed = 1.0;
+
+        /// <summary>The tempo you hear: the track's BPM times the speed it plays at (tempo matching
+        /// in a mix, the mix target tempo, the pitch fader), with the file's own BPM alongside when
+        /// they differ — e.g. "175.0 BPM (174)".</summary>
+        public string PlayingBpmText => FormatPlayingBpm(_currentTrack?.Model?.BPM, _playbackSpeed);
+
+        public static string FormatPlayingBpm(double? fileBpm, double speed)
+        {
+            if (fileBpm is not > 0) return "— BPM";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (Math.Abs(speed - 1.0) < 0.0005) return string.Format(inv, "{0:0} BPM", fileBpm.Value);
+            return string.Format(inv, "{0:0.0} BPM ({1:0})", fileBpm.Value * speed, fileBpm.Value);
+        }
+
+        /// <summary>Picks up speed changes (mix tempo matching and its 16 s settle) for <see cref="PlayingBpmText"/>.</summary>
+        private void RefreshPlaybackSpeed()
+        {
+            double speed = _playerService.CurrentPlaybackSpeed;
+            if (Math.Abs(speed - _playbackSpeed) < 0.0002) return;
+            _playbackSpeed = speed;
+            OnPropertyChanged(nameof(PlayingBpmText));
+        }
+
         public string CurrentTrackTempoBadge => _currentTrack is null || string.IsNullOrWhiteSpace(_currentTrack.BpmDisplay) || _currentTrack.BpmDisplay == "—"
             ? "TEMPO —"
             : $"TEMPO {_currentTrack.BpmDisplay}";
@@ -1563,6 +1587,7 @@ namespace SLSKDONET.ViewModels
                 {
                     CurrentTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs);
                     OnPlaybackTimeForAutoVisual(e.EventArgs);
+                    RefreshPlaybackSpeed();
                 })
                 .DisposeWith(_disposables);
 

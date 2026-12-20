@@ -202,6 +202,40 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         Assert.Equal(0.04, sut.OutputDelaySeconds, 6);
     }
 
+    [Theory]
+    [InlineData(true, 175.0, 174.0, 175.0 / 174.0)]
+    [InlineData(true, 175.0, 87.0, 175.0 / 174.0)]  // half time folds
+    [InlineData(true, 175.0, 128.0, 1.0)]           // too far: keeps its own tempo
+    [InlineData(true, 175.0, null, 1.0)]            // BPM unknown
+    [InlineData(false, 175.0, 174.0, 1.0)]          // setting off
+    public void TargetTempoRatio_PlaysNearbyTracksAtTheTarget(bool enabled, double target, double? fileBpm, double expected)
+    {
+        Assert.Equal(expected, AudioPlayerService.TargetTempoRatio(enabled, target, fileBpm), 9);
+    }
+
+    [Fact]
+    public void MixTargetTempo_ATrackStartsAtTheTarget_AndTheSettingAppliesLive()
+    {
+        var config = new AppConfig { MixTargetTempoEnabled = true, MixTargetBpm = 175.0 };
+        using var sut = NewService(stopRaisesEventSynchronously: true, config);
+
+        sut.Play(NewWav(seconds: 2.0), fileBpm: 174.0);
+        Assert.Equal(175.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+
+        config.MixTargetTempoEnabled = false;
+        sut.ApplyTargetTempo();
+        Assert.Equal(1.0, sut.CurrentPlaybackSpeed, 9);
+
+        config.MixTargetTempoEnabled = true;
+        config.MixTargetBpm = 172.0;
+        sut.ApplyTargetTempo();
+        Assert.Equal(172.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+
+        // The pitch fader multiplies on top instead of wiping the target out.
+        sut.Pitch = 1.02;
+        Assert.Equal(1.02 * 172.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+    }
+
     [Fact]
     public void OutputDelay_None_ShownPlayheadIsTheDecoder()
     {

@@ -140,7 +140,7 @@ public sealed class PlayerViewModelTransportAndMixTests : IDisposable
         sut.CrossfadeProgressPercent = 75.0;
         sut.ActiveCrossfadePresetName = "Wave";
 
-        Invoke(sut, "LoadTrackCore", t0.Model!.ResolvedFilePath, "T0", "A0", false, null);
+        Invoke(sut, "LoadTrackCore", t0.Model!.ResolvedFilePath, "T0", "A0", false, null, null);
         Assert.False(sut.IsCrossfading);
         Assert.Equal(0.0, sut.CrossfadeProgressPercent);
         Assert.Null(sut.ActiveCrossfadePresetName);
