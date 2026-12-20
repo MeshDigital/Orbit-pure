@@ -103,6 +103,28 @@ static class TransitionsSnapshots
         vm.OpenFirstTransitionCommand.Execute().Subscribe();
         WorkstationSnapshots.Settle(pump, 5000);
         save(window, Path.Combine(output, "transitions-3-editor.png"));
+
+        // The same transition in the Library side panel (MixTransitionPanel), at the panel's width.
+        var side = new Window { Width = 660, Height = height, Content = new MixTransitionPanel { DataContext = vm.MixTransitionVm } };
+        side.Show();
+        WorkstationSnapshots.Settle(pump, 1500);
+        save(side, Path.Combine(output, "transitions-3b-side-panel.png"));
+        var dropHandover = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Drop Handover");
+        if (dropHandover != null)
+        {
+            vm.MixTransitionVm.SelectedTechniqueOption = dropHandover;
+            WorkstationSnapshots.Settle(pump, 1500);
+            save(side, Path.Combine(output, "transitions-3c-side-panel-drop-handover.png"));
+        }
+        var waveforms = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(side).OfType<Expander>()
+            .FirstOrDefault(e => e.Header as string == "Waveforms and cue editing");
+        if (waveforms != null)
+        {
+            waveforms.IsExpanded = true;
+            WorkstationSnapshots.Settle(pump, 1500);
+            save(side, Path.Combine(output, "transitions-3d-side-panel-waveforms.png"));
+        }
+        side.Close();
         var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Loop" /* Custom blend settings show for Loop or a saved preset */);
         if (custom != null)
         {
