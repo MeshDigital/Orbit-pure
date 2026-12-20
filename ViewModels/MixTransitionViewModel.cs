@@ -473,6 +473,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         get => _selectedPreset;
         set
         {
+            // A preset set from outside is the user's choice; ApplyStructurePlan("Auto") marks its own pick.
+            _autoPickedPreset = false;
             this.RaiseAndSetIfChanged(ref _selectedPreset, value);
             this.RaisePropertyChanged(nameof(IsCustomMode));
             this.RaisePropertyChanged(nameof(SelectedPresetDescription));
@@ -1316,8 +1318,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(CustomLoopRepeats));
         _durationBars = applied?.DurationBars ?? 16;
         this.RaisePropertyChanged(nameof(DurationBars));
+        _autoPickedPreset = false;
         _selectedPreset = applied?.PresetName ?? "Auto";
         this.RaisePropertyChanged(nameof(SelectedPreset));
+        this.RaisePropertyChanged(nameof(SelectedPresetDescription));
         this.RaisePropertyChanged(nameof(IsCustomMode));
         _nudgeSeconds = 0;
         this.RaisePropertyChanged(nameof(NudgeSeconds));
@@ -1481,8 +1485,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         TargetTriggerSeconds = plan.TargetTriggerSeconds;
         _durationBars = plan.DurationBars;
         this.RaisePropertyChanged(nameof(DurationBars));
+        _autoPickedPreset = kind == null;
         _selectedPreset = plan.PresetName;
         this.RaisePropertyChanged(nameof(SelectedPreset));
+        this.RaisePropertyChanged(nameof(SelectedPresetDescription));
         this.RaisePropertyChanged(nameof(IsCustomMode));
         TransitionPointReasoning = (kind == null ? "Auto picked " : "") + plan.Reason
             + (plan.VocalClash && !plan.Reason.Contains("vocals") ? " · vocals overlap" : "");
@@ -1888,7 +1894,9 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     }
 
     // ── Presets ──────────────────────────────────────────────────────────────────────────
-    public string SelectedPresetDescription => DescribePreset(SelectedPreset);
+    public string SelectedPresetDescription => _autoPickedPreset
+        ? $"Auto picked {SelectedPreset} from both tracks' cues: {DescribePreset(SelectedPreset)}"
+        : DescribePreset(SelectedPreset);
 
     public static string DescribePreset(string preset) => preset switch
     {

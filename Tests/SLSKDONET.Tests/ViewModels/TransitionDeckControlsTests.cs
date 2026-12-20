@@ -212,6 +212,47 @@ public class TransitionDeckControlsTests
         Assert.Equal("Custom", vm.SelectedTechniqueOption!.Key);
     }
 
+    [Fact]
+    public async Task TheCueTimedTransitions_AreChoices_AndPickingOneSelectsIt()
+    {
+        var vm = await LoadedEditorAsync();
+
+        foreach (var name in new[] { "Drop Handover", "Drop Sync", "Rolling", "Relaxed", "1-Bar Drop Swap" })
+            Assert.Contains(vm.TechniqueOptions, o => o.Key == name && o.IsEnabled && !o.IsDivider);
+
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Drop Handover");
+
+        Assert.Equal("Drop Handover", vm.SelectedPreset);
+        Assert.Equal("Drop Handover", vm.SelectedTechniqueOption!.Key);
+        Assert.Equal("Auto", vm.TechniqueOptions.Single(o => o.Key == "Auto").Label);
+    }
+
+    [Fact]
+    public async Task Auto_NamesTheTransitionItPicked_InTheDropdownAndTheDescription()
+    {
+        var vm = await LoadedEditorAsync();
+        // Two DnB tracks with drops and 16/8-bar countdowns: the planner picks Drop Handover.
+        const double bpm = 174, downbeat = 0.5;
+        double bar = 240.0 / bpm;
+        SLSKDONET.Engine.Transitions.TrackStructure Dnb() => new()
+        {
+            DurationSeconds = 300, Bpm = bpm, FirstDownbeat = downbeat,
+            Drop1 = downbeat + 32 * bar, Drop2 = downbeat + 96 * bar, OutroCue = 295, LastSound = 298, Energy = 0.8,
+            Drop1Countdowns = new[] { 16, 8 }, Drop2Countdowns = new[] { 16, 8 },
+        };
+        var type = typeof(MixTransitionViewModel);
+        type.GetField("_outStructure", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(vm, Dnb());
+        type.GetField("_inStructure", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(vm, Dnb());
+
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Cut");
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Auto");
+
+        Assert.Equal("Drop Handover", vm.SelectedPreset);
+        Assert.Equal("Auto", vm.SelectedTechniqueOption!.Key);
+        Assert.Equal("Auto · Drop Handover", vm.SelectedTechniqueOption.Label);
+        Assert.StartsWith("Auto picked Drop Handover", vm.SelectedPresetDescription);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
     [Fact]
