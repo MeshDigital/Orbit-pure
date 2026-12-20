@@ -22,18 +22,25 @@ internal static class WaveformColumnSampler
             return default;
 
         int last = low.Length - 1;
-        double exact = Math.Clamp(startIndex, 0, last);
         int first = (int)Math.Clamp(Math.Floor(startIndex), 0, last);
         int end = (int)Math.Clamp(Math.Ceiling(endIndex), first + 1, low.Length);
 
-        if (end - first <= 1)
+        // A column at most one sample wide is interpolated. (Counting the samples it touches instead
+        // sent narrow columns that straddle a sample boundary to the peak branch, which showed the
+        // louder neighbour up to a column early.)
+        if (endIndex - startIndex <= 1.0)
         {
-            int next = Math.Min(first + 1, last);
-            double fraction = exact - first;
+            // Sample k covers [k, k+1) and describes its centre, k + 0.5. Interpolating at the
+            // column's own centre in those terms keeps a zoomed-in waveform in time with the grid
+            // and audio; reading sample k at index k drew everything half a sample (62.5 ms) early.
+            double centre = Math.Clamp((startIndex + endIndex) / 2.0 - 0.5, 0, last);
+            int at = (int)Math.Floor(centre);
+            int next = Math.Min(at + 1, last);
+            double fraction = centre - at;
             return new WaveformColumn(
-                Interpolate(low, first, next, fraction),
-                Interpolate(mid, first, next, fraction),
-                Interpolate(high, first, next, fraction));
+                Interpolate(low, at, next, fraction),
+                Interpolate(mid, at, next, fraction),
+                Interpolate(high, at, next, fraction));
         }
 
         byte lowPeak = 0, midPeak = 0, highPeak = 0;

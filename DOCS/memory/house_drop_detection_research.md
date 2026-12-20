@@ -69,7 +69,7 @@ Entry point: `Engine/Cueing/CueGenerationService.cs` (`GenerateCuesWithPath`, li
    - Anchor Rekordbox 1-based beat indices properly against `BeatGridJson` / `DownbeatOffsetSeconds` instead of blindly indexing `beatGridSeconds[beat - 1]` when `grid[0]` is not Rekordbox Beat 1.
    - Optionally allow a tight ±1 beat local low-end edge snap when a PSSI drop lands on a silent/pre-drop beat.
 5. **Benchmark & validate before/after:**
-   - Run `Tests/CueBenchmark` (`--user-drops` and `--without-rekordbox`) against a **read-only copy** of `library.db` to measure `-1 beat / 0 beat / +1 beat` hit rates on house tracks and verify DnB/other genres do not regress.
+   - Run `Tests/CueBenchmark` (`--user-drops --min-cues 1` and `--rekordbox-analysis`) against a **read-only copy** of `library.db` to measure `-1 beat / 0 beat / +1 beat` hit rates on house tracks and verify DnB/other genres do not regress.
    - Add targeted failing-first unit regression tests for each fix and run `.\Tools\validate.ps1`.
 
 ## Implemented Changes
@@ -81,7 +81,8 @@ Entry point: `Engine/Cueing/CueGenerationService.cs` (`GenerateCuesWithPath`, li
   - Added stored `BeatTimes` grid support (aligned within half a beat of `downbeat`).
   - Upgraded beat refinement to combine 1-bar edge and 1-beat local attack weighted by full-bass arrival ratio, with a stricter `VerifiedOffBarMargin = 0.25` when `trustBarPhase` is true and Beat 1 already reaches `ArrivalFloorRatio = 0.65` of drop bass.
 - **`Engine/Analysis/SubBassDropoutEngine.cs` & `Services/AudioAnalysis/BeatGridFitter.cs`**: Exposed shared `SubBassDropoutEngine.ReturnWindowCompensationSeconds = 0.25` (keeping `DetectDropoutEvents` backward-compatible with persisted `SubBassReturnTimestampsJson` rows) and reused it in `BeatGridFitter`.
-- **`Engine/Cueing/CueGenerationService.cs`**: Passed `BeatTimes` / `TrustBarPhase` into `WaveformDropFinder`, applied `ReturnWindowCompensationSeconds` when consuming `SubBassReturnTimestamps` (DSP voting, phrase-segment DSP rescue, and heuristic path), refined non-waveform DSP fallback drops via `WaveformDropFinder.RefineDropTime`, and snapped phrase/DSP drops onto stored `BeatTimes` when aligned.
+- **`Engine/Analysis/AnalysisPipelineResultBuilder.cs`** (follow-up 5167e097): applies `ReturnWindowCompensationSeconds` once when loading stored `SubBassReturnTimestampsJson`, so every consumer (DSP votes, phrase DSP rescue, heuristic path, Breakbeat strategy, IntentClassifier) sees the same corrected time; the `DropTimeSeconds` fallback is not shifted. (The first version shifted at three call sites in `CueGenerationService`, which also shifted the fallback and missed the Breakbeat strategy.)
+- **`Engine/Cueing/CueGenerationService.cs`**: Passed `BeatTimes` / `TrustBarPhase` into `WaveformDropFinder`, refined non-waveform DSP fallback drops via `WaveformDropFinder.RefineDropTime`, and snapped phrase/DSP drops onto stored `BeatTimes` when aligned.
 - **`Engine/Cueing/CueGenerationService.cs` (`SnapDropToGrid`)**: Uses the 8-bar phrase line only when it is already the nearest beat (`<= 0.5 * beat`); otherwise snaps to the nearest beat so compensated returns are not pulled up to a full bar off.
 - **`Engine/Analysis/StructuralStrippingEngine.cs`**: Reports the return window's center (`(i + 0.5) * windowSeconds`) as the unbiased estimate instead of the raw window start (which was up to one 250 ms window early).
 - **`Services/Rekordbox/RekordboxPssiService.cs`**: Loaded the sibling `.DAT` PQTZ beat grid in `AnalyzeAsync` via `ResolvePhraseBeatGrid` so 1-based PSSI beat indices align with Rekordbox's own Beat 1 instead of ORBIT's `BeatGridJson[0]`.
@@ -90,5 +91,21 @@ Entry point: `Engine/Cueing/CueGenerationService.cs` (`GenerateCuesWithPath`, li
 ## Verification Notes
 
 - Unit tests, Architecture guards, build, and analyzer checks were executed via `Tools/validate.ps1`.
-- Not yet executed: `Tests/CueBenchmark` (`--user-drops`, `--without-rekordbox`) against a read-only copy of a live track library, and manual UI inspection in Cue Forge.
+- Cue benchmark, 2026-12-20, master 16a16bcb vs PR #907 (read-only library copy):
+
+  | | master | PR #907 |
+  |---|---|---|
+  | User drops: Drop 1 ≤½ beat (n=20) | 40% | 50% |
+  | User drops: Drop 1 median abs error | 0.38 s | 0.22 s |
+  | Rekordbox analysis: Drop 2 ≤½ beat (n=54) | 37% | 46% |
+  | Rekordbox analysis: Breakbeat Drop 1 ≤½ beat (n=15) | 27% | 53% |
+  | Median signed error, Drop 1 / Drop 2 | −0.10 / −0.22 s | 0.00 / −0.06 s |
+
+  ≤1 bar unchanged everywhere; beat grid identical. Not covered: the `StructuralStrippingEngine` window-centre change (needs re-analysis from audio) and the PSSI `.DAT` grid change (PSSI tracks are skipped as circular).
+- Manual Cue Forge inspection: not yet done.
+
+## Follow-up on Root Causes 4 and 5 (2026-12-20)
+
+- **#4 EnergyCurve window start: measured, not changed.** `FindEnergyJumpCandidates` picks the first window whose following average beats the preceding one, so its error runs both ways rather than a constant 0.5 s early. Moving its candidates to window centres changed nothing in either benchmark (0 pt on every row): once `WaveformDropFinder` runs, energy-jump votes never decide a drop. The Cue Forge energy overlay draws each window across its own second, so it has no offset either.
+- **#5 Zoomed-in waveform shift: fixed.** `WaveformColumnSampler` read sample k at index k although it describes k + 0.5, drawing the waveform 62.5 ms early, and narrow columns straddling a sample boundary took the peak branch (the louder neighbour up to a column early). It now interpolates at the column centre in sample-centre terms whenever the column is at most one sample wide.
 - Pre-existing unrelated `MEMORY_INDEX.md` entries remain unedited (noted during `Tools/validate-memory-governance.ps1`).
