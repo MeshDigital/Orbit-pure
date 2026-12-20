@@ -53,6 +53,8 @@ public interface ICueForgeTransport
     void LoadPaused(string filePath, string title, string artist);
     void Play();
     void Pause();
+    /// <summary>Stops the shared mix and drops its preloaded incoming deck before cue audition.</summary>
+    void SuspendMixForCueEditing() { }
     void SeekFraction(double fraction);
     /// <summary>Enables/disables the metronome click, scheduled from the beat grid (issue #222).</summary>
     void SetMetronome(IReadOnlyList<double>? beatTimes, double downbeatSeconds, bool enabled);
@@ -128,6 +130,7 @@ public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
     {
         if (_player.IsPlaying) _player.TogglePlayPauseCommand.Execute(null);
     }
+    public void SuspendMixForCueEditing() => _player.SuspendMixForCueEditing();
 
     public void SeekFraction(double fraction) => _player.Seek((float)Math.Clamp(fraction, 0.0, 1.0));
 

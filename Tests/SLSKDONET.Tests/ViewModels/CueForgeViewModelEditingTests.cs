@@ -70,8 +70,10 @@ public class CueForgeViewModelEditingTests
         /// <summary>Models a restored queue track that the audio engine hasn't opened yet (app just started).</summary>
         public bool NothingLoaded;
         public int Interruptions;
+        public int MixSuspends;
         string? ICueForgeTransport.LoadedFilePath => NothingLoaded ? null : CurrentFilePath;
         void ICueForgeTransport.MarkInterrupted() => Interruptions++;
+        public void SuspendMixForCueEditing() { MixSuspends++; IsPlaying = false; }
         public string Title { get; set; } = "";
         public string Artist { get; set; } = "";
         public double PositionFraction { get; set; }
@@ -147,6 +149,20 @@ public class CueForgeViewModelEditingTests
         var t = Create();
         await t.Vm.LoadTrackAsync(Hash, "Title", "Artist");
         return t;
+    }
+
+    [Fact]
+    public async Task WaveformSeek_DisarmsAnOtherwiseUnattachedMix_BeforePlacingTheCursor()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        player.IsPlaying = true; // a different pair is live in the shared bus
+
+        vm.SeekPlayheadCommand.Execute(42.0).Subscribe();
+        vm.PlaceCursorCommand.Execute(43.0).Subscribe();
+
+        Assert.Equal(2, player.MixSuspends);
+        Assert.False(player.IsPlaying);
+        Assert.Equal(43.0, vm.CurrentPlayPosition);
     }
 
     [Fact]

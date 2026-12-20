@@ -718,6 +718,21 @@ namespace SLSKDONET.ViewModels
             }
         }
 
+        /// <summary>
+        /// Cue Forge is taking the shared player for a solo audition. A paused mix bus is not enough:
+        /// the preloaded/scheduled incoming deck and the mix-bus automation must be disarmed first,
+        /// otherwise seeking the outgoing track and pressing Play can start both tracks again.
+        /// </summary>
+        internal void SuspendMixForCueEditing()
+        {
+            if (_playerService == null) return;
+            _playerService.CancelPreload();
+            _playerService.Pause();
+            _preloadedQueueIndex = null;
+            UpcomingTransitionPresetName = null;
+            RefreshTransportCanExecute();
+        }
+
         private static SLSKDONET.Services.Transitions.PlaybackPairTrack ToPairTrack(PlaylistTrackViewModel track) => new(
             track.Id,
             track.Model?.PlaylistId ?? Guid.Empty,
