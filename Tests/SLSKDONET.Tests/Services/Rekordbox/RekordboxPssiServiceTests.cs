@@ -82,4 +82,29 @@ public class RekordboxPssiServiceTests
         Assert.Equal("Breakdown", segments[1].Label);
         Assert.Equal("Drop", segments[2].Label);
     }
+
+    [Fact]
+    public void ResolvePhraseBeatGrid_PrefersDatGridOverShiftedOrbitGrid()
+    {
+        var datBeats = new List<RekordboxBeat>();
+        var orbitGrid = new List<double>();
+        for (int i = 0; i < 40; i++)
+        {
+            datBeats.Add(new RekordboxBeat((i % 4) + 1, 120.0, 0.5 + i * 0.5));
+            orbitGrid.Add(i * 0.5);
+        }
+
+        var effective = RekordboxPssiService.ResolvePhraseBeatGrid(datBeats, orbitGrid);
+        var segments = RekordboxPssiService.ConvertToPhraseSegments(
+            mood: 1,
+            phrases: new List<RekordboxPhraseEntry> { new(1, 33, 5) },
+            bpm: 120,
+            downbeatAnchor: 0.0,
+            beatGridSeconds: effective);
+
+        Assert.Single(segments);
+        Assert.Equal(16.5f, segments[0].Start, precision: 3);
+        Assert.Same(orbitGrid, RekordboxPssiService.ResolvePhraseBeatGrid(null, orbitGrid));
+        Assert.Same(orbitGrid, RekordboxPssiService.ResolvePhraseBeatGrid(new List<RekordboxBeat>(), orbitGrid));
+    }
 }

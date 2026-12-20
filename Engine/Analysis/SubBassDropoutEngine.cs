@@ -35,6 +35,15 @@ public sealed class SubBassDropoutEngine
     private const double EnergyWindowSeconds = 0.25;
 
     /// <summary>
+    /// <see cref="DetectDropoutEvents"/> interpolates return crossings as <c>(i - 1 + frac) * 0.25s</c>,
+    /// which places the timestamp one 250 ms window early (≈ 0.5–0.7 beats early at 125–174 BPM).
+    /// Keeping the detector output unchanged preserves compatibility with already-persisted
+    /// <c>SubBassReturnTimestampsJson</c> rows; <see cref="AnalysisPipelineResultBuilder"/> applies this offset once
+    /// when it loads them, and <c>BeatGridFitter</c> (which reads the entity directly) applies it itself.
+    /// </summary>
+    public const double ReturnWindowCompensationSeconds = 0.25;
+
+    /// <summary>
     /// Isolates the true sub-bass band (30-100 Hz bandpass) and computes per-window RMS energy.
     /// </summary>
     public float[] ComputeSubBassEnergyCurve(float[] monoSignal, int sampleRate)

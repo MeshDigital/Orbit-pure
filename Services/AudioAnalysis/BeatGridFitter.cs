@@ -435,23 +435,14 @@ public static class BeatGridFitter
         IReadOnlyList<double>? StrippingReturns = null);
 
     /// <summary>
-    /// <see cref="SLSKDONET.Engine.Analysis.SubBassDropoutEngine.DetectDropoutEvents"/> interpolates
-    /// return crossings as <c>(i - 1 + frac) * 0.25s</c>, which places the timestamp one 250 ms
-    /// window early (≈ 0.5–0.7 beats early at 125–174 BPM). Measured on 120 on-beat tracks against
-    /// Rekordbox's beat grid (CF3 #605): unshifted returns landed on Bar 1 only 30.4% of the time
-    /// (48.9% at -1 beat); shifted by +0.25 s, on-beat count jumps 184 → 307 and Bar 1 agreement
-    /// jumps to 62.9% (58.5% Breakbeat, 67.1% FourOnTheFloor).
-    /// </summary>
-    private const double ReturnWindowCompensationSeconds = 0.25;
-
-    /// <summary>
     /// Picks the bar phase (which of 4 beats is the downbeat) that best lines up arrangement
     /// transitions (sub-bass returns, structural-stripping returns, and sub-bass dropouts) with bar
     /// lines. Arrangement changes land on the "1" of a bar, which a generic beat tracker's first tick
     /// or a kick-energy test over the first few ticks can't tell apart. Events are weighted by source
-    /// reliability (measured on CF3 #605: compensated bass returns 62.9% Bar 1, stripping returns
-    /// 50.5% Bar 1, unshifted bass dropouts 35.3% Bar 1) and by how close they sit to a beat.
-    /// Returns null when there are too few events to decide.
+    /// reliability (measured on CF3 #605: compensated bass returns 62.9% Bar 1 — using
+    /// <see cref="SLSKDONET.Engine.Analysis.SubBassDropoutEngine.ReturnWindowCompensationSeconds"/> —
+    /// stripping returns 50.5% Bar 1, unshifted bass dropouts 35.3% Bar 1) and by how close they sit
+    /// to a beat. Returns null when there are too few events to decide.
     /// </summary>
     public static int? EstimateBarPhase(Fit fit, StructuralEvents events)
     {
@@ -510,7 +501,7 @@ public static class BeatGridFitter
 
         foreach (var t in events.BassReturns)
         {
-            double adjusted = t + ReturnWindowCompensationSeconds;
+            double adjusted = t + SLSKDONET.Engine.Analysis.SubBassDropoutEngine.ReturnWindowCompensationSeconds;
             if (adjusted > floor) list.Add(((adjusted - anchorSeconds) / periodSeconds, 2.0));
         }
         if (events.StrippingReturns != null)

@@ -34,7 +34,9 @@ public sealed class AnalysisPipelineResult
     /// <summary>Timestamps where sub-bass energy drops to <25% of track mean (start of breakdown).</summary>
     public IReadOnlyList<double> SubBassDropoutTimestamps { get; set; } = Array.Empty<double>();
 
-    /// <summary>Timestamps where sub-bass energy returns to >60% of track mean after a dropout (drop hit).</summary>
+    /// <summary>Timestamps where sub-bass energy returns to >60% of track mean after a dropout (drop hit).
+    /// <see cref="AnalysisPipelineResultBuilder"/> has already applied
+    /// <see cref="SubBassDropoutEngine.ReturnWindowCompensationSeconds"/>; consumers must not shift them again.</summary>
     public IReadOnlyList<double> SubBassReturnTimestamps { get; set; } = Array.Empty<double>();
 
     /// <summary>Spectral flux novelty peaks with build confirmation — high-confidence drop candidates.</summary>
@@ -71,6 +73,12 @@ public sealed class AnalysisPipelineResult
 
     /// <summary>Samples per band in <see cref="Waveform"/>.</summary>
     public int WaveformSampleCount { get; set; }
+
+    /// <summary>Stored per-beat timestamps (seconds) from <see cref="Data.Entities.AudioFeaturesEntity.BeatGridJson"/> when available.</summary>
+    public IReadOnlyList<double> BeatTimes { get; set; } = Array.Empty<double>();
+
+    /// <summary>True when bar phase (which beat is Beat 1) comes from a trusted source (user-verified or Rekordbox PQTZ grid).</summary>
+    public bool TrustBarPhase { get; set; }
 
     /// <summary>
     /// Detected first-drop timestamp reported by the analysis (the value shown as "Time till drop"),

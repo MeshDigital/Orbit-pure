@@ -443,6 +443,62 @@ public class CueGenerationServiceTests
         Assert.InRange(drop1.TimestampInSeconds, 65.0, 67.0);
     }
 
+    [Fact]
+    public void GenerateCues_DspPath_CompensatesEarlySubBassReturn_AtHouseTempo()
+    {
+        const double houseBpm = 128.0;
+        const double bar = 240.0 / houseBpm; // 1.875s
+        const double anchor = 0.5;
+        const double trueDrop = anchor + 32 * bar; // 60.5s
+        var service = CreateService();
+        var analysis = new AnalysisPipelineResult
+        {
+            Bpm = (float)houseBpm,
+            DurationSeconds = 240.0,
+            Genre = "House",
+            // The stored sub-bass return is 0.25s early (past the 0.234s half-beat mark at 128 BPM);
+            // loading it through the builder applies the compensation.
+            SubBassReturnTimestamps = BuiltReturns(new AudioFeaturesEntity
+            {
+                TrackDuration = 240.0,
+                SubBassReturnTimestampsJson = System.Text.Json.JsonSerializer.Serialize(new[] { trueDrop - 0.25 }),
+            }),
+            EnergyCurve = RampAt(240, riseAt: trueDrop, low: 0.45f, high: 0.95f),
+        };
+
+        var cues = service.GenerateCues("hash", analysis, anchor);
+        var drop1 = cues.First(c => c.Label == "[DROP 1]");
+
+        Assert.InRange(drop1.TimestampInSeconds, trueDrop - 0.01, trueDrop + 0.01);
+        var in16 = cues.First(c => c.Label == "[IN -16]");
+        Assert.InRange(in16.TimestampInSeconds, drop1.TimestampInSeconds - 16 * bar - 0.01, drop1.TimestampInSeconds - 16 * bar + 0.01);
+    }
+
+    private static IReadOnlyList<double> BuiltReturns(AudioFeaturesEntity f) =>
+        AnalysisPipelineResultBuilder.Build(f).SubBassReturnTimestamps;
+
+    [Fact]
+    public void Builder_CompensatesStoredSubBassReturns_ButNotTheDropTimeFallback()
+    {
+        var stored = BuiltReturns(new AudioFeaturesEntity
+        {
+            TrackDuration = 240.0,
+            SubBassReturnTimestampsJson = "[60.0, 239.9]",
+        });
+        Assert.Equal(60.25, stored[0], 6);
+        Assert.Equal(240.0, stored[1], 6); // clamped to the track end
+
+        // Older rows without stored returns fall back to the consensus drop time, which was never
+        // window-biased and must not be shifted.
+        var fallback = BuiltReturns(new AudioFeaturesEntity
+        {
+            TrackDuration = 240.0,
+            DropTimeSeconds = 60.0f,
+            DropConfidence = 0.9f,
+        });
+        Assert.Equal(60.0, Assert.Single(fallback), 6);
+    }
+
     /// <summary>A phrase drop is a musical boundary already; it must not be shifted onto an 8-bar
     /// grid whose bar phase is off. On this real track the downbeat guess sat three beats late, so
     /// the 8-bar snap used to move the correct 66.21s drop to 67.24s (and the single-bar snap to

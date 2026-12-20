@@ -52,7 +52,8 @@ public class CueForgeAnalysisResultBuilderTests
         var result = BuildWithStoredPhrases(features);
 
         Assert.Equal(new[] { 40.0, 90.0 }, result.SubBassDropoutTimestamps);
-        Assert.Equal(new[] { 100.0, 200.0 }, result.SubBassReturnTimestamps);
+        // Stored returns are one 250 ms detector window early; the builder compensates them once.
+        Assert.Equal(new[] { 100.25, 200.25 }, result.SubBassReturnTimestamps);
         Assert.Single(result.NoveltyDropSignatures);
         Assert.Equal(100.0, result.NoveltyDropSignatures[0].DropSeconds);
         Assert.DoesNotContain(9999.0, result.SubBassReturnTimestamps);

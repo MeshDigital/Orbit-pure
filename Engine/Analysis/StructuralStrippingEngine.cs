@@ -120,8 +120,11 @@ public sealed class StructuralStrippingEngine
 
                         if (onsetCoverage < MinOnsetCoverageForRealKick && returnConfirmed)
                         {
+                            // The kick re-enters somewhere inside window i; its centre is the unbiased estimate
+                            // (the window start was up to one window early).
+                            double returnTs = (i + 0.5) * windowSeconds;
                             starts.Add(candidateStartWindow * windowSeconds);
-                            returns.Add(ts);
+                            returns.Add(returnTs);
                         }
                     }
 

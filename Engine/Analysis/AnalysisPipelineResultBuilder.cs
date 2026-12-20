@@ -66,6 +66,14 @@ public static class AnalysisPipelineResultBuilder
             result.WaveformSampleCount = f.WaveformBlobSampleCount;
         }
 
+        var beatTimes = ParseJsonDoubleList(f.BeatGridJson);
+        if (beatTimes.Count > 0)
+            result.BeatTimes = beatTimes;
+
+        result.TrustBarPhase = f.GridVerified
+            || string.Equals(f.GridSource, Services.AudioAnalysis.GridWriteRules.SourceRekordbox, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(f.GridSource, Services.AudioAnalysis.GridWriteRules.SourceUser, StringComparison.OrdinalIgnoreCase);
+
         // Detected first-drop timestamp (the value behind the header's "Time till drop"). It is a
         // reported consensus of the analysis rather than a single DSP candidate, so the generator
         // may use it to corroborate a drop candidate — see CueGenerationService's candidate merge.
@@ -105,7 +113,13 @@ public static class AnalysisPipelineResultBuilder
         if (dropouts.Count > 0) result.SubBassDropoutTimestamps = dropouts;
         if (returns.Count > 0)
         {
-            result.SubBassReturnTimestamps = returns;
+            // The detector stores returns one 250 ms window early (kept as-is so persisted rows stay
+            // compatible); shift them once here so every consumer — DSP votes, phrase rescue, the
+            // Breakbeat strategy and the intent classifier — sees the same, corrected time. The
+            // DropTimeSeconds fallback below is a consensus value, not window-biased, so it is not shifted.
+            double comp = SubBassDropoutEngine.ReturnWindowCompensationSeconds;
+            double end = f.TrackDuration > 0 ? f.TrackDuration : double.MaxValue;
+            result.SubBassReturnTimestamps = returns.Select(t => Math.Min(end, t + comp)).ToList();
         }
         else if (f.DropTimeSeconds.HasValue && f.DropConfidence > 0.4f)
         {

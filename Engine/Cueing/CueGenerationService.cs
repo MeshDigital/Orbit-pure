@@ -222,7 +222,9 @@ public sealed class CueGenerationService
         double bpm = analysis.Bpm;
         if (duration <= 0 || bpm <= 0) return (new List<CuePointEntity>(), CueGenerationPath.None);
 
-        var waveformDrops = WaveformDropFinder.Find(analysis.Waveform, analysis.WaveformSampleCount, duration, bpm, downbeatAnchor);
+        var waveformDrops = WaveformDropFinder.Find(
+            analysis.Waveform, analysis.WaveformSampleCount, duration, bpm, downbeatAnchor,
+            analysis.BeatTimes, analysis.TrustBarPhase);
         bool dspSignalsAvailable = waveformDrops.Count >= 1 || analysis.SubBassReturnTimestamps.Count >= 1 || analysis.NoveltyDropSignatures.Count >= 1;
 
         (List<CuePointEntity> Cues, CueGenerationPath Path) Done(List<CuePointEntity> cues, CueGenerationPath path)
@@ -247,7 +249,7 @@ public sealed class CueGenerationService
             var forcedSegments = SanitizeSegments(analysis.PhraseSegments, bpm);
             return Done(GenerateCuesFromPhraseSegments(
                 trackHash, forcedSegments, duration, bpm, downbeatAnchor,
-                analysis.SubBassReturnTimestamps, analysis.Genre, profile.UseDspRescue, analysis.MusicStartSeconds, analysis.DropRuleGenre),
+                analysis.SubBassReturnTimestamps, analysis.Genre, profile.UseDspRescue, analysis.MusicStartSeconds, analysis.DropRuleGenre, analysis.BeatTimes),
                 CueGenerationPath.PhraseSegments);
         }
 
@@ -303,7 +305,7 @@ public sealed class CueGenerationService
             {
                 return Done(GenerateCuesFromPhraseSegments(
                     trackHash, sanitized, duration, bpm, downbeatAnchor, analysis.SubBassReturnTimestamps, analysis.Genre,
-                    musicStartSeconds: analysis.MusicStartSeconds, dropRuleGenre: analysis.DropRuleGenre),
+                    musicStartSeconds: analysis.MusicStartSeconds, dropRuleGenre: analysis.DropRuleGenre, beatTimes: analysis.BeatTimes),
                     CueGenerationPath.PhraseSegments);
             }
 
@@ -334,7 +336,8 @@ public sealed class CueGenerationService
         string? genre = null,
         bool useDspRescue = true,
         double? musicStartSeconds = null,
-        string? dropRuleGenre = null)
+        string? dropRuleGenre = null,
+        IReadOnlyList<double>? beatTimes = null)
     {
         // Callers pass already-sanitized segments (GenerateCues runs SanitizeSegments once up
         // front to decide between this path and the DSP path) — re-sanitizing here would be
@@ -405,7 +408,7 @@ public sealed class CueGenerationService
         introTime = SLSKDONET.Services.AudioAnalysis.MusicStartIntroAnchor.Resolve(musicStartSeconds, introTime, bpm);
 
         double drop1Time = drops.Count > 0
-            ? SnapToBeat(drops[0].Start, bpm, downbeatAnchor)
+            ? SnapToBeat(drops[0].Start, bpm, downbeatAnchor, beatTimes)
             : duration * 0.35;
         float drop1Confidence = drops.Count > 0 ? 0.95f : 0.55f;
 
@@ -450,7 +453,7 @@ public sealed class CueGenerationService
                 .FirstOrDefault();
             if (earlierDsp > 0)
             {
-                drop1Time = SnapToBeat(earlierDsp, bpm, downbeatAnchor);
+                drop1Time = SnapToBeat(earlierDsp, bpm, downbeatAnchor, beatTimes);
                 drop1Confidence = 0.7f;
             }
         }
@@ -459,7 +462,7 @@ public sealed class CueGenerationService
         float drop2Confidence;
         if (drops.Count >= 2)
         {
-            drop2Time = SnapToBeat(drops[1].Start, bpm, downbeatAnchor);
+            drop2Time = SnapToBeat(drops[1].Start, bpm, downbeatAnchor, beatTimes);
             drop2Confidence = 0.95f;
         }
         else
@@ -680,10 +683,10 @@ public sealed class CueGenerationService
         // downbeat, and when that bar phase is wrong (a known failure mode of the strongest-beat
         // heuristic), an unbounded snap could drag a correctly detected drop over a bar away.
         double drop1Time = waveformDrops.Count > 0 ? drop1.Time // on a beat already
-            : drop1.Time > 0 ? SnapDropToGrid(drop1.Time, bpm, downbeatAnchor)
+            : drop1.Time > 0 ? RefineFallbackDrop(analysis, duration, bpm, downbeatAnchor, SnapDropToGrid(drop1.Time, bpm, downbeatAnchor, analysis.BeatTimes))
             : SnapToPhrase(duration * 0.32, bpm, downbeatAnchor);
         double drop2Time = waveformDrops.Count > 1 ? drop2.Time
-            : drop2.Time > 0 ? SnapDropToGrid(drop2.Time, bpm, downbeatAnchor)
+            : drop2.Time > 0 ? RefineFallbackDrop(analysis, duration, bpm, downbeatAnchor, SnapDropToGrid(drop2.Time, bpm, downbeatAnchor, analysis.BeatTimes))
             : SnapToPhrase(drop1Time + bar * 32, bpm, downbeatAnchor);
 
         // ── 3. Intro — first downbeat, adjusted for long DJ intros ────────
@@ -1246,28 +1249,54 @@ public sealed class CueGenerationService
         return anchor + Math.Round(offset / bar) * bar;
     }
 
+    private static double RefineFallbackDrop(
+        AnalysisPipelineResult analysis, double duration, double bpm, double downbeatAnchor, double snapped) =>
+        analysis.Waveform is { Length: > 0 } && analysis.WaveformSampleCount > 0
+            ? WaveformDropFinder.RefineDropTime(
+                analysis.Waveform, analysis.WaveformSampleCount, duration, bpm, downbeatAnchor,
+                snapped, analysis.BeatTimes, analysis.TrustBarPhase)
+            : snapped;
+
     /// <summary>Nearest beat of the analysed grid. Beat phase is far more robust than bar phase
     /// (which relies on the strongest-beat downbeat guess), so a detected drop is cleaned up at beat
     /// resolution and the build-in cues are laid out by exact bar arithmetic from there.</summary>
-    private static double SnapToBeat(double t, double bpm, double anchor)
+    private static double SnapToBeat(double t, double bpm, double anchor, IReadOnlyList<double>? beatTimes = null)
     {
         double beat = 60.0 / bpm;
+        if (beatTimes is { Count: >= 16 } && beatTimes[^1] > beatTimes[0])
+        {
+            int anchorIdx = NearestBeatIndex(beatTimes, anchor);
+            if (Math.Abs(beatTimes[anchorIdx] - anchor) <= beat * 0.5)
+                return Math.Max(0, beatTimes[NearestBeatIndex(beatTimes, t)]);
+        }
         return Math.Max(0, anchor + Math.Round((t - anchor) / beat) * beat);
     }
 
+    private static int NearestBeatIndex(IReadOnlyList<double> beats, double t)
+    {
+        int lo = 0, hi = beats.Count - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (beats[mid] < t) lo = mid + 1; else hi = mid;
+        }
+        if (lo > 0 && Math.Abs(beats[lo - 1] - t) <= Math.Abs(beats[lo] - t))
+            return lo - 1;
+        return lo;
+    }
+
     /// <summary>
-    /// Snaps a DSP-detected drop onto the phrase grid, but only while that stays close to the
-    /// detected onset (≤ 0.75 bar); otherwise it falls back to the nearest beat. The phrase grid is
-    /// anchored on the detected downbeat, and a wrong bar phase would otherwise move a correct drop
-    /// by a full bar (verified: a 66.0s drop snapped to 67.2s on a track whose downbeat guess sat
-    /// three beats late).
+    /// Cleans up a DSP-detected drop at beat resolution. It uses the 8-bar phrase line only when
+    /// that line is already the nearest beat; otherwise it snaps to the nearest beat. A wider phrase
+    /// snap dragged correctly detected drops up to a full bar off when the detected bar phase was
+    /// wrong (66.0 s → 67.2 s, and 66.25 s → 67.25 s once sub-bass returns are compensated).
     /// </summary>
-    private static double SnapDropToGrid(double t, double bpm, double anchor)
+    private static double SnapDropToGrid(double t, double bpm, double anchor, IReadOnlyList<double>? beatTimes = null)
     {
         if (bpm <= 0) return t;
-        double bar = 240.0 / bpm;
+        double beat = 60.0 / bpm;
         double phrase = SnapToPhrase(t, bpm, anchor);
-        return Math.Abs(phrase - t) <= 0.75 * bar ? phrase : SnapToBeat(t, bpm, anchor);
+        return Math.Abs(phrase - t) <= 0.5 * beat ? phrase : SnapToBeat(t, bpm, anchor, beatTimes);
     }
 
     private readonly record struct DropCandidate(double Time, float Score, string Source);
