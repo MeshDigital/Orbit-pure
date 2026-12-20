@@ -113,15 +113,28 @@ namespace SLSKDONET.ViewModels
                     // thread for CPU and causing exactly the "performance drops while playing and
                     // analysing" symptom. Now follows playback state directly.
                     _analysisQueueService?.SetStealthMode(value);
+                    RefreshTransportCanExecute();
                 }
             }
         }
 
         private float _position; // 0.0 to 1.0
+        private bool _canRestartCurrentTrack;
         public float Position
         {
             get => _position;
-            set => SetProperty(ref _position, value);
+            set
+            {
+                if (SetProperty(ref _position, value))
+                {
+                    bool canRestart = value > 0.05f;
+                    if (canRestart != _canRestartCurrentTrack)
+                    {
+                        _canRestartCurrentTrack = canRestart;
+                        (PreviousTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    }
+                }
+            }
         }
 
         private string _currentTimeStr = "0:00";
@@ -185,23 +198,60 @@ namespace SLSKDONET.ViewModels
         /// <summary>Returns true when the queue has no tracks.</summary>
         public bool IsQueueEmpty => !Queue.Any();
 
+        /// <summary>Builds the upcoming track list in actual playback order (Smart order path when active, linear queue otherwise).</summary>
+        private List<PlaylistTrackViewModel> BuildOrderedUpNext()
+        {
+            if (IsFlowMode && FlowModeState.HasPath)
+            {
+                var ordered = new List<PlaylistTrackViewModel>(Queue.Count);
+                var included = new HashSet<PlaylistTrackViewModel>();
+                if (CurrentQueueIndex >= 0 && CurrentQueueIndex < Queue.Count)
+                    included.Add(Queue[CurrentQueueIndex]);
+
+                foreach (var step in FlowModeState.FlowPath)
+                {
+                    if (string.IsNullOrWhiteSpace(step.Hash)) continue;
+                    var match = Queue.FirstOrDefault(t =>
+                        string.Equals(t.GlobalId, step.Hash, StringComparison.OrdinalIgnoreCase) &&
+                        !included.Contains(t));
+                    if (match != null)
+                    {
+                        included.Add(match);
+                        ordered.Add(match);
+                    }
+                }
+
+                for (int i = 0; i < Queue.Count; i++)
+                {
+                    if (included.Add(Queue[i]))
+                        ordered.Add(Queue[i]);
+                }
+
+                return ordered;
+            }
+
+            return Queue.Skip(Math.Max(0, CurrentQueueIndex + 1)).ToList();
+        }
+
         /// <summary>The next couple of tracks after the one currently playing — a glanceable
         /// "up next" strip that doesn't require opening the full queue panel.</summary>
         public List<PlaylistTrackViewModel> UpNextPreview =>
-            Queue.Skip(CurrentQueueIndex + 1).Take(2).ToList();
+            BuildOrderedUpNext().Take(2).ToList();
 
-        public bool HasUpNext => CurrentQueueIndex + 1 < Queue.Count;
+        public bool HasUpNext => IsFlowMode
+            ? BuildOrderedUpNext().Count > 0
+            : CurrentQueueIndex + 1 < Queue.Count;
 
         /// <summary>Everything after the playing track, in play order (fullscreen player's Up Next).</summary>
         public List<PlaylistTrackViewModel> UpNextQueue =>
-            Queue.Skip(Math.Max(0, CurrentQueueIndex + 1)).ToList();
+            BuildOrderedUpNext();
 
         /// <summary>"12 up next · 58 min" — or empty when nothing is queued after the current track.</summary>
         public string UpNextSummary
         {
             get
             {
-                var upcoming = Queue.Skip(Math.Max(0, CurrentQueueIndex + 1)).ToList();
+                var upcoming = BuildOrderedUpNext();
                 if (upcoming.Count == 0) return string.Empty;
                 var ms = upcoming.Sum(t => (long)(t.Model?.CanonicalDuration ?? 0));
                 var minutes = (int)Math.Round(ms / 60000.0);
@@ -268,7 +318,30 @@ namespace SLSKDONET.ViewModels
         public bool IsCrossfading
         {
             get => _isCrossfading;
-            set => SetProperty(ref _isCrossfading, value);
+            set
+            {
+                if (SetProperty(ref _isCrossfading, value))
+                {
+                    OnPropertyChanged(nameof(ShowUpcomingTransitionLabel));
+                    RefreshTransportCanExecute();
+                }
+            }
+        }
+
+        private void ClearActiveCrossfadeUiState()
+        {
+            IsCrossfading = false;
+            CrossfadeProgressPercent = 0;
+            ActiveCrossfadePresetName = null;
+        }
+
+        private void RefreshTransportCanExecute()
+        {
+            (NextTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (PreviousTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (ClearQueueCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+            (MixNowCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(CanMixNow));
         }
 
         private double _crossfadeProgressPercent;
@@ -297,8 +370,31 @@ namespace SLSKDONET.ViewModels
         public string? UpcomingTransitionPresetName
         {
             get => _upcomingTransitionPresetName;
-            set => SetProperty(ref _upcomingTransitionPresetName, value);
+            set
+            {
+                if (SetProperty(ref _upcomingTransitionPresetName, value))
+                {
+                    OnPropertyChanged(nameof(ShowUpcomingTransitionLabel));
+                    OnPropertyChanged(nameof(UpcomingMixSummary));
+                }
+            }
         }
+
+        /// <summary>True when Mix is active, not currently crossfading, and an upcoming preset name is resolved.</summary>
+        public bool ShowUpcomingTransitionLabel =>
+            IsMixSessionActive && !IsCrossfading && !string.IsNullOrWhiteSpace(UpcomingTransitionPresetName);
+
+        /// <summary>Summary of what the Mix engine will do for the next transition (for Smart order / Now Playing).</summary>
+        public string UpcomingMixSummary =>
+            !IsMixSessionActive
+                ? "Off (gapless)"
+                : !string.IsNullOrWhiteSpace(UpcomingTransitionPresetName)
+                    ? UpcomingTransitionPresetName
+                    : "Auto";
+
+        /// <summary>True when a manual "Mix now" transition can start immediately into the preloaded next track.</summary>
+        public bool CanMixNow =>
+            IsMixSessionActive && IsPlaying && !IsCrossfading && _preloadedQueueIndex.HasValue;
 
         private bool _isMixPanelExpanded;
         /// <summary>Whether the inline Mix editor (dual waveform, preset picker, trigger
@@ -321,6 +417,7 @@ namespace SLSKDONET.ViewModels
                     OnPropertyChanged(nameof(UpNextPreview));
                     OnPropertyChanged(nameof(HasUpNext));
                     ScheduleUpdateQueueStates();
+                    RefreshTransportCanExecute();
                 }
             }
         }
@@ -339,6 +436,7 @@ namespace SLSKDONET.ViewModels
                     ResetAndLoadBeatGrid(value);
                     Lyrics?.SetTrack(value?.Model);
                     OnTrackChangedForAutoVisual();
+                    RefreshTransportCanExecute();
                 }
             }
         }
@@ -392,14 +490,28 @@ namespace SLSKDONET.ViewModels
         public bool IsShuffling
         {
             get => _isShuffling;
-            set { if (SetProperty(ref _isShuffling, value)) SchedulePreloadNext(); }
+            set
+            {
+                if (SetProperty(ref _isShuffling, value))
+                {
+                    SchedulePreloadNext();
+                    RefreshTransportCanExecute();
+                }
+            }
         }
 
         private RepeatMode _repeatMode = RepeatMode.Off;
         public RepeatMode RepeatMode
         {
             get => _repeatMode;
-            set { if (SetProperty(ref _repeatMode, value)) SchedulePreloadNext(); }
+            set
+            {
+                if (SetProperty(ref _repeatMode, value))
+                {
+                    SchedulePreloadNext();
+                    RefreshTransportCanExecute();
+                }
+            }
         }
 
         private bool? _sessionMixModeOverride;
@@ -420,6 +532,10 @@ namespace SLSKDONET.ViewModels
             _playerService.CrossfadeEnabled = mixModeEnabled;
             OnPropertyChanged(nameof(IsMixSessionActive));
             OnPropertyChanged(nameof(IsCrossfadeEnabled));
+            OnPropertyChanged(nameof(ShowUpcomingTransitionLabel));
+            OnPropertyChanged(nameof(UpcomingMixSummary));
+            SyncPreloadedTransitionForMixMode();
+            RefreshTransportCanExecute();
         }
 
         /// <summary>Gapless/crossfade: when enabled, the preloaded next track overlaps and
@@ -433,11 +549,19 @@ namespace SLSKDONET.ViewModels
                 if (_playerService.CrossfadeEnabled == value)
                 {
                     OnPropertyChanged(nameof(IsMixSessionActive));
+                    OnPropertyChanged(nameof(ShowUpcomingTransitionLabel));
+                    OnPropertyChanged(nameof(UpcomingMixSummary));
+                    SyncPreloadedTransitionForMixMode();
+                    RefreshTransportCanExecute();
                     return;
                 }
                 _playerService.CrossfadeEnabled = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsMixSessionActive));
+                OnPropertyChanged(nameof(ShowUpcomingTransitionLabel));
+                OnPropertyChanged(nameof(UpcomingMixSummary));
+                SyncPreloadedTransitionForMixMode();
+                RefreshTransportCanExecute();
                 PersistPlaybackSettings(c => c.PlaybackCrossfadeEnabled = value);
             }
         }
@@ -579,6 +703,7 @@ namespace SLSKDONET.ViewModels
                 _flowModeService?.SetPreset(value.Preset);
                 OnPropertyChanged(nameof(SelectedFlowPresetDescription));
                 PlanFlowPath();
+                SchedulePreloadNext();
             }
         }
 
@@ -600,6 +725,7 @@ namespace SLSKDONET.ViewModels
                 _flowModeService?.SetEnergyNudge(nudge);
                 OnPropertyChanged();
                 PlanFlowPath();
+                SchedulePreloadNext();
             }
         }
 
@@ -691,7 +817,11 @@ namespace SLSKDONET.ViewModels
             OnPropertyChanged(nameof(SelectedFlowPreset));
             OnPropertyChanged(nameof(SelectedFlowPresetDescription));
             OnPropertyChanged(nameof(FlowEnergyNudgePercent));
-            (NextTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(UpNextPreview));
+            OnPropertyChanged(nameof(UpNextQueue));
+            OnPropertyChanged(nameof(UpNextSummary));
+            OnPropertyChanged(nameof(HasUpNext));
+            RefreshTransportCanExecute();
         }
 
         private bool _isMetadataDrivenVisuals;
@@ -861,6 +991,7 @@ namespace SLSKDONET.ViewModels
         public ICommand ToggleShuffleCommand { get; }
         public ICommand ToggleRepeatCommand { get; }
         public ICommand ToggleCrossfadeCommand { get; }
+        public ICommand MixNowCommand { get; }
         public ICommand ToggleQueueCommand { get; }
         public ICommand ToggleLikeCommand { get; } // Phase 9.3
         public ICommand ToggleMuteCommand { get; }
@@ -1092,6 +1223,10 @@ namespace SLSKDONET.ViewModels
             _configManager = configManager;
             _transitionRepository = transitionRepository;
             MixTransitionVm = mixTransitionViewModel;
+            if (MixTransitionVm != null)
+            {
+                MixTransitionVm.SavedStateChanged += OnMixTransitionSavedStateChanged;
+            }
             _transitionPlanService = transitionPlanService;
             _transitionResolver = transitionResolver;
             _dialogService = dialogService;
@@ -1450,6 +1585,7 @@ namespace SLSKDONET.ViewModels
             ToggleShuffleCommand = new RelayCommand(ToggleShuffle);
             ToggleRepeatCommand = new RelayCommand(ToggleRepeat);
             ToggleCrossfadeCommand = new RelayCommand(() => IsCrossfadeEnabled = !IsCrossfadeEnabled);
+            MixNowCommand = new RelayCommand(ExecuteMixNow, () => CanMixNow);
             UseAutoForPairCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(UseAutoForPairAsync);
             UseAutoForCurrentPairCommand = new AsyncRelayCommand(() => UseAutoForPairAsync(CurrentTrack));
             ToggleQueueCommand = new RelayCommand(ToggleQueue);
@@ -1508,11 +1644,13 @@ namespace SLSKDONET.ViewModels
                         PlanFlowPath();
                     }
 
+                    SchedulePreloadNext();
                     return;
                 }
 
                 IsFlowMode = !IsFlowMode;
                 if (IsFlowMode) PlanFlowPath();
+                SchedulePreloadNext();
             });
             ToggleMetadataDrivenVisualsCommand = new RelayCommand(() =>
             {
@@ -1587,6 +1725,7 @@ namespace SLSKDONET.ViewModels
              OnPropertyChanged(nameof(UpNextPreview));
              OnPropertyChanged(nameof(HasUpNext));
              ScheduleUpdateQueueStates();
+             RefreshTransportCanExecute();
         }
 
         private void DebounceSaveQueue()
@@ -1609,6 +1748,10 @@ namespace SLSKDONET.ViewModels
                 _errorDismissCts?.Dispose();
                 _disposables.Dispose();
                 Queue.CollectionChanged -= OnQueueCollectionChanged;
+                if (MixTransitionVm != null)
+                {
+                    MixTransitionVm.SavedStateChanged -= OnMixTransitionSavedStateChanged;
+                }
                 
                 // Dispose items in queue if they are IDisposable
                 foreach (var item in Queue)

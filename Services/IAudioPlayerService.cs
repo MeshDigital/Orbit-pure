@@ -97,6 +97,10 @@ namespace SLSKDONET.Services
         /// <summary>Discards any preloaded next track.</summary>
         void CancelPreload();
 
+        /// <summary>Starts a smooth transition immediately into the already-preloaded next track
+        /// (no-op returning false if nothing is preloaded or a transition is already active).</summary>
+        bool TriggerMixNow(double? durationSeconds = null) => false;
+
         void Pause();
         void Stop();
 

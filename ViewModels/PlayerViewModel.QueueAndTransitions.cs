@@ -92,6 +92,28 @@ namespace SLSKDONET.ViewModels
                 new SLSKDONET.Events.OpenMixTransitionEvent(playlistId, CurrentTrack.Id, next.Id));
         }
 
+        private void ExecuteMixNow()
+        {
+            if (_playerService == null || !CanMixNow) return;
+            if (_playerService.TriggerMixNow())
+            {
+                RefreshTransportCanExecute();
+            }
+        }
+
+        private void OnMixTransitionSavedStateChanged(object? sender, EventArgs e)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                ScheduleUpdateQueueTransitionBadges();
+                if (CurrentTrack != null && _preloadedQueueIndex != null &&
+                    (MixTransitionVm?.OutgoingTrack?.Id == CurrentTrack.Id || MixTransitionVm?.OutgoingTrack == null))
+                {
+                    SchedulePreloadNext();
+                }
+            });
+        }
+
         private void LoadCurrentPairIntoMixPanel()
         {
             if (MixTransitionVm == null) return;
@@ -465,6 +487,11 @@ namespace SLSKDONET.ViewModels
             // preload — a plan that lands after SchedulePreloadNext would pick the wrong deck.
             RememberFlowHistory(track);
             PlanFlowPath();
+            if (MixTransitionVm != null && !MixTransitionVm.IsDirty && (IsMixPanelExpanded || IsMixSessionActive))
+            {
+                LoadCurrentPairIntoMixPanel();
+            }
+            RefreshTransportCanExecute();
 
             // Phase 9.2 & 9.3: Set album artwork and like status
             Dispatcher.UIThread.Post(async () =>
@@ -489,6 +516,8 @@ namespace SLSKDONET.ViewModels
         /// </summary>
         private void SchedulePreloadNext()
         {
+            if (_playerService == null) return;
+
             // Cleared up front so stale info from whatever pair was previously "up next" doesn't
             // linger on screen while the new pair's saved-transition lookup is still in flight.
             UpcomingTransitionPresetName = null;
@@ -501,6 +530,7 @@ namespace SLSKDONET.ViewModels
                 {
                     _playerService.PreloadNext(path, Queue[idx].Model?.Loudness);
                     _preloadedQueueIndex = idx;
+                    RefreshTransportCanExecute();
 
                     // Resolve any saved Mix transition for (current, next) so the crossfade the
                     // engine performs when it reaches this pair reflects what was chosen in the
@@ -513,6 +543,7 @@ namespace SLSKDONET.ViewModels
 
             _playerService.CancelPreload();
             _preloadedQueueIndex = null;
+            RefreshTransportCanExecute();
         }
 
         private readonly SLSKDONET.Services.Transitions.TransitionPlanService? _transitionPlanService;
@@ -593,9 +624,36 @@ namespace SLSKDONET.ViewModels
                 UpcomingTransitionPresetName = decision.PresetName;
             }
 
-            Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
-                preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
-                decision.PresetName, decision.OutgoingBpm));
+            if (IsMixSessionActive)
+            {
+                Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
+                    preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
+                    decision.PresetName, decision.OutgoingBpm));
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
+                    preloadedPath, null, null, null, null, null, null));
+            }
+        }
+
+        private void SyncPreloadedTransitionForMixMode()
+        {
+            if (_playerService == null || _preloadedQueueIndex is not int idx || idx < 0 || idx >= Queue.Count)
+                return;
+
+            var path = Queue[idx].Model?.ResolvedFilePath;
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            if (IsMixSessionActive)
+            {
+                _ = AttachSavedTransitionAsync(path, CurrentTrack, Queue[idx]);
+            }
+            else
+            {
+                _playerService.SetPendingTransitionForNext(path, null, null, null, null, null, null);
+            }
         }
 
         private static SLSKDONET.Services.Transitions.PlaybackPairTrack ToPairTrack(PlaylistTrackViewModel track) => new(
@@ -893,6 +951,7 @@ namespace SLSKDONET.ViewModels
             // Flow can pick a track that sits before the current one in the queue, so the plain
             // "is there a row after this one" test does not describe it.
             if (IsFlowMode && PeekFlowNextIndex() is not null) return true;
+            if (IsShuffling && Queue.Count > 1) return true;
             if (RepeatMode != RepeatMode.Off) return true;
             return CurrentQueueIndex < Queue.Count - 1;
         }
@@ -901,7 +960,8 @@ namespace SLSKDONET.ViewModels
         {
             if (!Queue.Any()) return false;
             if (RepeatMode == RepeatMode.All) return true;
-            return CurrentQueueIndex > 0;
+            if (CurrentQueueIndex > 0) return true;
+            return CurrentTrack != null && Position > 0.05f;
         }
         
         private void ToggleShuffle()

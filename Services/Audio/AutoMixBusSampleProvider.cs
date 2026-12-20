@@ -13,6 +13,8 @@ internal interface IThreeBandEq
     float LowGain { get; set; }
     float MidGain { get; set; }
     float HighGain { get; set; }
+    float LowCrossoverHz { get; set; }
+    float HighCrossoverHz { get; set; }
 }
 
 /// <summary>
@@ -23,6 +25,9 @@ internal sealed class MixBusDeck
     public required ISampleProvider Source { get; init; }
     public required VolumeSampleProvider Gain { get; init; }
     public IThreeBandEq? Eq { get; init; }
+    public TransitionFxSampleProvider? Fx { get; init; }
+    public Func<double>? GetSpeed { get; init; }
+    public Action<double>? SetSpeed { get; init; }
     public float LoudnessGain { get; set; } = 1f;
     /// <summary>Starting file offset in output frames (e.g., when preloaded at a mix-in cue &gt; 0 s).</summary>
     public long InitialFrameOffset { get; set; }
@@ -44,6 +49,10 @@ internal sealed class ScheduledMixTransition
     public TransitionRegion? Region { get; init; }
     public string? PresetName { get; init; }
     public double DurationSeconds { get; init; }
+    public float FilterStartHz { get; init; } = 20_000f;
+    public float FilterEndHz { get; init; } = 300f;
+    public bool FilterSweepRising { get; init; }
+    public double BeatDurationSeconds { get; init; } = 0.5;
 }
 
 /// <summary>
@@ -75,6 +84,20 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     private float _masterVolume = 1f;
     private volatile bool _isPaused;
     private float[] _mixScratch = new float[MaxBlockFrames * Channels];
+    private double _targetPlaybackSpeed = 1.0;
+    private long _speedRampTotalFrames;
+    private long _speedRampRemainingFrames;
+    private double _speedRampStartSpeed = 1.0;
+
+    /// <summary>Duration over which a tempo-matched incoming deck ramps back toward <see cref="TargetPlaybackSpeed"/> after a mix completes.</summary>
+    internal const double SpeedRampBackSeconds = 16.0;
+
+    /// <summary>User's target playback speed (matches <c>AudioPlayerService.Pitch</c>).</summary>
+    public double TargetPlaybackSpeed
+    {
+        get { lock (_gate) return _targetPlaybackSpeed; }
+        set { lock (_gate) _targetPlaybackSpeed = value > 0 ? value : 1.0; }
+    }
 
     /// <summary>Safety ceiling at the end of the live Auto-Mix bus (−1.0 dBFS).</summary>
     internal const float LimiterCeilingDb = -1.0f;
@@ -154,9 +177,11 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     {
         lock (_gate)
         {
+            _active?.Fx?.Reset();
             _active = deck;
             _scheduled = null;
             _transitionActive = false;
+            _speedRampRemainingFrames = 0;
             _activeRenderedFrames = Math.Max(0, initialRenderedFrames);
             if (_active == null)
             {
@@ -170,6 +195,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                     _active.Eq.Active = false;
                     _active.Eq.LowGain = _active.Eq.MidGain = _active.Eq.HighGain = 1f;
                 }
+                _active.Fx?.Reset();
             }
         }
     }
@@ -195,8 +221,10 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     {
         lock (_gate)
         {
+            _scheduled?.Incoming.Fx?.Reset();
             _scheduled = null;
             _transitionActive = false;
+            _speedRampRemainingFrames = 0;
             if (_active == null)
             {
                 _limiter.Reset();
@@ -205,6 +233,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
             {
                 _active.Gain.Volume = _masterVolume * _active.LoudnessGain;
                 if (_active.Eq != null) _active.Eq.Active = false;
+                _active.Fx?.Reset();
             }
         }
     }
@@ -259,10 +288,9 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                         // Exact StartFrame reached: activate transition now.
                         _transitionActive = true;
                         _transitionStartFrame = _activeRenderedFrames;
+                        _speedRampRemainingFrames = 0;
                         _scheduled.Incoming.PrepareBeforeStart?.Invoke();
-                        bool useEq = _scheduled.Region != null;
-                        if (_active.Eq != null) _active.Eq.Active = useEq;
-                        if (_scheduled.Incoming.Eq != null) _scheduled.Incoming.Eq.Active = useEq;
+                        ConfigureTransitionStagesLocked(_active, _scheduled);
                         startedEvent = _scheduled;
                     }
                 }
@@ -318,6 +346,8 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                 }
                 else
                 {
+                    AdvanceSpeedRampLocked(_active, blockFrames);
+
                     int samplesToRead = blockFrames * Channels;
                     int read = _active.Source.Read(buffer, writeOffset, samplesToRead);
                     if (read < samplesToRead)
@@ -348,6 +378,69 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         return samplesWritten;
     }
 
+    private void ConfigureTransitionStagesLocked(MixBusDeck outgoing, ScheduledMixTransition plan)
+    {
+        var region = plan.Region;
+        bool useEq = region != null;
+        if (outgoing.Eq != null)
+        {
+            if (region != null)
+            {
+                outgoing.Eq.LowCrossoverHz = Math.Clamp(region.EqConfig.LowCrossover, 40f, 1000f);
+                outgoing.Eq.HighCrossoverHz = Math.Clamp(region.EqConfig.HighCrossover, 1200f, 12000f);
+            }
+            outgoing.Eq.Active = useEq;
+        }
+        if (plan.Incoming.Eq != null)
+        {
+            if (region != null)
+            {
+                plan.Incoming.Eq.LowCrossoverHz = Math.Clamp(region.EqConfig.LowCrossover, 40f, 1000f);
+                plan.Incoming.Eq.HighCrossoverHz = Math.Clamp(region.EqConfig.HighCrossover, 1200f, 12000f);
+            }
+            plan.Incoming.Eq.Active = useEq;
+        }
+
+        outgoing.Fx?.Reset();
+        plan.Incoming.Fx?.Reset();
+
+        if (region == null) return;
+
+        if (region.Type == TransitionType.EchoOut && outgoing.Fx != null)
+        {
+            int delayFrames = Math.Max(1, (int)Math.Round(plan.BeatDurationSeconds * WaveFormat.SampleRate));
+            outgoing.Fx.ConfigureEchoOut(delayFrames, region.EchoDecayFactor);
+        }
+        else if (region.Type == TransitionType.FilterSweep)
+        {
+            if (plan.FilterSweepRising && plan.Incoming.Fx != null)
+            {
+                plan.Incoming.Fx.ConfigureFilterSweep(highPass: true, plan.FilterStartHz, plan.FilterEndHz);
+            }
+            else if (outgoing.Fx != null)
+            {
+                outgoing.Fx.ConfigureFilterSweep(highPass: false, plan.FilterStartHz, plan.FilterEndHz);
+            }
+        }
+    }
+
+    private void AdvanceSpeedRampLocked(MixBusDeck active, int blockFrames)
+    {
+        if (_speedRampRemainingFrames <= 0 || active.SetSpeed == null || _speedRampTotalFrames <= 0)
+            return;
+
+        _speedRampRemainingFrames = Math.Max(0, _speedRampRemainingFrames - blockFrames);
+        if (_speedRampRemainingFrames == 0)
+        {
+            active.SetSpeed(_targetPlaybackSpeed);
+            return;
+        }
+
+        double progress = 1.0 - (_speedRampRemainingFrames / (double)_speedRampTotalFrames);
+        double speed = _speedRampStartSpeed + ((_targetPlaybackSpeed - _speedRampStartSpeed) * progress);
+        active.SetSpeed(speed);
+    }
+
     private (MixBusDeck Outgoing, MixBusDeck Incoming) FinishTransitionLocked()
     {
         var outgoing = _active!;
@@ -355,12 +448,33 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         long incomingFramesRendered = Math.Max(0, _activeRenderedFrames - _transitionStartFrame);
 
         if (outgoing.Eq != null) outgoing.Eq.Active = false;
+        outgoing.Fx?.Reset();
         if (incoming.Eq != null)
         {
             incoming.Eq.Active = false;
             incoming.Eq.LowGain = incoming.Eq.MidGain = incoming.Eq.HighGain = 1f;
         }
+        incoming.Fx?.Reset();
         incoming.Gain.Volume = _masterVolume * incoming.LoudnessGain;
+
+        if (incoming.GetSpeed != null && incoming.SetSpeed != null)
+        {
+            double currentSpeed = incoming.GetSpeed();
+            if (Math.Abs(currentSpeed - _targetPlaybackSpeed) > 1e-4)
+            {
+                _speedRampStartSpeed = currentSpeed;
+                _speedRampTotalFrames = Math.Max(1L, (long)Math.Round(SpeedRampBackSeconds * WaveFormat.SampleRate));
+                _speedRampRemainingFrames = _speedRampTotalFrames;
+            }
+            else
+            {
+                _speedRampRemainingFrames = 0;
+            }
+        }
+        else
+        {
+            _speedRampRemainingFrames = 0;
+        }
 
         _active = incoming;
         _scheduled = null;
@@ -377,20 +491,43 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
             long samplePos = region.StartSample + (long)Math.Round(t * (region.EndSample - region.StartSample));
             var auto = _transitionEngine.CalculateAutomation(region, samplePos);
 
-            outgoing.Gain.Volume = _masterVolume * outgoing.LoudnessGain * auto.OutgoingGain;
-            incoming.Gain.Volume = _masterVolume * incoming.LoudnessGain * auto.IncomingGain;
+            bool hasRealEcho = region.Type == TransitionType.EchoOut && outgoing.Fx?.Mode == TransitionFxMode.EchoOut;
+            bool hasRealFilterOut = region.Type == TransitionType.FilterSweep && outgoing.Fx?.Mode == TransitionFxMode.FilterSweepLowPass;
+            bool hasRealFilterIn = region.Type == TransitionType.FilterSweep && incoming.Fx?.Mode == TransitionFxMode.FilterSweepHighPass;
 
-            if (outgoing.Eq != null)
+            if (hasRealEcho)
             {
-                outgoing.Eq.LowGain = auto.OutgoingLowGain;
-                outgoing.Eq.MidGain = auto.OutgoingMidGain;
-                outgoing.Eq.HighGain = auto.OutgoingHighGain;
+                // Real delay line provides the echo tail; fade dry+wet level smoothly instead of scalloping.
+                outgoing.Fx!.Progress = (float)t;
+                outgoing.Gain.Volume = _masterVolume * outgoing.LoudnessGain * (float)(1.0 - t);
+                incoming.Gain.Volume = _masterVolume * incoming.LoudnessGain * (float)t;
             }
-            if (incoming.Eq != null)
+            else if (hasRealFilterOut || hasRealFilterIn)
             {
-                incoming.Eq.LowGain = auto.IncomingLowGain;
-                incoming.Eq.MidGain = auto.IncomingMidGain;
-                incoming.Eq.HighGain = auto.IncomingHighGain;
+                if (hasRealFilterOut) outgoing.Fx!.Progress = (float)t;
+                if (hasRealFilterIn) incoming.Fx!.Progress = (float)t;
+                outgoing.Gain.Volume = _masterVolume * outgoing.LoudnessGain * (float)(1.0 - t);
+                incoming.Gain.Volume = _masterVolume * incoming.LoudnessGain * (float)t;
+                if (outgoing.Eq != null) outgoing.Eq.LowGain = outgoing.Eq.MidGain = outgoing.Eq.HighGain = 1f;
+                if (incoming.Eq != null) incoming.Eq.LowGain = incoming.Eq.MidGain = incoming.Eq.HighGain = 1f;
+            }
+            else
+            {
+                outgoing.Gain.Volume = _masterVolume * outgoing.LoudnessGain * auto.OutgoingGain;
+                incoming.Gain.Volume = _masterVolume * incoming.LoudnessGain * auto.IncomingGain;
+
+                if (outgoing.Eq != null)
+                {
+                    outgoing.Eq.LowGain = auto.OutgoingLowGain;
+                    outgoing.Eq.MidGain = auto.OutgoingMidGain;
+                    outgoing.Eq.HighGain = auto.OutgoingHighGain;
+                }
+                if (incoming.Eq != null)
+                {
+                    incoming.Eq.LowGain = auto.IncomingLowGain;
+                    incoming.Eq.MidGain = auto.IncomingMidGain;
+                    incoming.Eq.HighGain = auto.IncomingHighGain;
+                }
             }
         }
         else

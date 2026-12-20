@@ -284,6 +284,7 @@ namespace SLSKDONET.ViewModels
         private void Stop()
         {
             _playerService.Stop();
+            ClearActiveCrossfadeUiState();
             IsPlaying = false;
             Position = 0;
             CurrentTimeStr = "0:00";
@@ -493,6 +494,7 @@ namespace SLSKDONET.ViewModels
                 _currentFilePath = filePath;
                 TrackTitle = title;
                 TrackArtist = artist;
+                ClearActiveCrossfadeUiState();
 
                 if (autoPlay)
                 {

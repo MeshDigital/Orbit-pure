@@ -41,6 +41,9 @@
                            IsVisible="{Binding QueuePositionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ToggleButton Classes="chip" Content="Mix" IsChecked="{Binding IsMixSessionActive, Mode=OneWay}"
+                              Command="{Binding ToggleCrossfadeCommand}"
+                              ToolTip.Tip="Mix mode: beat-matched transitions between tracks"/>
                 <ToggleButton Classes="chip" Content="Smart order" IsChecked="{Binding IsFlowMode, Mode=OneWay}"
                               Command="{Binding ToggleFlowModeCommand}"
                               ToolTip.Tip="Picks the next track by key, tempo, energy and mood"/>
@@ -111,6 +114,11 @@
                                 Classes="ghost small"
                                 Content="Use Auto instead"
                                 ToolTip.Tip="Override this pair with Auto for this playlist only"/>
+                        <Button IsVisible="{Binding CanMixNow}"
+                                Command="{Binding MixNowCommand}"
+                                Classes="secondary small"
+                                Content="Mix now"
+                                ToolTip.Tip="Start a smooth transition into the next track right away"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -263,10 +271,10 @@
                     <!-- Off: what Smart order actually does, so the toggle is not a mystery switch -->
                     <StackPanel Spacing="8" IsVisible="{Binding !IsFlowMode}">
                         <TextBlock Classes="caption" TextWrapping="Wrap"
-                                   Text="Smart order picks what plays next from the queue by Camelot key, tempo (half and double time included), energy and mood. It hands each track over with a crossfade of its own length."/>
+                                   Text="Smart order picks what plays next from the queue by Camelot key, tempo (half and double time included), energy and mood. Turn on Mix for beat-matched transitions between picks."/>
                         <Button Classes="secondary small" Content="Turn on Smart order" HorizontalAlignment="Left"
                                 Command="{Binding ToggleFlowModeCommand}"
-                                ToolTip.Tip="Let Smart order choose and mix the next tracks"/>
+                                ToolTip.Tip="Let Smart order choose the next tracks"/>
                     </StackPanel>
 
                     <StackPanel Spacing="12" IsVisible="{Binding IsFlowMode}">
@@ -328,9 +336,9 @@
                             </StackPanel>
 
                             <Grid ColumnDefinitions="Auto,*">
-                                <TextBlock Classes="caption" Text="Crossfade"/>
+                                <TextBlock Classes="caption" Text="Mix transition"/>
                                 <TextBlock Grid.Column="1" Classes="caption mono muted" HorizontalAlignment="Right"
-                                           Text="{Binding FlowModeState.NextStep.CrossfadeText}"/>
+                                           Text="{Binding UpcomingMixSummary}"/>
                             </Grid>
                         </StackPanel>
 
