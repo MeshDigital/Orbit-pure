@@ -144,7 +144,7 @@ static class TransitionsSnapshots
             save(forgeWindow, Path.Combine(output, "transitions-7-cueforge-overlay.png"));
         }
         forgeWindow.Close();
-        var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Loop" /* Custom blend settings show for Loop or a saved preset */);
+        var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Custom");
         if (custom != null)
         {
             vm.MixTransitionVm.SelectedTechniqueOption = custom;

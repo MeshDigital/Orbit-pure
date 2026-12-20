@@ -372,32 +372,6 @@
                             </Grid>
                         </Border>
 
-                        <!-- Double Drop: loops a bar-aligned tail of the outgoing track once or twice, then
-                             crossfades into the incoming drop. Switches the effective type to DoubleDrop. -->
-                        <Border Classes="param-row">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="label" Text="Double drop (loop before drop)"
-                                           ToolTip.Tip="Loop a bar-aligned tail of the outgoing track once or twice, then crossfade into the incoming track's drop."/>
-                                <CheckBox Grid.Column="1" IsChecked="{Binding CustomLoopEnabled, Mode=TwoWay}" IsThreeState="False"/>
-                            </Grid>
-                        </Border>
-
-                        <Border Classes="param-row" IsVisible="{Binding CustomLoopEnabled}">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="label" Text="Loop length (bars)"/>
-                                <NumericUpDown Grid.Column="1" Classes="num" Value="{Binding CustomLoopBars, Mode=TwoWay}"
-                                               Minimum="8" Maximum="16" Increment="8" FormatString="0"/>
-                            </Grid>
-                        </Border>
-
-                        <Border Classes="param-row" IsVisible="{Binding CustomLoopEnabled}">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="label" Text="Loop repeats"
-                                           ToolTip.Tip="How many extra times the loop plays before dropping into the incoming track (1 or 2)."/>
-                                <NumericUpDown Grid.Column="1" Classes="num" Value="{Binding CustomLoopRepeats, Mode=TwoWay}"
-                                               Minimum="1" Maximum="2" Increment="1" FormatString="0"/>
-                            </Grid>
-                        </Border>
                     </StackPanel>
                 </Expander>
 

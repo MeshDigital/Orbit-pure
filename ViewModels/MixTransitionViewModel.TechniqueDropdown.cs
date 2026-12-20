@@ -9,7 +9,7 @@ namespace SLSKDONET.ViewModels;
 /// <summary>
 /// One entry in the unified Technique dropdown (Epic #517 / #531): Auto, the transitions timed from
 /// the tracks' cues (Drop Handover, Drop Sync, Rolling, Relaxed, 1-Bar Drop Swap), the fixed-length
-/// techniques (Cut, Crossfade, Echo-out, Filter sweep, EQ swap, Loop, Custom), plus any legacy user
+/// techniques (Cut, Crossfade, Echo-out, Filter sweep, EQ swap, Custom), plus any legacy user
 /// templates from <c>TransitionTemplates</c> under a divider when non-empty.
 /// </summary>
 public sealed record TechniqueOption(
@@ -118,9 +118,8 @@ public partial class MixTransitionViewModel
             new("EchoOut", "Echo-out"),
             new("FilterSweep", "Filter sweep"),
             new("EqSwap", "EQ swap"),
-            new("Loop", "Loop"),
-            // The echo / filter / EQ-swap settings were only reachable through Loop or a saved
-            // template, and a saved Custom transition showed as "Auto" (2026-11-28 test-drive).
+            // The echo / filter / EQ-swap settings are also needed for an existing saved Custom
+            // transition; that used to show as "Auto" (2026-11-28 test-drive).
             new("Custom", "Custom…"),
         });
 
