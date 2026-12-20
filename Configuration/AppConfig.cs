@@ -130,6 +130,9 @@ public class AppConfig
     public string AudioOutputMode { get; set; } = "WasapiShared";
     /// <summary>Friendly device/driver name for the selected output mode; null = system default output device.</summary>
     public string? AudioOutputDeviceName { get; set; }
+    /// <summary>Playback delay per output device, as <c>device=ms|device=ms</c> (Bluetooth headphones
+    /// play late; the playhead is shown that much later). See <see cref="Services.Audio.OutputDelaySettings"/>.</summary>
+    public string OutputDelays { get; set; } = string.Empty;
     /// <summary>Normalizes playback loudness using each track's already-analyzed integrated loudness (LUFS), the same technique as ReplayGain — off by default since it changes perceived volume relative to unnormalized playback.</summary>
     public bool LoudnessNormalizationEnabled { get; set; } = false;
     /// <summary>Target integrated loudness in LUFS that normalization aims for. -14 LUFS matches Spotify/YouTube's streaming target.</summary>

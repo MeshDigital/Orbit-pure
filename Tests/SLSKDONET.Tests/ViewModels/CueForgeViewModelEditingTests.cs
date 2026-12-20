@@ -76,6 +76,8 @@ public class CueForgeViewModelEditingTests
         public string Artist { get; set; } = "";
         public double PositionFraction { get; set; }
         public double LengthSeconds { get; set; }
+        public double OutputDelaySeconds { get; set; }
+        public double DecoderPositionSeconds { get; set; }
         public readonly List<string> Loads = new();
         public readonly List<double> Seeks = new();
         public readonly Subject<CueForgeTrackRef?> TrackChanges = new();
@@ -521,6 +523,30 @@ public class CueForgeViewModelEditingTests
 
         await vm.Session.UndoCommand.Execute();
         Assert.Equal(20.0, Assert.Single(vm.Session.Cues).Timestamp, 6);
+    }
+
+    [Theory]
+    [InlineData(0.0, 11.9, 11.9, false)]   // wired: the shown position is the decoder's
+    [InlineData(0.0, 12.0, 12.0, true)]
+    [InlineData(0.25, 11.75, 12.0, true)]  // Bluetooth: shown trails, the decoder is at the loop end
+    [InlineData(0.25, 11.5, 11.75, false)]
+    public async Task LoopAudition_JumpsBack_WhenTheAudioReachesTheLoopEnd(double outputDelay, double shown, double decoder, bool jumps)
+    {
+        var (vm, _, player) = await CreateLoaded();
+        await vm.SeekPlayheadCommand.Execute(4.0);
+        await vm.Session.SetQuickLoopCommand.Execute("4"); // loop 4 s – 12 s
+        vm.IsAuditioningLoop = true;
+        Assert.True(vm.IsAuditioningLoop);
+        player.Seeks.Clear();
+
+        player.OutputDelaySeconds = outputDelay;
+        player.DecoderPositionSeconds = decoder;
+        typeof(CueForgeViewModel).GetMethod("OnPlayerPosition", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(vm, new object[] { shown / 300.0, 300.0 });
+
+        if (jumps) Assert.Equal(4.0 / 300.0, Assert.Single(player.Seeks), 6);
+        else Assert.Empty(player.Seeks);
+        vm.Dispose();
     }
 
     [Fact]

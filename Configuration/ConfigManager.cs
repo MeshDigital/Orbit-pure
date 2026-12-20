@@ -205,6 +205,7 @@ public class ConfigManager
                 // WasapiExclusive is no longer offered (it locked the device and broke mixing) — heal it to Shared.
                 AudioOutputMode = config["Playback:AudioOutputMode"] is { Length: > 0 } outMode && outMode != "WasapiExclusive" ? outMode : "WasapiShared",
                 AudioOutputDeviceName = string.IsNullOrEmpty(config["Playback:AudioOutputDeviceName"]) ? null : config["Playback:AudioOutputDeviceName"],
+                OutputDelays = config["Playback:OutputDelays"] ?? string.Empty,
                 LoudnessNormalizationEnabled = bool.TryParse(config["Playback:LoudnessNormalizationEnabled"], out var lne) && lne,
                 LoudnessNormalizationTargetLufs = double.TryParse(config["Playback:LoudnessNormalizationTargetLufs"], out var lntl) ? lntl : -14.0,
 
@@ -467,6 +468,7 @@ public class ConfigManager
         iniContent.AppendLine($"VisualAutoChange = {config.VisualAutoChange}");
         iniContent.AppendLine($"AudioOutputMode = {config.AudioOutputMode}");
         iniContent.AppendLine($"AudioOutputDeviceName = {config.AudioOutputDeviceName}");
+        iniContent.AppendLine($"OutputDelays = {config.OutputDelays}");
         iniContent.AppendLine($"LoudnessNormalizationEnabled = {config.LoudnessNormalizationEnabled}");
         iniContent.AppendLine($"LoudnessNormalizationTargetLufs = {config.LoudnessNormalizationTargetLufs}");
 

@@ -156,6 +156,68 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
     }
 
     [Fact]
+    public void OutputDelay_ShownPlayheadTrailsTheDecoder_HoldsAfterStartAndSeek_AndCatchesUpOnPause()
+    {
+        var config = new AppConfig { OutputDelays = "Buds=200|Speakers=40" };
+        using var sut = NewService(stopRaisesEventSynchronously: true, config);
+        sut.OutputDeviceKeyOverride = () => "Buds";
+
+        sut.Play(NewWav(seconds: 4.0));
+        Assert.Equal(0.2, sut.OutputDelaySeconds, 6);
+        var source = _outputs[0].Source!;
+        var buf = new float[2048];
+        void PlayFor(double seconds)
+        {
+            int reads = (int)Math.Ceiling(seconds * 44100 * 2 / buf.Length);
+            for (int i = 0; i < reads; i++) source.Read(buf, 0, buf.Length);
+        }
+
+        // Just started: the first sound hasn't come out yet, so the playhead holds at the start.
+        PlayFor(0.1);
+        Assert.True(sut.Time > 50, $"decoder should have moved, was {sut.Time} ms");
+        Assert.Equal(0, sut.DisplayTimeMs);
+
+        // Running: the playhead trails the decoder by the delay.
+        PlayFor(0.5);
+        Assert.InRange(sut.DisplayTimeMs, sut.Time - 201, sut.Time - 199);
+
+        // Seek: holds at the target until that sound arrives, never jumps back before it.
+        sut.Position = 0.5f;
+        Assert.Equal(2000, sut.DisplayTimeMs, 1.0);
+        PlayFor(0.1);
+        Assert.Equal(2000, sut.DisplayTimeMs, 1.0);
+        PlayFor(0.3);
+        Assert.InRange(sut.DisplayTimeMs, sut.Time - 201, sut.Time - 199);
+
+        // Paused: playback resumes from the decoder position, so that is what's shown.
+        long? emitted = null;
+        sut.TimeChanged += (_, ms) => emitted = ms;
+        sut.Pause();
+        Assert.Equal(sut.Time, sut.DisplayTimeMs);
+        Assert.Equal(sut.Time, emitted);
+
+        // Another device: its own delay.
+        sut.OutputDeviceKeyOverride = () => "Speakers";
+        sut.RefreshOutputDelay();
+        Assert.Equal(0.04, sut.OutputDelaySeconds, 6);
+    }
+
+    [Fact]
+    public void OutputDelay_None_ShownPlayheadIsTheDecoder()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        sut.OutputDeviceKeyOverride = () => "Wired";
+        sut.Play(NewWav(seconds: 2.0));
+        var source = _outputs[0].Source!;
+        var buf = new float[2048];
+        for (int i = 0; i < 20; i++) source.Read(buf, 0, buf.Length);
+
+        Assert.Equal(0, sut.OutputDelaySeconds);
+        Assert.True(sut.Time > 0);
+        Assert.Equal(sut.Time, sut.DisplayTimeMs);
+    }
+
+    [Fact]
     public void SessionRunsAtDeviceNativeRate_DoesNotRestartDeviceAcrossDifferentTrackSampleRates()
     {
         using var sut = NewService(stopRaisesEventSynchronously: true);
@@ -286,9 +348,9 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         Assert.False(seekTask.IsFaulted, "SeekInBackground must catch and log errors instead of faulting the task");
     }
 
-    private AudioPlayerService NewService(bool stopRaisesEventSynchronously)
+    private AudioPlayerService NewService(bool stopRaisesEventSynchronously, AppConfig? config = null)
     {
-        var sut = new AudioPlayerService(new AppConfig());
+        var sut = new AudioPlayerService(config ?? new AppConfig());
         // Drive nothing by timer: these tests are about the explicit play/stop calls.
         Get<System.Timers.Timer>(sut, "_timer")!.Stop();
         sut.OutputFactory = source =>

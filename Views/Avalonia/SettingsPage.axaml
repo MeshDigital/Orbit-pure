@@ -1231,6 +1231,64 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Output delay Bluetooth latency headphones speaker sync lag metronome measure tap'}">
+                            <TextBlock Classes="section" Text="OUTPUT DELAY"/>
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Delay"/>
+                                            <TextBlock Classes="caption" Text="Bluetooth headphones and speakers play sound late, so the playhead runs ahead of what you hear. ORBIT shows the playhead this much later. Saved for this device only."/>
+                                            <TextBlock Classes="caption" Text="{Binding OutputDelay.DeviceName, StringFormat='Device: {0}'}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                            <NumericUpDown Value="{Binding OutputDelay.DelayMs, Mode=TwoWay}"
+                                                           Minimum="0" Maximum="1000" Increment="10" FormatString="0"
+                                                           AutomationProperties.Name="Output delay in milliseconds"/>
+                                            <TextBlock Classes="caption unit" Text="ms"/>
+                                            <Button Classes="secondary" Content="Measure"
+                                                    Command="{Binding OutputDelay.MeasureCommand}"
+                                                    ToolTip.Tip="Play test clicks and tap along to measure the delay"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding OutputDelay.IsPanelOpen}" Spacing="12" Margin="0,4,0,12">
+                                        <Border Classes="divider"/>
+                                        <StackPanel IsVisible="{Binding OutputDelay.IsMeasuring}" Spacing="8">
+                                            <TextBlock Classes="caption" Text="Clicks are playing. Click Tap (or press Space) on each click you hear. Keep a steady beat; the first two taps are warm-up."/>
+                                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                                <Button Classes="primary" ClickMode="Press" Width="240" Height="64"
+                                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                        Content="Tap"
+                                                        Command="{Binding OutputDelay.TapCommand}"
+                                                        AutomationProperties.Name="Tap on each click you hear"/>
+                                                <StackPanel VerticalAlignment="Center" Spacing="4">
+                                                    <TextBlock Classes="body mono" Text="{Binding OutputDelay.TapProgressText}"/>
+                                                    <ProgressBar Classes="meter" Width="160" Minimum="0" Maximum="1"
+                                                                 Value="{Binding OutputDelay.TapProgress}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Classes="body" IsVisible="{Binding OutputDelay.HasMeasurement}"
+                                                   Text="{Binding OutputDelay.ResultText}" TextWrapping="Wrap"/>
+                                        <TextBlock Classes="body" IsVisible="{Binding OutputDelay.HasError}"
+                                                   Foreground="{DynamicResource BrushError}"
+                                                   Text="{Binding OutputDelay.ErrorText}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Classes="primary" IsVisible="{Binding OutputDelay.HasMeasurement}"
+                                                    Content="{Binding OutputDelay.UseResultLabel}"
+                                                    Command="{Binding OutputDelay.UseResultCommand}"/>
+                                            <Button Classes="secondary" IsVisible="{Binding !OutputDelay.IsMeasuring}"
+                                                    Content="Measure again"
+                                                    Command="{Binding OutputDelay.MeasureCommand}"/>
+                                            <Button Classes="ghost" Content="Cancel"
+                                                    Command="{Binding OutputDelay.CancelCommand}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Waveform Appearance RGB tri-band neon classic palette gain energy curve vocal ghost phrase sections preview'}">
                             <TextBlock Classes="section" Text="WAVEFORM"/>
                             <Border Classes="card">

@@ -2540,8 +2540,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         CurrentPlayPosition = fraction * EffectiveLength(lengthSeconds);
         UpdateVocalWarning();
 
+        // The loop jump acts on the audio, so it goes by the decoder: on a delayed (Bluetooth)
+        // output the shown position trails it, and jumping by that would overshoot the loop end.
+        double loopClock = _transport.OutputDelaySeconds > 0 ? _transport.DecoderPositionSeconds : CurrentPlayPosition;
         if (IsAuditioningLoop && Session.ActiveLoop is { } loop && loop.LoopEndSeconds > loop.Timestamp &&
-            CurrentPlayPosition >= loop.LoopEndSeconds)
+            loopClock >= loop.LoopEndSeconds)
         {
             SeekPlayer(loop.Timestamp);
         }

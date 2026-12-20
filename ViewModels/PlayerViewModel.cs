@@ -366,6 +366,13 @@ namespace SLSKDONET.ViewModels
         /// <summary>True while a track is mixing in, so its waveform lane shows.</summary>
         public bool IsIncomingTrackVisible => IsCrossfading && IncomingTrack is not null;
 
+        /// <summary>Output delay (Bluetooth) the shown <see cref="Position"/> trails the decoder by, in seconds.</summary>
+        public double OutputDelaySeconds => _playerService.OutputDelaySeconds;
+
+        /// <summary>Where the decoder is (seconds): ahead of the shown <see cref="Position"/> by
+        /// <see cref="OutputDelaySeconds"/>. Use it to time actions on the audio, such as a loop jump.</summary>
+        public double DecoderPositionSeconds => _playerService.Time / 1000.0;
+
         /// <summary>"Mixing in: Artist – Title", for the incoming lane's label and tooltip.</summary>
         public string IncomingTrackCaption => IncomingTrack is { } t
             ? $"Mixing in: {t.Artist} – {t.Title}"

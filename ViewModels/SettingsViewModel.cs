@@ -311,6 +311,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
                  })
             OnPropertyChanged(name);
         RefreshAvailableAudioOutputDevices();
+        OutputDelay?.RefreshDevice();
     }
 
     public bool EnableLibrarySharing
@@ -607,13 +608,22 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public ICommand RefreshAudioDevicesCommand => new RelayCommand(RefreshAvailableAudioOutputDevices);
 
+    /// <summary>Settings → Playback → Output delay (Bluetooth playhead compensation).</summary>
+    public Settings.OutputDelayViewModel OutputDelay { get; private set; } = null!;
+
     /// <summary>Switches what is playing right now onto the newly chosen device (off the UI thread — stopping a WASAPI output blocks briefly).</summary>
-    private static void ApplyOutputDeviceNow()
+    private void ApplyOutputDeviceNow()
     {
-        if (Avalonia.Application.Current is not SLSKDONET.App app || app.Services == null) return;
-        if (app.Services.GetService(typeof(SLSKDONET.Services.IAudioPlayerService)) is SLSKDONET.Services.IAudioPlayerService player)
+        OutputDelay?.RefreshDevice();
+        if (ResolveAudioPlayer() is { } player)
             System.Threading.Tasks.Task.Run(player.ApplyOutputSettings);
     }
+
+    /// <summary>The app's player; null in unit tests (no running app).</summary>
+    private static SLSKDONET.Services.IAudioPlayerService? ResolveAudioPlayer() =>
+        Avalonia.Application.Current is SLSKDONET.App { Services: { } services }
+            ? services.GetService(typeof(SLSKDONET.Services.IAudioPlayerService)) as SLSKDONET.Services.IAudioPlayerService
+            : null;
 
     public void RefreshAvailableAudioOutputDevices()
     {
@@ -1793,6 +1803,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_isDisposed) return;
 
+        OutputDelay?.Dispose();
         _spotifyAuthService.AuthenticationChanged -= OnSpotifyAuthenticationChanged;
 
         _libraryFoldersSubscription?.Dispose();

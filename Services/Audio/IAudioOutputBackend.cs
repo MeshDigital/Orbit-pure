@@ -47,6 +47,11 @@ public interface IAudioOutputBackend
     /// without restarting the device between tracks. Defaults to 44100 Hz if unavailable.
     /// </summary>
     int GetPreferredSampleRate(AudioOutputMode mode, string? deviceName) => 44100;
+
+    /// <summary>The name of the device that <paramref name="deviceName"/> plays on in
+    /// <paramref name="mode"/> — for null (follow the system default), the default device's own
+    /// name. Per-device settings such as the Bluetooth output delay are stored under it.</summary>
+    string ResolveOutputDeviceName(AudioOutputMode mode, string? deviceName) => deviceName ?? "System default";
 }
 
 /// <summary>Windows implementation wrapping NAudio WASAPI / WaveOut / ASIO (#455).</summary>
@@ -118,6 +123,15 @@ public sealed class WindowsAudioOutputBackend : IAudioOutputBackend
             Serilog.Log.Debug(ex, "[AudioOutputBackend] Could not query preferred sample rate for {Mode}/{Device}; using 44100 Hz", mode, deviceName ?? "default");
             return 44100;
         }
+    }
+
+    public string ResolveOutputDeviceName(AudioOutputMode mode, string? deviceName)
+    {
+        if (mode == AudioOutputMode.Asio)
+            return deviceName ?? GetAsioDriverNames().FirstOrDefault() ?? "ASIO";
+        // WaveOut always plays on the default device (it has no device selection here).
+        if (mode != AudioOutputMode.WaveOut && deviceName != null) return deviceName;
+        return TryGetName(GetDefaultWasapiDevice()) ?? "System default";
     }
 
     private static string? TryGetName(MMDevice device)

@@ -40,6 +40,15 @@ namespace SLSKDONET.Services
         /// <summary>Moves playback onto the output device currently selected in Settings, without stopping.</summary>
         void ApplyOutputSettings();
 
+        /// <summary>Playback delay of the output in use (Bluetooth), in seconds. <see cref="TimeChanged"/>,
+        /// <see cref="PositionChanged"/> and <see cref="IncomingPosition"/> already trail the decoder by
+        /// it, so they show what is heard; <see cref="Time"/> and <see cref="Position"/> stay the
+        /// decoder's (where playback continues from).</summary>
+        double OutputDelaySeconds => 0;
+
+        /// <summary>Re-reads the delay saved for the configured output device.</summary>
+        void RefreshOutputDelay() { }
+
         /// <summary>Enables/disables the Cue Forge metronome click, scheduled from the beat grid (issue #222).</summary>
         void SetMetronome(System.Collections.Generic.IReadOnlyList<double>? beatTimes, double downbeatSeconds, bool enabled);
 
