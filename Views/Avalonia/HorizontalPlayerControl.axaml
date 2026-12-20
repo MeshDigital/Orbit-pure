@@ -95,7 +95,7 @@
                     </StackPanel>
                     <TextBlock Classes="caption"
                                Text="{Binding UpcomingTransitionPresetName, StringFormat='Next via {0}'}"
-                               IsVisible="{Binding UpcomingTransitionPresetName, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                               IsVisible="{Binding ShowUpcomingTransitionLabel}"/>
                 </StackPanel>
             </StackPanel>
         </Grid>
@@ -157,6 +157,11 @@
                     Command="{Binding ToggleRepeatCommand}"
                     ToolTip.Tip="{Binding RepeatMode, StringFormat='Repeat: {0}'}">
                 <PathIcon Data="{StaticResource icon_repeat}"/>
+            </Button>
+            <Button Classes="icon" Classes.active="{Binding IsMixSessionActive}"
+                    Command="{Binding ToggleCrossfadeCommand}"
+                    ToolTip.Tip="Mix mode: beat-matched transitions between tracks">
+                <PathIcon Data="{StaticResource icon_mix}"/>
             </Button>
             <Button Classes="icon" Classes.active="{Binding IsCurrentTrackLiked}"
                     Command="{Binding ToggleLikeCommand}" ToolTip.Tip="Like">
@@ -234,6 +239,7 @@
                 <PathIcon Data="{StaticResource icon_more}"/>
                 <Button.Flyout>
                     <MenuFlyout Placement="TopEdgeAlignedRight">
+                        <MenuItem Header="Mix now" Command="{Binding MixNowCommand}" IsVisible="{Binding CanMixNow}"/>
                         <MenuItem Header="Theater mode" Command="{Binding ToggleTheaterModeCommand}"/>
                         <MenuItem Header="Now playing overlay" Command="{Binding ToggleExpandedPlayerCommand}"/>
                         <MenuItem Header="Next compact visual style" Command="{Binding CycleVisualStyleCommand}"/>

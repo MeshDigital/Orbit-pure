@@ -217,6 +217,249 @@ public sealed class AutoMixBusSampleProviderTests
         Assert.True(maxAbs <= ceiling + 1e-5f, $"Output peaked at {maxAbs:F5}, exceeding -1 dBFS ceiling {ceiling:F5}");
     }
 
+    [Fact]
+    public void PostTransition_SpeedRampBack_SmoothlyReturnsIncomingSpeedToTarget()
+    {
+        const int sampleRate = 8000;
+        double speed = 1.04;
+        var bus = new AutoMixBusSampleProvider(sampleRate) { TargetPlaybackSpeed = 1.0 };
+
+        var outGain = new VolumeSampleProvider(new ConstantSampleProvider(0.1f, sampleRate)) { Volume = 1f };
+        var inGain = new VolumeSampleProvider(new ConstantSampleProvider(0.1f, sampleRate)) { Volume = 1f };
+
+        var outDeck = new MixBusDeck { Source = outGain, Gain = outGain };
+        var inDeck = new MixBusDeck
+        {
+            Source = inGain,
+            Gain = inGain,
+            GetSpeed = () => speed,
+            SetSpeed = s => speed = s,
+        };
+
+        bus.SetActiveDeck(outDeck);
+        bus.ScheduleTransition(new ScheduledMixTransition
+        {
+            Incoming = inDeck,
+            StartFrame = 0,
+            DurationFrames = 512,
+            Region = null,
+            DurationSeconds = 512.0 / sampleRate,
+        });
+
+        // During transition: speed stays locked at 1.04.
+        var buf = new float[256 * 2];
+        bus.Read(buf, 0, buf.Length);
+        Assert.Equal(1.04, speed, 5);
+
+        // Complete the transition.
+        bus.Read(buf, 0, buf.Length);
+        Assert.Equal(1.04, speed, 5);
+
+        // Halfway through ramp-back (8s at 8kHz = 64000 frames): speed is ~1.02.
+        var bigBuf = new float[1024 * 2];
+        for (int i = 0; i < 62; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        Assert.InRange(speed, 1.015, 1.025);
+
+        // After full ramp-back (another 9s): snapped exactly to target 1.0.
+        for (int i = 0; i < 72; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        Assert.Equal(1.0, speed, 5);
+    }
+
+    [Fact]
+    public void TransitionFx_EchoOut_ProducesDelayedTailAfterInputStops()
+    {
+        const int sampleRate = 8000;
+        var src = new ImpulseSampleProvider(sampleRate, amplitude: 0.8f);
+        var fx = new TransitionFxSampleProvider(src);
+        fx.ConfigureEchoOut(delayFrames: 256, decayFactor: 0.6f);
+
+        var buf = new float[1024 * 2];
+        fx.Read(buf, 0, buf.Length);
+
+        // Initial impulse at frame 0, then a real decayed echo at frame 256.
+        Assert.Equal(0.8f, buf[0], 4);
+        Assert.Equal(0.48f, buf[256 * 2], 3);
+        Assert.Equal(0.288f, buf[512 * 2], 3);
+    }
+
+    [Fact]
+    public void TransitionFx_FilterSweep_AttenuatesOppositeBandsAsProgressAdvances()
+    {
+        const int sampleRate = 44100;
+
+        // Low-pass sweep on a 6 kHz tone: attenuates strongly as Progress -> 1.
+        var lpFx = new TransitionFxSampleProvider(new SineSampleProvider(sampleRate, 6000f));
+        lpFx.ConfigureFilterSweep(highPass: false, startHz: 18_000f, endHz: 250f);
+        var buf = new float[2048 * 2];
+        lpFx.Progress = 0f;
+        lpFx.Read(buf, 0, buf.Length);
+        float lpStartRms = Rms(buf);
+
+        lpFx.Progress = 1f;
+        lpFx.Read(buf, 0, buf.Length);
+        float lpEndRms = Rms(buf);
+        Assert.True(lpEndRms < lpStartRms * 0.25f, $"Low-pass did not attenuate high tone ({lpStartRms:F3} -> {lpEndRms:F3}).");
+
+        // High-pass sweep on a 120 Hz tone: bass withheld at Progress = 0, opens up at Progress = 1.
+        var hpFx = new TransitionFxSampleProvider(new SineSampleProvider(sampleRate, 120f));
+        hpFx.ConfigureFilterSweep(highPass: true, startHz: 80f, endHz: 2_500f);
+        hpFx.Progress = 0f;
+        hpFx.Read(buf, 0, buf.Length);
+        hpFx.Read(buf, 0, buf.Length);
+        float hpStartRms = Rms(buf);
+
+        hpFx.Progress = 1f;
+        hpFx.Read(buf, 0, buf.Length);
+        hpFx.Read(buf, 0, buf.Length);
+        float hpEndRms = Rms(buf);
+        Assert.True(hpEndRms > hpStartRms * 5f,
+            $"High-pass sweep did not open up low end ({hpStartRms:F3} -> {hpEndRms:F3}).");
+    }
+
+    [Fact]
+    public void AudioPlayerService_ClearingPendingTransitionWhenCrossfadeDisabled_CancelsScheduledTransition()
+    {
+        var wav = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"gate-{Guid.NewGuid():N}.wav");
+        try
+        {
+            using (var writer = new WaveFileWriter(wav, WaveFormat.CreateIeeeFloatWaveFormat(8000, 1)))
+            {
+                for (int i = 0; i < 8000; i++) writer.WriteSample(0.2f);
+            }
+
+            using var sut = new AudioPlayerService(new SLSKDONET.Configuration.AppConfig())
+            {
+                OutputFactory = _ => new Moq.Mock<IWavePlayer>().Object,
+                PreferredSampleRateOverride = () => 8000,
+                CrossfadeEnabled = false,
+            };
+            sut.Play(wav);
+            sut.PreloadNext(wav);
+            sut.SetPendingTransitionForNext(wav, new TransitionModel { Type = SLSKDONET.Models.Timeline.TransitionType.EqSwap, DurationBeats = 8 }, 128);
+
+            // Explicit pending transition is honoured by the low-level audio service.
+            var busField = typeof(AudioPlayerService).GetField("_mixBus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var bus = busField.GetValue(sut)!;
+            var schedField = bus.GetType().GetField("_scheduled", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Assert.NotNull(schedField.GetValue(bus));
+
+            // Clearing the pending transition when CrossfadeEnabled is false cancels it cleanly (gapless Play).
+            sut.SetPendingTransitionForNext(wav, null, null);
+            Assert.Null(schedField.GetValue(bus));
+
+            // Enabling Mix schedules a fallback crossfade immediately.
+            sut.CrossfadeEnabled = true;
+            Assert.NotNull(schedField.GetValue(bus));
+        }
+        finally
+        {
+            try { System.IO.File.Delete(wav); } catch { }
+        }
+    }
+
+    [Fact]
+    public void AudioPlayerService_TriggerMixNow_SchedulesImmediateTransitionAtCurrentFrame()
+    {
+        var wav = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mixnow-{Guid.NewGuid():N}.wav");
+        try
+        {
+            using (var writer = new WaveFileWriter(wav, WaveFormat.CreateIeeeFloatWaveFormat(8000, 1)))
+            {
+                for (int i = 0; i < 8000 * 10; i++) writer.WriteSample(0.2f);
+            }
+
+            var mockOut = new Moq.Mock<IWavePlayer>();
+            mockOut.SetupGet(o => o.PlaybackState).Returns(PlaybackState.Playing);
+
+            using var sut = new AudioPlayerService(new SLSKDONET.Configuration.AppConfig())
+            {
+                OutputFactory = _ => mockOut.Object,
+                PreferredSampleRateOverride = () => 8000,
+                CrossfadeEnabled = true,
+            };
+            sut.Play(wav);
+            sut.PreloadNext(wav);
+
+            var busField = typeof(AudioPlayerService).GetField("_mixBus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var bus = (AutoMixBusSampleProvider)busField.GetValue(sut)!;
+            var renderBuf = new float[2048 * 2];
+            bus.Read(renderBuf, 0, renderBuf.Length);
+            long beforeFrame = bus.ActiveRenderedFrames;
+
+            bool triggered = sut.TriggerMixNow(durationSeconds: 2.0);
+            Assert.True(triggered);
+
+            var schedField = typeof(AutoMixBusSampleProvider).GetField("_scheduled", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var scheduled = (ScheduledMixTransition?)schedField.GetValue(bus);
+            Assert.NotNull(scheduled);
+            Assert.Equal(beforeFrame, scheduled!.StartFrame);
+            Assert.Equal(16000, scheduled.DurationFrames);
+        }
+        finally
+        {
+            try { System.IO.File.Delete(wav); } catch { }
+        }
+    }
+
+    private static float Rms(float[] samples)
+    {
+        double sum = 0;
+        for (int i = samples.Length / 2; i < samples.Length; i++)
+            sum += samples[i] * samples[i];
+        return (float)Math.Sqrt(sum / (samples.Length / 2));
+    }
+
+    private sealed class ImpulseSampleProvider : ISampleProvider
+    {
+        private readonly float _amplitude;
+        private bool _sent;
+        public WaveFormat WaveFormat { get; }
+
+        public ImpulseSampleProvider(int sampleRate, float amplitude)
+        {
+            _amplitude = amplitude;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            Array.Clear(buffer, offset, count);
+            if (!_sent && count >= 2)
+            {
+                buffer[offset] = _amplitude;
+                buffer[offset + 1] = _amplitude;
+                _sent = true;
+            }
+            return count;
+        }
+    }
+
+    private sealed class SineSampleProvider : ISampleProvider
+    {
+        private readonly float _freq;
+        private long _frame;
+        public WaveFormat WaveFormat { get; }
+
+        public SineSampleProvider(int sampleRate, float freq)
+        {
+            _freq = freq;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int sr = WaveFormat.SampleRate;
+            for (int i = 0; i < count; i += 2)
+            {
+                float s = MathF.Sin(2f * MathF.PI * _freq * _frame / sr) * 0.5f;
+                buffer[offset + i] = s;
+                buffer[offset + i + 1] = s;
+                _frame++;
+            }
+            return count;
+        }
+    }
+
     private sealed class ConstantSampleProvider : ISampleProvider
     {
         private readonly float _value;

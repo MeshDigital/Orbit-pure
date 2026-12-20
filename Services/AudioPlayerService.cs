@@ -32,6 +32,7 @@ namespace SLSKDONET.Services
             public MixBusDeck? BusDeck;
             public VariSpeedSampleProvider? VariSpeed;
             public ThreeBandGainProvider? Eq;
+            public TransitionFxSampleProvider? Fx;
             /// <summary>Optional metronome click mixed in before the gain stage (Cue Forge audition).
             /// A pass-through when disabled, so it is always in the chain.</summary>
             public SLSKDONET.Services.Audio.MetronomeSampleProvider? Metronome;
@@ -214,8 +215,8 @@ namespace SLSKDONET.Services
         internal sealed class ThreeBandGainProvider : ISampleProvider, IThreeBandEq
         {
             private readonly ISampleProvider _source;
-            private readonly float _lowCrossoverHz;
-            private readonly float _highCrossoverHz;
+            private float _lowCrossoverHz;
+            private float _highCrossoverHz;
             private float[] _lowState = Array.Empty<float>();
             private float[] _midHighSplitState = Array.Empty<float>();
 
@@ -224,6 +225,16 @@ namespace SLSKDONET.Services
             public float LowGain { get; set; } = 1f;
             public float MidGain { get; set; } = 1f;
             public float HighGain { get; set; } = 1f;
+            public float LowCrossoverHz
+            {
+                get => _lowCrossoverHz;
+                set => _lowCrossoverHz = Math.Clamp(value, 40f, 1000f);
+            }
+            public float HighCrossoverHz
+            {
+                get => _highCrossoverHz;
+                set => _highCrossoverHz = Math.Clamp(value, 1200f, 12000f);
+            }
 
             public WaveFormat WaveFormat => _source.WaveFormat;
 
@@ -353,6 +364,7 @@ namespace SLSKDONET.Services
             set
             {
                 _pitch = value;
+                _mixBus.TargetPlaybackSpeed = value > 0 ? value : 1.0;
                 if (_current?.VariSpeed != null) _current.VariSpeed.Speed = value;
                 if (_next?.VariSpeed != null) _next.VariSpeed.Speed = value;
                 RefreshScheduledBusTransition();
@@ -401,6 +413,7 @@ namespace SLSKDONET.Services
             var bus = new AutoMixBusSampleProvider(sampleRate)
             {
                 MasterVolume = _masterVolumeFraction,
+                TargetPlaybackSpeed = _pitch > 0 ? _pitch : 1.0,
                 IsPaused = true,
             };
             bus.TransitionStarted += OnBusTransitionStarted;
@@ -567,6 +580,9 @@ namespace SLSKDONET.Services
             var region = pendingTransition != null
                 ? AutoMixBusSampleProvider.BuildRegion(pendingTransition, durationFrames)
                 : null;
+            double beatBpm = next.PendingSourceBpm is double outBpm && outBpm > 0
+                ? outBpm * speed
+                : next.PendingTransitionBpm;
 
             _mixBus.ScheduleTransition(new ScheduledMixTransition
             {
@@ -576,6 +592,10 @@ namespace SLSKDONET.Services
                 Region = region,
                 PresetName = next.PendingTransitionPresetName,
                 DurationSeconds = effectiveSeconds,
+                FilterStartHz = pendingTransition?.FilterStartFrequency ?? 20_000f,
+                FilterEndHz = pendingTransition?.FilterEndFrequency ?? 300f,
+                FilterSweepRising = pendingTransition?.FilterSweepRising ?? false,
+                BeatDurationSeconds = 60.0 / Math.Max(1.0, beatBpm),
             });
         }
 
@@ -970,6 +990,11 @@ namespace SLSKDONET.Services
                     next.SeekInBackground(targetTriggerSeconds.Value);
                 }
             }
+            else if (!crossfading && transition == null && targetTriggerSeconds == null
+                && next.AudioFile != null && next.AudioFile.CurrentTime.TotalSeconds > 0.05)
+            {
+                next.SeekInBackground(0);
+            }
             RefreshScheduledBusTransition();
         }
 
@@ -977,15 +1002,76 @@ namespace SLSKDONET.Services
         public void CancelPreload()
         {
             Deck? next;
+            bool wasCrossfading;
             lock (_deckLock)
             {
                 next = _next;
+                wasCrossfading = _isCrossfading;
                 _next = null;
                 _nextFilePath = null;
                 _isCrossfading = false;
+                _crossfadeProgress = 0;
             }
             _mixBus.CancelScheduledTransition();
             next?.Dispose();
+            if (wasCrossfading)
+                CrossfadeEnded?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Starts a smooth transition immediately into the already-preloaded next track.</summary>
+        public bool TriggerMixNow(double? durationSeconds = null)
+        {
+            Deck? current, next;
+            lock (_deckLock)
+            {
+                current = _current;
+                next = _next;
+                if (current?.AudioFile == null || next?.BusDeck == null || _isCrossfading || !IsPlaying)
+                    return false;
+            }
+
+            double remainingSeconds = Math.Max(0, current.AudioFile.TotalTime.TotalSeconds - current.AudioFile.CurrentTime.TotalSeconds);
+            if (remainingSeconds < 0.5)
+                return false;
+
+            double desired = durationSeconds ?? Math.Clamp(TransitionSeconds(current, next), 2.0, 16.0);
+            double effectiveSeconds = Math.Min(desired, remainingSeconds);
+            if (effectiveSeconds < 0.5)
+                return false;
+
+            if (next.PendingTargetTriggerSeconds is > 0
+                && next.AudioFile != null
+                && next.PendingTargetTriggerSeconds.Value < next.AudioFile.TotalTime.TotalSeconds
+                && Math.Abs(next.AudioFile.CurrentTime.TotalSeconds - next.PendingTargetTriggerSeconds.Value) > 0.05)
+            {
+                next.SeekInBackground(next.PendingTargetTriggerSeconds.Value);
+            }
+
+            long durationFrames = Math.Max(1, (long)Math.Round(effectiveSeconds * _mixBus.WaveFormat.SampleRate));
+            var pendingTransition = next.PendingTransition;
+            var region = pendingTransition != null
+                ? AutoMixBusSampleProvider.BuildRegion(pendingTransition, durationFrames)
+                : null;
+            double speed = Math.Max(0.01, current.VariSpeed?.Speed ?? 1.0);
+            double beatBpm = next.PendingSourceBpm is double outBpm && outBpm > 0
+                ? outBpm * speed
+                : next.PendingTransitionBpm;
+
+            _mixBus.ScheduleTransition(new ScheduledMixTransition
+            {
+                Incoming = next.BusDeck,
+                StartFrame = _mixBus.ActiveRenderedFrames,
+                DurationFrames = durationFrames,
+                Region = region,
+                PresetName = next.PendingTransitionPresetName ?? "Quick Mix",
+                DurationSeconds = effectiveSeconds,
+                FilterStartHz = pendingTransition?.FilterStartFrequency ?? 20_000f,
+                FilterEndHz = pendingTransition?.FilterEndFrequency ?? 300f,
+                FilterSweepRising = pendingTransition?.FilterSweepRising ?? false,
+                BeatDurationSeconds = 60.0 / Math.Max(1.0, beatBpm),
+            });
+
+            return true;
         }
 
         private void OpenDevice(string filePath, bool autoPlay, double? trackLoudnessLufs = null)
@@ -1190,6 +1276,9 @@ namespace SLSKDONET.Services
             Source = bus.AdaptToBusFormat(deck.Metering!),
             Gain = deck.Gain!,
             Eq = deck.Eq,
+            Fx = deck.Fx,
+            GetSpeed = deck.VariSpeed != null ? () => deck.VariSpeed.Speed : null,
+            SetSpeed = deck.VariSpeed != null ? s => deck.VariSpeed.Speed = s : null,
             LoudnessGain = deck.LoudnessGain,
             PrepareBeforeStart = () =>
             {
@@ -1268,9 +1357,10 @@ namespace SLSKDONET.Services
             // window; AdvanceCrossfade turns it on and drives its gains for presets that need
             // more than a plain volume crossfade (Blend/Wave/Melt).
             deck.Eq = new ThreeBandGainProvider(deck.VariSpeed);
+            deck.Fx = new TransitionFxSampleProvider(deck.Eq);
 
             // 0.6. Metronome click (Cue Forge audition) — always in the chain, pass-through until enabled.
-            deck.Metronome = new SLSKDONET.Services.Audio.MetronomeSampleProvider(deck.Eq, Array.Empty<double>(), 0);
+            deck.Metronome = new SLSKDONET.Services.Audio.MetronomeSampleProvider(deck.Fx, Array.Empty<double>(), 0);
 
             // 0.75. In-process gain stage — see the Deck.Gain field doc for why this, and not
             // Output.Volume, is what master volume/crossfade/loudness-normalization drive.
@@ -1731,11 +1821,13 @@ namespace SLSKDONET.Services
         {
             Deck? current, next;
             List<Deck> strays;
+            bool wasCrossfading;
             lock (_deckLock)
             {
                 _stopping = true;
                 current = _current;
                 next = _next;
+                wasCrossfading = _isCrossfading;
                 _current = null;
                 _next = null;
                 _nextFilePath = null;
@@ -1767,6 +1859,8 @@ namespace SLSKDONET.Services
                 lock (_deckLock) { _stopping = false; }
             }
 
+            if (wasCrossfading)
+                CrossfadeEnded?.Invoke(this, EventArgs.Empty);
             PausableChanged?.Invoke(this, EventArgs.Empty);
         }
 
