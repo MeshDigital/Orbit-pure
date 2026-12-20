@@ -456,8 +456,13 @@ public class CueGenerationServiceTests
             Bpm = (float)houseBpm,
             DurationSeconds = 240.0,
             Genre = "House",
-            // Uncompensated sub-bass return is 0.25s early (past the 0.234s half-beat mark at 128 BPM).
-            SubBassReturnTimestamps = new List<double> { trueDrop - 0.25 },
+            // The stored sub-bass return is 0.25s early (past the 0.234s half-beat mark at 128 BPM);
+            // loading it through the builder applies the compensation.
+            SubBassReturnTimestamps = BuiltReturns(new AudioFeaturesEntity
+            {
+                TrackDuration = 240.0,
+                SubBassReturnTimestampsJson = System.Text.Json.JsonSerializer.Serialize(new[] { trueDrop - 0.25 }),
+            }),
             EnergyCurve = RampAt(240, riseAt: trueDrop, low: 0.45f, high: 0.95f),
         };
 
@@ -467,6 +472,31 @@ public class CueGenerationServiceTests
         Assert.InRange(drop1.TimestampInSeconds, trueDrop - 0.01, trueDrop + 0.01);
         var in16 = cues.First(c => c.Label == "[IN -16]");
         Assert.InRange(in16.TimestampInSeconds, drop1.TimestampInSeconds - 16 * bar - 0.01, drop1.TimestampInSeconds - 16 * bar + 0.01);
+    }
+
+    private static IReadOnlyList<double> BuiltReturns(AudioFeaturesEntity f) =>
+        AnalysisPipelineResultBuilder.Build(f).SubBassReturnTimestamps;
+
+    [Fact]
+    public void Builder_CompensatesStoredSubBassReturns_ButNotTheDropTimeFallback()
+    {
+        var stored = BuiltReturns(new AudioFeaturesEntity
+        {
+            TrackDuration = 240.0,
+            SubBassReturnTimestampsJson = "[60.0, 239.9]",
+        });
+        Assert.Equal(60.25, stored[0], 6);
+        Assert.Equal(240.0, stored[1], 6); // clamped to the track end
+
+        // Older rows without stored returns fall back to the consensus drop time, which was never
+        // window-biased and must not be shifted.
+        var fallback = BuiltReturns(new AudioFeaturesEntity
+        {
+            TrackDuration = 240.0,
+            DropTimeSeconds = 60.0f,
+            DropConfidence = 0.9f,
+        });
+        Assert.Equal(60.0, Assert.Single(fallback), 6);
     }
 
     /// <summary>A phrase drop is a musical boundary already; it must not be shifted onto an 8-bar

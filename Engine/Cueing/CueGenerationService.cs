@@ -444,7 +444,6 @@ public sealed class CueGenerationService
             double finalBuildStart = finalBuild is not null ? finalBuild.Start : double.PositiveInfinity;
 
             var earlierDsp = dspReturns
-                .Select(t => CompensateSubBassReturn(t, duration))
                 .Where(t => t >= earliestPlausible
                     && t <= latestPlausible
                     && t < drop1Time - 30.0
@@ -633,10 +632,9 @@ public sealed class CueGenerationService
 
         foreach (var t in analysis.SubBassReturnTimestamps)
         {
-            double compensated = CompensateSubBassReturn(t, duration);
-            float fluxBonus = SampleFluxAt(analysis.SpectralFluxNovelty, compensated, duration);
+            float fluxBonus = SampleFluxAt(analysis.SpectralFluxNovelty, t, duration);
             float score = weights.SubBassWeight * (0.7f + weights.SpectralFluxWeight * 0.3f * fluxBonus);
-            dropVotes.Add(new DropCandidate(compensated, score + EnergyRiseBonus(analysis.EnergyCurve, compensated, duration), "sub-bass"));
+            dropVotes.Add(new DropCandidate(t, score + EnergyRiseBonus(analysis.EnergyCurve, t, duration), "sub-bass"));
         }
 
         foreach (var (dropTs, _, strength) in analysis.NoveltyDropSignatures)
@@ -1012,7 +1010,7 @@ public sealed class CueGenerationService
         }
 
         foreach (var r in analysis.SubBassReturnTimestamps)
-            rawCandidates.Add(BeatGridService.SnapToBeatMultiple(CompensateSubBassReturn(r, duration), bpm, 32, downbeatAnchor));
+            rawCandidates.Add(BeatGridService.SnapToBeatMultiple(r, bpm, 32, downbeatAnchor));
 
         foreach (var (dropTs, _, _) in analysis.NoveltyDropSignatures)
             rawCandidates.Add(BeatGridService.SnapToBeatMultiple(dropTs, bpm, 32, downbeatAnchor));
@@ -1250,9 +1248,6 @@ public sealed class CueGenerationService
         double offset = t - anchor;
         return anchor + Math.Round(offset / bar) * bar;
     }
-
-    private static double CompensateSubBassReturn(double t, double duration) =>
-        Math.Min(duration > 0 ? duration : double.MaxValue, t + SubBassDropoutEngine.ReturnWindowCompensationSeconds);
 
     private static double RefineFallbackDrop(
         AnalysisPipelineResult analysis, double duration, double bpm, double downbeatAnchor, double snapped) =>

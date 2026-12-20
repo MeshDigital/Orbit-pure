@@ -38,7 +38,8 @@ public sealed class SubBassDropoutEngine
     /// <see cref="DetectDropoutEvents"/> interpolates return crossings as <c>(i - 1 + frac) * 0.25s</c>,
     /// which places the timestamp one 250 ms window early (≈ 0.5–0.7 beats early at 125–174 BPM).
     /// Keeping the detector output unchanged preserves compatibility with already-persisted
-    /// <c>SubBassReturnTimestampsJson</c> rows; consumers apply this shared offset instead.
+    /// <c>SubBassReturnTimestampsJson</c> rows; <see cref="AnalysisPipelineResultBuilder"/> applies this offset once
+    /// when it loads them, and <c>BeatGridFitter</c> (which reads the entity directly) applies it itself.
     /// </summary>
     public const double ReturnWindowCompensationSeconds = 0.25;
 
