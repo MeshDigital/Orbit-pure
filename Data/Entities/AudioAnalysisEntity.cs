@@ -66,5 +66,11 @@ public enum CorruptionStatus
     Unknown = 0,
     Clean   = 1,
     Warning = 2,
-    Fatal   = 3
+    Fatal   = 3,
+    /// <summary>
+    /// Had glitches (<see cref="Warning"/>); the user listened and kept it. Later scans that find the
+    /// same kind of glitch leave it kept, off the issue list; one that finds it damaged
+    /// (<see cref="Fatal"/>) brings it back.
+    /// </summary>
+    Kept    = 4
 }

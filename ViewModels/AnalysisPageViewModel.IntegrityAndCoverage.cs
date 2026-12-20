@@ -101,11 +101,13 @@ public partial class AnalysisPageViewModel
     private async Task ConfirmAndRemediateAsync(IReadOnlyList<CorruptFileScanEntry> fatalIssues)
     {
         if (fatalIssues.Count == 0) return;
-        var damagedCount = fatalIssues.Count(e => !e.IsMissing);
+        var damagedCount = fatalIssues.Count(e => e.IsCorrupt);
+        var glitchCount = fatalIssues.Count(e => e.IsWarning);
         var missingCount = fatalIssues.Count(e => e.IsMissing);
         var items = fatalIssues.Select(e => $"{e.StatusBadge} — {e.FilePath}").ToList();
         var message =
             (damagedCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(damagedCount, "damaged file", "damaged files")} will be moved to the Recycle Bin and downloaded again. " : string.Empty) +
+            (glitchCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(glitchCount, "file with glitches", "files with glitches")} will be moved to the Recycle Bin and downloaded again. They play now; until a new copy arrives they don't. " : string.Empty) +
             (missingCount > 0 ? $"{SLSKDONET.Utils.CountFormat.Of(missingCount, "missing file", "missing files")} will be downloaded again. " : string.Empty) +
             "Until a new copy arrives these tracks are not in your library, and their analysis starts over.";
 
@@ -152,6 +154,38 @@ public partial class AnalysisPageViewModel
                 result.Summary,
                 NotificationType.Success,
                 TimeSpan.FromSeconds(6)));
+        }
+    }
+
+    private void PlayIssue(CorruptFileScanEntry entry)
+    {
+        if (!entry.IsWarning) return; // damaged files may not decode at all; only glitches are worth a listen
+        _eventBus.Publish(new PlayTrackRequestEvent(new PlaylistTrackViewModel(new PlaylistTrack
+        {
+            TrackUniqueHash = entry.Hash,
+            Artist = entry.Artist,
+            Title = entry.Title,
+            ResolvedFilePath = entry.FilePath,
+            Status = TrackStatus.Downloaded,
+        })));
+    }
+
+    internal async Task KeepIssueAsync(CorruptFileScanEntry entry)
+    {
+        if (!entry.IsWarning || _corruptionScanService is null) return;
+        try
+        {
+            await _corruptionScanService.KeepAsync(entry.Hash, _cts.Token);
+            ScanIssues = ScanIssues.Where(e => e.Hash != entry.Hash).ToList();
+        }
+        catch (OperationCanceledException)
+        {
+            // intentional: page is closing.
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "AnalysisPage: keeping {File} failed", entry.FilePath);
+            RemediationStatusText = $"Couldn't keep {entry.DisplayLabel}: {ex.Message}";
         }
     }
 
