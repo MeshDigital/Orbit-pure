@@ -150,7 +150,7 @@ public partial class MixTransitionViewModel
     }
 
     internal string BuildAutoTechniqueLabel() =>
-        _autoPickedPreset && SelectedPreset != "Auto" ? $"Auto · {SelectedPreset}" : "Auto";
+        _autoPickedPreset && SelectedPreset != "Auto" ? $"Auto · {PresetDisplayName(SelectedPreset)}" : "Auto";
 
     private void ApplyBuiltInTechnique(string key)
     {

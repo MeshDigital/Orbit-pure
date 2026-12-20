@@ -1479,19 +1479,26 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             return false;
         }
 
+        // Auto is what playback does: when the tempos can't sync (or a grid is missing) it echoes
+        // out at the plan's points (PlaybackTransitionDecider), so the editor says and plays that too.
+        bool echoOut = kind == null && TransitionPresetLibrary.RequiresUnreadyFallback(
+            _outStructure, _inStructure, OutgoingTrack?.Model?.BPM, IncomingTrack?.Model?.BPM);
+
         _nudgeSeconds = 0;
         this.RaisePropertyChanged(nameof(NudgeSeconds));
         SourceTriggerSeconds = plan.SourceTriggerSeconds;
         TargetTriggerSeconds = plan.TargetTriggerSeconds;
-        _durationBars = plan.DurationBars;
+        _durationBars = echoOut ? (int)(TransitionPresetLibrary.BuildUnreadyFallback().DurationBeats / 4) : plan.DurationBars;
         this.RaisePropertyChanged(nameof(DurationBars));
         _autoPickedPreset = kind == null;
-        _selectedPreset = plan.PresetName;
+        _selectedPreset = echoOut ? "EchoOut" : plan.PresetName;
         this.RaisePropertyChanged(nameof(SelectedPreset));
         this.RaisePropertyChanged(nameof(SelectedPresetDescription));
         this.RaisePropertyChanged(nameof(IsCustomMode));
-        TransitionPointReasoning = (kind == null ? "Auto picked " : "") + plan.Reason
-            + (plan.VocalClash && !plan.Reason.Contains("vocals") ? " · vocals overlap" : "");
+        TransitionPointReasoning = echoOut
+            ? "Auto echoes out: the tempos are too far apart to sync (or a beat grid is missing), so it doesn't beat-mix."
+            : (kind == null ? "Auto picked " : "") + plan.Reason
+              + (plan.VocalClash && !plan.Reason.Contains("vocals") ? " · vocals overlap" : "");
         RebuildLiveModel();
         return true;
     }
@@ -1895,8 +1902,18 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 
     // ── Presets ──────────────────────────────────────────────────────────────────────────
     public string SelectedPresetDescription => _autoPickedPreset
-        ? $"Auto picked {SelectedPreset} from both tracks' cues: {DescribePreset(SelectedPreset)}"
+        ? $"Auto picked {PresetDisplayName(SelectedPreset)} from both tracks' cues: {DescribePreset(SelectedPreset)}"
         : DescribePreset(SelectedPreset);
+
+    /// <summary>How a preset is named in the UI: the dropdown's names, not the stored ones.</summary>
+    public static string PresetDisplayName(string preset) => preset switch
+    {
+        "EchoOut" or "Melt" => "Echo-out",
+        "Fade" => "Crossfade",
+        "Rise" => "Filter sweep",
+        "Blend" => "EQ swap",
+        _ => preset,
+    };
 
     public static string DescribePreset(string preset) => preset switch
     {
@@ -1910,7 +1927,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         "Rise" => "Filter sweep into the incoming track.",
         "Blend" => "EQ bass swap: lows hand over, mids and highs blend.",
         "Wave" => "Rhythmic gain dip on every downbeat.",
-        "Melt" => "Echo out the outgoing track.",
+        "Melt" or "EchoOut" => "Echo out the outgoing track.",
         "Custom" => "Your own echo, filter, EQ-swap and loop settings.",
         _ => string.Empty,
     };

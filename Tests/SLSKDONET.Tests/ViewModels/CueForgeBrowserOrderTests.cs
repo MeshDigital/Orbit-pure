@@ -147,6 +147,54 @@ public class CueForgeBrowserOrderTests
             It.IsAny<bool>(), It.IsAny<string?>()), Times.Once);
     }
 
+    [Fact]
+    public async Task PlayMixFromHere_PlaysThePlaylistAsAMix_StartingAtThatTrack()
+    {
+        var playlist = new PlaylistJob { Id = Guid.NewGuid(), SourceTitle = "Set", CreatedAt = DateTime.UtcNow };
+        var rows = new[] { "a", "b", "c" }.Select(h => { var t = T(h); t.PlaylistId = playlist.Id; t.ResolvedFilePath = $"C:/music/{h}.flac"; return t; }).ToList();
+        var notDownloaded = T("x"); notDownloaded.PlaylistId = playlist.Id;
+
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<PlaylistJob> { playlist });
+        library.Setup(l => l.GetPagedPlaylistTracksAsync(playlist.Id, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<bool?>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<string?>(), It.IsAny<TrackSortColumn>(),
+                It.IsAny<bool>(), It.IsAny<string?>()))
+            .ReturnsAsync(rows);
+        library.Setup(l => l.LoadPlaylistTracksAsync(playlist.Id))
+            .ReturnsAsync(rows.Take(1).Append(notDownloaded).Concat(rows.Skip(1)).ToList());
+
+        var eventBus = new EventBusService();
+        PlayAlbumRequestEvent? request = null;
+        eventBus.GetEvent<PlayAlbumRequestEvent>().Subscribe(e => request = e);
+        var vm = new CueForgeViewModel(new EmptyCueStore(), new StubTransport(), new AppConfig(),
+            libraryService: library.Object, eventBus: eventBus, ui: a => { a(); return Task.CompletedTask; });
+
+        var second = vm.BrowserTracks.Single(t => t.GlobalId == "b");
+        Assert.NotNull(second.PlayMixFromHere);
+        await vm.PlayMixFromHereAsync(second);
+
+        Assert.NotNull(request);
+        Assert.True(request!.MixModeEnabled);
+        Assert.Equal(second.PlaylistTrackId, request.StartTrackId);
+        Assert.Equal(new[] { "a", "b", "c" }, request.Tracks.Select(t => t.TrackUniqueHash)); // only tracks with a file
+    }
+
+    [Fact]
+    public async Task ALibraryList_HasNoMixToPlay()
+    {
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<PlaylistJob>());
+        library.Setup(l => l.LoadAllLibraryEntriesAsync()).ReturnsAsync(new List<LibraryEntry>
+        {
+            new() { UniqueHash = "a", Title = "A", Artist = "Artist", AddedAt = DateTime.UtcNow },
+        });
+        var vm = new CueForgeViewModel(new EmptyCueStore(), new StubTransport(), new AppConfig(),
+            libraryService: library.Object, ui: a => { a(); return Task.CompletedTask; });
+
+        Assert.True(await WaitUntilAsync(() => vm.BrowserTracks.Count == 1));
+        Assert.Null(vm.BrowserTracks[0].PlayMixFromHere);
+    }
+
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
     {
         var deadline = Environment.TickCount64 + timeoutMs;

@@ -125,6 +125,25 @@ static class TransitionsSnapshots
             save(side, Path.Combine(output, "transitions-3d-side-panel-waveforms.png"));
         }
         side.Close();
+
+        // Cue Forge on this playlist (#911): connectors between the tracks, then one clicked.
+        var cueForge = provider.GetRequiredService<CueForgeViewModel>();
+        var forgeWindow = new Window { Width = width, Height = height, Content = new CueForgePage(cueForge) };
+        forgeWindow.Show();
+        var firstTrack = library.GetPagedPlaylistTracksAsync(playlistId, 0, 1).GetAwaiter().GetResult().First();
+        var loadForge = cueForge.LoadTrackAsync(firstTrack.TrackUniqueHash, firstTrack.Title, firstTrack.Artist);
+        while (!loadForge.IsCompleted) WorkstationSnapshots.Settle(pump, 200);
+        cueForge.SetPlaylistContext(new SLSKDONET.Models.PlaylistJob { Id = playlistId, SourceTitle = "Friday DnB warm-up" });
+        WorkstationSnapshots.Settle(pump, 4000);
+        Console.WriteLine("Connectors: " + string.Join(" | ", cueForge.BrowserTracks.Select(t => t.NextTransition?.Label ?? "-")));
+        save(forgeWindow, Path.Combine(output, "transitions-6-cueforge-connectors.png"));
+        if (cueForge.BrowserTracks.FirstOrDefault()?.NextTransition is { } connector)
+        {
+            connector.Open.Execute(null);
+            WorkstationSnapshots.Settle(pump, 4000);
+            save(forgeWindow, Path.Combine(output, "transitions-7-cueforge-overlay.png"));
+        }
+        forgeWindow.Close();
         var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Loop" /* Custom blend settings show for Loop or a saved preset */);
         if (custom != null)
         {

@@ -785,6 +785,39 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> PreviousTrackCommand { get; }
     public ReactiveCommand<Unit, Unit> NextTrackCommand { get; }
 
+    private ReactiveCommand<CueBrowserItem, Unit>? _playMixFromHereCommand;
+    /// <summary>The track list's "Play mix from here": shared by every playlist row (the row is the parameter).</summary>
+    private ReactiveCommand<CueBrowserItem, Unit> PlayMixFromHereCommand =>
+        _playMixFromHereCommand ??= ReactiveCommand.CreateFromTask<CueBrowserItem>(PlayMixFromHereAsync);
+
+    /// <summary>
+    /// Plays the playlist as a mix starting at <paramref name="item"/>: its downloaded tracks in
+    /// playlist order, Mix on — the same request as the Library's playlist Play with Mix, so every
+    /// following pair mixes with its saved or planned transition.
+    /// </summary>
+    internal async Task PlayMixFromHereAsync(CueBrowserItem item)
+    {
+        if (_libraryService == null || item.PlaylistTrackId is not Guid start) return;
+        try
+        {
+            var tracks = await _libraryService.LoadPlaylistTracksAsync(item.PlaylistId);
+            var playable = tracks.Where(t => !string.IsNullOrEmpty(t.ResolvedFilePath)).ToList();
+            if (!playable.Any(t => t.Id == start))
+            {
+                _eventBus?.Publish(new NotificationEvent("Play mix from here",
+                    $"'{item.Title}' has no file to play yet.", SLSKDONET.Views.NotificationType.Warning));
+                return;
+            }
+            _eventBus?.Publish(new PlayAlbumRequestEvent(playable, MixModeEnabled: true, StartTrackId: start));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "CueForge: couldn't start the mix from {Hash}", item.GlobalId);
+            _eventBus?.Publish(new NotificationEvent("Play mix from here",
+                $"Couldn't start the mix: {ex.Message}", SLSKDONET.Views.NotificationType.Error));
+        }
+    }
+
     /// <summary>Called by TrackOperationsViewModel when opening from a specific playlist context.</summary>
     public void SetPlaylistContext(PlaylistJob? playlist)
     {
@@ -926,7 +959,13 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                     {
                         GlobalId = t.TrackUniqueHash,
                         Title    = string.IsNullOrEmpty(t.Title) ? "Unknown" : t.Title,
-                        Artist   = t.Artist ?? ""
+                        Artist   = t.Artist ?? "",
+                        PlaylistTrackId = t.Id,
+                        PlaylistId = t.PlaylistId,
+                        PlayMixFromHere = PlayMixFromHereCommand,
+                        MusicalKey = t.MusicalKey,
+                        Energy = t.Energy,
+                        Bpm = t.BPM,
                     })
                     .ToList();
             }
@@ -935,6 +974,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             _allPlaylistTracks.Clear();
             _allPlaylistTracks.AddRange(items);
             ApplyBrowserFilter(_browserQuery);
+
+            // Connectors between neighbouring tracks, planned off the UI thread (a library list has no order).
+            if (Transitions is { } transitions)
+            {
+                transitions.Clear();
+                if (!IsLibraryList(playlistId))
+                    _ = Task.Run(() => transitions.RefreshAsync(playlistId, items));
+            }
         }
         catch (Exception ex)
         {
@@ -986,6 +1033,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             // Replacing the items makes the ListBox re-report a selection (typically the first row).
             // That is bookkeeping, not a click, so it must not open a track — see CurrentBrowserItem.
+            // Filtered, the row below isn't the next track, so its connector would mislead.
+            bool connectors = string.IsNullOrWhiteSpace(query);
+            foreach (var item in _allPlaylistTracks) item.ConnectorsShown = connectors;
             _suppressBrowserSelection = true;
             try
             {
@@ -1545,13 +1595,30 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         Services.AudioAnalysis.IBeatGridEditService gridEditService,
         Services.AudioAnalysis.IVocalActivityService? vocalActivity = null,
         Services.Lyrics.ILyricsService? lyricsService = null,
-        SLSKDONET.Services.Components.ComponentManager? componentManager = null)
+        SLSKDONET.Services.Components.ComponentManager? componentManager = null,
+        Services.Transitions.ITransitionResolver? transitionResolver = null,
+        Services.Repositories.ITransitionRepository? transitionRepository = null,
+        Services.Transitions.TransitionPlanService? transitionPlanService = null,
+        IServiceProvider? serviceProvider = null)
         : this(cueService, new PlayerViewModelCueForgeTransport(playerViewModel, databaseService), config,
                libraryService, engineCueService, camelotKeyService, logger, configManager, dialogService, eventBus,
                cueSessions, ui: null, restoreSession: true, rekordbox: rekordbox, gridEditService: gridEditService,
                vocalActivity: vocalActivity, lyricsService: lyricsService, componentManager: componentManager)
     {
+        // Transitions between the playlist's tracks (#911): the same decision playback makes.
+        if (transitionResolver != null || transitionRepository != null)
+        {
+            var decider = new Services.Transitions.PlaybackTransitionDecider(transitionResolver, transitionRepository, transitionPlanService);
+            Transitions = new CueForgeTransitionsViewModel(
+                (outgoing, incoming) => decider.DecideAsync(outgoing, incoming),
+                serviceProvider == null ? null : () => (MixTransitionViewModel)serviceProvider.GetService(typeof(MixTransitionViewModel))!,
+                logger, _ui);
+        }
     }
+
+    /// <summary>Transition connectors between the playlist's tracks and the overlay they open
+    /// (#911 HC1/HC2); null when no transition services are available (unit tests).</summary>
+    public CueForgeTransitionsViewModel? Transitions { get; internal set; }
 
     /// <summary>Core constructor; the optional services are null in unit tests. <paramref name="ui"/>
     /// marshals collection updates to the UI thread (tests pass an inline runner).</summary>
@@ -3242,6 +3309,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _vocalCts?.Cancel();
         _lyricsCts?.Cancel();
         Session.Dispose();
+        Transitions?.Dispose();
         _disposables.Dispose();
     }
 }

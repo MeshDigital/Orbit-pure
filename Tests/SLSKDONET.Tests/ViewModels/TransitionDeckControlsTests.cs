@@ -232,17 +232,7 @@ public class TransitionDeckControlsTests
     {
         var vm = await LoadedEditorAsync();
         // Two DnB tracks with drops and 16/8-bar countdowns: the planner picks Drop Handover.
-        const double bpm = 174, downbeat = 0.5;
-        double bar = 240.0 / bpm;
-        SLSKDONET.Engine.Transitions.TrackStructure Dnb() => new()
-        {
-            DurationSeconds = 300, Bpm = bpm, FirstDownbeat = downbeat,
-            Drop1 = downbeat + 32 * bar, Drop2 = downbeat + 96 * bar, OutroCue = 295, LastSound = 298, Energy = 0.8,
-            Drop1Countdowns = new[] { 16, 8 }, Drop2Countdowns = new[] { 16, 8 },
-        };
-        var type = typeof(MixTransitionViewModel);
-        type.GetField("_outStructure", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(vm, Dnb());
-        type.GetField("_inStructure", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(vm, Dnb());
+        SetStructures(vm, Dnb(174), Dnb(174));
 
         vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Cut");
         vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Auto");
@@ -251,6 +241,41 @@ public class TransitionDeckControlsTests
         Assert.Equal("Auto", vm.SelectedTechniqueOption!.Key);
         Assert.Equal("Auto · Drop Handover", vm.SelectedTechniqueOption.Label);
         Assert.StartsWith("Auto picked Drop Handover", vm.SelectedPresetDescription);
+    }
+
+    [Fact]
+    public async Task Auto_EchoesOutLikePlayback_WhenTheTemposCantSync()
+    {
+        var vm = await LoadedEditorAsync();
+        SetStructures(vm, Dnb(174), Dnb(128)); // 26 % apart: playback echoes out (PlaybackTransitionDecider)
+
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Cut");
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Auto");
+
+        Assert.Equal("EchoOut", vm.SelectedPreset);
+        Assert.Equal("Auto · Echo-out", vm.SelectedTechniqueOption!.Label);
+        Assert.Equal(4, vm.DurationBars);
+        Assert.Contains("tempos are too far apart", vm.TransitionPointReasoning);
+    }
+
+    private static SLSKDONET.Engine.Transitions.TrackStructure Dnb(double bpm)
+    {
+        const double downbeat = 0.5;
+        double bar = 240.0 / bpm, beat = 60.0 / bpm;
+        return new()
+        {
+            DurationSeconds = 300, Bpm = bpm, FirstDownbeat = downbeat,
+            Drop1 = downbeat + 32 * bar, Drop2 = downbeat + 96 * bar, OutroCue = 295, LastSound = 298, Energy = 0.8,
+            Drop1Countdowns = new[] { 16, 8 }, Drop2Countdowns = new[] { 16, 8 },
+            BeatGrid = Enumerable.Range(0, (int)(299 / beat)).Select(i => downbeat + i * beat).ToList(),
+        };
+    }
+
+    private static void SetStructures(MixTransitionViewModel vm, SLSKDONET.Engine.Transitions.TrackStructure outgoing, SLSKDONET.Engine.Transitions.TrackStructure incoming)
+    {
+        var type = typeof(MixTransitionViewModel);
+        type.GetField("_outStructure", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(vm, outgoing);
+        type.GetField("_inStructure", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(vm, incoming);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────
