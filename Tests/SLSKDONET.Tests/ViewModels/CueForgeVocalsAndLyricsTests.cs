@@ -8,6 +8,7 @@ using SLSKDONET.Data.Entities;
 using SLSKDONET.Engine.Analysis;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.Services.AudioAnalysis;
 using SLSKDONET.ViewModels;
 using SLSKDONET.Views.Avalonia.Controls;
 using Xunit;
@@ -111,6 +112,36 @@ public sealed class CueForgeVocalsAndLyricsTests
 
         vm.ShowVocals = false;
         Assert.False(vm.IsVocalLaneVisible);
+    }
+
+    [Fact]
+    public async Task LoadingATrack_DoesNotStartNeuralVocalSeparation_UntilTheUserAsks()
+    {
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.GetAudioFeaturesByHashAsync("h")).ReturnsAsync(new AudioFeaturesEntity
+        {
+            TrackUniqueHash = "h", Bpm = 120, TrackDuration = 240, VocalSectionsJson = null,
+        });
+        var cues = new Mock<ICuePointService>();
+        cues.Setup(s => s.GetByTrackIdAsync(It.IsAny<string>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(new List<CuePointEntity>());
+        var transport = new Mock<ICueForgeTransport> { DefaultValue = DefaultValue.Mock };
+        transport.SetupGet(t => t.CurrentTrackChanged).Returns(System.Reactive.Linq.Observable.Never<CueForgeTrackRef>());
+        transport.SetupGet(t => t.PositionChanged).Returns(System.Reactive.Linq.Observable.Never<(double, double)>());
+        transport.SetupGet(t => t.IsPlayingChanged).Returns(System.Reactive.Linq.Observable.Never<bool>());
+        transport.SetupGet(t => t.IncomingMixChanged).Returns(System.Reactive.Linq.Observable.Never<CueForgeIncomingMixInfo>());
+        var vocal = new Mock<IVocalActivityService>();
+        vocal.SetupGet(v => v.IsAvailable).Returns(true);
+        vocal.Setup(v => v.EnsureVocalDataAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<System.Threading.CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        using var vm = new CueForgeViewModel(cues.Object, transport.Object, new AppConfig(),
+            libraryService: library.Object, ui: a => { a(); return Task.CompletedTask; }, vocalActivity: vocal.Object);
+
+        await vm.LoadTrackAsync("h", "Title", "Artist");
+
+        vocal.Verify(v => v.EnsureVocalDataAsync(It.IsAny<IReadOnlyCollection<string>>(),
+            It.IsAny<System.Threading.CancellationToken>()), Times.Never);
+        Assert.False(vm.IsMeasuringVocals);
     }
 
     [Fact]

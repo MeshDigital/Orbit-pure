@@ -71,6 +71,16 @@ public sealed class PlaybackTransitionDecider
     /// <summary>True when there is something to decide with (a resolver or a transition store).</summary>
     public bool CanDecide => _resolver != null || _transitionRepository != null;
 
+    /// <summary>Reuses each track's structure across a batch of neighbouring-pair decisions.</summary>
+    public IDisposable BeginPlanningScope() =>
+        _planService?.BeginStructureScope() ?? EmptyScope.Instance;
+
+    private sealed class EmptyScope : IDisposable
+    {
+        public static readonly EmptyScope Instance = new();
+        public void Dispose() { }
+    }
+
     public async Task<PlaybackTransitionDecision> DecideAsync(
         PlaybackPairTrack outgoing, PlaybackPairTrack incoming, CancellationToken ct = default)
     {

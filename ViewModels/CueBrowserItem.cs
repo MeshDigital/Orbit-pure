@@ -34,7 +34,13 @@ public sealed class CueBrowserItem : ReactiveObject
     public CueTransitionConnector? NextTransition
     {
         get => _nextTransition;
-        set { this.RaiseAndSetIfChanged(ref _nextTransition, value); this.RaisePropertyChanged(nameof(HasConnector)); }
+        set
+        {
+            if (ReferenceEquals(_nextTransition, value)) return;
+            _nextTransition = value;
+            this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(HasConnector));
+        }
     }
 
     private bool _connectorsShown = true;
@@ -42,7 +48,14 @@ public sealed class CueBrowserItem : ReactiveObject
     public bool ConnectorsShown
     {
         get => _connectorsShown;
-        set { this.RaiseAndSetIfChanged(ref _connectorsShown, value); this.RaisePropertyChanged(nameof(HasConnector)); }
+        set
+        {
+            if (_connectorsShown == value) return;
+            _connectorsShown = value;
+            // Rows without a connector do not bind to ConnectorsShown. Changing the filter must
+            // not wake every untouched library row through a HasConnector notification.
+            if (_nextTransition != null) this.RaisePropertyChanged(nameof(HasConnector));
+        }
     }
 
     public bool HasConnector => NextTransition != null && ConnectorsShown;

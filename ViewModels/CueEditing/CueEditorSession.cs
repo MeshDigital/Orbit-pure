@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reactive;
 using System.Reactive.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -57,6 +58,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     private readonly ICueAudition _audition;
     private readonly CueSessionRegistry _registry;
     private readonly ILogger _logger;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly List<UndoEntry> _undoStack = new();
     private readonly Stack<UndoEntry> _redoStack = new();
 
@@ -1758,35 +1760,54 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     /// working set and the dirty flag are kept, the error is shown, and false is returned.</summary>
     public async Task<bool> SaveAsync()
     {
-        if (TrackHash is not { } hash) return false;
-        var snapshot = Cues.ToList();
-        _logger.LogInformation("Cue editor ({Editor}): saving {Count} cues for {Hash}", EditorName, snapshot.Count, hash);
+        await _saveGate.WaitAsync();
         try
         {
-            var entities = snapshot.Select(c => c.ToEntity(hash)).ToList();
-            await _cueService.DeleteAllByTrackIdAsync(hash);
-            if (entities.Count > 0)
-                await _cueService.CreateManyAsync(entities);
-        }
-        catch (Exception ex)
-        {
-            // The working set is untouched, so nothing is lost; the user can retry.
-            _logger.LogError(ex, "Cue editor ({Editor}): save failed for {Hash}", EditorName, hash);
-            SetStatus("Save failed; your cues were NOT written. See the log, then try again.", isError: true);
-            return false;
-        }
+            if (TrackHash is not { } hash) return false;
+            int revision = CueRevision;
+            var snapshot = Cues.ToList();
+            _logger.LogInformation("Cue editor ({Editor}): saving {Count} cues for {Hash}", EditorName, snapshot.Count, hash);
+            try
+            {
+                var entities = snapshot.Select(c => c.ToEntity(hash)).ToList();
+                if (_cueService is ICueReplacementStore replacement)
+                    await replacement.ReplaceAllByTrackIdAsync(hash, entities);
+                else
+                {
+                    await _cueService.DeleteAllByTrackIdAsync(hash);
+                    if (entities.Count > 0) await _cueService.CreateManyAsync(entities);
+                }
+            }
+            catch (Exception ex)
+            {
+                // The working set is untouched. Because replacement is one transaction, the old rows
+                // are still there too; the user can retry without losing the saved version.
+                _logger.LogError(ex, "Cue editor ({Editor}): save failed for {Hash}", EditorName, hash);
+                SetStatus("Save failed; your cues were NOT written. See the log, then try again.", isError: true);
+                return false;
+            }
 
-        if (TrackHash == hash) IsDirty = false;
-        HasExternalChanges = false;
-        int hotCount = snapshot.Count(c => !c.IsLoop && c.SlotIndex >= 0);
-        int memCount = snapshot.Count(c => !c.IsLoop && c.SlotIndex < 0);
-        int loopCount = snapshot.Count(c => c.IsLoop);
-        SetStatus($"Saved {hotCount} hot cue{(hotCount != 1 ? "s" : "")}" +
-                  (memCount > 0 ? $", {memCount} memory" : "") +
-                  (loopCount > 0 ? $", {loopCount} loop{(loopCount != 1 ? "s" : "")}" : ""));
-        Saved?.Invoke(this, EventArgs.Empty);
-        await _registry.NotifyStoreChangedAsync(this);
-        return true;
+            bool unchanged = TrackHash == hash && CueRevision == revision;
+            if (unchanged)
+            {
+                IsDirty = false;
+                HasExternalChanges = false;
+            }
+            int hotCount = snapshot.Count(c => !c.IsLoop && c.SlotIndex >= 0);
+            int memCount = snapshot.Count(c => !c.IsLoop && c.SlotIndex < 0);
+            int loopCount = snapshot.Count(c => c.IsLoop);
+            SetStatus($"Saved {hotCount} hot cue{(hotCount != 1 ? "s" : "")}" +
+                      (memCount > 0 ? $", {memCount} memory" : "") +
+                      (loopCount > 0 ? $", {loopCount} loop{(loopCount != 1 ? "s" : "")}" : "") +
+                      (unchanged ? "" : ". Newer edits are still unsaved."));
+            Saved?.Invoke(this, EventArgs.Empty);
+            await _registry.NotifyStoreChangedAsync(this);
+            return true;
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
     }
 
     /// <summary>Saves only when there are unsaved edits. True when something was written.</summary>
@@ -1803,13 +1824,19 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     /// <summary>Replaces the working set with the stored cues (after a host wrote them, e.g. cue
     /// generation). <paramref name="undoable"/> keeps the previous set one Ctrl+Z away; otherwise
     /// the history is cleared like a fresh load.</summary>
-    public async Task<bool> ReloadFromStoreAsync(string status, bool undoable)
+    public async Task<bool> ReloadFromStoreAsync(string status, bool undoable, int? expectedRevision = null)
     {
         if (TrackHash is not { } hash) return false;
         try
         {
             var stored = await _cueService.GetByTrackIdAsync(hash);
             if (TrackHash != hash) return false;
+            if (expectedRevision is int expected && CueRevision != expected)
+            {
+                HasExternalChanges = true;
+                SetStatus("Cues changed elsewhere while loading. Your newer edits were kept; Revert loads the stored version.", isError: true);
+                return false;
+            }
             if (undoable) PushSnapshot();
             else { _undoStack.Clear(); _redoStack.Clear(); UpdateUndoRedoState(); }
             PendingLoopIn = null;
@@ -1839,7 +1866,8 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             SetStatus($"{source.EditorName} just saved this track's cues. Save keeps your version (it replaces theirs); Revert loads theirs.", isError: true);
             return;
         }
-        await ReloadFromStoreAsync($"Updated with the cues saved in {source.EditorName}.", undoable: false);
+        int revision = CueRevision;
+        await ReloadFromStoreAsync($"Updated with the cues saved in {source.EditorName}.", undoable: false, expectedRevision: revision);
     }
 
     public void Dispose()

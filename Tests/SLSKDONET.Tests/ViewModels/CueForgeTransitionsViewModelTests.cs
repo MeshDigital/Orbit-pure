@@ -82,11 +82,11 @@ public class CueForgeTransitionsViewModelTests
     {
         var rows = new List<CueBrowserItem> { Row("a"), Row("b"), Row("c") };
         var asked = new List<(string?, string?)>();
-        var vm = new CueForgeTransitionsViewModel((o, i) =>
+        var vm = new CueForgeTransitionsViewModel((o, i, _) =>
         {
             asked.Add((o.TrackHash, i.TrackHash));
             return Task.FromResult(Planned(PlannedTransitionKind.DropHandover, 16));
-        }, null, NullLogger.Instance);
+        }, null, null, NullLogger.Instance);
 
         await vm.RefreshAsync(Playlist, rows);
 
@@ -101,7 +101,7 @@ public class CueForgeTransitionsViewModelTests
     public async Task Refresh_ATrackOutsideThePlaylist_GetsNoConnector()
     {
         var rows = new List<CueBrowserItem> { Row("a"), Row("b", inPlaylist: false) };
-        var vm = new CueForgeTransitionsViewModel((_, _) => Task.FromResult(Planned(PlannedTransitionKind.Relaxed, 16)), null, NullLogger.Instance);
+        var vm = new CueForgeTransitionsViewModel((_, _, _) => Task.FromResult(Planned(PlannedTransitionKind.Relaxed, 16)), null, null, NullLogger.Instance);
 
         await vm.RefreshAsync(Playlist, rows);
 
@@ -112,7 +112,7 @@ public class CueForgeTransitionsViewModelTests
     public async Task Refresh_APlanThatFails_ShowsAnHonestConnector_NotNothing()
     {
         var rows = new List<CueBrowserItem> { Row("a"), Row("b") };
-        var vm = new CueForgeTransitionsViewModel((_, _) => throw new InvalidOperationException("db gone"), null, NullLogger.Instance);
+        var vm = new CueForgeTransitionsViewModel((_, _, _) => throw new InvalidOperationException("db gone"), null, null, NullLogger.Instance);
 
         await vm.RefreshAsync(Playlist, rows);
 
@@ -124,13 +124,54 @@ public class CueForgeTransitionsViewModelTests
     {
         var rows = new List<CueBrowserItem> { Row("a"), Row("b"), Row("c") };
         var gate = new TaskCompletionSource<PlaybackTransitionDecision>();
-        var vm = new CueForgeTransitionsViewModel((_, _) => gate.Task, null, NullLogger.Instance);
+        var vm = new CueForgeTransitionsViewModel((_, _, _) => gate.Task, null, null, NullLogger.Instance);
 
         var running = vm.RefreshAsync(Playlist, rows);
         vm.Clear();
         gate.SetResult(Planned(PlannedTransitionKind.Relaxed, 16));
         await running;
 
+        Assert.All(rows, r => Assert.Null(r.NextTransition));
+    }
+
+    [Fact]
+    public async Task ASupersededRefresh_CannotBecomeNewestByStartingItsWorkerLater()
+    {
+        var oldRows = new List<CueBrowserItem> { Row("old-a"), Row("old-b") };
+        var newRows = new List<CueBrowserItem> { Row("new-a"), Row("new-b") };
+        var vm = new CueForgeTransitionsViewModel(
+            (_, _, _) => Task.FromResult(Planned(PlannedTransitionKind.Relaxed, 16)), null, null, NullLogger.Instance);
+
+        // Claim both requests on the calling thread, as the view model does, then start the OLD
+        // worker last. It must remain stale instead of incrementing itself into "latest".
+        var oldRequest = vm.BeginRefresh(Playlist, oldRows);
+        var newRequest = vm.BeginRefresh(Playlist, newRows);
+        await vm.RefreshAsync(oldRequest);
+        await vm.RefreshAsync(newRequest);
+
+        Assert.All(oldRows, r => Assert.Null(r.NextTransition));
+        Assert.NotNull(newRows[0].NextTransition);
+    }
+
+    [Fact]
+    public async Task BeginningANewRefresh_CancelsTheOldRequest()
+    {
+        var rows = new List<CueBrowserItem> { Row("a"), Row("b") };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = new CueForgeTransitionsViewModel(async (_, _, ct) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return Planned(PlannedTransitionKind.Relaxed, 16);
+        }, null, null, NullLogger.Instance);
+
+        var request = vm.BeginRefresh(Playlist, rows);
+        var running = vm.RefreshAsync(request);
+        await started.Task;
+        vm.BeginRefresh(Playlist, new List<CueBrowserItem> { Row("c"), Row("d") });
+        await running;
+
+        Assert.True(request.CancellationToken.IsCancellationRequested);
         Assert.All(rows, r => Assert.Null(r.NextTransition));
     }
 
@@ -143,6 +184,18 @@ public class CueForgeTransitionsViewModelTests
         row.ConnectorsShown = false;
 
         Assert.False(row.HasConnector);
+    }
+
+    [Fact]
+    public void HidingConnectorsOnARowWithoutOne_RaisesNoNotification()
+    {
+        var row = Row("a");
+        int changed = 0;
+        row.PropertyChanged += (_, _) => changed++;
+
+        row.ConnectorsShown = false;
+
+        Assert.Equal(0, changed);
     }
 
     [Fact]
