@@ -184,6 +184,19 @@
                            TextTrimming="CharacterEllipsis" MaxWidth="320" ToolTip.Tip="{Binding Session.StatusText}"/>
             </WrapPanel>
 
+            <Border Classes="callout info" IsVisible="{Binding Session.IsRegenerationBlocked}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
+                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                              Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Session.CueSetProtectionText}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                    <Button Grid.Column="2" Classes="secondary small" Content="Unlock cues"
+                            Command="{Binding Session.UnlockCueSetCommand}"
+                            ToolTip.Tip="Allow editing and generating cues for this track again. The saved transition stays as it is."/>
+                </Grid>
+            </Border>
+
             <!-- Sections: what's marked, and a one-click suggestion for what isn't -->
             <WrapPanel IsVisible="{Binding Session.HasSectionSuggestion}">
                 <TextBlock Classes="caption" Text="{Binding Session.SectionSuggestionText}" VerticalAlignment="Center"
