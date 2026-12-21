@@ -297,6 +297,7 @@ public sealed class EqSwapProvider : ISampleProvider
     private readonly float _lowCrossoverHz;
     private readonly float _highCrossoverHz;
     private long _positionSamples;
+    private readonly DjFaderShape? _djShape;
     private float[] _outLowState = Array.Empty<float>();
     private float[] _outMidSplitState = Array.Empty<float>();
     private float[] _inLowState = Array.Empty<float>();
@@ -309,7 +310,8 @@ public sealed class EqSwapProvider : ISampleProvider
         ISampleProvider outgoing, ISampleProvider incoming, long durationSamples,
         bool swapLow = true, bool swapMid = false, bool swapHigh = false,
         float lowCrossoverHz = 250f, float highCrossoverHz = 4000f,
-        bool hardLowSwap = false, bool hardLowSwapAtEnd = false, double? hardLowSwapPoint = null)
+        bool hardLowSwap = false, bool hardLowSwapAtEnd = false, double? hardLowSwapPoint = null,
+        DjFaderShape? djShape = null)
     {
         if (outgoing.WaveFormat.SampleRate != incoming.WaveFormat.SampleRate ||
             outgoing.WaveFormat.Channels != incoming.WaveFormat.Channels)
@@ -323,6 +325,7 @@ public sealed class EqSwapProvider : ISampleProvider
         _hardLowSwap = hardLowSwap;
         _hardLowSwapAtEnd = hardLowSwapAtEnd;
         _hardLowSwapPoint = Math.Clamp(hardLowSwapPoint ?? 0.5, 0.0, 1.0);
+        _djShape = djShape;
         _lowCrossoverHz = lowCrossoverHz;
         _highCrossoverHz = highCrossoverHz;
         DurationSamples = Math.Max(1, durationSamples);
@@ -377,6 +380,16 @@ public sealed class EqSwapProvider : ISampleProvider
             float inMidGain = _swapMid ? swapInGain : fadeInGain;
             float outHighGain = _swapHigh ? swapOutGain : fadeOutGain;
             float inHighGain = _swapHigh ? swapInGain : fadeInGain;
+            if (_djShape is not null)
+            {
+                // Cue-timed transitions: the faders playback uses (TransitionEngine.CalculateDjShape),
+                // so the preview holds and swaps where the real mix does.
+                var (outFader, inFader, bassSwapped) = _djShape.Evaluate(t);
+                outLowGain = bassSwapped ? 0f : outFader;
+                inLowGain = bassSwapped ? inFader : 0f;
+                outMidGain = outHighGain = outFader;
+                inMidGain = inHighGain = inFader;
+            }
 
             for (int ch = 0; ch < channels && (i + ch) < frames; ch++)
             {
@@ -721,7 +734,7 @@ public static class TransitionDsp
                 outgoing, incoming, durationSamples,
                 model.EqSwapLow, model.EqSwapMid, model.EqSwapHigh,
                 model.EqLowCrossoverHz, model.EqHighCrossoverHz,
-                model.EqHardLowSwap, model.EqHardLowSwapAtEnd, model.EqHardLowSwapPoint),
+                model.EqHardLowSwap, model.EqHardLowSwapAtEnd, model.EqHardLowSwapPoint, model.EqDjShape),
             TransitionType.WaveDuck => new WaveDuckProvider(
                 outgoing, incoming, durationSamples,
                 beatPeriodSeconds: 60.0 / projectBpm,

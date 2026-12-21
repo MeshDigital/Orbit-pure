@@ -24,6 +24,9 @@ public sealed record TrackStructure
     public double? VocalEnd { get; init; }
     /// <summary>Where the vocals are (#672); null when the track hasn't been measured with the section rule.</summary>
     public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? VocalSections { get; init; }
+    /// <summary>Sung lines from timed lyrics (<see cref="SLSKDONET.Engine.Analysis.LyricTiming"/>); null without them.
+    /// Only used to let a vocal finish, and only when <see cref="VocalSections"/> hasn't been measured.</summary>
+    public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? LyricLines { get; init; }
     /// <summary>0..1.</summary>
     public double Energy { get; init; } = 0.5;
     /// <summary>The track's "Intro end" section marker (set in Cue Forge / Flow Builder); trusted over
@@ -87,6 +90,11 @@ public sealed record TransitionPlan(
     /// <summary>Bars from the window start to the incoming drop (Drop Handover, Drop Sync, Rolling);
     /// 32 when both tracks are phrased in 32s (<see cref="TransitionPlanner.LongRunUp"/>).</summary>
     public int? RunUpBars { get; init; }
+
+    /// <summary>Set when the outgoing track is singing after a double drop: the share (0–1) of the window up to
+    /// which it stays at full level, so the vocal finishes (<see cref="TransitionPlanner.HoldForVocal"/>).
+    /// Null uses the preset's own fade, which starts on the drop.</summary>
+    public double? OutgoingHoldShare { get; init; }
 
     /// <summary>Name shown in the UI and passed to TransitionPresetLibrary.</summary>
     public string PresetName => Kind switch
@@ -391,8 +399,8 @@ public static class TransitionPlanner
         double source = o.OutroStart - before * bar;
         double target = inDrop - before * bar;
         if (source < 0 || target < 0) return null;
-        return Build(PlannedTransitionKind.Rolling, out_, in_, source, target, before + after, bar,
-            $"Rolling · drop lands as the outgoing main section ends ({before}+{after} bars)") with { RunUpBars = before };
+        return HoldForVocal(Build(PlannedTransitionKind.Rolling, out_, in_, source, target, before + after, bar,
+            $"Rolling · drop lands as the outgoing main section ends ({before}+{after} bars)") with { RunUpBars = before }, out_, in_, o);
     }
 
     private static TransitionPlan? DropSync(TrackStructure out_, TrackStructure in_, TrackSections o, TrackSections i, int maxRunUp = 16)
@@ -406,9 +414,67 @@ public static class TransitionPlanner
         double target = inDrop - before * bar;
         // The outgoing track must still be playing through the part after the drops.
         if (source < 0 || target < 0 || outDrop + after * bar > o.OutroEnd) return null;
-        return Build(PlannedTransitionKind.DropSync, out_, in_, source, target, before + after, bar,
-            $"Drop Sync · both drops land together ({before}+{after} bars)") with { RunUpBars = before };
+        return HoldForVocal(Build(PlannedTransitionKind.DropSync, out_, in_, source, target, before + after, bar,
+            $"Drop Sync · both drops land together ({before}+{after} bars)") with { RunUpBars = before }, out_, in_, o);
     }
+
+    /// <summary>A double drop never holds the outgoing track longer than this after the drop.</summary>
+    public const int MaxHoldBars = 32;
+
+    /// <summary>Bars over which the outgoing track leaves once its vocal is done.</summary>
+    private const int HoldFadeBars = 2;
+
+    /// <summary>A voice this close to the phrase line counts as finished (breath, reverb, timing error).</summary>
+    private const double VoiceToleranceSeconds = 0.3;
+
+    /// <summary>
+    /// Lets the outgoing vocal finish after a double drop. The plain shape starts fading the outgoing track on the
+    /// drop, which cut "Believe Again" in the middle of its last line. When the outgoing track sings after the drop,
+    /// it stays at full level (its bass still swaps on the drop) until the first 8-bar line where the voice rests,
+    /// at most <see cref="MaxHoldBars"/> after the drop, and leaves there, on the incoming track's phrase.
+    /// The plan is unchanged when nothing is known about the vocal, when the incoming track sings at the same
+    /// time, or when no such line fits before the outgoing track ends or the incoming one is mixed out itself.
+    /// </summary>
+    internal static TransitionPlan HoldForVocal(TransitionPlan plan, TrackStructure out_, TrackStructure in_, TrackSections o)
+    {
+        if (plan.RunUpBars is not { } runUp || Voice(out_) is not { Count: > 0 } voice) return plan;
+        double bar = o.BarSeconds;
+        double drop = plan.SourceTriggerSeconds + runUp * bar;
+        int after = plan.DurationBars - runUp;
+        if (!voice.Any(v => v.Overlaps(drop + VoiceToleranceSeconds, after * bar - VoiceToleranceSeconds))) return plan;
+
+        // The incoming track plays tempo-matched, so its own seconds pass at this rate during the mix.
+        double rate = TempoFold.Ratio(out_.Bpm, in_.Bpm);
+        double inDrop = plan.TargetTriggerSeconds + runUp * bar * rate;
+        double inLimit = in_.Drop2 is { } nextDrop && nextDrop > inDrop
+            ? nextDrop - (in_.Drop2Countdowns.Contains(LongRunUpBars) ? LongRunUpBars : 16) * BarSeconds(in_.Bpm)
+            : in_.DurationSeconds;
+
+        for (int hold = after; hold <= MaxHoldBars; hold += 8)
+        {
+            double end = drop + hold * bar;
+            // Longer than the plain plan only where both tracks have the room for it.
+            if (hold > after && (end > o.OutroEnd + 1e-6 || inDrop + hold * bar * rate > inLimit + 0.05)) break;
+            if (Voice(in_)?.Any(v => v.Overlaps(inDrop, hold * bar * rate)) == true) break; // two singers at once
+            if (voice.Any(v => v.Start < end - VoiceToleranceSeconds && v.End > end + VoiceToleranceSeconds)) continue;
+
+            double voiceEnd = voice.Where(v => v.Start < end - VoiceToleranceSeconds).Max(v => v.End);
+            double fadeStart = Math.Clamp(voiceEnd, end - HoldFadeBars * bar, end - bar / BeatsPerBar);
+            double seconds = (runUp + hold) * bar;
+            return plan with
+            {
+                DurationBars = runUp + hold,
+                DurationSeconds = seconds,
+                OutgoingHoldShare = (fadeStart - plan.SourceTriggerSeconds) / seconds,
+                Reason = plan.Reason.Replace($"({runUp}+{after} bars)", $"({runUp}+{hold} bars)", StringComparison.Ordinal)
+                    + " · holds until the vocal ends",
+            };
+        }
+        return plan;
+    }
+
+    /// <summary>Where a track sings: measured sections first, else its timed lyrics; null when neither is known.</summary>
+    private static IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? Voice(TrackStructure t) => t.VocalSections ?? t.LyricLines;
 
     /// <summary>
     /// One bar of overlap only: the outgoing track runs to its Drop 2, the incoming track starts

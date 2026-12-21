@@ -249,6 +249,16 @@ public partial class DatabaseService
         return await context.AudioFeatures.AsNoTracking().FirstOrDefaultAsync(f => f.TrackUniqueHash == uniqueHash);
     }
 
+    /// <summary>The timed lyrics (LRC text) stored for a track; null when there are none.</summary>
+    public async Task<string?> GetSyncedLyricsAsync(string uniqueHash)
+    {
+        using var context = new AppDbContext();
+        return await context.TrackLyrics.AsNoTracking()
+            .Where(l => l.TrackUniqueHash == uniqueHash)
+            .Select(l => l.SyncedLyrics)
+            .FirstOrDefaultAsync().ConfigureAwait(false);
+    }
+
     /// <summary>The track's library genre and who wrote it, for metadata-first genre resolution (GA8 #253).
     /// Null when the track has no genre; a failed read is logged and treated as "no library genre".</summary>
     public async Task<Engine.Analysis.GenreFusion.TrackGenreContext?> GetTrackGenreContextAsync(string uniqueHash, CancellationToken ct = default)
