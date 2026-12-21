@@ -243,8 +243,8 @@ public partial class DownloadManager
                     // STALL DETECTION: throughput below floor for configured timeout window.
                     // CRITICAL: Skip stall detection entirely when the download is QUEUED.
                     // Queued = we are waiting in the peer's upload queue. Zero throughput is
-                    // 100% expected and correct. The SoulseekAdapter handles zombie queue detection
-                    // via Queue Velocity (stagnation window). Do NOT abort here.
+                    // 100% expected and correct. The SoulseekAdapter decides when to leave the queue
+                    // (RemoteQueueWatch). Do NOT abort here.
                     if (ctx.State == PlaylistTrackState.Queued)
                     {
                         // Reset stall counter so there is no accumulated stall debt when
@@ -422,13 +422,6 @@ public partial class DownloadManager
                             switch (update.Phase)
                             {
                                 case TransferLifecyclePhase.RemoteQueued:
-                                    // Track when we entered the peer's queue for Queue Velocity monitoring.
-                                    // Only set once — QueueEnteredAt should not reset on repeated Queued events.
-                                    if (!ctx.QueueEnteredAt.HasValue)
-                                    {
-                                        ctx.QueueEnteredAt = DateTime.UtcNow;
-                                        ctx.QueuePositionLastUpdated = DateTime.UtcNow;
-                                    }
                                     _ = UpdateStateAsync(ctx, PlaylistTrackState.Queued, update.Detail ?? "Queued remotely by peer");
                                     _eventBus.Publish(new Events.TrackDetailedStatusEvent(
                                         ctx.GlobalId,
@@ -437,9 +430,8 @@ public partial class DownloadManager
                                         ctx.CorrelationId));
                                     break;
                                 case TransferLifecyclePhase.QueuePositionUpdate:
-                                    // Position improved — update the velocity clock and push to UI.
+                                    // The peer told us a new place — push it to the UI.
                                     ctx.CurrentQueuePosition = update.QueuePosition ?? ctx.CurrentQueuePosition;
-                                    ctx.QueuePositionLastUpdated = DateTime.UtcNow;
                                     _logger.LogDebug("📋 Queue position update: {Artist} - {Title} → #{Position} (peer: {Peer})",
                                         ctx.Model.Artist, ctx.Model.Title, ctx.CurrentQueuePosition, bestMatch.Username);
                                     _eventBus.Publish(new TrackQueuePositionUpdatedEvent(

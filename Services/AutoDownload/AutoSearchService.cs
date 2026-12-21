@@ -399,7 +399,7 @@ public class AutoSearchService
                 Score = MatchScorer.ScoreCandidate(track, candidate, options)
             })
             .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.Candidate.QueueLength)
+            .ThenBy(x => PeerAvailability.FilesAhead(x.Candidate))
             .First();
 
         var effectiveScore = ApplyMetadataConfidenceAdjustments(track, best.Score);

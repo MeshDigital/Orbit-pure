@@ -134,6 +134,7 @@ public class SearchOrchestrationService
         bool fastClearance = false,
         int maxResultsPerLane = 5,
         SearchTimeBudget? timeBudget = null,
+        Action<SearchReplySummary>? onReplies = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var searchPlan = _searchNormalization.BuildSearchPlan(target, query);
@@ -148,7 +149,8 @@ public class SearchOrchestrationService
             maxResultsPerLane,
             progressiveYield: false,
             cancellationToken,
-            timeBudget))
+            timeBudget,
+            onReplies))
         {
             yield return track;
         }
@@ -165,7 +167,8 @@ public class SearchOrchestrationService
         int maxResultsPerLane,
         bool progressiveYield,
         [EnumeratorCancellation] CancellationToken cancellationToken,
-        SearchTimeBudget? timeBudget = null)
+        SearchTimeBudget? timeBudget = null,
+        Action<SearchReplySummary>? onReplies = null)
     {
         var banRemaining = _searchBanUntilUtc - DateTime.UtcNow;
         if (banRemaining > TimeSpan.Zero)
@@ -177,7 +180,7 @@ public class SearchOrchestrationService
         }
 
         var activeNow = Math.Max(1, Volatile.Read(ref _activeSearchCount) + 1);
-        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield };
+        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield, Replied = onReplies };
 
         var generatedLanes = searchPlan.EnumerateLanes().ToList();
 
@@ -359,10 +362,7 @@ public class SearchOrchestrationService
         if (track.CurrentRank < minimumScore)
             return false;
 
-        if (track.QueueLength > ScoringConstants.Availability.FastLaneMaxQueue)
-            return false;
-
-        if (!track.HasFreeUploadSlot && track.QueueLength != 0)
+        if (!PeerAvailability.CanStartNow(track))
             return false;
 
         var ext = track.GetExtension().ToLowerInvariant();
@@ -673,7 +673,7 @@ public class SearchOrchestrationService
         if (fitScore < 85)
             return false;
 
-        return track.QueueLength == 0 || track.HasFreeUploadSlot;
+        return PeerAvailability.CanStartNow(track);
     }
 
     private double CalculateAccumulatorFitScore(

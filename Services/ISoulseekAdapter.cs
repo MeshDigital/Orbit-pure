@@ -206,8 +206,7 @@ public enum TransferLifecyclePhase
     RemoteQueued,
     Transferring,
     /// <summary>
-    /// Fires when the peer reports a new queue position. Allows consumers to implement
-    /// Queue Velocity tracking (detect zombie peers whose position never improves).
+    /// Fires when the peer answers with a new place in its queue.
     /// </summary>
     QueuePositionUpdate
 }

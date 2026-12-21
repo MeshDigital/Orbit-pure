@@ -653,33 +653,11 @@ public partial class DownloadManager
 
                 if (bestMatch == null)
                 {
-                    // Determine specific failure reason based on search history
-                    var failureReason = DownloadFailureReason.NoSearchResults; // Default
-
                     // Phase 21: Progressive Retry Logic (3x Session, 3x Restart)
                     ctx.Model.SearchRetryCount++;
 
-                    // Determine specific failure reason based on search history for better logs/UI
-                    if (ctx.SearchAttempts.Any())
-                    {
-                        var lastAttempt = ctx.SearchAttempts.Last();
-
-                        // Check for discovery timeout first (90s global limit)
-                        if (lastAttempt.TimedOut)
-                        {
-                            failureReason = DownloadFailureReason.DiscoveryTimeout;
-                        }
-                        else if (lastAttempt.ResultsCount > 0)
-                        {
-                            // Results were found but rejected - determine why
-                            if (lastAttempt.RejectedByQuality > 0)
-                                failureReason = DownloadFailureReason.AllResultsRejectedQuality;
-                            else if (lastAttempt.RejectedByFormat > 0)
-                                failureReason = DownloadFailureReason.AllResultsRejectedFormat;
-                            else if (lastAttempt.RejectedByBlacklist > 0)
-                                failureReason = DownloadFailureReason.AllResultsBlacklisted;
-                        }
-                    }
+                    var failureReason = ctx.SearchAttempts.LastOrDefault()?.ToFailureReason()
+                        ?? DownloadFailureReason.NoSearchResults;
 
                     if (ctx.Model.SearchRetryCount < _config.MaxSearchAttempts)
                     {
@@ -711,7 +689,7 @@ public partial class DownloadManager
                             ctx.Model.Title, ctx.Model.SearchRetryCount, _config.MaxSearchAttempts,
                             ctx.RetryAfterSlot, _schedulerSlot, failureReason);
 
-                        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Queued for retry #{ctx.Model.SearchRetryCount} ({failureReason})");
+                        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Queued for retry #{ctx.Model.SearchRetryCount} ({failureReason.ToDisplayMessage()})");
                         return;
                     }
                     else
@@ -754,13 +732,13 @@ public partial class DownloadManager
                         {
                             _logger.LogWarning("🛡️ Lossless-only profile active for {Title}; skipping MP3 fallback escalation after FLAC exhaustion.", ctx.Model.Title);
                             _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Lossless-only profile active. MP3 fallback skipped.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Lossless-only search exhausted ({failureReason}). MP3 fallback disabled by profile.");
+                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Lossless-only search exhausted ({failureReason.ToDisplayMessage()}). MP3 fallback disabled by profile.");
                         }
                         else
                         {
                             _logger.LogWarning("⚠️ Session Failure for {Title}: No results found after 3 attempts. Deferring to next app restart (Session {Count}/3 | Reason: {Reason}).",
                                 ctx.Model.Title, ctx.Model.NotFoundRestartCount, failureReason);
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Search failed 3x in this session ({failureReason}). Deferring to next restart.");
+                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Search failed 3x in this session ({failureReason.ToDisplayMessage()}). Deferring to next restart.");
                         }
                         return;
                     }

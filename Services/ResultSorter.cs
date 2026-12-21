@@ -91,7 +91,7 @@ public static class ResultSorter
 
         return ranked
             .OrderByDescending(t => t.CurrentRank)
-            .ThenBy(t => t.QueueLength)
+            .ThenBy(PeerAvailability.FilesAhead)
             .ThenByDescending(t => t.HasFreeUploadSlot)
             .ThenByDescending(t => t.Bitrate)
             .ToList();
@@ -137,7 +137,7 @@ public static class ResultSorter
     private static double CalculateAvailabilityScore(Track result)
     {
         var freeSlotScore = result.HasFreeUploadSlot ? 1.0 : 0.35;
-        var queueScore = 1.0 - Math.Clamp(result.QueueLength / 50.0, 0.0, 1.0);
+        var queueScore = 1.0 - Math.Clamp(PeerAvailability.FilesAhead(result) / 50.0, 0.0, 1.0);
         var speedScore = Math.Clamp(result.UploadSpeed / 1_000_000.0, 0.0, 1.0);
 
         return (freeSlotScore * 0.40) +
