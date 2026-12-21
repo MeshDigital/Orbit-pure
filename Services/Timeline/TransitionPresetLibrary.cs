@@ -85,6 +85,26 @@ public static class TransitionPresetLibrary
         return model;
     }
 
+    /// <summary>The model for a structure plan: <see cref="Build"/>, plus the hold that lets the outgoing vocal
+    /// finish. A held window can be 16 bars of run-up and 32 after the drop, so the drop is taken from the plan
+    /// here, not guessed from the length.</summary>
+    public static TransitionModel BuildForPlan(Engine.Transitions.TransitionPlan plan, TrackPairCompatibilityScorer.PairScore? pairScore = null)
+    {
+        var model = Build(plan.PresetName, pairScore, plan.DurationBars);
+        if (HeldShape(plan) is { } shape)
+        {
+            model.EqHardLowSwapPoint = shape.BassSwap;
+            model.EqDjShape = shape;
+        }
+        return model;
+    }
+
+    /// <summary>The fader shape of a plan that holds the outgoing track for its vocal; null for any other plan.</summary>
+    public static DjFaderShape? HeldShape(Engine.Transitions.TransitionPlan plan) =>
+        plan is { OutgoingHoldShare: { } hold, RunUpBars: { } runUp, DurationBars: > 0 }
+            ? (DjFaderShape.DoubleDrop(runUp / (double)plan.DurationBars) with { OutgoingFadeStart = hold }).Normalised()
+            : null;
+
     /// <summary>Bars of run-up before the drop in a long double-drop window (see
     /// <see cref="HardLowSwapPointFor"/>): both tracks phrased in 32s (they carry [IN -32] cues).</summary>
     public const int LongRunUpBars = 32;

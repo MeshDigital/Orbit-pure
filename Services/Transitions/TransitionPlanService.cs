@@ -50,7 +50,26 @@ public sealed class TransitionPlanService
         var cues = await _cues.GetByTrackIdAsync(trackHash).ConfigureAwait(false);
         // Broken analysis (seen: a 4-minute track stored as 3 s) would plan a mix-out at the start.
         if (cues.Any(c => c.TimestampInSeconds > features.TrackDuration + 5)) return null;
-        return BuildStructure(features, cues);
+        return BuildStructure(features, cues) with { LyricLines = await LoadLyricLinesAsync(trackHash).ConfigureAwait(false) };
+    }
+
+    /// <summary>Sung lines from the lyrics already stored for this track (never looks them up online).</summary>
+    private async Task<IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>?> LoadLyricLinesAsync(string trackHash)
+    {
+        try
+        {
+            var lrc = await _database.GetSyncedLyricsAsync(trackHash).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(lrc)) return null;
+            var lines = SLSKDONET.Engine.Analysis.LyricTiming.SungLines(
+                Lyrics.LrclibLyricsService.ParseLrc(lrc).Select(l => (l.Seconds, l.Text)));
+            return lines.Count > 0 ? lines : null;
+        }
+        catch (Exception ex)
+        {
+            // Lyrics only refine the plan; without them it is the plan ORBIT always made.
+            Serilog.Log.Warning(ex, "[Mix] Couldn't read the stored lyrics of {Hash}; planning without them", trackHash);
+            return null;
+        }
     }
 
     /// <summary>

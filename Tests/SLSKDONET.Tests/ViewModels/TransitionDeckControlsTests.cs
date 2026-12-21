@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -268,6 +269,42 @@ public class TransitionDeckControlsTests
         Assert.Equal(4, vm.DurationBars);
         Assert.Contains("tempos are too far apart", vm.TransitionPointReasoning);
     }
+
+    [Fact]
+    public async Task ADropSyncThatWaitsForTheVocal_ShowsAndKeepsThatShape_UntilTheDjChangesIt()
+    {
+        var vm = await LoadedEditorAsync();
+        const double bar = 240.0 / 174, drop = 0.5 + 96 * bar;
+        var singing = Dnb(174) with { VocalSections = new[] { new SLSKDONET.Engine.Analysis.VocalSection(drop - 4, drop + 17 * bar) } };
+        void Pick(string key) => vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == key);
+
+        SetStructures(vm, singing, Dnb(174));
+        Pick("Drop Sync");
+
+        Assert.Equal(40, vm.DurationBars); // 16 before the drops, 24 after
+        Assert.Contains("holds until the vocal ends", vm.TransitionPointReasoning);
+        var held = vm.LiveModel.EqDjShape!;
+        Assert.Equal(16.0 / 40, held.BassSwap, 6);
+        Assert.True(held.OutgoingFadeStart > 0.9);
+
+        // A point the DJ drags stays when the same plan is made again; the others stay where they were.
+        await vm.SetFaderPointFromOverlayCommand.Execute(new OverlayFaderDrag(
+            OverlayFaderPoint.OutgoingFadeStart, 0.8)).ToTask();
+        Replan(vm, "Drop Sync");
+        Assert.Equal(0.8, vm.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
+
+        // Undone, the shape is the plan's again, so a plan without a vocal replaces it.
+        await vm.UndoMixPointCommand.Execute().ToTask();
+        Assert.Equal(held, vm.LiveModel.EqDjShape);
+        SetStructures(vm, Dnb(174), Dnb(174));
+        Replan(vm, "Drop Sync");
+        Assert.Equal(32, vm.DurationBars);
+        Assert.Equal(0.5, vm.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
+    }
+
+    private static void Replan(MixTransitionViewModel vm, string preset) => typeof(MixTransitionViewModel)
+        .GetMethod("ApplyStructurePlan", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+        .Invoke(vm, new object[] { preset });
 
     private static SLSKDONET.Engine.Transitions.TrackStructure Dnb(double bpm)
     {

@@ -170,7 +170,7 @@ public sealed class PlaybackTransitionDecider
         // RequiresUnreadyFallback is true whenever there is no plan, so planned is set here.
         var plan = planned!.Value.Plan;
         return Make(PlaybackTransitionPath.Planned,
-            Timeline.TransitionPresetLibrary.Build(plan.PresetName, score, plan.DurationBars),
+            Timeline.TransitionPresetLibrary.BuildForPlan(plan, score),
             plan.PresetName, plan.SourceTriggerSeconds, plan.TargetTriggerSeconds);
     }
 }
