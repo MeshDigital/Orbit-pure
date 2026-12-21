@@ -672,6 +672,13 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     private double? _djFaderRiseEnd;
     private double? _djFaderBassSwap;
     private double? _djFaderOutgoingFadeStart;
+    /// <summary>The points a plan set because it holds for a vocal. While the pair still has exactly these, the
+    /// next plan replaces them; once the DJ drags one, they are the DJ's and a re-plan leaves them alone.</summary>
+    private DjFaderShape? _plannedFaderShape;
+
+    private bool FaderShapeIsPlanned => _plannedFaderShape is { } p && _djFaderIncomingStartGain == null
+        && _djFaderRiseStart == p.RiseStart && _djFaderRiseEnd == p.RiseEnd
+        && _djFaderBassSwap == p.BassSwap && _djFaderOutgoingFadeStart == p.OutgoingFadeStart;
 
     private bool HasFaderShapeOverrides =>
         _djFaderIncomingStartGain.HasValue || _djFaderRiseStart.HasValue || _djFaderRiseEnd.HasValue ||
@@ -1497,6 +1504,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         _djFaderRiseEnd = applied?.DjFaderRiseEnd;
         _djFaderBassSwap = applied?.DjFaderBassSwap;
         _djFaderOutgoingFadeStart = applied?.DjFaderOutgoingFadeStart;
+        _plannedFaderShape = null;
         this.RaisePropertyChanged(nameof(CustomWaveDuckDepth));
         this.RaisePropertyChanged(nameof(CustomFilterSweepRising));
         this.RaisePropertyChanged(nameof(CustomEqSwapLow));
@@ -1685,6 +1693,18 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         // points dragged on the old one no longer mean the same thing.
         if (_durationBars != plannedBars || !string.Equals(_selectedPreset, plannedPreset, StringComparison.Ordinal))
             ClearFaderShapeOverrides();
+        // A plan that waits for the outgoing vocal carries its own fader points. They are the pair's
+        // points like dragged ones: shown on the overlay, saved with the transition, draggable.
+        var held = echoOut ? null : TransitionPresetLibrary.HeldShape(plan);
+        if (FaderShapeIsPlanned && held != _plannedFaderShape) ClearFaderShapeOverrides();
+        if (held != null && !HasFaderShapeOverrides)
+        {
+            _plannedFaderShape = held;
+            _djFaderRiseStart = held.RiseStart;
+            _djFaderRiseEnd = held.RiseEnd;
+            _djFaderBassSwap = held.BassSwap;
+            _djFaderOutgoingFadeStart = held.OutgoingFadeStart;
+        }
         _durationBars = plannedBars;
         this.RaisePropertyChanged(nameof(DurationBars));
         _autoPickedPreset = kind == null;
