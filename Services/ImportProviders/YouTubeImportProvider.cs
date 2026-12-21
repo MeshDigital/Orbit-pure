@@ -330,6 +330,9 @@ public sealed partial class YouTubeImportProvider : IStreamingImportProvider
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://www.youtube.com/playlist?list={Uri.EscapeDataString(playlistId)}");
         req.Headers.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
         req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (compatible; ORBIT/1.0)");
+        // In the EU YouTube sends a visitor without a cookie choice to its consent page, and the import stopped there.
+        // This value is the choice "reject all": only the cookies the site needs.
+        req.Headers.TryAddWithoutValidation("Cookie", "SOCS=CAI");
 
         using var resp = await client.SendAsync(req).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
@@ -425,6 +428,14 @@ public sealed partial class YouTubeImportProvider : IStreamingImportProvider
     {
         if (node.ValueKind == JsonValueKind.Object)
         {
+            // Current public playlist pages use lockupViewModel items. The older
+            // playlistVideoRenderer shape is kept below for cached/legacy responses.
+            if (node.TryGetProperty("lockupViewModel", out var lockup) && lockup.ValueKind == JsonValueKind.Object)
+            {
+                AddLockupVideo(lockup, playlistTitle, tracks);
+                return;
+            }
+
             if (node.TryGetProperty("playlistVideoRenderer", out var renderer) && renderer.ValueKind == JsonValueKind.Object)
             {
                 var rawTitle = ReadTextRuns(renderer, "title");
@@ -460,6 +471,103 @@ public sealed partial class YouTubeImportProvider : IStreamingImportProvider
             foreach (var elem in node.EnumerateArray())
                 CollectPlaylistVideos(elem, playlistTitle, tracks);
         }
+    }
+
+    private static void AddLockupVideo(JsonElement lockup, string playlistTitle, List<SearchQuery> tracks)
+    {
+        if (lockup.TryGetProperty("contentType", out var contentType)
+            && !string.Equals(contentType.GetString(), "LOCKUP_CONTENT_TYPE_VIDEO", StringComparison.Ordinal))
+            return;
+        if (!lockup.TryGetProperty("metadata", out var metadata)
+            || !metadata.TryGetProperty("lockupMetadataViewModel", out var meta)
+            || meta.ValueKind != JsonValueKind.Object)
+            return;
+
+        var rawTitle = ReadContent(meta, "title");
+        if (string.IsNullOrWhiteSpace(rawTitle)
+            || rawTitle.Equals("Deleted video", StringComparison.OrdinalIgnoreCase)
+            || rawTitle.Equals("Private video", StringComparison.OrdinalIgnoreCase)
+            || rawTitle.Equals("[Deleted video]", StringComparison.OrdinalIgnoreCase)
+            || rawTitle.Equals("[Private video]", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        string? channel = null;
+        if (meta.TryGetProperty("metadata", out var details)
+            && details.TryGetProperty("contentMetadataViewModel", out var content)
+            && content.TryGetProperty("metadataRows", out var rows)
+            && rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in rows.EnumerateArray())
+            {
+                if (!row.TryGetProperty("metadataParts", out var parts) || parts.ValueKind != JsonValueKind.Array) continue;
+                foreach (var part in parts.EnumerateArray())
+                {
+                    channel = ReadContent(part, "text");
+                    if (!string.IsNullOrWhiteSpace(channel)) break;
+                }
+                if (!string.IsNullOrWhiteSpace(channel)) break;
+            }
+        }
+
+        int? duration = ReadLockupDuration(lockup);
+        var (artist, title) = NormalizeVideoTitle(rawTitle, channel);
+        tracks.Add(new SearchQuery
+        {
+            Artist = artist,
+            Title = title,
+            Album = playlistTitle,
+            Length = duration,
+        });
+    }
+
+    private static string? ReadContent(JsonElement parent, string propertyName)
+    {
+        if (!parent.TryGetProperty(propertyName, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.String) return value.GetString();
+        if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("content", out var content))
+            return content.GetString();
+        return null;
+    }
+
+    private static int? ReadLockupDuration(JsonElement lockup)
+    {
+        if (!lockup.TryGetProperty("contentImage", out var image)
+            || !image.TryGetProperty("thumbnailViewModel", out var thumb)
+            || !thumb.TryGetProperty("overlays", out var overlays)
+            || overlays.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var overlay in overlays.EnumerateArray())
+        {
+            if (!overlay.TryGetProperty("thumbnailBottomOverlayViewModel", out var bottom)
+                || !bottom.TryGetProperty("badges", out var badges)
+                || badges.ValueKind != JsonValueKind.Array) continue;
+            foreach (var badge in badges.EnumerateArray())
+            {
+                if (badge.TryGetProperty("thumbnailBadgeViewModel", out var badgeVm)
+                    && badgeVm.TryGetProperty("text", out var text)
+                    && text.ValueKind == JsonValueKind.String
+                    && TryParseDuration(text.GetString(), out var seconds))
+                    return seconds;
+            }
+        }
+        return null;
+    }
+
+    private static bool TryParseDuration(string? text, out int seconds)
+    {
+        seconds = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var parts = text.Trim().Split(':');
+        if (parts.Length is < 2 or > 3) return false;
+        int total = 0;
+        foreach (var part in parts)
+        {
+            if (!int.TryParse(part, out var n) || n < 0) return false;
+            total = total * 60 + n;
+        }
+        if (total <= 0) return false;
+        seconds = total;
+        return true;
     }
 
     private static string? ReadTextRuns(JsonElement parent, string propertyName)
