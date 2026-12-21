@@ -752,7 +752,7 @@
                             <PathIcon Data="{StaticResource icon_shuffle}" Width="14" Height="14"/>
                         </ToggleButton>
                         <Button Classes="secondary" Command="{Binding MixPlaylistCommand}" CommandParameter="{Binding SelectedProject}"
-                                ToolTip.Tip="Mix this playlist with automatic cue- and phrase-aware transitions">
+                                ToolTip.Tip="Play this playlist in Mix mode with automatic transitions and between-track mix badges">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <PathIcon Data="{StaticResource icon_mix}" Width="14" Height="14"/>
                                 <TextBlock Classes="action-label" Text="Mix"/>

@@ -66,4 +66,15 @@ public class CoreUiNoScoresAndTechniqueTests
         var xaml = File.ReadAllText(fullPath);
         Assert.DoesNotContain(forbiddenBinding, xaml, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void LibraryHasOneMixControl_NotASecondToolbarToggle()
+    {
+        var root = FindRepoRoot();
+        var trackList = File.ReadAllText(Path.Combine(root, "Views", "Avalonia", "TrackListView.axaml"));
+        var library = File.ReadAllText(Path.Combine(root, "Views", "Avalonia", "LibraryPage.axaml"));
+
+        Assert.DoesNotContain("IsChecked=\"{Binding IsMixModeEnabled", trackList, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding MixPlaylistCommand}\"", library, StringComparison.Ordinal);
+    }
 }

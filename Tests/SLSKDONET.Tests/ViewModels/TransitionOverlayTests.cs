@@ -292,8 +292,15 @@ public class TransitionOverlayTests
         Assert.Equal(1.0, shape.OutgoingFadeStart, 6);  // A stays at full level to the end
         Assert.Equal(vm.Overlay.WindowSeconds * 0.75, Assert.Single(vm.Overlay.Markers).Seconds, 6);
 
+        vm.SelectedPreset = "Drop Sync";
+        vm.DurationBars = 32;
+        Assert.StartsWith("16-bar run-up + 16-bar overlap", vm.OverlaySummary);
+        vm.DurationBars = 48;
+        Assert.StartsWith("32-bar run-up + 16-bar overlap", vm.OverlaySummary);
+
         vm.SelectedPreset = "Fade";
         Assert.Null(vm.Overlay!.FaderShape);
+        Assert.StartsWith("48 bars", vm.OverlaySummary);
     }
 
     [Fact]

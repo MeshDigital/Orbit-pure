@@ -183,6 +183,41 @@ public class TrackListViewModelMixBadgeTests
     }
 
     [Fact]
+    public void MixFollowsThePlaylistsSavedOrder_AndTheGridSortComesBackAfterwards()
+    {
+        var sut = CreateSut(new Mock<ITransitionRepository>().Object);
+        SetField(sut, "_sortColumn", TrackSortColumn.Bpm);
+        SetField(sut, "_sortDescending", true);
+        var playlist = Guid.NewGuid();
+
+        Assert.Equal((TrackSortColumn.Bpm, true), sut.ViewSortFor(playlist));
+        SetField(sut, "_isMixModeEnabled", true);
+        Assert.Equal((TrackSortColumn.Default, false), sut.ViewSortFor(playlist));
+        Assert.Equal((TrackSortColumn.Bpm, true), sut.ViewSortFor(Guid.Empty)); // All tracks has no saved order
+    }
+
+    [Fact]
+    public void MixMode_KeepsTheActiveFilters_SoItPlaysWhatIsListed()
+    {
+        // The header's Mix button is the only one: with a filter on, it used to mix the whole playlist instead.
+        var transitionRepo = new Mock<ITransitionRepository>();
+        transitionRepo.Setup(r => r.GetTransitionsForPlaylistAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new List<PlaylistTrackTransition>());
+        var sut = CreateSut(transitionRepo.Object);
+        var playlistId = Guid.NewGuid();
+        var liked = CreateTrack(playlistId);
+        liked.Model.IsLiked = true;
+        var other = CreateTrack(playlistId);
+        SetField(sut, "_filteredTracks", new ObservableCollection<PlaylistTrackViewModel> { liked, other });
+        SetField(sut, "_currentProjectTracks", new ObservableCollection<PlaylistTrackViewModel> { liked, other });
+        SetField(sut, "_isFilterLiked", true);
+
+        sut.IsMixModeEnabled = true;
+
+        Assert.Equal(liked, Assert.Single(sut.FilteredTracks));
+    }
+
+    [Fact]
     public async Task IsMixModeEnabled_TurnedOff_HidesAllBadges()
     {
         // Regression test for a real, live-verified bug: the IsMixModeEnabled setter only
