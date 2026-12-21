@@ -41,7 +41,11 @@ public sealed record PlaybackTransitionDecision(
     ResolvedTransitionSource? ResolvedSource,
     TransitionPlan? Plan,
     TrackStructure? OutgoingStructure,
-    TrackStructure? IncomingStructure);
+    TrackStructure? IncomingStructure)
+{
+    /// <summary>Bass trades on top of a planned double drop; null when the transition's own shape is all there is.</summary>
+    public EnhancedMixPlan? Enhanced { get; init; }
+}
 
 /// <summary>
 /// Decides how real playback mixes one pair: a saved transition first, then the echo-out fallback
@@ -82,7 +86,8 @@ public sealed class PlaybackTransitionDecider
     }
 
     public async Task<PlaybackTransitionDecision> DecideAsync(
-        PlaybackPairTrack outgoing, PlaybackPairTrack incoming, CancellationToken ct = default)
+        PlaybackPairTrack outgoing, PlaybackPairTrack incoming, CancellationToken ct = default,
+        bool allowEnhanced = false)
     {
         var bpm = incoming.FileBpm is > 0 ? incoming.FileBpm.Value : 128.0;
         double? outgoingBpm = outgoing.FileBpm is > 0 ? outgoing.FileBpm : null;
@@ -154,6 +159,9 @@ public sealed class PlaybackTransitionDecider
         var plan = planned!.Value.Plan;
         return Make(PlaybackTransitionPath.Planned,
             Timeline.TransitionPresetLibrary.BuildForPlan(plan, score),
-            plan.PresetName, plan.SourceTriggerSeconds, plan.TargetTriggerSeconds);
+            plan.PresetName, plan.SourceTriggerSeconds, plan.TargetTriggerSeconds) with
+        {
+            Enhanced = allowEnhanced ? EnhancedMixPlanner.Automate(planned.Value.Outgoing, planned.Value.Incoming, plan) : null,
+        };
     }
 }

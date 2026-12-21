@@ -44,7 +44,8 @@ public sealed record VocalDuckWindow(
 public sealed record EnhancedMixOptions
 {
     public bool AutomaticBassOwnership { get; init; } = true;
-    public int BassSwitchBars { get; init; } = 8;
+    /// <summary>How long a track keeps the bass before it goes back to the other one.</summary>
+    public int BassSwitchBars { get; init; } = 16;
     public bool VocalDucking { get; init; } = true;
     public double VocalDuckDb { get; init; } = -12.0;
 }
@@ -127,8 +128,8 @@ public static class EnhancedMixPlanner
 
         var planChosen = chosen.Plan;
         var (chosenDucks, chosenConflicts) = PlanVocalDucks(current, incoming, planChosen, options);
-        var bass = BuildBassSpans(planChosen, incoming, options);
-        var events = BuildEvents(bass, chosenDucks);
+        var bass = BuildBassSpans(planChosen, options);
+        var events = BuildEvents(bass, chosenDucks, planChosen);
         int switches = Math.Max(0, bass.Count - 1);
         static string Length(TransitionPlan p) => p.RunUpBars is > 0
             ? $"{p.RunUpBars}-bar run-up"
@@ -138,6 +139,24 @@ public static class EnhancedMixPlanner
             : $"{incomingNext.PresetName} · {Length(incomingNext)}";
         string summary = $"{planChosen.PresetName} · {Length(planChosen)} · {switches} bass handoff(s) · next: {next}";
         return new(planChosen, incomingNext, events, bass, chosenDucks, candidates, chosenConflicts, summary);
+    }
+
+    /// <summary>
+    /// The live automation for a transition that is already chosen: playback keeps the plan the rest of the app
+    /// shows (Cue Forge, badges) and only gets the bass trades on top. Null when there is nothing to add: not a
+    /// double drop, or the outgoing track leaves before it could take the bass back. Vocal ducks are left out
+    /// unless asked for: over a held vocal they would pull the incoming drop down by 12 dB.
+    /// </summary>
+    public static EnhancedMixPlan? Automate(TrackStructure current, TrackStructure incoming, TransitionPlan plan, EnhancedMixOptions? options = null)
+    {
+        options ??= new EnhancedMixOptions { VocalDucking = false };
+        if (plan.Kind is not (PlannedTransitionKind.DropSync or PlannedTransitionKind.Rolling)) return null;
+        var ducks = options.VocalDucking ? PlanVocalDucks(current, incoming, plan, options).Ducks : new List<VocalDuckWindow>();
+        var bass = BuildBassSpans(plan, options);
+        // Run-up and drop only is what the transition's own shape already plays.
+        if (bass.Count <= 2 && ducks.Count == 0) return null;
+        return new(plan, null, BuildEvents(bass, ducks, plan), bass, ducks, [], [],
+            $"{plan.PresetName} · {plan.DurationBars} bars · {bass.Count - 1} bass handoffs");
     }
 
     private static (List<VocalDuckWindow> Ducks, List<string> Conflicts) PlanVocalDucks(
@@ -190,36 +209,47 @@ public static class EnhancedMixPlanner
         return result;
     }
 
-    private static List<BassOwnershipSpan> BuildBassSpans(
-        TransitionPlan plan, TrackStructure incoming, EnhancedMixOptions options)
+    /// <summary>The shortest stretch worth handing the bass back for.</summary>
+    private const int MinBassReturnBars = 8;
+
+    /// <summary>
+    /// Who has the bass: the outgoing track until the drop, then the incoming one. It goes back to the outgoing
+    /// track only while that one still plays at full level (a vocal hold), in whole 8-bar phrases, and returns to
+    /// the incoming track before the outgoing one starts to leave.
+    /// </summary>
+    private static List<BassOwnershipSpan> BuildBassSpans(TransitionPlan plan, EnhancedMixOptions options)
     {
         double end = plan.DurationSeconds;
         if (!options.AutomaticBassOwnership || end <= 0)
             return [new(0, end, null, 0)];
 
-        double bar = 240.0 / Math.Max(1, incoming.Bpm);
-        double beat = 60.0 / Math.Max(1, incoming.Bpm);
-        int switchBars = Math.Max(1, options.BassSwitchBars);
-        double step = switchBars * bar;
-        double quarterBeat = beat / 4;
-        double drop = Math.Clamp((plan.RunUpBars ?? Math.Max(1, plan.DurationBars / 2)) * bar, 0, end);
+        // The window runs on the outgoing track's bars; the incoming one is tempo-matched to them.
+        double bar = end / Math.Max(1, plan.DurationBars);
+        double quarterBeat = bar / 16;
+        int step = Math.Max(MinBassReturnBars, options.BassSwitchBars);
+        int dropBar = Math.Clamp(plan.RunUpBars ?? Math.Max(1, plan.DurationBars / 2), 0, plan.DurationBars);
+        double drop = dropBar * bar;
+        // The last phrase line, counted from the drop, on which the outgoing track is still at full level.
+        int fullBars = plan.OutgoingHoldShare is { } hold ? (int)Math.Floor(hold * plan.DurationBars + 1e-6) - dropBar : 0;
+        int leaveBar = dropBar + Math.Max(0, fullBars) / 8 * 8;
         var spans = new List<BassOwnershipSpan>();
         if (drop > 0) spans.Add(new(0, drop, EnhancedMixDeck.Current, 0));
-        double at = drop;
-        var owner = EnhancedMixDeck.Incoming;
-        while (at < end - 1e-6)
+        int at = dropBar;
+        while (at < plan.DurationBars)
         {
-            double next = Math.Min(end, at + step);
-            spans.Add(new(at, next, owner, quarterBeat));
-            owner = owner == EnhancedMixDeck.Incoming ? EnhancedMixDeck.Current : EnhancedMixDeck.Incoming;
-            at = next;
+            int back = at + step;
+            if (back + MinBassReturnBars > leaveBar) { spans.Add(new(at * bar, end, EnhancedMixDeck.Incoming, quarterBeat)); break; }
+            spans.Add(new(at * bar, back * bar, EnhancedMixDeck.Incoming, quarterBeat));
+            at = Math.Min(back + step, leaveBar);
+            spans.Add(new(back * bar, at * bar, EnhancedMixDeck.Current, quarterBeat));
         }
         return spans;
     }
 
     private static List<MixAutomationEvent> BuildEvents(
-        IReadOnlyList<BassOwnershipSpan> spans, IReadOnlyList<VocalDuckWindow> ducks)
+        IReadOnlyList<BassOwnershipSpan> spans, IReadOnlyList<VocalDuckWindow> ducks, TransitionPlan plan)
     {
+        double beat = plan.DurationSeconds / Math.Max(1, plan.DurationBars) / 4; // a duck is a move, not a click
         var events = new List<MixAutomationEvent>();
         foreach (var span in spans)
         {
@@ -231,10 +261,10 @@ public static class EnhancedMixPlanner
         foreach (var duck in ducks)
         {
             double gain = Math.Pow(10, duck.DepthDb / 20.0);
-            events.Add(new(duck.StartSeconds, duck.DuckedDeck, MixAutomationBand.MidEq, gain));
-            events.Add(new(duck.StartSeconds, duck.DuckedDeck, MixAutomationBand.HighEq, gain));
-            events.Add(new(duck.EndSeconds, duck.DuckedDeck, MixAutomationBand.MidEq, 1));
-            events.Add(new(duck.EndSeconds, duck.DuckedDeck, MixAutomationBand.HighEq, 1));
+            events.Add(new(duck.StartSeconds, duck.DuckedDeck, MixAutomationBand.MidEq, gain, beat));
+            events.Add(new(duck.StartSeconds, duck.DuckedDeck, MixAutomationBand.HighEq, gain, beat));
+            events.Add(new(duck.EndSeconds, duck.DuckedDeck, MixAutomationBand.MidEq, 1, beat));
+            events.Add(new(duck.EndSeconds, duck.DuckedDeck, MixAutomationBand.HighEq, 1, beat));
         }
         return events.OrderBy(e => e.TimeSeconds).ToList();
     }

@@ -5,6 +5,7 @@ using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using System.Timers;
 using SLSKDONET.Configuration;
+using SLSKDONET.Engine.Transitions;
 using SLSKDONET.Services.Audio;
 using SLSKDONET.Services.Timeline;
 
@@ -63,6 +64,7 @@ namespace SLSKDONET.Services
             /// "Wave") — carried purely for UI visibility (CrossfadeStartedEventArgs.PresetName),
             /// not consulted by the DSP itself.</summary>
             public string? PendingTransitionPresetName;
+            public EnhancedMixPlan? PendingEnhancedPlan;
 
             /// <summary>Absolute position (seconds) into the OUTGOING (currently-playing) deck
             /// where the crossfade into this deck should begin — the analysis-suggested or saved
@@ -709,6 +711,7 @@ namespace SLSKDONET.Services
                 DurationFrames = durationFrames,
                 Region = region,
                 PresetName = next.PendingTransitionPresetName,
+                Enhanced = next.PendingEnhancedPlan,
                 DurationSeconds = effectiveSeconds,
                 FilterStartHz = pendingTransition?.FilterStartFrequency ?? 20_000f,
                 FilterEndHz = pendingTransition?.FilterEndFrequency ?? 300f,
@@ -1043,6 +1046,7 @@ namespace SLSKDONET.Services
                 deck.PendingTransitionBpm = transitionBpm is > 0 ? transitionBpm.Value : 128.0;
                 if (transitionBpm is > 0) deck.FileBpm = transitionBpm;
                 deck.PendingTransitionPresetName = presetName;
+                deck.PendingEnhancedPlan = null;
                 deck.PendingSourceTriggerSeconds = sourceTriggerSeconds;
                 deck.PendingTargetTriggerSeconds = targetTriggerSeconds;
                 if (targetTriggerSeconds is > 0 && deck.AudioFile != null)
@@ -1085,7 +1089,8 @@ namespace SLSKDONET.Services
         /// that's already preloaded.
         /// </summary>
         public void SetPendingTransitionForNext(string filePath, SLSKDONET.Models.Timeline.TransitionModel? transition, double? transitionBpm,
-            double? sourceTriggerSeconds = null, double? targetTriggerSeconds = null, string? presetName = null, double? outgoingBpm = null)
+            double? sourceTriggerSeconds = null, double? targetTriggerSeconds = null, string? presetName = null, double? outgoingBpm = null,
+            EnhancedMixPlan? enhanced = null)
         {
             Deck? next;
             bool crossfading;
@@ -1106,6 +1111,7 @@ namespace SLSKDONET.Services
             next.PendingTransition = transition;
             next.PendingTransitionBpm = transitionBpm is > 0 ? transitionBpm.Value : 128.0;
             next.PendingTransitionPresetName = presetName;
+            next.PendingEnhancedPlan = enhanced;
             next.PendingSourceTriggerSeconds = sourceTriggerSeconds;
             next.PendingTargetTriggerSeconds = targetTriggerSeconds;
 
@@ -1237,6 +1243,7 @@ namespace SLSKDONET.Services
                 DurationFrames = durationFrames,
                 Region = region,
                 PresetName = next.PendingTransitionPresetName ?? "Quick Mix",
+                Enhanced = next.PendingEnhancedPlan,
                 DurationSeconds = effectiveSeconds,
                 FilterStartHz = pendingTransition?.FilterStartFrequency ?? 20_000f,
                 FilterEndHz = pendingTransition?.FilterEndFrequency ?? 300f,

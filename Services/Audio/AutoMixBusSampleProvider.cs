@@ -1,6 +1,7 @@
 using System;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using SLSKDONET.Engine.Transitions;
 using SLSKDONET.Models.Timeline;
 using SLSKDONET.Services.Timeline;
 
@@ -51,6 +52,7 @@ internal sealed class ScheduledMixTransition
     /// <summary>Optional preset-driven TransitionRegion; null uses equal-power cos/sin crossfade.</summary>
     public TransitionRegion? Region { get; init; }
     public string? PresetName { get; init; }
+    public EnhancedMixPlan? Enhanced { get; init; }
     public double DurationSeconds { get; init; }
     public float FilterStartHz { get; init; } = 20_000f;
     public float FilterEndHz { get; init; } = 300f;
@@ -317,6 +319,10 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                             : 1.0;
 
                         ApplyBlockAutomation(_active, _scheduled.Incoming, _scheduled.Region, progress);
+                        if (_scheduled.Enhanced is { } enhanced)
+                            // The plan's seconds are the outgoing file's; pitch and "Mix now" change how long the
+                            // window really takes, so follow its progress like the base shape does.
+                            ApplyEnhancedAutomation(_active, _scheduled.Incoming, enhanced, progress * enhanced.Primary.DurationSeconds);
 
                         int samplesToRead = blockFrames * Channels;
                         EnsureScratch(samplesToRead);
@@ -547,6 +553,43 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
             outgoing.Gain.Volume = (float)(_masterVolume * outgoing.LoudnessGain * Math.Cos(t * Math.PI / 2.0));
             incoming.Gain.Volume = (float)(_masterVolume * incoming.LoudnessGain * Math.Sin(t * Math.PI / 2.0));
         }
+    }
+
+    /// <summary>Executes planned bass ownership and vocal ducks after the base transition shape.</summary>
+    private static void ApplyEnhancedAutomation(
+        MixBusDeck outgoing, MixBusDeck incoming, EnhancedMixPlan plan, double timeSeconds)
+    {
+        ApplyEnhancedAutomation(outgoing, EnhancedMixDeck.Current, plan, timeSeconds);
+        ApplyEnhancedAutomation(incoming, EnhancedMixDeck.Incoming, plan, timeSeconds);
+    }
+
+    private static void ApplyEnhancedAutomation(MixBusDeck deck, EnhancedMixDeck role, EnhancedMixPlan plan, double timeSeconds)
+    {
+        if (deck.Eq == null) return;
+        deck.Eq.LowGain = (float)(ValueAt(plan.Automation, role, MixAutomationBand.LowEq, timeSeconds, deck.Eq.LowGain) ?? deck.Eq.LowGain);
+        deck.Eq.MidGain = (float)(ValueAt(plan.Automation, role, MixAutomationBand.MidEq, timeSeconds, deck.Eq.MidGain) ?? deck.Eq.MidGain);
+        deck.Eq.HighGain = (float)(ValueAt(plan.Automation, role, MixAutomationBand.HighEq, timeSeconds, deck.Eq.HighGain) ?? deck.Eq.HighGain);
+    }
+
+    internal static double? ValueAt(IReadOnlyList<MixAutomationEvent> events, EnhancedMixDeck deck,
+        MixAutomationBand band, double timeSeconds, double current)
+    {
+        MixAutomationEvent? latest = null, prior = null;
+        for (int i = 0; i < events.Count; i++) // audio thread: no enumerator allocation
+        {
+            var e = events[i];
+            if (e.Deck != deck || e.Band != band || e.TimeSeconds > timeSeconds + 1e-9) continue;
+            if (latest is null || e.TimeSeconds >= latest.TimeSeconds)
+            {
+                if (latest is not null && e.TimeSeconds > latest.TimeSeconds) prior = latest;
+                latest = e;
+            }
+        }
+        if (latest is null) return null;
+        if (latest.RampSeconds <= 0 || timeSeconds >= latest.TimeSeconds + latest.RampSeconds) return latest.Value;
+        double from = prior?.Value ?? current;
+        double u = Math.Clamp((timeSeconds - latest.TimeSeconds) / latest.RampSeconds, 0, 1);
+        return from + (latest.Value - from) * u;
     }
 
     private void EnsureScratch(int samples)

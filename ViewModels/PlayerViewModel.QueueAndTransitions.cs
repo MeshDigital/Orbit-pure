@@ -695,7 +695,8 @@ namespace SLSKDONET.ViewModels
             int version = ++_transitionAttachVersion;
             var decision = await new SLSKDONET.Services.Transitions.PlaybackTransitionDecider(
                     _transitionResolver, _transitionRepository, _transitionPlanService)
-                .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming));
+                .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming),
+                    allowEnhanced: _config?.AutoMixAllowDoubleDrop == true);
             // A cue save / transition save while this lookup was in flight starts a newer attach.
             // Never let the older database snapshot overwrite the freshly planned transition.
             if (version != _transitionAttachVersion) return;
@@ -723,12 +724,12 @@ namespace SLSKDONET.ViewModels
             {
                 Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
                     preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
-                    decision.PresetName, decision.OutgoingBpm));
+                    decision.PresetName, decision.OutgoingBpm, decision.Enhanced));
             }
             else
             {
                 Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
-                    preloadedPath, null, null, null, null, null, null));
+                    preloadedPath, null, null, null, null, null, null, null));
             }
         }
 
