@@ -184,9 +184,11 @@ public class YouTubeImportProviderTests
           ] }
         };</script></html>
         """;
-        var factory = new StubHttpClientFactory(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        string? cookie = null;
+        var factory = new StubHttpClientFactory(request =>
         {
-            Content = new StringContent(html, Encoding.UTF8, "text/html"),
+            cookie = request.Headers.TryGetValues("Cookie", out var values) ? string.Join(";", values) : null;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html, Encoding.UTF8, "text/html") };
         });
         var provider = new YouTubeImportProvider(factory, new AppConfig(), NullLogger<YouTubeImportProvider>.Instance);
 
@@ -194,6 +196,7 @@ public class YouTubeImportProviderTests
         await foreach (var b in provider.ImportStreamAsync("https://www.youtube.com/playlist?list=PLcurrent"))
             batches.Add(b);
 
+        Assert.Equal("SOCS=CAI", cookie); // without it, YouTube answers EU visitors with its consent page
         var batch = Assert.Single(batches);
         Assert.Equal("Current YouTube Playlist", batch.SourceTitle);
         var track = Assert.Single(batch.Tracks);

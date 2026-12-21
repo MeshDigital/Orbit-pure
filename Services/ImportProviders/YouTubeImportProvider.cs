@@ -330,6 +330,9 @@ public sealed partial class YouTubeImportProvider : IStreamingImportProvider
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://www.youtube.com/playlist?list={Uri.EscapeDataString(playlistId)}");
         req.Headers.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
         req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (compatible; ORBIT/1.0)");
+        // In the EU YouTube sends a visitor without a cookie choice to its consent page, and the import stopped there.
+        // This value is the choice "reject all": only the cookies the site needs.
+        req.Headers.TryAddWithoutValidation("Cookie", "SOCS=CAI");
 
         using var resp = await client.SendAsync(req).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
