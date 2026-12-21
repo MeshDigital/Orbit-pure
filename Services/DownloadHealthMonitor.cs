@@ -71,7 +71,6 @@ public class DownloadHealthMonitor : IDisposable
             .ToList();
 
         var activeDownloads = allActive.Where(d => d.State == PlaylistTrackState.Downloading).ToList();
-        var queuedDownloads = allActive.Where(d => d.State == PlaylistTrackState.Queued).ToList();
 
         // 1. Cleanup stale trackers for downloads that are no longer active
         var activeIds = activeDownloads.Select(d => d.GlobalId).ToHashSet();
@@ -119,30 +118,8 @@ public class DownloadHealthMonitor : IDisposable
             }
         }
 
-        // 3. Queue Velocity check: detect QUEUED downloads with frozen position (zombie peers).
-        // The SoulseekAdapter has an inner loop for this, but the health monitor is a safety net
-        // for cases where the adapter's loop can't detect the zombie (e.g. very slow stagnation).
-        const int QUEUE_STAGNATION_WINDOW_SECONDS = 900; // 15 minutes with no velocity = zombie
-        foreach (var ctx in queuedDownloads)
-        {
-            if (!ctx.QueuePositionLastUpdated.HasValue || !ctx.QueueEnteredAt.HasValue)
-                continue;
-
-            var stagnationSeconds = (DateTime.UtcNow - ctx.QueuePositionLastUpdated.Value).TotalSeconds;
-            var totalQueueSeconds = (DateTime.UtcNow - ctx.QueueEnteredAt.Value).TotalSeconds;
-
-            if (stagnationSeconds > QUEUE_STAGNATION_WINDOW_SECONDS)
-            {
-                _logger.LogWarning(
-                    "🚭 Queue Velocity ZERO: {Artist} - {Title} has been at position #{Position} for {Stagnation:0}s (total {Total:0}s in queue). Triggering AutoRetry.",
-                    ctx.Model.Artist, ctx.Model.Title, 
-                    ctx.CurrentQueuePosition > 0 ? ctx.CurrentQueuePosition.ToString() : "?",
-                    stagnationSeconds, totalQueueSeconds);
-
-                ctx.QueuePositionLastUpdated = DateTime.UtcNow; // Reset to avoid tight retry loop
-                await HandleStalledDownloadAsync(ctx, (int)stagnationSeconds);
-            }
-        }
+        // Downloads waiting in a peer's queue are not checked here: a place that doesn't move is normal,
+        // and SoulseekAdapter leaves the queue itself when it must (RemoteQueueWatch).
     }
 
     /// <summary>

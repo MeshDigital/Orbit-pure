@@ -104,7 +104,6 @@ public static class DownloadFailureReasonExtensions
             DownloadFailureReason.UserCancelled => false,
             DownloadFailureReason.DiskFull => false,
             DownloadFailureReason.PermissionDenied => false,
-            DownloadFailureReason.RemoteAccessDenied => false,
             DownloadFailureReason.Interrupted => true,       // Should retry on next boot
             DownloadFailureReason.DiscoveryTimeout => true,  // Should retry with different timing
             _ => true
