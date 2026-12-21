@@ -465,15 +465,24 @@ public partial class LibraryViewModel
 
     private Task ExecutePlayAlbumAsync(object? param)
     {
-        Tracks.IsMixModeEnabled = false;
+        if (IsListed(param)) Tracks.IsMixModeEnabled = false;
         return ExecutePlayPlaylistCoreAsync(param, mixModeEnabled: false);
     }
+
+    /// <summary>Whether a Play / Mix action is about the list on screen.</summary>
+    private bool IsListed(object? param) => param switch
+    {
+        GenreKey key => Tracks.GenreFilter == key,
+        PlaylistJob job => job.Id == SelectedProject?.Id,
+        _ => true,
+    };
 
     private Task ExecuteMixPlaylistAsync(object? param)
     {
         // The header Mix action is the single Mix control: it both starts the mix and turns on the
         // between-track transition badges / per-row mix behaviour that used to be a second toggle.
-        Tracks.IsMixModeEnabled = true;
+        // Mixing another playlist (its context menu) leaves the list on screen alone.
+        if (IsListed(param)) Tracks.IsMixModeEnabled = true;
         return ExecutePlayPlaylistCoreAsync(param, mixModeEnabled: true);
     }
 

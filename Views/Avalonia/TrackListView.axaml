@@ -274,6 +274,15 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <!-- The header's Mix button turns Mix mode on; this turns it off without stopping playback. -->
+                    <Button Classes="secondary small" Command="{Binding ExitMixModeCommand}" IsVisible="{Binding IsMixModeEnabled}"
+                            ToolTip.Tip="Leave Mix mode: hide the transition badges and show tracks that aren't downloaded again. Playback continues.">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <PathIcon Data="{StaticResource icon_mix}" Width="14" Height="14"/>
+                            <TextBlock Text="Mix" IsVisible="{Binding !IsToolbarNarrow}"/>
+                            <PathIcon Data="{StaticResource icon_close}" Width="10" Height="10"/>
+                        </StackPanel>
+                    </Button>
                     <ToggleButton Classes="chip" IsChecked="{Binding AllowDoubleDropInMix, Mode=TwoWay}"
                                   IsVisible="{Binding IsMixModeEnabled}"
                                   ToolTip.Tip="Optional: let Auto-Mix continue both tracks past the first drop (Drop Sync / Rolling double-drop overlap). Off keeps the normal clean handover.">
