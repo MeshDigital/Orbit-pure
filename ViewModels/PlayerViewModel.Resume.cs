@@ -20,6 +20,8 @@ namespace SLSKDONET.ViewModels
     {
         private PlaybackResumePoint? _resumePoint;
         private bool _resuming;
+        /// <summary>Where a resume just put the track, until its next mix is planned.</summary>
+        private double? _resumedAtFraction;
         private ICommand? _resumeInterruptedCommand;
 
         public bool HasResumePoint => _resumePoint != null;
@@ -51,7 +53,11 @@ namespace SLSKDONET.ViewModels
             if (string.IsNullOrEmpty(path)) return;
             // Only worth offering when something was playing, or a playlist is lined up.
             if (!IsPlaying && CurrentTrack == null) return;
-            _resumePoint = new PlaybackResumePoint(path, TrackTitle, TrackArtist, Position, IsPlaying, CurrentTrack?.GlobalId);
+            // Interrupted during a mix: come back before it, so it plays again from its start, lined up.
+            double fraction = IsCrossfading && LengthMs > 0
+                ? Math.Clamp(SecondsBeforeCurrentMix() * 1000.0 / LengthMs, 0, 1)
+                : Position;
+            _resumePoint = new PlaybackResumePoint(path, TrackTitle, TrackArtist, fraction, IsPlaying, CurrentTrack?.GlobalId);
             RaiseResumeChanged();
         }
 
@@ -65,7 +71,21 @@ namespace SLSKDONET.ViewModels
         /// <summary>The editor that interrupted playback is done (it hands the player back).</summary>
         public void ResumeInterrupted(bool play) => Resume(_resumePoint, play);
 
-        private void ResumeInterrupted() => Resume(_resumePoint, play: true);
+        /// <summary>The Resume button: always plays, also when the playlist was paused when it was interrupted.</summary>
+        private void ResumeInterrupted() => Resume(_resumePoint is { } r ? r with { WasPlaying = true } : null, play: true);
+
+        /// <summary>
+        /// An edit can move the mix-out point to before the spot playback was resumed from. The mix would then start
+        /// at once, somewhere in its middle, so go back far enough to play it from its start.
+        /// </summary>
+        private void GoBackBeforeMixAfterResume(double? mixStartSeconds, double mixDurationSeconds)
+        {
+            if (_resumedAtFraction is not { } fraction) return;
+            _resumedAtFraction = null;
+            double length = _playerService.Length / 1000.0;
+            if (length <= 0 || mixStartSeconds is not { } start || fraction * length < start - 0.05) return;
+            Seek((float)Math.Clamp(SecondsBeforeMix(start, mixDurationSeconds) / length, 0, 1));
+        }
 
         private void Resume(PlaybackResumePoint? r, bool play)
         {
@@ -80,6 +100,7 @@ namespace SLSKDONET.ViewModels
                     ? Queue.ToList().FindIndex(t => string.Equals(t.GlobalId, hash, StringComparison.OrdinalIgnoreCase))
                     : -1;
                 bool startPlaying = play && r.WasPlaying;
+                _resumedAtFraction = index >= 0 ? Math.Clamp(r.Fraction, 0, 1) : null;
                 if (index >= 0 && string.Equals(Queue[index].Model?.ResolvedFilePath, r.FilePath, StringComparison.OrdinalIgnoreCase))
                 {
                     PlayTrackAtIndex(index);                       // starts playing and re-arms the next transition

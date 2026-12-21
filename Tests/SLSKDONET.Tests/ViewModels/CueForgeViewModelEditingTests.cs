@@ -72,7 +72,10 @@ public class CueForgeViewModelEditingTests
         public int Interruptions;
         public int MixSuspends;
         string? ICueForgeTransport.LoadedFilePath => NothingLoaded ? null : CurrentFilePath;
-        void ICueForgeTransport.MarkInterrupted() => Interruptions++;
+        /// <summary>Whether the playlist was still playing when its return point was saved.</summary>
+        public bool? PlayingWhenInterrupted;
+        void ICueForgeTransport.MarkInterrupted() { Interruptions++; PlayingWhenInterrupted ??= IsPlaying; }
+        public bool IsInterrupted => PlayingWhenInterrupted != null;
         public void SuspendMixForCueEditing() { MixSuspends++; IsPlaying = false; }
         public string Title { get; set; } = "";
         public string Artist { get; set; } = "";
@@ -163,6 +166,36 @@ public class CueForgeViewModelEditingTests
         Assert.Equal(2, player.MixSuspends);
         Assert.False(player.IsPlaying);
         Assert.Equal(43.0, vm.CurrentPlayPosition);
+    }
+
+    [Fact]
+    public async Task PlacingTheCursor_RemembersThatTheMixWasPlaying_BeforePausingIt()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        player.CurrentFilePath = $"C:/music/{Hash}.flac"; // the mix is on the open track itself
+        player.IsPlaying = true;
+
+        vm.PlaceCursorCommand.Execute(43.0).Subscribe();
+
+        Assert.True(player.PlayingWhenInterrupted);
+        Assert.False(player.IsPlaying);
+    }
+
+    [Fact]
+    public async Task DraggingACue_PausesTheMix_ButNotTheAudition()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        var cue = new OrbitCue { Timestamp = 10, Name = "A" };
+        vm.Session.ReplaceAllCues(new[] { cue }, "test");
+        player.IsPlaying = true;
+
+        vm.Session.CueDragStartedCommand.Execute(cue).Subscribe();
+        Assert.False(player.IsPlaying);
+        Assert.True(player.PlayingWhenInterrupted);
+
+        player.IsPlaying = true; // listening to the edit now
+        vm.Session.CueDragStartedCommand.Execute(cue).Subscribe();
+        Assert.True(player.IsPlaying);
     }
 
     [Fact]
