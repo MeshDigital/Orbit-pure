@@ -122,6 +122,8 @@
                 <!-- Bar length: segmented control. -->
                 <StackPanel Spacing="6">
                     <TextBlock Classes="section" Text="BAR LENGTH"/>
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="Auto picks the 16- or 32-bar run-up from the countdown cues. Bars after the drop are extra overlap, not another fixed length choice."/>
                     <Border Classes="segmented" HorizontalAlignment="Left">
                         <ItemsControl ItemsSource="{x:Static vm:MixTransitionViewModel.DurationBarOptions}">
                             <ItemsControl.ItemsPanel>
