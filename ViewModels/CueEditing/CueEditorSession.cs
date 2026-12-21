@@ -158,7 +158,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         LockCueSetCommand = ReactiveCommand.CreateFromTask(LockCueSetAsync,
             canChangeProtection.CombineLatest(this.WhenAnyValue(x => x.IsCueSetProtected), (can, p) => can && !p));
         UnlockCueSetCommand = ReactiveCommand.CreateFromTask(UnlockCueSetAsync,
-            canChangeProtection.CombineLatest(this.WhenAnyValue(x => x.IsCueSetProtected), (can, p) => can && p));
+            canChangeProtection.CombineLatest(this.WhenAnyValue(x => x.IsRegenerationBlocked), (can, p) => can && p));
 
         Cues.CollectionChanged += OnCuesCollectionChanged;
     }
@@ -184,33 +184,35 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public bool IsLocked { get => _isLocked; set => this.RaiseAndSetIfChanged(ref _isLocked, value); }
 
     private bool _isCueSetProtected;
-    /// <summary>The stored cue set is locked because a saved transition depends on it, or because
-    /// the user locked it. Unlike <see cref="IsLocked"/> this is persisted and survives restarts.</summary>
+    /// <summary>The user locked this cue set: no edits and no regeneration. Unlike <see cref="IsLocked"/>
+    /// this is persisted and survives restarts.</summary>
     public bool IsCueSetProtected
     {
         get => _isCueSetProtected;
         private set
         {
             this.RaiseAndSetIfChanged(ref _isCueSetProtected, value);
-            this.RaisePropertyChanged(nameof(HasCueSetProtection));
             this.RaisePropertyChanged(nameof(CueSetProtectionText));
         }
     }
 
-    public bool HasCueSetProtection => IsCueSetProtected;
+    private bool _isRegenerationBlocked;
+    /// <summary>Generating may not replace the stored cues: a saved transition uses them, or the user locked them.</summary>
+    public bool IsRegenerationBlocked
+    {
+        get => _isRegenerationBlocked;
+        private set => this.RaiseAndSetIfChanged(ref _isRegenerationBlocked, value);
+    }
+
     public string CueSetProtectionText
     {
         get
         {
-            if (!IsCueSetProtected) return string.Empty;
-            var why = _cueSetProtectionReason switch
-            {
-                CueSetProtectionRules.SavedPlaylistTransitionReason => "a saved playlist transition depends on them",
-                CueSetProtectionRules.SavedSetTransitionReason => "a saved set transition depends on them",
-                CueSetProtectionRules.ManualReason => "you locked them",
-                _ => "automatic regeneration is not allowed to replace them",
-            };
-            return $"Cues locked — {why}. Automatic regeneration and cue edits are blocked until you unlock.";
+            if (!IsRegenerationBlocked) return string.Empty;
+            if (IsCueSetProtected) return "You locked these cues. Editing and regenerating are off until you unlock them.";
+            var by = _cueSetProtectionReason == CueSetProtectionRules.SavedSetTransitionReason
+                ? "A saved set transition" : "A saved playlist transition";
+            return $"{by} uses these cues, so generating can't replace them. You can still edit them.";
         }
     }
 
@@ -315,7 +317,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
 
     /// <summary>Reads the persisted protection state for the open track. Hosts that cannot pass it
     /// to <see cref="Load"/> call this straight afterwards.</summary>
-    public async Task RefreshCueSetProtectionAsync(bool updateRevision = true)
+    public async Task RefreshCueSetProtectionAsync()
     {
         if (TrackHash is not { } hash) return;
         if (_cueService is not ICueSetProtectionStore store)
@@ -326,7 +328,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         try
         {
             var info = await store.GetCueSetProtectionAsync(hash);
-            if (TrackHash == hash) ApplyCueSetProtection(info, updateRevision);
+            if (TrackHash == hash) ApplyCueSetProtection(info);
         }
         catch (Exception ex)
         {
@@ -334,11 +336,12 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         }
     }
 
-    private void ApplyCueSetProtection(CueSetProtectionInfo info, bool updateRevision = true)
+    private void ApplyCueSetProtection(CueSetProtectionInfo info)
     {
-        if (updateRevision) _cueSetProtectionRevision = info.Revision;
+        _cueSetProtectionRevision = info.Revision;
         _cueSetProtectionReason = info.Reason ?? string.Empty;
-        IsCueSetProtected = info.IsLocked;
+        IsCueSetProtected = info.BlocksEdits;
+        IsRegenerationBlocked = info.IsLocked;
         this.RaisePropertyChanged(nameof(CueSetProtectionText));
     }
 
@@ -1861,7 +1864,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
                     if (write.Status == CueSetWriteStatus.Locked)
                     {
                         ApplyCueSetProtection(write.Protection);
-                        SetStatus("Cues are locked because a saved transition depends on them. Your edits were NOT saved; unlock the cues before editing them.", isError: true);
+                        SetStatus("These cues are locked, so your edits were NOT saved. Unlock the cues, then save again.", isError: true);
                         return false;
                     }
                     if (write.Status == CueSetWriteStatus.Conflict)
@@ -2025,13 +2028,11 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     internal async Task OnProtectionChangedElsewhereAsync(CueEditorSession source)
     {
         if (_disposed || TrackHash is null) return;
-        bool wasDirty = IsDirty;
-        // A dirty editor keeps the revision it started from. After an external unlock its next
-        // Save must conflict and reload rather than silently overwrite the newly unlocked store.
-        await RefreshCueSetProtectionAsync(updateRevision: !wasDirty);
-        if (wasDirty)
+        // A lock never changes the cues themselves: a peer that saves other cues says so separately
+        // (OnStoreChangedElsewhereAsync), so unsaved edits here can be saved once the lock is gone.
+        await RefreshCueSetProtectionAsync();
+        if (IsDirty)
         {
-            HasExternalChanges = true;
             SetStatus(IsCueSetProtected
                 ? $"{source.EditorName} locked this track's cues. Your unsaved edits are still here, but they cannot be saved until you unlock the cues."
                 : $"{source.EditorName} unlocked this track's cues. You can save your edits again.", isError: IsCueSetProtected);

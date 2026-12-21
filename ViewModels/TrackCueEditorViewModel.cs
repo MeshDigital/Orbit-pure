@@ -53,7 +53,7 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
         var hasSelection = Session.WhenAnyValue(s => s.SelectedCue).Select(c => c != null);
         AuditionSelectedCommand = ReactiveCommand.Create(() => { if (Session.SelectedCue != null) Audition(Session.SelectedCue.Timestamp); }, hasSelection);
         UseSelectedAsTriggerCommand = ReactiveCommand.Create(() => { if (Session.SelectedCue != null) TriggerRequested?.Invoke(this, Session.SelectedCue.Timestamp); }, hasSelection);
-        var canGenerate = Session.WhenAnyValue(s => s.TrackHash, s => s.IsCueSetProtected)
+        var canGenerate = Session.WhenAnyValue(s => s.TrackHash, s => s.IsRegenerationBlocked)
             .CombineLatest(this.WhenAnyValue(x => x.IsGenerating),
                 (state, g) => !string.IsNullOrEmpty(state.Item1) && !state.Item2 && !g);
         GenerateCuesCommand = ReactiveCommand.CreateFromTask<string>(GenerateCuesAsync, canGenerate);
@@ -115,9 +115,9 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
     private async Task GenerateCuesAsync(string? modeText)
     {
         if (Session.TrackHash is not { } hash || CueGenerator == null) return;
-        if (Session.IsCueSetProtected)
+        if (Session.IsRegenerationBlocked)
         {
-            Session.SetStatus("Cues are locked — a saved transition depends on them. Unlock the cues before regenerating.", isError: true);
+            Session.SetStatus($"{Session.CueSetProtectionText} Unlock the cues before regenerating.", isError: true);
             return;
         }
         var mode = modeText switch

@@ -13,6 +13,10 @@ namespace SLSKDONET.Services;
 public sealed record CueSetProtectionInfo(bool IsLocked, int Revision, DateTime? LockedAtUtc, string Reason)
 {
     public static readonly CueSetProtectionInfo Unlocked = new(false, 0, null, string.Empty);
+
+    /// <summary>Only the user's own lock stops cue edits. A saved transition stops automatic regeneration
+    /// and nothing else: preparing a mix is when the DJ still moves cues by hand.</summary>
+    public bool BlocksEdits => IsLocked && Reason == CueSetProtectionRules.ManualReason;
 }
 
 public enum CueSetWriteStatus
@@ -97,7 +101,9 @@ public static class CueSetProtectionRules
             row = new CueSetProtectionEntity { TrackUniqueHash = hash };
             db.CueSetProtections.Add(row);
         }
-        if (!row.IsLocked)
+        // The user's own lock is stronger than a saved transition's, so it replaces that reason.
+        bool strengthens = reason == ManualReason && row.Reason != ManualReason;
+        if (!row.IsLocked || strengthens)
         {
             row.IsLocked = true;
             row.LockedAtUtc = utcNow;
@@ -105,6 +111,16 @@ public static class CueSetProtectionRules
             row.Revision++;
         }
         return ToInfo(row);
+    }
+
+    /// <summary>A saved transition keeps both tracks' cues from being regenerated. A kept "Auto" isn't tied
+    /// to any cue (playback plans it again every time), so it protects nothing.</summary>
+    public static void ProtectSavedPair(AppDbContext db, TransitionOrigin origin, string? outgoingHash, string? incomingHash,
+        string reason, DateTime utcNow)
+    {
+        if (origin == TransitionOrigin.AutoKept) return;
+        if (!string.IsNullOrWhiteSpace(outgoingHash)) LockInContext(db, outgoingHash, reason, utcNow);
+        if (!string.IsNullOrWhiteSpace(incomingHash)) LockInContext(db, incomingHash, reason, utcNow);
     }
 
     public static CueSetProtectionInfo UnlockInContext(AppDbContext db, string trackUniqueHash, DateTime utcNow)

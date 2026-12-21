@@ -181,6 +181,13 @@ public sealed class TransitionRepositoryAdapterTests
             PresetName = "Blend",
             DurationBars = 16,
         };
+        // "Use Auto instead" is stored too, but Auto is planned again every time: nothing to protect.
+        transition.PresetName = "Auto";
+        await repo.UpsertTransitionAsync(transition);
+        await using (var verify = new AppDbContext())
+            Assert.Empty(await verify.CueSetProtections.ToListAsync());
+
+        transition.PresetName = "Blend";
         await repo.UpsertTransitionAsync(transition);
 
         await using (var verify = new AppDbContext())
@@ -233,6 +240,12 @@ public sealed class TransitionRepositoryAdapterTests
                 IncomingTrackHash = "legacy-in",
                 Technique = "Blend",
                 UpdatedAtUtc = DateTime.UtcNow,
+            });
+            seed.Transitions.Add(new TransitionEntity
+            {
+                ScopeKind = TransitionScopeKind.Playlist, ScopeId = Guid.NewGuid(), OutgoingItemId = Guid.NewGuid(), IncomingItemId = Guid.NewGuid(),
+                OutgoingTrackHash = "kept-auto-out", IncomingTrackHash = "kept-auto-in", Technique = "Auto",
+                Origin = TransitionOrigin.AutoKept, UpdatedAtUtc = DateTime.UtcNow,
             });
             await seed.SaveChangesAsync();
             // Simulate a library created before CueSetProtections shipped.

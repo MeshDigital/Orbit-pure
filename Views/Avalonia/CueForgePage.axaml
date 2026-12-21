@@ -1246,7 +1246,7 @@
         <!-- ═══ Status line + optional AI models hint ═══ -->
         <StackPanel Grid.Column="1" Grid.Row="3">
             <Border Classes="callout info" Margin="24,4,24,4"
-                    IsVisible="{Binding Session.IsCueSetProtected}">
+                    IsVisible="{Binding Session.IsRegenerationBlocked}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                     <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
                               Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
@@ -1256,7 +1256,7 @@
                     <Button Grid.Column="2" Classes="secondary small" Content="Unlock cues"
                             VerticalAlignment="Center"
                             Command="{Binding Session.UnlockCueSetCommand}"
-                            ToolTip.Tip="Allow cue edits and automatic cue regeneration for this track again. This does not delete or change the saved transition."/>
+                            ToolTip.Tip="Allow editing and generating cues for this track again. The saved transition stays as it is."/>
                 </Grid>
             </Border>
             <Border Classes="callout info" Margin="24,4,24,4"

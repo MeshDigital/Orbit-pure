@@ -693,14 +693,9 @@ public sealed class SetProjectService : ISetProjectService
 
     /// <summary>A copied or undo-restored saved transition is still a live saved choice: protect
     /// both tracks' full cue sets in the same SaveChanges as the restored row.</summary>
-    private static void ProtectTransitionTracks(AppDbContext db, TransitionEntity transition)
-    {
-        var now = DateTime.UtcNow;
-        if (!string.IsNullOrWhiteSpace(transition.OutgoingTrackHash))
-            CueSetProtectionRules.LockInContext(db, transition.OutgoingTrackHash, CueSetProtectionRules.SavedSetTransitionReason, now);
-        if (!string.IsNullOrWhiteSpace(transition.IncomingTrackHash))
-            CueSetProtectionRules.LockInContext(db, transition.IncomingTrackHash, CueSetProtectionRules.SavedSetTransitionReason, now);
-    }
+    private static void ProtectTransitionTracks(AppDbContext db, TransitionEntity transition) =>
+        CueSetProtectionRules.ProtectSavedPair(db, transition.Origin, transition.OutgoingTrackHash, transition.IncomingTrackHash,
+            CueSetProtectionRules.SavedSetTransitionReason, DateTime.UtcNow);
 
     public async Task<SetSlotAlternateEntity?> AddAlternateAsync(Guid slotId, string trackUniqueHash)
     {

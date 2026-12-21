@@ -184,7 +184,7 @@
                            TextTrimming="CharacterEllipsis" MaxWidth="320" ToolTip.Tip="{Binding Session.StatusText}"/>
             </WrapPanel>
 
-            <Border Classes="callout info" IsVisible="{Binding Session.IsCueSetProtected}">
+            <Border Classes="callout info" IsVisible="{Binding Session.IsRegenerationBlocked}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                     <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
                               Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
@@ -193,7 +193,7 @@
                                VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
                     <Button Grid.Column="2" Classes="secondary small" Content="Unlock cues"
                             Command="{Binding Session.UnlockCueSetCommand}"
-                            ToolTip.Tip="Allow cue edits and automatic cue regeneration for this track again. This does not change the saved transition."/>
+                            ToolTip.Tip="Allow editing and generating cues for this track again. The saved transition stays as it is."/>
                 </Grid>
             </Border>
 

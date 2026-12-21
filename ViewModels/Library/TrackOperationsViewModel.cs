@@ -613,7 +613,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             var (message, kind) = outcome switch
             {
                 CueRegenerationOutcome.Regenerated => ($"Regenerated cues for '{targets[0].Title}'.", Views.NotificationType.Success),
-                CueRegenerationOutcome.Locked => ($"Cues for '{targets[0].Title}' are locked because a saved transition depends on them. Unlock them in Cue Forge first.", Views.NotificationType.Warning),
+                CueRegenerationOutcome.Locked => ($"Cues for '{targets[0].Title}' are kept: a saved transition uses them, or you locked them. Unlock them in Cue Forge first.", Views.NotificationType.Warning),
                 CueRegenerationOutcome.NoAnalysis => ($"'{targets[0].Title}' hasn't been analysed yet — nothing to regenerate from.", Views.NotificationType.Warning),
                 _ => ($"Couldn't regenerate cues for '{targets[0].Title}'. See the log for details.", Views.NotificationType.Warning),
             };

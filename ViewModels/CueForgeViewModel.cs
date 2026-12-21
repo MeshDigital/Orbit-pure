@@ -1719,8 +1719,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         var canRefresh = hasTrack.CombineLatest(notRefreshing, (h, r) => h && r);
         var canChangeCues = canAct.CombineLatest(this.WhenAnyValue(x => x.Session.IsCueSetProtected),
             (can, locked) => can && !locked);
+        var canGenerate = canAct.CombineLatest(this.WhenAnyValue(x => x.Session.IsRegenerationBlocked),
+            (can, blocked) => can && !blocked);
 
-        AutoGenerateCuesCommand = ReactiveCommand.CreateFromTask(AutoGenerateCuesAsync, canChangeCues);
+        AutoGenerateCuesCommand = ReactiveCommand.CreateFromTask(AutoGenerateCuesAsync, canGenerate);
         CompareProfilesCommand = ReactiveCommand.CreateFromTask(CompareProfilesAsync, canAct);
         ClearCuesCommand = ReactiveCommand.Create(ClearCues, canChangeCues);
         RefreshWaveformCommand = ReactiveCommand.CreateFromTask(RefreshWaveformAsync, canRefresh);
@@ -3054,7 +3056,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         if (_rekordbox == null || Session.TrackHash is null) return;
         if (Session.IsCueSetProtected)
         {
-            Session.SetStatus("Cues are locked — a saved transition depends on them. Unlock the cues before importing changes.", isError: true);
+            Session.SetStatus("You locked these cues. Unlock them before importing changes.", isError: true);
             return;
         }
         if (string.IsNullOrEmpty(_trackFilePath))
@@ -3095,7 +3097,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         if (TrackHash is null) return;
         if (Session.IsCueSetProtected)
         {
-            Session.SetStatus("Cues are locked — a saved transition depends on them. Unlock the cues before clearing them.", isError: true);
+            Session.SetStatus("You locked these cues. Unlock them before clearing them.", isError: true);
             return;
         }
         Session.ReplaceAllCues(Array.Empty<OrbitCue>(),
@@ -3172,9 +3174,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         if (TrackHash is null || Session.TrackHash is null) return;
         if (_libraryService == null || _engineCueService == null) return;
-        if (Session.IsCueSetProtected)
+        if (Session.IsRegenerationBlocked)
         {
-            Session.SetStatus("Cues are locked — a saved transition depends on them. Unlock the cues before regenerating.", isError: true);
+            Session.SetStatus($"{Session.CueSetProtectionText} Unlock the cues before regenerating.", isError: true);
             return;
         }
         int version = _loadVersion;

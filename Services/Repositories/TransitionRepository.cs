@@ -91,10 +91,8 @@ public class TransitionRepository : ITransitionRepository
             // sets in the same transaction as the transition row, so no later playlist-scoped
             // regeneration can replace either side behind the saved mix's back.
             var now = transition.UpdatedAtUtc;
-            if (!string.IsNullOrEmpty(outHash))
-                CueSetProtectionRules.LockInContext(context, outHash, CueSetProtectionRules.SavedPlaylistTransitionReason, now);
-            if (!string.IsNullOrEmpty(inHash))
-                CueSetProtectionRules.LockInContext(context, inHash, CueSetProtectionRules.SavedPlaylistTransitionReason, now);
+            CueSetProtectionRules.ProtectSavedPair(context, OriginOf(transition), outHash, inHash,
+                CueSetProtectionRules.SavedPlaylistTransitionReason, now);
 
             await context.SaveChangesAsync();
             if (!string.IsNullOrEmpty(outHash)) _eventBus?.Publish(new CueSetProtectionChangedEvent(outHash));
@@ -185,6 +183,10 @@ public class TransitionRepository : ITransitionRepository
         };
     }
 
+    /// <summary>"Use Auto instead" is stored as a row too, but isn't a transition the user made.</summary>
+    internal static TransitionOrigin OriginOf(PlaylistTrackTransition m) =>
+        string.Equals(m.PresetName, "Auto", StringComparison.OrdinalIgnoreCase) ? TransitionOrigin.AutoKept : TransitionOrigin.Manual;
+
     internal static TransitionEntity ToEntity(
         PlaylistTrackTransition m,
         TransitionScopeKind scopeKind,
@@ -225,9 +227,7 @@ public class TransitionRepository : ITransitionRepository
         DjFaderRiseEnd = m.DjFaderRiseEnd,
         DjFaderBassSwap = m.DjFaderBassSwap,
         DjFaderOutgoingFadeStart = m.DjFaderOutgoingFadeStart,
-        Origin = string.Equals(m.PresetName, "Auto", StringComparison.OrdinalIgnoreCase)
-            ? TransitionOrigin.AutoKept
-            : TransitionOrigin.Manual,
+        Origin = OriginOf(m),
         UpdatedAtUtc = m.UpdatedAtUtc,
     };
 

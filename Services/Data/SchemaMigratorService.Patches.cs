@@ -3242,7 +3242,8 @@ public partial class SchemaMigratorService
                     );";
                 await command.ExecuteNonQueryAsync();
 
-                // Backfill from transitions that already existed before this protection shipped.
+                // Backfill from transitions that already existed before this protection shipped
+                // (Origin 0 = made by the user; a kept "Auto" protects nothing).
                 // This runs only when the table is first created: an explicit later unlock must
                 // survive the next startup even though the saved transition row still exists.
                 if (TableExists("Transitions"))
@@ -3257,11 +3258,11 @@ public partial class SchemaMigratorService
                         FROM (
                             SELECT TRIM(""OutgoingTrackHash"") AS ""TrackUniqueHash"", ""ScopeKind"", ""UpdatedAtUtc""
                             FROM ""Transitions""
-                            WHERE ""OutgoingTrackHash"" IS NOT NULL AND TRIM(""OutgoingTrackHash"") <> ''
+                            WHERE ""Origin"" = 0 AND ""OutgoingTrackHash"" IS NOT NULL AND TRIM(""OutgoingTrackHash"") <> ''
                             UNION ALL
                             SELECT TRIM(""IncomingTrackHash"") AS ""TrackUniqueHash"", ""ScopeKind"", ""UpdatedAtUtc""
                             FROM ""Transitions""
-                            WHERE ""IncomingTrackHash"" IS NOT NULL AND TRIM(""IncomingTrackHash"") <> ''
+                            WHERE ""Origin"" = 0 AND ""IncomingTrackHash"" IS NOT NULL AND TRIM(""IncomingTrackHash"") <> ''
                         ) p
                         GROUP BY p.""TrackUniqueHash"";";
                     var migrated = await command.ExecuteNonQueryAsync();

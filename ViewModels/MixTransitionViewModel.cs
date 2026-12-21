@@ -97,6 +97,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         OutgoingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); NudgeSeconds = 0; SourceTriggerSeconds = t; };
         IncomingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); TargetTriggerSeconds = t; };
         _protectionChangedSubscription = _eventBus.GetEvent<SLSKDONET.Events.CueSetProtectionChangedEvent>()
+            .ObserveOn(RxApp.MainThreadScheduler) // published from the repository's thread
             .Subscribe(evt =>
             {
                 if (string.Equals(OutgoingEditor.Session.TrackHash, evt.TrackUniqueHash, StringComparison.OrdinalIgnoreCase))
@@ -2196,7 +2197,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         await OutgoingEditor.RefreshCueSetProtectionAsync();
         await IncomingEditor.RefreshCueSetProtectionAsync();
         RefreshDirtyState();
-        StatusMessage = "Transition saved · both tracks' cues are now protected.";
+        StatusMessage = "Transition saved · generating cues won't replace the ones it uses.";
         SavedStateChanged?.Invoke(this, EventArgs.Empty);
         if (OutgoingTrack != null && IncomingTrack != null)
             _eventBus.Publish(new SLSKDONET.Events.MixTransitionSavedEvent(OutgoingTrack.Id, IncomingTrack.Id));

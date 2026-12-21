@@ -78,7 +78,7 @@ public sealed class CueDetrCueService
         {
             if (await CueSetProtectionRules.IsLockedAsync(protectionDb, trackHash, ct).ConfigureAwait(false))
                 return new(false, 0, 0, 0, false,
-                    "Cues are locked because a saved transition depends on them. Unlock them in Cue Forge first.",
+                    "These cues are kept: a saved transition uses them, or you locked them. Unlock them in Cue Forge first.",
                     Locked: true);
         }
 
@@ -116,7 +116,7 @@ public sealed class CueDetrCueService
         var write = await _generator.ReplaceAutoCuesAsync(trackHash, cues, ct).ConfigureAwait(false);
         if (write.Status == CueSetWriteStatus.Locked)
             return new(false, 0, 0, 0, ran,
-                "Cues are locked because a saved transition depends on them. Unlock them in Cue Forge first.",
+                "These cues are kept: a saved transition uses them, or you locked them. Unlock them in Cue Forge first.",
                 Locked: true);
 
         int agreed = cues.Count(c => c.Label.EndsWith(CueDetrFusion.AgreeSuffix, StringComparison.Ordinal));
