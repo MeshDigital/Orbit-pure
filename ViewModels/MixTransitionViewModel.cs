@@ -36,6 +36,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     // Where the loaded pair's transition is read from and saved to: the playlist store, or a set's
     // (SetTransitionRepository) when the pair came from the Sets page (rebuild plan P3.1).
     private ITransitionRepository _store;
+    private readonly IDisposable _protectionChangedSubscription;
     private readonly ITransitionPreviewPlayer _previewPlayer;
     private readonly SLSKDONET.Services.Repositories.ITrackRepository _trackRepository;
     private readonly ICuePointService _cuePointService;
@@ -95,6 +96,15 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         IncomingEditor.Session.WhenAnyValue(s => s.CueRevision).Subscribe(_ => RefreshCueViews());
         OutgoingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); NudgeSeconds = 0; SourceTriggerSeconds = t; };
         IncomingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); TargetTriggerSeconds = t; };
+        _protectionChangedSubscription = _eventBus.GetEvent<SLSKDONET.Events.CueSetProtectionChangedEvent>()
+            .ObserveOn(RxApp.MainThreadScheduler) // published from the repository's thread
+            .Subscribe(evt =>
+            {
+                if (string.Equals(OutgoingEditor.Session.TrackHash, evt.TrackUniqueHash, StringComparison.OrdinalIgnoreCase))
+                    _ = OutgoingEditor.RefreshCueSetProtectionAsync();
+                if (string.Equals(IncomingEditor.Session.TrackHash, evt.TrackUniqueHash, StringComparison.OrdinalIgnoreCase))
+                    _ = IncomingEditor.RefreshCueSetProtectionAsync();
+            });
         // Moving the cue a trigger sits on moves the trigger with it.
         OutgoingEditor.CueMoved += (_, m) => { if (Math.Abs(SourceTriggerSeconds - m.From) < 0.01) SourceTriggerSeconds = m.To; };
         IncomingEditor.CueMoved += (_, m) => { if (Math.Abs(TargetTriggerSeconds - m.From) < 0.01) TargetTriggerSeconds = m.To; };
@@ -273,6 +283,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         _previewPositionPoll?.Dispose();
         _previewPositionPoll = null;
         _nowPlaying?.Dispose();
+        _protectionChangedSubscription.Dispose();
         _nowPlaying = null;
         _previewPlayer.PreviewStopped -= OnPreviewStopped;
         if (_libraryPreviewPlayer != null) _libraryPreviewPlayer.PreviewStopped -= OnLibraryPreviewStopped;
@@ -1005,9 +1016,22 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 
     /// <summary>"16 bars · 30.0 s · B +1.6 %" under the overlay header.</summary>
     public string OverlaySummary => Overlay is not { } o ? string.Empty
-        : $"{o.WindowBars.ToString(System.Globalization.CultureInfo.InvariantCulture)} bars blend · " +
+        : $"{DescribeWindow(o.WindowBars)} blend · " +
           $"A out {FormatTimestamp(o.SourceTrigger)} · B in {FormatTimestamp(o.TargetTrigger)}" +
           (OutgoingBpm > 0 && IncomingBpm > 0 ? $" · B at {o.IncomingRate.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}×" : string.Empty);
+
+    private string DescribeWindow(int bars)
+    {
+        // A double drop's incoming track reaches full level on the drop, so the shape says where it is.
+        if (SelectedPreset is "Drop Sync" or "Rolling" && LiveModel.EqDjShape is { } shape)
+        {
+            int runUp = (int)Math.Round(shape.RiseEnd * bars);
+            if (runUp > 0 && runUp < bars)
+                return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"{runUp}-bar run-up + {bars - runUp}-bar overlap");
+        }
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bars} bars");
+    }
 
     private void RefreshOverlay()
     {
@@ -1721,6 +1745,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             _logger.LogDebug(ex, "No analysis grid for {Hash}; snapping on displayed BPM", track.TrackUniqueHash);
         }
         editor.Load(track.TrackUniqueHash, vm.Title, track.ResolvedFilePath, bpm, downbeat, track.Duration, cues, genre);
+        await editor.RefreshCueSetProtectionAsync();
         // Phrase analysis (read-only) feeds the deck's Intro end / Outro suggestions.
         editor.Session.SetStructureHints(phrases);
     }
@@ -2202,8 +2227,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         }
         _baselineSnapshot = BuildSnapshot();
         HasSavedTransition = true;
+        await OutgoingEditor.RefreshCueSetProtectionAsync();
+        await IncomingEditor.RefreshCueSetProtectionAsync();
         RefreshDirtyState();
-        StatusMessage = "Transition saved.";
+        StatusMessage = "Transition saved · generating cues won't replace the ones it uses.";
         SavedStateChanged?.Invoke(this, EventArgs.Empty);
         if (OutgoingTrack != null && IncomingTrack != null)
             _eventBus.Publish(new SLSKDONET.Events.MixTransitionSavedEvent(OutgoingTrack.Id, IncomingTrack.Id));

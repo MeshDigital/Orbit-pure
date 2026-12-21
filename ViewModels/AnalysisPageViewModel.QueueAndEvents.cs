@@ -147,26 +147,33 @@ public partial class AnalysisPageViewModel
         var timer = Stopwatch.StartNew();
         var allTracks = LibraryTracks.ToList();
 
-        int succeeded = 0, skipped = 0, batchCount = 0;
+        int regenerated = 0, locked = 0, notAnalysed = 0, failed = 0, batchCount = 0;
         foreach (var track in allTracks)
         {
-            if (await _cueStructureJob.RegenerateCuesOnlyAsync(track.TrackId))
-                succeeded++;
-            else
-                skipped++;
+            switch (await _cueStructureJob.RegenerateCuesOnlyAsync(track.TrackId))
+            {
+                case CueRegenerationOutcome.Regenerated: regenerated++; break;
+                case CueRegenerationOutcome.Locked: locked++; break;
+                case CueRegenerationOutcome.NoAnalysis: notAnalysed++; break;
+                default: failed++; break;
+            }
 
             batchCount++;
             if (batchCount % 10 == 0)
             {
                 await Task.Yield();
-                AutomixStatusMessage = $"Regenerating cues… {succeeded + skipped}/{allTracks.Count}";
+                AutomixStatusMessage = $"Regenerating cues… {batchCount}/{allTracks.Count}";
             }
         }
 
         timer.Stop();
+        var skipped = new List<string>();
+        if (locked > 0) skipped.Add($"{CountFormat.N(locked)} locked (saved transitions depend on their cues)");
+        if (notAnalysed > 0) skipped.Add($"{CountFormat.N(notAnalysed)} not analysed yet");
+        if (failed > 0) skipped.Add($"{CountFormat.N(failed)} failed");
         AutomixStatusMessage = allTracks.Count == 0
             ? "No tracks in library."
-            : NumFormat.Ui($"Regenerated cues for {CountFormat.Of(succeeded, "track")}{(skipped > 0 ? $" — {CountFormat.N(skipped)} skipped (not analysed yet)" : "")} in {timer.Elapsed.TotalSeconds:0.#}s.");
+            : NumFormat.Ui($"Regenerated cues for {CountFormat.Of(regenerated, "track")}{(skipped.Count > 0 ? " — " + string.Join(", ", skipped) : "")} in {timer.Elapsed.TotalSeconds:0.#}s.");
 
         RefreshComputedState();
     }

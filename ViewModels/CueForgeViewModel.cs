@@ -746,7 +746,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             await _ui(() =>
             {
                 match = Playlists.Where(p => !IsLibraryList(p.Id) && ids.Contains(p.Id))
-                    .OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+                    .FirstOrDefault(); // Playlists is already in the Library's canonical order.
                 hasLibraryLists = Playlists.Contains(_allTracksList);
                 if (match != null) SelectedPlaylist = match;
                 else if (!hasLibraryLists) RaiseBrowserPosition();
@@ -912,10 +912,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 // The whole library first, so tracks that are in no playlist can be reached (#847).
                 Playlists.Add(_recentlyAddedList);
                 Playlists.Add(_allTracksList);
-                foreach (var job in jobs.OrderByDescending(j => j.CreatedAt))
+                // Same order as the Library sidebar: manual arrangement first, creation time
+                // as the stable tie-breaker for legacy rows.
+                foreach (var job in jobs.OrderBy(j => j.ManualSortOrder).ThenByDescending(j => j.CreatedAt))
                     Playlists.Add(job);
             });
-            // Open on a playlist that holds the open track; otherwise the newest playlist, or
+            // Open on a playlist that holds the open track; otherwise the Library's first playlist, or
             // "Recently added" when there are no playlists yet.
             if (TrackHash is { } open) await SelectPlaylistContainingAsync(open);
             await _ui(() =>
@@ -1024,6 +1026,35 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         if (_libraryService == null) return;
         if (SelectedPlaylist is not { } selected || selected.Id != evt.PlaylistId) return;
         await LoadPlaylistBrowserAsync(selected.Id);
+    }
+
+    /// <summary>The Library's playlist cards were rearranged: puts the selector in the same order.</summary>
+    internal async Task RefreshPlaylistSelectorAsync()
+    {
+        if (_libraryService == null) return;
+        try
+        {
+            var jobs = await _libraryService.LoadAllPlaylistJobsAsync();
+            await _ui(() =>
+            {
+                int first = Playlists.IndexOf(_allTracksList) + 1;
+                if (first == 0) return; // not loaded yet: the first load reads the new order itself
+                // Moved in place, never cleared: a cleared list makes the ComboBox drop its selection
+                // (and write that back late), and reselecting would reload the open track list.
+                int at = first;
+                foreach (var job in jobs.OrderBy(j => j.ManualSortOrder).ThenByDescending(j => j.CreatedAt))
+                {
+                    int current = Playlists.ToList().FindIndex(p => p.Id == job.Id);
+                    if (current < 0) Playlists.Insert(at, job);
+                    else if (current != at) Playlists.Move(current, at);
+                    at++;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "CueForge: failed to refresh playlist order");
+        }
     }
 
     private void ApplyBrowserFilter(string query)
@@ -1720,12 +1751,16 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         var notRefreshing = this.WhenAnyValue(x => x.IsWaveformRefreshPending, p => !p);
         var canAct = hasTrack.CombineLatest(notGenerating, (h, g) => h && g);
         var canRefresh = hasTrack.CombineLatest(notRefreshing, (h, r) => h && r);
+        var canChangeCues = canAct.CombineLatest(this.WhenAnyValue(x => x.Session.IsCueSetProtected),
+            (can, locked) => can && !locked);
+        var canGenerate = canAct.CombineLatest(this.WhenAnyValue(x => x.Session.IsRegenerationBlocked),
+            (can, blocked) => can && !blocked);
 
-        AutoGenerateCuesCommand = ReactiveCommand.CreateFromTask(AutoGenerateCuesAsync, canAct);
+        AutoGenerateCuesCommand = ReactiveCommand.CreateFromTask(AutoGenerateCuesAsync, canGenerate);
         CompareProfilesCommand = ReactiveCommand.CreateFromTask(CompareProfilesAsync, canAct);
-        ClearCuesCommand = ReactiveCommand.Create(ClearCues, hasTrack);
+        ClearCuesCommand = ReactiveCommand.Create(ClearCues, canChangeCues);
         RefreshWaveformCommand = ReactiveCommand.CreateFromTask(RefreshWaveformAsync, canRefresh);
-        ImportRekordboxCuesCommand = ReactiveCommand.CreateFromTask(ImportRekordboxCuesAsync, canAct);
+        ImportRekordboxCuesCommand = ReactiveCommand.CreateFromTask(ImportRekordboxCuesAsync, canChangeCues);
 
         BeatJumpCommand = ReactiveCommand.Create<int>(dir => BeatJump(dir), hasTrack);
         SetDownbeatAtPlayheadCommand = ReactiveCommand.CreateFromTask(SetDownbeatAtPlayheadAsync, canAct);
@@ -1842,6 +1877,18 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             _eventBus.GetEvent<PlaylistTrackOrderChangedEvent>()
                 .ObserveOn(RxApp.MainThreadScheduler)
                 .Subscribe(evt => _ = OnPlaylistOrderChangedAsync(evt))
+                .DisposeWith(_disposables);
+            _eventBus.GetEvent<SLSKDONET.Events.CueSetProtectionChangedEvent>()
+                .ObserveOn(RxApp.MainThreadScheduler)
+                .Subscribe(evt =>
+                {
+                    if (string.Equals(evt.TrackUniqueHash, TrackHash, StringComparison.OrdinalIgnoreCase))
+                        _ = Session.RefreshCueSetProtectionAsync();
+                })
+                .DisposeWith(_disposables);
+            _eventBus.GetEvent<PlaylistOrderChangedEvent>()
+                .ObserveOn(RxApp.MainThreadScheduler)
+                .Subscribe(evt => _ = RefreshPlaylistSelectorAsync())
                 .DisposeWith(_disposables);
         }
 
@@ -2071,6 +2118,13 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             var entities = await _cueService.GetByTrackIdAsync(trackHash);
             if (version != _loadVersion) return;
+            CueSetProtectionInfo? cueProtection = null;
+            if (_cueService is ICueSetProtectionStore protectionStore)
+            {
+                try { cueProtection = await protectionStore.GetCueSetProtectionAsync(trackHash); }
+                catch (Exception ex) { _logger.LogWarning(ex, "CueForge: couldn't read cue protection for {Hash}", trackHash); }
+                if (version != _loadVersion) return;
+            }
 
             StopVocalMeasurement();
             VocalSections = null;
@@ -2183,7 +2237,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             var info = new CueTrackInfo(trackHash, TrackTitle, _trackFilePath, GridBpm, _downbeat, TrackDuration, genre);
             await _ui(() =>
             {
-                Session.Load(info, entities);
+                Session.Load(info, entities, cueProtection);
                 RefreshCueConfidenceAndCheckList();
                 // Phrase analysis + energy curve (read-only) feed Intro/Outro suggestions and Drop 2 fallback.
                 Session.SetStructureHints(PhraseSegments.ToList(), EnergyCurveData);
@@ -3038,6 +3092,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     internal async Task ImportRekordboxCuesAsync()
     {
         if (_rekordbox == null || Session.TrackHash is null) return;
+        if (Session.IsCueSetProtected)
+        {
+            Session.SetStatus("You locked these cues. Unlock them before importing changes.", isError: true);
+            return;
+        }
         if (string.IsNullOrEmpty(_trackFilePath))
         {
             Session.SetStatus("This track's file location is unknown, so it can't be matched in Rekordbox.", isError: true);
@@ -3074,6 +3133,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private void ClearCues()
     {
         if (TrackHash is null) return;
+        if (Session.IsCueSetProtected)
+        {
+            Session.SetStatus("You locked these cues. Unlock them before clearing them.", isError: true);
+            return;
+        }
         Session.ReplaceAllCues(Array.Empty<OrbitCue>(),
             "Cleared every cue. Ctrl+Z puts them back.");
         // "Reset the waveform" too: back to the whole-track view and the top of the track, so the
@@ -3148,6 +3212,11 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         if (TrackHash is null || Session.TrackHash is null) return;
         if (_libraryService == null || _engineCueService == null) return;
+        if (Session.IsRegenerationBlocked)
+        {
+            Session.SetStatus($"{Session.CueSetProtectionText} Unlock the cues before regenerating.", isError: true);
+            return;
+        }
         int version = _loadVersion;
         string trackHash = TrackHash;
         var phrases = _resolvedPhrases.ToList();

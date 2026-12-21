@@ -432,7 +432,10 @@ public sealed class PlaylistPrepService : IPlaylistPrepService
             return true;
         }
 
-        return await _analyzeJob.RegenerateCuesOnlyAsync(trackUniqueHash, ct).ConfigureAwait(false);
+        var outcome = await _analyzeJob.RegenerateCuesOnlyAsync(trackUniqueHash, ct).ConfigureAwait(false);
+        // A protected cue set is already the prepared outcome; leaving it untouched is success,
+        // not a failed preparation step.
+        return outcome is CueRegenerationOutcome.Regenerated or CueRegenerationOutcome.Locked;
     }
 
     private bool CanMeasureVocals => _vocalOverride is not null || (_vocalActivity?.IsAvailable ?? false);

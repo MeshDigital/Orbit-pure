@@ -398,7 +398,8 @@ public class AnalysisQueueService : IDisposable
             else if (evt.Engines.Has(AnalysisEngine.Cues))
             {
                 PublishProgress(evt.TrackGlobalId, "Generating cue points", 90);
-                if (!await _analyzeTrackStructureJob.RegenerateCuesOnlyAsync(evt.TrackGlobalId).ConfigureAwait(false))
+                var outcome = await _analyzeTrackStructureJob.RegenerateCuesOnlyAsync(evt.TrackGlobalId).ConfigureAwait(false);
+                if (outcome is not (CueRegenerationOutcome.Regenerated or CueRegenerationOutcome.Locked))
                     throw new InvalidOperationException(
                         "Cue generation produced no cue points. Ensure BPM, duration and structure are available, then retry.");
             }

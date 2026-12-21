@@ -1246,6 +1246,20 @@
         <!-- ═══ Status line + optional AI models hint ═══ -->
         <StackPanel Grid.Column="1" Grid.Row="3">
             <Border Classes="callout info" Margin="24,4,24,4"
+                    IsVisible="{Binding Session.IsRegenerationBlocked}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
+                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                              Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Session.CueSetProtectionText}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                    <Button Grid.Column="2" Classes="secondary small" Content="Unlock cues"
+                            VerticalAlignment="Center"
+                            Command="{Binding Session.UnlockCueSetCommand}"
+                            ToolTip.Tip="Allow editing and generating cues for this track again. The saved transition stays as it is."/>
+                </Grid>
+            </Border>
+            <Border Classes="callout info" Margin="24,4,24,4"
                     IsVisible="{Binding ShowOptionalModelsHint}">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
@@ -1265,10 +1279,14 @@
                 </Grid>
             </Border>
             <Border Padding="24,4" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" MinHeight="28">
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBlock Classes="caption" Classes.error="{Binding Session.IsStatusError}" Text="{Binding Session.StatusText}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" IsVisible="{Binding HasTrackLoaded}"
+                    <Button Grid.Column="1" Classes="ghost small" Content="Lock cues" Margin="0,0,8,0"
+                            IsVisible="{Binding !Session.IsCueSetProtected}"
+                            Command="{Binding Session.LockCueSetCommand}"
+                            ToolTip.Tip="Protect the saved cue set from automatic regeneration and edits until you unlock it"/>
+                    <TextBlock Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" IsVisible="{Binding HasTrackLoaded}"
                                Text="Ruler: place cursor · waveform: move playhead · marker: play or drag · wheel: zoom · Shift+wheel: scroll"
                                ToolTip.Tip="Click or drag the bar ruler to place the cursor (pauses). Click the waveform to move the playhead. Click a marker to play from it, drag it to move it. The … menu lists all shortcuts."/>
                 </Grid>
