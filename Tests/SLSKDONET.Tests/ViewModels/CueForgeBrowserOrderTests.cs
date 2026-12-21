@@ -148,6 +148,34 @@ public class CueForgeBrowserOrderTests
     }
 
     [Fact]
+    public async Task PlaylistSelector_UsesTheLibrariesManualOrder_NotCreatedAt()
+    {
+        var olderMovedFirst = new PlaylistJob
+        {
+            Id = Guid.NewGuid(), SourceTitle = "First in Library", CreatedAt = DateTime.UtcNow.AddDays(-2), ManualSortOrder = 0,
+        };
+        var newestSecond = new PlaylistJob
+        {
+            Id = Guid.NewGuid(), SourceTitle = "Second in Library", CreatedAt = DateTime.UtcNow, ManualSortOrder = 1,
+        };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<PlaylistJob> { newestSecond, olderMovedFirst });
+        library.Setup(l => l.GetPagedPlaylistTracksAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<bool?>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<string?>(), It.IsAny<TrackSortColumn>(),
+                It.IsAny<bool>(), It.IsAny<string?>()))
+            .ReturnsAsync(new List<PlaylistTrack>());
+
+        using var vm = new CueForgeViewModel(new EmptyCueStore(), new StubTransport(), new AppConfig(),
+            libraryService: library.Object, ui: a => { a(); return Task.CompletedTask; });
+        Assert.True(await WaitUntilAsync(() => vm.Playlists.Any(p => p.SourceTitle == "First in Library")));
+
+        Assert.Equal(new[] { "First in Library", "Second in Library" },
+            vm.Playlists.Where(p => p.Id != CueForgeViewModel.AllTracksListId && p.Id != CueForgeViewModel.RecentlyAddedListId)
+                .Select(p => p.SourceTitle));
+        Assert.Equal("First in Library", vm.SelectedPlaylist?.SourceTitle);
+    }
+
+    [Fact]
     public async Task PlayMixFromHere_PlaysThePlaylistAsAMix_StartingAtThatTrack()
     {
         var playlist = new PlaylistJob { Id = Guid.NewGuid(), SourceTitle = "Set", CreatedAt = DateTime.UtcNow };

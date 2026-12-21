@@ -18,6 +18,9 @@ public record LibraryEntryDeletedEvent(string UniqueHash);
 /// </param>
 public record PlaylistTrackOrderChangedEvent(Guid PlaylistId, IReadOnlyList<Guid> OrderedPlaylistTrackIds);
 
+/// <summary>The user rearranged playlist cards; their persisted ManualSortOrder changed.</summary>
+public record PlaylistOrderChangedEvent;
+
 // File lifecycle events (download -> ingestion -> indexing)
 public record FileIngestionQueuedEvent(
 	string TrackUniqueHash,

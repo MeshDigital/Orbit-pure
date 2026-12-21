@@ -1569,14 +1569,16 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             : (IsMixModeEnabled ? true : (IsFilterDownloaded ? true : (IsFilterPending ? false : null)));
         var effectiveHashFilter = IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter;
 
+        // Mix is a property of the saved playlist, not of the grid's temporary BPM/title sort.
+        bool savedPlaylistOrder = IsMixModeEnabled && selectedProjectId != Guid.Empty;
         var tracks = await _libraryService.GetOrderedPlaylistTracksAsync(
             selectedProjectId,
             filter: effectiveFilter,
             downloadedOnly: effectiveDownloadedOnly,
             hashFilter: effectiveHashFilter,
             camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
-            sortColumn: SortColumn,
-            sortDescending: SortDescending,
+            sortColumn: savedPlaylistOrder ? TrackSortColumn.Default : SortColumn,
+            sortDescending: savedPlaylistOrder ? false : SortDescending,
             qualityTier: IsMixModeEnabled ? null : QualityTierFilter);
 
         return playableOnly
@@ -1626,8 +1628,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter,
             camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
             qualityTier: IsMixModeEnabled ? null : QualityTierFilter,
-            sortColumn: SortColumn,
-            sortDescending: SortDescending);
+            sortColumn: IsMixModeEnabled && selectedProjectId != Guid.Empty ? TrackSortColumn.Default : SortColumn,
+            sortDescending: IsMixModeEnabled && selectedProjectId != Guid.Empty ? false : SortDescending);
 
         virtualized.CollectionChanged += (s, e) => {
             if (e.Action == NotifyCollectionChangedAction.Reset)
