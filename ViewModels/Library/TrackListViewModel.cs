@@ -1448,8 +1448,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                 IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter,
                 camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
                 qualityTier: IsMixModeEnabled ? null : QualityTierFilter,
-                sortColumn: SortColumn,
-                sortDescending: SortDescending);
+                sortColumn: ViewSortFor(job.Id).Column,
+                sortDescending: ViewSortFor(job.Id).Descending);
 
             // Subscribe to update LimitedTracks when data arrives
             virtualized.CollectionChanged += (s, e) => {
@@ -1569,22 +1569,26 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             : (IsMixModeEnabled ? true : (IsFilterDownloaded ? true : (IsFilterPending ? false : null)));
         var effectiveHashFilter = IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter;
 
-        // Mix is a property of the saved playlist, not of the grid's temporary BPM/title sort.
-        bool savedPlaylistOrder = IsMixModeEnabled && selectedProjectId != Guid.Empty;
+        var sort = ViewSortFor(selectedProjectId);
         var tracks = await _libraryService.GetOrderedPlaylistTracksAsync(
             selectedProjectId,
             filter: effectiveFilter,
             downloadedOnly: effectiveDownloadedOnly,
             hashFilter: effectiveHashFilter,
             camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
-            sortColumn: savedPlaylistOrder ? TrackSortColumn.Default : SortColumn,
-            sortDescending: savedPlaylistOrder ? false : SortDescending,
+            sortColumn: sort.Column,
+            sortDescending: sort.Descending,
             qualityTier: IsMixModeEnabled ? null : QualityTierFilter);
 
         return playableOnly
             ? tracks.Where(t => !string.IsNullOrEmpty(t.ResolvedFilePath)).ToList()
             : tracks;
     }
+
+    /// <summary>The sort a view is listed and played in. Mix follows the playlist's saved order, never
+    /// the grid's temporary BPM/title sort; that sort comes back when Mix is turned off.</summary>
+    internal (TrackSortColumn Column, bool Descending) ViewSortFor(Guid projectId) =>
+        IsMixModeEnabled && projectId != Guid.Empty ? (TrackSortColumn.Default, false) : (SortColumn, SortDescending);
 
     public void RefreshFilteredTracks()
     {
@@ -1628,8 +1632,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter,
             camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
             qualityTier: IsMixModeEnabled ? null : QualityTierFilter,
-            sortColumn: IsMixModeEnabled && selectedProjectId != Guid.Empty ? TrackSortColumn.Default : SortColumn,
-            sortDescending: IsMixModeEnabled && selectedProjectId != Guid.Empty ? false : SortDescending);
+            sortColumn: ViewSortFor(selectedProjectId).Column,
+            sortDescending: ViewSortFor(selectedProjectId).Descending);
 
         virtualized.CollectionChanged += (s, e) => {
             if (e.Action == NotifyCollectionChangedAction.Reset)

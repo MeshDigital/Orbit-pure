@@ -917,7 +917,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 foreach (var job in jobs.OrderBy(j => j.ManualSortOrder).ThenByDescending(j => j.CreatedAt))
                     Playlists.Add(job);
             });
-            // Open on a playlist that holds the open track; otherwise the newest playlist, or
+            // Open on a playlist that holds the open track; otherwise the Library's first playlist, or
             // "Recently added" when there are no playlists yet.
             if (TrackHash is { } open) await SelectPlaylistContainingAsync(open);
             await _ui(() =>
@@ -1028,7 +1028,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         await LoadPlaylistBrowserAsync(selected.Id);
     }
 
-    private async Task RefreshPlaylistSelectorAsync()
+    /// <summary>The Library's playlist cards were rearranged: puts the selector in the same order.</summary>
+    internal async Task RefreshPlaylistSelectorAsync()
     {
         if (_libraryService == null) return;
         try
@@ -1036,14 +1037,18 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             var jobs = await _libraryService.LoadAllPlaylistJobsAsync();
             await _ui(() =>
             {
-                Guid? selectedId = SelectedPlaylist?.Id;
-                Playlists.Clear();
-                Playlists.Add(_recentlyAddedList);
-                Playlists.Add(_allTracksList);
+                int first = Playlists.IndexOf(_allTracksList) + 1;
+                if (first == 0) return; // not loaded yet: the first load reads the new order itself
+                // Moved in place, never cleared: a cleared list makes the ComboBox drop its selection
+                // (and write that back late), and reselecting would reload the open track list.
+                int at = first;
                 foreach (var job in jobs.OrderBy(j => j.ManualSortOrder).ThenByDescending(j => j.CreatedAt))
-                    Playlists.Add(job);
-                var match = selectedId is { } id ? Playlists.FirstOrDefault(p => p.Id == id) : null;
-                if (match != null && !ReferenceEquals(match, SelectedPlaylist)) SelectedPlaylist = match;
+                {
+                    int current = Playlists.ToList().FindIndex(p => p.Id == job.Id);
+                    if (current < 0) Playlists.Insert(at, job);
+                    else if (current != at) Playlists.Move(current, at);
+                    at++;
+                }
             });
         }
         catch (Exception ex)

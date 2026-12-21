@@ -173,6 +173,25 @@ public class CueForgeBrowserOrderTests
             vm.Playlists.Where(p => p.Id != CueForgeViewModel.AllTracksListId && p.Id != CueForgeViewModel.RecentlyAddedListId)
                 .Select(p => p.SourceTitle));
         Assert.Equal("First in Library", vm.SelectedPlaylist?.SourceTitle);
+
+        // The cards are rearranged in the Library: same order here, the open playlist stays open
+        // and its tracks aren't read again.
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<PlaylistJob>
+        {
+            new() { Id = olderMovedFirst.Id, SourceTitle = "First in Library", CreatedAt = olderMovedFirst.CreatedAt, ManualSortOrder = 1 },
+            new() { Id = newestSecond.Id, SourceTitle = "Second in Library", CreatedAt = newestSecond.CreatedAt, ManualSortOrder = 0 },
+        });
+        library.Invocations.Clear();
+        bool lostSelection = false;
+        vm.PropertyChanged += (_, e) => lostSelection |= e.PropertyName == nameof(vm.SelectedPlaylist);
+        await vm.RefreshPlaylistSelectorAsync();
+
+        Assert.Equal(new[] { "Second in Library", "First in Library" }, vm.Playlists.Skip(2).Select(p => p.SourceTitle));
+        Assert.Same(olderMovedFirst, vm.SelectedPlaylist);
+        Assert.False(lostSelection);
+        library.Verify(l => l.GetPagedPlaylistTracksAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+            It.IsAny<bool?>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<string?>(), It.IsAny<TrackSortColumn>(),
+            It.IsAny<bool>(), It.IsAny<string?>()), Times.Never);
     }
 
     [Fact]
