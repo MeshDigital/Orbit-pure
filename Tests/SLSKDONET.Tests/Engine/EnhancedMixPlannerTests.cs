@@ -98,4 +98,74 @@ public class EnhancedMixPlannerTests
         Assert.Equal(1, SLSKDONET.Services.Audio.AutoMixBusSampleProvider.ValueAt(
             plan.Automation, EnhancedMixDeck.Incoming, MixAutomationBand.MidEq, 4, 1));
     }
+
+    /// <summary>A Drop Sync that holds the outgoing vocal for <paramref name="holdBars"/> bars after the drop.</summary>
+    private static TransitionPlan Held(int holdBars, int fadeBars = 2) => new(PlannedTransitionKind.DropSync, 100, 20,
+        16 + holdBars, (16 + holdBars) * Bar, false, "test") { RunUpBars = 16, OutgoingHoldShare = (16.0 + holdBars - fadeBars) / (16 + holdBars) };
+
+    private static readonly EnhancedMixDeck?[] BackAndForth =
+        [EnhancedMixDeck.Current, EnhancedMixDeck.Incoming, EnhancedMixDeck.Current, EnhancedMixDeck.Incoming];
+
+    [Fact]
+    public void ALongHold_TradesTheBassOnPhraseLines_AndGivesItBackBeforeTheOutgoingTrackLeaves()
+    {
+        // The incoming BPM doesn't matter: the window runs on the outgoing track's bars.
+        var plan = EnhancedMixPlanner.Automate(Dnb(), Dnb() with { Bpm = 87 }, Held(32))!;
+
+        Assert.Equal(BackAndForth, plan.BassSpans.Select(s => s.Owner));
+        Assert.Equal(new[] { 0, 16, 32, 40 }, plan.BassSpans.Select(s => (int)System.Math.Round(s.StartSeconds / Bar)));
+        Assert.Empty(plan.VocalDucks);
+    }
+
+    [Fact]
+    public void WithoutRoomAtFullLevel_NothingIsAddedToThePlansOwnShape()
+    {
+        Assert.Null(EnhancedMixPlanner.Automate(Dnb(), Dnb(), Held(32) with { OutgoingHoldShare = null })); // fades from the drop
+        Assert.Null(EnhancedMixPlanner.Automate(Dnb(), Dnb(), Held(16)));
+        Assert.Null(EnhancedMixPlanner.Automate(Dnb(), Dnb(), Held(24)));
+        Assert.Null(EnhancedMixPlanner.Automate(Dnb(), Dnb(), Held(32) with { Kind = PlannedTransitionKind.DropHandover }));
+    }
+
+    [Theory]
+    [InlineData(66.2)] // as planned
+    [InlineData(4.0)]  // "Mix now": the same moves in a short window
+    public void TheBus_HasOneBasslineAtATime_WhateverTheWindowReallyTakes(double windowSeconds)
+    {
+        const int rate = 8000;
+        var plan = Held(32);
+        SLSKDONET.Services.AudioPlayerService.ThreeBandGainProvider Eq() => new(new Silence(rate));
+        var (outEq, inEq) = (Eq(), Eq());
+        var bus = new SLSKDONET.Services.Audio.AutoMixBusSampleProvider(rate);
+        SLSKDONET.Services.Audio.MixBusDeck Deck(SLSKDONET.Services.AudioPlayerService.ThreeBandGainProvider eq)
+        {
+            var gain = new NAudio.Wave.SampleProviders.VolumeSampleProvider(eq) { Volume = 1f };
+            return new() { Source = gain, Gain = gain, Eq = eq };
+        }
+        long frames = (long)(windowSeconds * rate);
+        bus.SetActiveDeck(Deck(outEq));
+        bus.ScheduleTransition(new SLSKDONET.Services.Audio.ScheduledMixTransition
+        {
+            Incoming = Deck(inEq), StartFrame = 0, DurationFrames = frames,
+            Region = SLSKDONET.Services.Audio.AutoMixBusSampleProvider.BuildRegion(
+                SLSKDONET.Services.Timeline.TransitionPresetLibrary.BuildForPlan(plan), frames),
+            Enhanced = EnhancedMixPlanner.Automate(Dnb(), Dnb(), plan), DurationSeconds = windowSeconds,
+        });
+
+        var owners = new System.Collections.Generic.List<EnhancedMixDeck?>();
+        var block = new float[SLSKDONET.Services.Audio.AutoMixBusSampleProvider.MaxBlockFrames * 2];
+        for (long f = 0; f + block.Length < frames; f += block.Length / 2)
+        {
+            bus.Read(block, 0, block.Length);
+            Assert.True(outEq.LowGain + inEq.LowGain <= 1.001f, "two basslines at once");
+            EnhancedMixDeck? owner = outEq.LowGain > 0.99f ? EnhancedMixDeck.Current : inEq.LowGain > 0.99f ? EnhancedMixDeck.Incoming : null;
+            if (owner != null && (owners.Count == 0 || owners[^1] != owner)) owners.Add(owner);
+        }
+        Assert.Equal(BackAndForth, owners);
+    }
+
+    private sealed class Silence(int rate) : NAudio.Wave.ISampleProvider
+    {
+        public NAudio.Wave.WaveFormat WaveFormat { get; } = NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(rate, 2);
+        public int Read(float[] buffer, int offset, int count) { System.Array.Clear(buffer, offset, count); return count; }
+    }
 }

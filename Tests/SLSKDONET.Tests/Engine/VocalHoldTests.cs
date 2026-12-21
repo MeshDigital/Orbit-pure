@@ -156,6 +156,14 @@ public class VocalHoldTests
         var decision = await new PlaybackTransitionDecider(new PlannedResolver(plan, a, b)).DecideAsync(pair.Item1, pair.Item2);
         Assert.Equal(PlaybackTransitionPath.Planned, decision.Path);
         AssertHolds(decision.Model, plan);
+        Assert.Null(decision.Enhanced); // bass trades only with "Double drop" on, and never another plan than shown
+        var trading = await new PlaybackTransitionDecider(new PlannedResolver(plan, a, b)).DecideAsync(pair.Item1, pair.Item2, allowEnhanced: true);
+        Assert.Same(plan, trading.Enhanced!.Primary);
+        Assert.Equal(plan.SourceTriggerSeconds, trading.SourceTriggerSeconds);
+        var farTempo = b with { Bpm = 140, BeatGrid = Grid(140) };
+        var echo = await new PlaybackTransitionDecider(new PlannedResolver(plan, a, farTempo)).DecideAsync(pair.Item1, pair.Item2, allowEnhanced: true);
+        Assert.Equal(PlaybackTransitionPath.EchoOutFallback, echo.Path);
+        Assert.Null(echo.Enhanced);
 
         // Saved with the points the Mix editor stores, it plays the same.
         var shape = TransitionPresetLibrary.HeldShape(plan)!;

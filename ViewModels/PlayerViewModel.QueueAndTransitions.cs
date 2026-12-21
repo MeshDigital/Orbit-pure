@@ -693,22 +693,10 @@ namespace SLSKDONET.ViewModels
             }
 
             int version = ++_transitionAttachVersion;
-            bool allowEnhanced = _config?.AutoMixAllowDoubleDrop == true;
-            SLSKDONET.Engine.Transitions.TrackStructure? followingStructure = null;
-            int incomingIndex = Queue.IndexOf(incoming);
-            if (allowEnhanced && _transitionPlanService != null && incomingIndex >= 0 && incomingIndex + 1 < Queue.Count)
-            {
-                var followingHash = Queue[incomingIndex + 1].Model?.TrackUniqueHash;
-                if (!string.IsNullOrWhiteSpace(followingHash))
-                {
-                    try { followingStructure = await _transitionPlanService.LoadStructureAsync(followingHash); }
-                    catch (Exception ex) { Serilog.Log.Warning(ex, "[Mix] Look-ahead structure for {Hash} failed", followingHash); }
-                }
-            }
             var decision = await new SLSKDONET.Services.Transitions.PlaybackTransitionDecider(
                     _transitionResolver, _transitionRepository, _transitionPlanService)
                 .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming),
-                    followingStructure: followingStructure, allowEnhanced: allowEnhanced);
+                    allowEnhanced: _config?.AutoMixAllowDoubleDrop == true);
             // A cue save / transition save while this lookup was in flight starts a newer attach.
             // Never let the older database snapshot overwrite the freshly planned transition.
             if (version != _transitionAttachVersion) return;

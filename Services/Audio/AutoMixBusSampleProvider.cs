@@ -320,7 +320,9 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
 
                         ApplyBlockAutomation(_active, _scheduled.Incoming, _scheduled.Region, progress);
                         if (_scheduled.Enhanced is { } enhanced)
-                            ApplyEnhancedAutomation(_active, _scheduled.Incoming, enhanced, elapsedFrames / (double)WaveFormat.SampleRate);
+                            // The plan's seconds are the outgoing file's; pitch and "Mix now" change how long the
+                            // window really takes, so follow its progress like the base shape does.
+                            ApplyEnhancedAutomation(_active, _scheduled.Incoming, enhanced, progress * enhanced.Primary.DurationSeconds);
 
                         int samplesToRead = blockFrames * Channels;
                         EnsureScratch(samplesToRead);
@@ -573,8 +575,9 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         MixAutomationBand band, double timeSeconds, double current)
     {
         MixAutomationEvent? latest = null, prior = null;
-        foreach (var e in events)
+        for (int i = 0; i < events.Count; i++) // audio thread: no enumerator allocation
         {
+            var e = events[i];
             if (e.Deck != deck || e.Band != band || e.TimeSeconds > timeSeconds + 1e-9) continue;
             if (latest is null || e.TimeSeconds >= latest.TimeSeconds)
             {

@@ -43,6 +43,7 @@ public sealed record PlaybackTransitionDecision(
     TrackStructure? OutgoingStructure,
     TrackStructure? IncomingStructure)
 {
+    /// <summary>Bass trades on top of a planned double drop; null when the transition's own shape is all there is.</summary>
     public EnhancedMixPlan? Enhanced { get; init; }
 }
 
@@ -86,7 +87,7 @@ public sealed class PlaybackTransitionDecider
 
     public async Task<PlaybackTransitionDecision> DecideAsync(
         PlaybackPairTrack outgoing, PlaybackPairTrack incoming, CancellationToken ct = default,
-        TrackStructure? followingStructure = null, bool allowEnhanced = false)
+        bool allowEnhanced = false)
     {
         var bpm = incoming.FileBpm is > 0 ? incoming.FileBpm.Value : 128.0;
         double? outgoingBpm = outgoing.FileBpm is > 0 ? outgoing.FileBpm : null;
@@ -148,19 +149,6 @@ public sealed class PlaybackTransitionDecider
             return Make(PlaybackTransitionPath.Saved, saved.ToTransitionModel(), saved.PresetName,
                 saved.SourceTriggerSeconds, saved.TargetTriggerSeconds);
 
-        EnhancedMixPlan? enhanced = null;
-        if (allowEnhanced && planned is { } enhancedInput)
-        {
-            enhanced = EnhancedMixPlanner.Plan(enhancedInput.Outgoing, enhancedInput.Incoming, followingStructure);
-            if (enhanced != null)
-            {
-                var chosen = enhanced.Primary;
-                return Make(PlaybackTransitionPath.Planned,
-                    Timeline.TransitionPresetLibrary.Build(chosen.PresetName, score, chosen.DurationBars),
-                    chosen.PresetName, chosen.SourceTriggerSeconds, chosen.TargetTriggerSeconds) with { Enhanced = enhanced };
-            }
-        }
-
         if (Timeline.TransitionPresetLibrary.RequiresUnreadyFallback(planned?.Outgoing, planned?.Incoming, outgoingBpm, bpm))
         {
             return Make(PlaybackTransitionPath.EchoOutFallback, Timeline.TransitionPresetLibrary.BuildUnreadyFallback(), "EchoOut",
@@ -171,6 +159,9 @@ public sealed class PlaybackTransitionDecider
         var plan = planned!.Value.Plan;
         return Make(PlaybackTransitionPath.Planned,
             Timeline.TransitionPresetLibrary.BuildForPlan(plan, score),
-            plan.PresetName, plan.SourceTriggerSeconds, plan.TargetTriggerSeconds);
+            plan.PresetName, plan.SourceTriggerSeconds, plan.TargetTriggerSeconds) with
+        {
+            Enhanced = allowEnhanced ? EnhancedMixPlanner.Automate(planned.Value.Outgoing, planned.Value.Incoming, plan) : null,
+        };
     }
 }
