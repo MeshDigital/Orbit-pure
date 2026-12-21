@@ -741,6 +741,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
 
                 RefreshFilteredProjects();
             });
+            _eventBus.Publish(new SLSKDONET.Models.PlaylistOrderChangedEvent());
         }
         catch (Exception ex)
         {

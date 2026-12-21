@@ -183,6 +183,20 @@ public class TrackListViewModelMixBadgeTests
     }
 
     [Fact]
+    public void MixFollowsThePlaylistsSavedOrder_AndTheGridSortComesBackAfterwards()
+    {
+        var sut = CreateSut(new Mock<ITransitionRepository>().Object);
+        SetField(sut, "_sortColumn", TrackSortColumn.Bpm);
+        SetField(sut, "_sortDescending", true);
+        var playlist = Guid.NewGuid();
+
+        Assert.Equal((TrackSortColumn.Bpm, true), sut.ViewSortFor(playlist));
+        SetField(sut, "_isMixModeEnabled", true);
+        Assert.Equal((TrackSortColumn.Default, false), sut.ViewSortFor(playlist));
+        Assert.Equal((TrackSortColumn.Bpm, true), sut.ViewSortFor(Guid.Empty)); // All tracks has no saved order
+    }
+
+    [Fact]
     public void MixMode_KeepsTheActiveFilters_SoItPlaysWhatIsListed()
     {
         // The header's Mix button is the only one: with a filter on, it used to mix the whole playlist instead.

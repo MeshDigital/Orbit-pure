@@ -746,7 +746,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             await _ui(() =>
             {
                 match = Playlists.Where(p => !IsLibraryList(p.Id) && ids.Contains(p.Id))
-                    .OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+                    .FirstOrDefault(); // Playlists is already in the Library's canonical order.
                 hasLibraryLists = Playlists.Contains(_allTracksList);
                 if (match != null) SelectedPlaylist = match;
                 else if (!hasLibraryLists) RaiseBrowserPosition();
@@ -912,10 +912,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 // The whole library first, so tracks that are in no playlist can be reached (#847).
                 Playlists.Add(_recentlyAddedList);
                 Playlists.Add(_allTracksList);
-                foreach (var job in jobs.OrderByDescending(j => j.CreatedAt))
+                // Same order as the Library sidebar: manual arrangement first, creation time
+                // as the stable tie-breaker for legacy rows.
+                foreach (var job in jobs.OrderBy(j => j.ManualSortOrder).ThenByDescending(j => j.CreatedAt))
                     Playlists.Add(job);
             });
-            // Open on a playlist that holds the open track; otherwise the newest playlist, or
+            // Open on a playlist that holds the open track; otherwise the Library's first playlist, or
             // "Recently added" when there are no playlists yet.
             if (TrackHash is { } open) await SelectPlaylistContainingAsync(open);
             await _ui(() =>
@@ -1024,6 +1026,35 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         if (_libraryService == null) return;
         if (SelectedPlaylist is not { } selected || selected.Id != evt.PlaylistId) return;
         await LoadPlaylistBrowserAsync(selected.Id);
+    }
+
+    /// <summary>The Library's playlist cards were rearranged: puts the selector in the same order.</summary>
+    internal async Task RefreshPlaylistSelectorAsync()
+    {
+        if (_libraryService == null) return;
+        try
+        {
+            var jobs = await _libraryService.LoadAllPlaylistJobsAsync();
+            await _ui(() =>
+            {
+                int first = Playlists.IndexOf(_allTracksList) + 1;
+                if (first == 0) return; // not loaded yet: the first load reads the new order itself
+                // Moved in place, never cleared: a cleared list makes the ComboBox drop its selection
+                // (and write that back late), and reselecting would reload the open track list.
+                int at = first;
+                foreach (var job in jobs.OrderBy(j => j.ManualSortOrder).ThenByDescending(j => j.CreatedAt))
+                {
+                    int current = Playlists.ToList().FindIndex(p => p.Id == job.Id);
+                    if (current < 0) Playlists.Insert(at, job);
+                    else if (current != at) Playlists.Move(current, at);
+                    at++;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "CueForge: failed to refresh playlist order");
+        }
     }
 
     private void ApplyBrowserFilter(string query)
@@ -1839,6 +1870,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             _eventBus.GetEvent<PlaylistTrackOrderChangedEvent>()
                 .ObserveOn(RxApp.MainThreadScheduler)
                 .Subscribe(evt => _ = OnPlaylistOrderChangedAsync(evt))
+                .DisposeWith(_disposables);
+            _eventBus.GetEvent<PlaylistOrderChangedEvent>()
+                .ObserveOn(RxApp.MainThreadScheduler)
+                .Subscribe(evt => _ = RefreshPlaylistSelectorAsync())
                 .DisposeWith(_disposables);
         }
 
