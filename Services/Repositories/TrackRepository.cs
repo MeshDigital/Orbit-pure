@@ -642,7 +642,9 @@ public class TrackRepository : ITrackRepository
         string? state = null,
         string? error = null,
         DateTime? completedAt = null,
-        string? stalledReason = null)
+        string? stalledReason = null,
+        bool setNextSearchAt = false,
+        DateTime? nextSearchAt = null)
     {
         await _writeSemaphore.WaitAsync();
         try
@@ -676,6 +678,7 @@ public class TrackRepository : ITrackRepository
                 pt.Status = newStatus;
                 pt.SearchRetryCount = searchRetryCount;
                 pt.NotFoundRestartCount = notFoundRestartCount;
+                if (setNextSearchAt) pt.NextSearchAt = nextSearchAt;
                 
                 if (!string.IsNullOrEmpty(resolvedPath))
                 {
@@ -825,6 +828,7 @@ public class TrackRepository : ITrackRepository
                 {
                     pt.SearchRetryCount = 0;
                     pt.NotFoundRestartCount = 0;
+                    pt.NextSearchAt = null;
                     pt.CompletedAt = null;
                     pt.StalledReason = null;
                 }

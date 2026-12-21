@@ -972,11 +972,15 @@ public partial class DatabaseService
             .Where(j => !j.IsDeleted)
             .Select(j => j.Id);
             
-        // 2. Query Pending (Status=0) tracks
+        // 2. Query Pending (Status=0) tracks, and tracks not found earlier whose next search is due
+        // (SearchRetrySchedule): those are Failed with a next search time.
         // Rule: Priority ASC (0, 1, 10...), then AddedAt ASC (FIFO)
+        var now = DateTime.UtcNow;
         var query = context.PlaylistTracks
             .AsNoTracking()
-            .Where(t => validJobIds.Contains(t.PlaylistId) && t.Status == TrackStatus.Missing);
+            .Where(t => validJobIds.Contains(t.PlaylistId) && (
+                        (t.Status == TrackStatus.Missing && (t.NextSearchAt == null || t.NextSearchAt <= now))
+                        || (t.Status == TrackStatus.Failed && t.NextSearchAt != null && t.NextSearchAt <= now)));
 
         if (excludeIds.Any())
         {
@@ -1197,9 +1201,12 @@ public partial class DatabaseService
     {
         using var context = new AppDbContext();
 
+        var now = DateTime.UtcNow;
         var query = context.PlaylistTracks
             .AsNoTracking()
-            .Where(t => t.PlaylistId == projectId && t.Status == TrackStatus.Missing);
+            .Where(t => t.PlaylistId == projectId && (
+                        (t.Status == TrackStatus.Missing && (t.NextSearchAt == null || t.NextSearchAt <= now))
+                        || (t.Status == TrackStatus.Failed && t.NextSearchAt != null && t.NextSearchAt <= now)));
 
         if (excludeIds.Any())
         {
