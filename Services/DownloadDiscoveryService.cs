@@ -30,9 +30,9 @@ public class DownloadDiscoveryService
     private readonly AppConfig _config;
     private readonly IEventBus _eventBus;
     private readonly ISafetyFilterService _safetyFilter;
-    private readonly Import.AutoCleanerService _autoCleaner;
     private readonly Network.ProtocolHardeningService _hardeningService;
     private readonly PeerReliabilityService _peerReliability;
+    private readonly SearchNormalizationService _searchNormalization;
     private readonly INetworkHealthService _healthService;
     private readonly SLSKDONET.Services.Diagnostics.ITrackAuditLogger _auditLogger;
     private readonly DatabaseService _databaseService;
@@ -44,7 +44,7 @@ public class DownloadDiscoveryService
         AppConfig config,
         IEventBus eventBus,
         ISafetyFilterService safetyFilter,
-        Import.AutoCleanerService autoCleaner,
+        SearchNormalizationService searchNormalization,
         Network.ProtocolHardeningService hardeningService,
         PeerReliabilityService peerReliability,
         INetworkHealthService healthService,
@@ -57,7 +57,7 @@ public class DownloadDiscoveryService
         _config = config;
         _eventBus = eventBus;
         _safetyFilter = safetyFilter;
-        _autoCleaner = autoCleaner;
+        _searchNormalization = searchNormalization;
         _hardeningService = hardeningService;
         _peerReliability = peerReliability;
         _healthService = healthService;
@@ -153,14 +153,15 @@ public class DownloadDiscoveryService
         using var timeBudget = new SearchTimeBudget(TimeSpan.FromSeconds(90), ct);
         var timedCt = timeBudget.Token;
 
-        var tiers = _autoCleaner.Clean($"{track.Artist} - {track.Title}");
+        // At most two queries, each different on the network (SearchNormalizationService.PlanTrackQueries).
+        var plannedQueries = _searchNormalization.PlanTrackQueries(track.Artist, track.Title);
         var log = new SearchAttemptLog { CorrelationId = operationCorrelationId };
         var allowMp3Fallback = IsMp3FallbackAllowed(track);
         var globalSeenCandidates = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
         
-        // Phase 3D: Integrated Fallback - try lossless tiers first, then a single MP3 fallback if needed
-        var queryTiers = new[] { tiers.Dirty, tiers.Smart, tiers.Aggressive };
-        var tierNames = new[] { "Dirty", "Smart", "Aggressive" };
+        // Phase 3D: Integrated Fallback - try lossless queries first, then a single MP3 fallback if needed
+        var queryTiers = plannedQueries.ToArray();
+        var tierNames = queryTiers.Select((_, index) => index == 0 ? "Full" : "Short").ToArray();
 
         try
         {
@@ -188,7 +189,7 @@ public class DownloadDiscoveryService
                     var hedgeLog = new SearchAttemptLog();
 
                     // Pre-harden the hedge query through the Shield before any network use.
-                    var hedgeRawQuery = tiers.Smart;
+                    var hedgeRawQuery = queryTiers[^1];
                     var hardenedHedgeQuery = _hardeningService.NormalizeSearchQuery(hedgeRawQuery);
 
                     using var hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(timedCt);
@@ -257,9 +258,8 @@ public class DownloadDiscoveryService
                 _logger.LogInformation("🥈 Lossless discovery yielded no matches. Triggering integrated MP3 Fallback Pass for: {Title}", track.Title);
                 _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Lossless tiers failed. Trying MP3 fallback...", false, operationCorrelationId));
 
-                // Use the Aggressive tier for the MP3 fallback so it tries a different query vector
-                // than the Smart MP3 hedge that already ran alongside the Dirty FLAC search.
-                var fallbackRawQuery = tiers.Aggressive;
+                // The shortest planned query: MP3 copies are often tagged without the version text.
+                var fallbackRawQuery = queryTiers.Length > 0 ? queryTiers[^1] : $"{track.Artist} {track.Title}";
                 var hardenedFallbackQuery = _hardeningService.NormalizeSearchQuery(fallbackRawQuery);
                 if (hardenedFallbackQuery == null)
                 {

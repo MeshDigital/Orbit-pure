@@ -488,7 +488,6 @@ public partial class App
         services.AddSingleton<SpotifyImportViewModel>();
         services.AddSingleton<ViewModels.LibrarySourcesViewModel>();
         services.AddSingleton<ViewModels.Library.LibraryHealthViewModel>();
-        services.AddSingleton<Services.Import.AutoCleanerService>();
 
         // Utilities
         services.AddSingleton<SearchQueryNormalizer>();
