@@ -165,7 +165,8 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
     internal static (string Label, string Detail, bool IsSaved) Describe(PlaybackTransitionDecision decision)
     {
         int bars = (int)Math.Round(decision.Model.DurationBeats / 4.0);
-        int? runUp = decision.Plan?.RunUpBars;
+        // The plan is what Auto would do: it only describes what plays when Auto's plan is what plays.
+        int? runUp = decision.Path == PlaybackTransitionPath.Planned ? decision.Plan?.RunUpBars : null;
         string length = runUp is > 0
             ? string.Create(CultureInfo.InvariantCulture, $" · {runUp}-bar run-up")
             : bars > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {bars} bars") : "";

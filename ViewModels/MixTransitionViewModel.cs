@@ -1004,10 +1004,14 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 
     private string DescribeWindow(int bars)
     {
-        const int longRunUp = TransitionPresetLibrary.LongRunUpBars;
-        if (SelectedPreset is "Drop Sync" or "Rolling" && bars > longRunUp)
-            return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"{longRunUp}-bar run-up + {bars - longRunUp}-bar overlap");
+        // A double drop's incoming track reaches full level on the drop, so the shape says where it is.
+        if (SelectedPreset is "Drop Sync" or "Rolling" && LiveModel.EqDjShape is { } shape)
+        {
+            int runUp = (int)Math.Round(shape.RiseEnd * bars);
+            if (runUp > 0 && runUp < bars)
+                return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"{runUp}-bar run-up + {bars - runUp}-bar overlap");
+        }
         return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bars} bars");
     }
 

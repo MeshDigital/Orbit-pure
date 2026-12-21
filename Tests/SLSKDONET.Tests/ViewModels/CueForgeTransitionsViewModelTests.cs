@@ -52,6 +52,22 @@ public class CueForgeTransitionsViewModelTests
     }
 
     [Fact]
+    public void Describe_ASavedTransition_KeepsItsOwnLength_NotTheAutoPlansRunUp()
+    {
+        var decision = Planned(PlannedTransitionKind.DropSync, 48);
+        decision = decision with
+        {
+            Path = PlaybackTransitionPath.Saved, ResolvedSource = ResolvedTransitionSource.Container,
+            Plan = decision.Plan! with { RunUpBars = 32 },
+        };
+
+        var (label, _, _) = CueForgeTransitionsViewModel.Describe(decision);
+
+        Assert.Contains("48 bars", label);
+        Assert.DoesNotContain("run-up", label);
+    }
+
+    [Fact]
     public void Describe_ALongDoubleDrop_ShowsTheRunUpNotTheCombined48BarWindow()
     {
         var decision = Planned(PlannedTransitionKind.DropSync, 48);
