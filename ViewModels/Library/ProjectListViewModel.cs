@@ -943,19 +943,26 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 return;
             }
 
-            int succeeded = 0, skippedNoAnalysis = 0;
+            int regenerated = 0, locked = 0, notAnalysed = 0, failed = 0;
             foreach (var track in eligible)
             {
-                if (await _cueStructureJob.RegenerateCuesOnlyAsync(track.TrackUniqueHash))
-                    succeeded++;
-                else
-                    skippedNoAnalysis++;
+                switch (await _cueStructureJob.RegenerateCuesOnlyAsync(track.TrackUniqueHash))
+                {
+                    case CueRegenerationOutcome.Regenerated: regenerated++; break;
+                    case CueRegenerationOutcome.Locked: locked++; break;
+                    case CueRegenerationOutcome.NoAnalysis: notAnalysed++; break;
+                    default: failed++; break;
+                }
             }
 
-            var message = skippedNoAnalysis == 0
-                ? $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} in '{job.SourceTitle}'."
-                : $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} in '{job.SourceTitle}' — {SLSKDONET.Utils.CountFormat.N(skippedNoAnalysis)} skipped (not analysed yet).";
-            _notificationService.Show("Generate Cues", message, Views.NotificationType.Success);
+            var skipped = new List<string>();
+            if (locked > 0) skipped.Add($"{SLSKDONET.Utils.CountFormat.N(locked)} locked (used by saved transitions)");
+            if (notAnalysed > 0) skipped.Add($"{SLSKDONET.Utils.CountFormat.N(notAnalysed)} not analysed yet");
+            if (failed > 0) skipped.Add($"{SLSKDONET.Utils.CountFormat.N(failed)} failed");
+            var message = $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(regenerated, "track")} in '{job.SourceTitle}'"
+                          + (skipped.Count > 0 ? " — " + string.Join(", ", skipped) + "." : ".");
+            _notificationService.Show("Generate Cues", message,
+                failed > 0 ? Views.NotificationType.Warning : Views.NotificationType.Success);
         }
         catch (Exception ex)
         {
@@ -988,17 +995,26 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                     if (!string.IsNullOrEmpty(t.TrackUniqueHash)) hashes.Add(t.TrackUniqueHash);
             }
 
-            int succeeded = 0, skipped = 0;
+            int regenerated = 0, locked = 0, notAnalysed = 0, failed = 0;
             foreach (var hash in hashes)
             {
-                if (await _cueStructureJob.RegenerateCuesOnlyAsync(hash)) succeeded++; else skipped++;
+                switch (await _cueStructureJob.RegenerateCuesOnlyAsync(hash))
+                {
+                    case CueRegenerationOutcome.Regenerated: regenerated++; break;
+                    case CueRegenerationOutcome.Locked: locked++; break;
+                    case CueRegenerationOutcome.NoAnalysis: notAnalysed++; break;
+                    default: failed++; break;
+                }
             }
 
+            var skipped = new List<string>();
+            if (locked > 0) skipped.Add($"{SLSKDONET.Utils.CountFormat.N(locked)} locked (used by saved transitions)");
+            if (notAnalysed > 0) skipped.Add($"{SLSKDONET.Utils.CountFormat.N(notAnalysed)} not analysed yet");
+            if (failed > 0) skipped.Add($"{SLSKDONET.Utils.CountFormat.N(failed)} failed");
             _notificationService.Show("Generate Cues",
-                skipped == 0
-                    ? $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} across {SLSKDONET.Utils.CountFormat.Of(jobs.Count, "playlist")}."
-                    : $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(succeeded, "track")} across {SLSKDONET.Utils.CountFormat.Of(jobs.Count, "playlist")} — {SLSKDONET.Utils.CountFormat.N(skipped)} skipped (not analysed yet).",
-                Views.NotificationType.Success);
+                $"Regenerated cues for {SLSKDONET.Utils.CountFormat.Of(regenerated, "track")} across {SLSKDONET.Utils.CountFormat.Of(jobs.Count, "playlist")}"
+                + (skipped.Count > 0 ? " — " + string.Join(", ", skipped) + "." : "."),
+                failed > 0 ? Views.NotificationType.Warning : Views.NotificationType.Success);
         }
         catch (Exception ex)
         {

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
+using SLSKDONET.Events;
 using SLSKDONET.Models.Timeline;
 using System;
 using System.Collections.Generic;
@@ -18,11 +19,13 @@ namespace SLSKDONET.Services.Repositories;
 public class TransitionRepository : ITransitionRepository
 {
     private readonly ILogger<TransitionRepository> _logger;
+    private readonly IEventBus? _eventBus;
     private static readonly SemaphoreSlim _writeSemaphore = new SemaphoreSlim(1, 1);
 
-    public TransitionRepository(ILogger<TransitionRepository> logger)
+    public TransitionRepository(ILogger<TransitionRepository> logger, IEventBus? eventBus = null)
     {
         _logger = logger;
+        _eventBus = eventBus;
     }
 
     public async Task<PlaylistTrackTransition?> GetTransitionAsync(Guid outgoingPlaylistTrackId, Guid incomingPlaylistTrackId)
@@ -84,7 +87,17 @@ public class TransitionRepository : ITransitionRepository
                 context.Entry(existing).CurrentValues.SetValues(updated);
             }
 
+            // A saved transition is an explicit commitment to this track pair. Protect both cue
+            // sets in the same transaction as the transition row, so no later playlist-scoped
+            // regeneration can replace either side behind the saved mix's back.
+            var now = transition.UpdatedAtUtc;
+            CueSetProtectionRules.ProtectSavedPair(context, OriginOf(transition), outHash, inHash,
+                CueSetProtectionRules.SavedPlaylistTransitionReason, now);
+
             await context.SaveChangesAsync();
+            if (!string.IsNullOrEmpty(outHash)) _eventBus?.Publish(new CueSetProtectionChangedEvent(outHash));
+            if (!string.IsNullOrEmpty(inHash) && !string.Equals(inHash, outHash, StringComparison.OrdinalIgnoreCase))
+                _eventBus?.Publish(new CueSetProtectionChangedEvent(inHash));
         }
         catch (Exception ex)
         {
@@ -170,6 +183,10 @@ public class TransitionRepository : ITransitionRepository
         };
     }
 
+    /// <summary>"Use Auto instead" is stored as a row too, but isn't a transition the user made.</summary>
+    internal static TransitionOrigin OriginOf(PlaylistTrackTransition m) =>
+        string.Equals(m.PresetName, "Auto", StringComparison.OrdinalIgnoreCase) ? TransitionOrigin.AutoKept : TransitionOrigin.Manual;
+
     internal static TransitionEntity ToEntity(
         PlaylistTrackTransition m,
         TransitionScopeKind scopeKind,
@@ -210,9 +227,7 @@ public class TransitionRepository : ITransitionRepository
         DjFaderRiseEnd = m.DjFaderRiseEnd,
         DjFaderBassSwap = m.DjFaderBassSwap,
         DjFaderOutgoingFadeStart = m.DjFaderOutgoingFadeStart,
-        Origin = string.Equals(m.PresetName, "Auto", StringComparison.OrdinalIgnoreCase)
-            ? TransitionOrigin.AutoKept
-            : TransitionOrigin.Manual,
+        Origin = OriginOf(m),
         UpdatedAtUtc = m.UpdatedAtUtc,
     };
 

@@ -3225,6 +3225,52 @@ public partial class SchemaMigratorService
                 }
             }
 
+            // 52. Per-track cue-set protection: saved transitions lock both tracks' complete cue
+            // sets independent of whether individual cues are auto-generated or hand-edited.
+            // Revision also survives an explicit unlock so a stale editor cannot write afterwards.
+            if (!TableExists("CueSetProtections"))
+            {
+                _logger.LogInformation("Patching Schema: Creating CueSetProtections table...");
+                command.CommandText = @"
+                    CREATE TABLE ""CueSetProtections"" (
+                        ""TrackUniqueHash"" TEXT NOT NULL CONSTRAINT ""PK_CueSetProtections"" PRIMARY KEY,
+                        ""IsLocked"" INTEGER NOT NULL DEFAULT 0,
+                        ""LockedAtUtc"" TEXT NULL,
+                        ""UnlockedAtUtc"" TEXT NULL,
+                        ""Revision"" INTEGER NOT NULL DEFAULT 0,
+                        ""Reason"" TEXT NOT NULL DEFAULT ''
+                    );";
+                await command.ExecuteNonQueryAsync();
+
+                // Backfill from transitions that already existed before this protection shipped
+                // (Origin 0 = made by the user; a kept "Auto" protects nothing).
+                // This runs only when the table is first created: an explicit later unlock must
+                // survive the next startup even though the saved transition row still exists.
+                if (TableExists("Transitions"))
+                {
+                    command.CommandText = @"
+                        INSERT OR IGNORE INTO ""CueSetProtections""
+                            (""TrackUniqueHash"", ""IsLocked"", ""LockedAtUtc"", ""Revision"", ""Reason"")
+                        SELECT p.""TrackUniqueHash"", 1, MIN(p.""UpdatedAtUtc""), 1,
+                               CASE WHEN MIN(p.""ScopeKind"") = 1
+                                    THEN 'Saved set transition'
+                                    ELSE 'Saved playlist transition' END
+                        FROM (
+                            SELECT TRIM(""OutgoingTrackHash"") AS ""TrackUniqueHash"", ""ScopeKind"", ""UpdatedAtUtc""
+                            FROM ""Transitions""
+                            WHERE ""Origin"" = 0 AND ""OutgoingTrackHash"" IS NOT NULL AND TRIM(""OutgoingTrackHash"") <> ''
+                            UNION ALL
+                            SELECT TRIM(""IncomingTrackHash"") AS ""TrackUniqueHash"", ""ScopeKind"", ""UpdatedAtUtc""
+                            FROM ""Transitions""
+                            WHERE ""Origin"" = 0 AND ""IncomingTrackHash"" IS NOT NULL AND TRIM(""IncomingTrackHash"") <> ''
+                        ) p
+                        GROUP BY p.""TrackUniqueHash"";";
+                    var migrated = await command.ExecuteNonQueryAsync();
+                    if (migrated > 0)
+                        _logger.LogInformation("Patching Data: protected cue sets for {Count} track(s) referenced by existing saved transitions.", migrated);
+                }
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

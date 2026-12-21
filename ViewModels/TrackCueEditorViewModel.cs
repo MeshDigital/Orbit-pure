@@ -53,8 +53,9 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
         var hasSelection = Session.WhenAnyValue(s => s.SelectedCue).Select(c => c != null);
         AuditionSelectedCommand = ReactiveCommand.Create(() => { if (Session.SelectedCue != null) Audition(Session.SelectedCue.Timestamp); }, hasSelection);
         UseSelectedAsTriggerCommand = ReactiveCommand.Create(() => { if (Session.SelectedCue != null) TriggerRequested?.Invoke(this, Session.SelectedCue.Timestamp); }, hasSelection);
-        var canGenerate = Session.WhenAnyValue(s => s.TrackHash).CombineLatest(this.WhenAnyValue(x => x.IsGenerating),
-            (h, g) => !string.IsNullOrEmpty(h) && !g);
+        var canGenerate = Session.WhenAnyValue(s => s.TrackHash, s => s.IsRegenerationBlocked)
+            .CombineLatest(this.WhenAnyValue(x => x.IsGenerating),
+                (state, g) => !string.IsNullOrEmpty(state.Item1) && !state.Item2 && !g);
         GenerateCuesCommand = ReactiveCommand.CreateFromTask<string>(GenerateCuesAsync, canGenerate);
     }
 
@@ -95,6 +96,10 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
     /// <summary>Saves the working set if it has unsaved edits. Returns true when something was written.</summary>
     public Task<bool> SaveIfDirtyAsync() => Session.SaveIfDirtyAsync();
 
+    /// <summary>Reads the persisted lock after <see cref="Load"/> so the deck strip shows it and
+    /// generation/edit commands are disabled before the user tries them.</summary>
+    public Task RefreshCueSetProtectionAsync() => Session.RefreshCueSetProtectionAsync();
+
     // ── Generate (same flow as the library's "Regenerate Cues") ────────────
 
     /// <summary>Regenerates this track's auto cues and returns (ok, message). Set by the host; the
@@ -110,6 +115,11 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
     private async Task GenerateCuesAsync(string? modeText)
     {
         if (Session.TrackHash is not { } hash || CueGenerator == null) return;
+        if (Session.IsRegenerationBlocked)
+        {
+            Session.SetStatus($"{Session.CueSetProtectionText} Unlock the cues before regenerating.", isError: true);
+            return;
+        }
         var mode = modeText switch
         {
             "compare" => CueSourceMode.Compare,

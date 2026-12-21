@@ -219,6 +219,44 @@ public class VocalHoldTests
     }
 
     [Fact]
+    public void LyricsWithoutTiming_KeepTheVoiceToThePhraseLine_WithoutALongerMix()
+    {
+        var plain = DropSync(Outgoing(), Incoming());
+        var plan = DropSync(Outgoing() with { SingsSomewhere = true }, Incoming());
+
+        Assert.Equal((plain.SourceTriggerSeconds, plain.TargetTriggerSeconds, plain.DurationBars),
+            (plan.SourceTriggerSeconds, plan.TargetTriggerSeconds, plan.DurationBars));
+        Assert.Equal(30 / 32.0, plan.OutgoingHoldShare); // full level until 2 bars before the end
+        Assert.Contains("it sings", plan.Reason);
+
+        // Two singers at once is worse than a faded line, whether that is known or only likely.
+        double inDrop = 32 * 240.0 / 175;
+        Assert.Null(DropSync(Outgoing() with { SingsSomewhere = true }, Incoming() with { VocalSections = [new(inDrop + 5, inDrop + 9)] }).OutgoingHoldShare);
+        Assert.Null(DropSync(Outgoing() with { SingsSomewhere = true }, Incoming() with { VocalSections = null, SingsSomewhere = true }).OutgoingHoldShare);
+        // A measurement that found no voice wins over the words.
+        Assert.Equal(plain, DropSync(Outgoing() with { SingsSomewhere = true, VocalSections = [] }, Incoming()));
+    }
+
+    [Fact]
+    public void OnlyRealSimultaneousSinging_IsAClash()
+    {
+        double inDrop = 32 * 240.0 / 175, start = OutDrop - 16 * Bar, inStart = inDrop - 16 * 240.0 / 175;
+        // The outgoing line ends, then the incoming one starts: a hand-over.
+        var a = Outgoing() with { VocalSections = [new(start, start + 8)] };
+        Assert.False(DropSync(a, Incoming() with { VocalSections = [new(inStart + 9, inStart + 15)] }).VocalClash);
+        Assert.True(DropSync(a, Incoming() with { VocalSections = [new(inStart + 4, inStart + 15)] }).VocalClash);
+        // Timed lyrics count like a measurement.
+        Assert.True(DropSync(Outgoing() with { LyricLines = a.VocalSections }, Incoming() with { VocalSections = [new(inStart + 4, inStart + 15)] }).VocalClash);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("Instrumental", false)]
+    [InlineData("[Verse 1]\n[Chorus]\nCome on, come on\n[Drop]", false)]
+    [InlineData("one two three four five\nsix seven eight nine ten\neleven twelve thirteen fourteen fifteen\nsixteen seventeen eighteen nineteen twenty", true)]
+    public void ManyWords_MeanSomebodySings(string? lyrics, bool sings) => Assert.Equal(sings, LyricTiming.HasSungText(lyrics));
+
+    [Fact]
     public void LyricLines_EndAtTheNextLine_ABreak_OrAfterAHeldLastWord()
     {
         var sung = LyricTiming.SungLines([(10, "twelve chars"), (12, "twelve chars"), (14, ""), (30, "twelve chars")]);

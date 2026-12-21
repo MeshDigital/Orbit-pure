@@ -18,7 +18,7 @@ namespace MixBenchmark;
 /// Renders each beat-matched pair through the ACTUAL live MX1 chain —
 /// <see cref="AutoMixBusSampleProvider"/>, <see cref="AudioPlayerService.VariSpeedSampleProvider"/>,
 /// <see cref="AudioPlayerService.ThreeBandGainProvider"/>, <see cref="AutoMixBusSampleProvider.BuildRegion"/>,
-/// and <see cref="AudioPlayerService.ComputeLoudnessGainForTarget"/> — and measures:
+/// and <see cref="AudioPlayerService.ComputeDeckGain"/> — and measures:
 ///   1. Beat alignment: kick-onset (&lt;150 Hz) cross-correlation offset between the two decks (ms);
 ///   2. Loudness: 3-second short-term K-weighted LUFS dip and bump across the overlap vs outgoing body (dB);
 ///   3. Clipping: samples exceeding 0 dBFS (|x| &gt; 1.0) and peak dBFS.
@@ -62,8 +62,8 @@ internal static class AudioMixEvaluator
         double tempoRatio = AudioPlayerService.TempoSyncRatio(tgtBpm, srcBpm);
         if (tempoRatio <= 0) tempoRatio = 1.0;
 
-        float outGain = AudioPlayerService.ComputeLoudnessGainForTarget(loudnessNormalizationEnabled, targetLufs, outFeatures?.LoudnessLUFS);
-        float inGain = AudioPlayerService.ComputeLoudnessGainForTarget(loudnessNormalizationEnabled, targetLufs, inFeatures?.LoudnessLUFS);
+        float outGain = AudioPlayerService.ComputeDeckGain(loudnessNormalizationEnabled, targetLufs, outFeatures?.LoudnessLUFS);
+        float inGain = AudioPlayerService.ComputeDeckGain(loudnessNormalizationEnabled, targetLufs, inFeatures?.LoudnessLUFS);
 
         try
         {

@@ -114,7 +114,7 @@ public sealed class BeatGridRecomputeService
         string backup = await BackupLibraryAsync();
         _logger.LogInformation("[BeatGridRecompute] Re-fitting {Count} tracks (backup: {Backup})", hashes.Count, backup);
 
-        int changed = 0, unchanged = 0, unfittable = 0, cueFailures = 0, fromRekordbox = 0, protected_ = 0;
+        int changed = 0, unchanged = 0, unfittable = 0, cueFailures = 0, fromRekordbox = 0, protected_ = 0, cuesProtected = 0;
         var started = DateTime.UtcNow;
         for (int i = 0; i < hashes.Count; i++)
         {
@@ -163,9 +163,12 @@ public sealed class BeatGridRecomputeService
             }
 
             await _database.UpdateAudioFeaturesAsync(features).ConfigureAwait(false);
-            if (hasAutoCues.Contains(features.TrackUniqueHash) &&
-                !await _cueJob.RegenerateCuesOnlyAsync(features.TrackUniqueHash, ct).ConfigureAwait(false))
-                cueFailures++;
+            if (hasAutoCues.Contains(features.TrackUniqueHash))
+            {
+                var outcome = await _cueJob.RegenerateCuesOnlyAsync(features.TrackUniqueHash, ct).ConfigureAwait(false);
+                if (outcome == CueRegenerationOutcome.Locked) cuesProtected++;
+                else if (outcome != CueRegenerationOutcome.Regenerated) cueFailures++;
+            }
             changed++;
 
             if ((i + 1) % 250 == 0)
@@ -176,14 +179,14 @@ public sealed class BeatGridRecomputeService
         }
 
         string summary = $"{changed} updated ({fromRekordbox} from Rekordbox's own grid), {unchanged} already correct, {unfittable} kept (no steady tempo), " +
-                         $"{protected_} kept (user grid), {cueFailures} cue regenerations failed, {(DateTime.UtcNow - started).TotalSeconds:F0}s";
+                         $"{protected_} kept (user grid), {cuesProtected} locked cue sets kept, {cueFailures} cue regenerations failed, {(DateTime.UtcNow - started).TotalSeconds:F0}s";
         _logger.LogInformation("[BeatGridRecompute] Done: {Summary}", summary);
         WriteMarker(summary);
 
         if (changed > 0)
             _eventBus.Publish(new ToastRequestedEvent(
                 "Beat grids updated",
-                $"Re-fitted BPM and beat grid for {changed} tracks and refreshed their auto cues. Your own cues were not changed.",
+                $"Re-fitted BPM and beat grid for {changed} tracks and refreshed automatic cues where allowed. Your own cues and locked cue sets were not changed.",
                 NotificationType.Success, TimeSpan.FromSeconds(8)));
     }
 

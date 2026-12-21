@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SLSKDONET.Models.Timeline;
+using SLSKDONET.Services;
 using SLSKDONET.Services.Sets;
 using Xunit;
 
@@ -41,6 +42,16 @@ public sealed class SetTransitionRepositoryTests : IDisposable
         var saved = await Repo.GetTransitionAsync(a.Id, b.Id);
         Assert.Equal(("Blend", 32, true, 180.5, 12.25), (saved!.PresetName, saved.DurationBars, saved.EqSwapLow, saved.SourceTriggerSeconds, saved.TargetTriggerSeconds));
         Assert.Equal(set.Id, saved.PlaylistId);
+        using (var protectionDb = _db.Factory.CreateDbContext())
+        {
+            var protectedRows = await protectionDb.CueSetProtections.AsNoTracking().OrderBy(p => p.TrackUniqueHash).ToListAsync();
+            Assert.Equal(new[] { "a", "b" }, protectedRows.Select(p => p.TrackUniqueHash));
+            Assert.All(protectedRows, row =>
+            {
+                Assert.True(row.IsLocked);
+                Assert.Equal(CueSetProtectionRules.SavedSetTransitionReason, row.Reason);
+            });
+        }
 
         await Repo.UpsertTransitionAsync(Transition(set.Id, a.Id, b.Id, preset: "Wave"));
         Assert.Equal("Wave", (await Repo.GetTransitionAsync(a.Id, b.Id))!.PresetName);
@@ -48,6 +59,8 @@ public sealed class SetTransitionRepositoryTests : IDisposable
 
         await Repo.DeleteTransitionAsync(a.Id, b.Id);
         Assert.Null(await Repo.GetTransitionAsync(a.Id, b.Id));
+        using (var protectionDb = _db.Factory.CreateDbContext())
+            Assert.Equal(2, await protectionDb.CueSetProtections.CountAsync(p => p.IsLocked));
     }
 
     [Fact]

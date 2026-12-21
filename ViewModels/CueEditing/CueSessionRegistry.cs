@@ -219,4 +219,12 @@ public sealed class CueSessionRegistry
             await peer.OnStoreChangedElsewhereAsync(source);
         if (source.TrackHash is { Length: > 0 } hash) CuesSaved?.Invoke(hash);
     }
+
+    /// <summary>Tells other editors on this track that its cue-set protection changed (manual lock
+    /// or unlock), so their read-only state and buttons follow immediately.</summary>
+    internal async Task NotifyProtectionChangedAsync(CueEditorSession source)
+    {
+        foreach (var peer in PeersOf(source))
+            await peer.OnProtectionChangedElsewhereAsync(source);
+    }
 }

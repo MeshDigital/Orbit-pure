@@ -50,25 +50,30 @@ public sealed class TransitionPlanService
         var cues = await _cues.GetByTrackIdAsync(trackHash).ConfigureAwait(false);
         // Broken analysis (seen: a 4-minute track stored as 3 s) would plan a mix-out at the start.
         if (cues.Any(c => c.TimestampInSeconds > features.TrackDuration + 5)) return null;
-        return BuildStructure(features, cues) with { LyricLines = await LoadLyricLinesAsync(trackHash).ConfigureAwait(false) };
+        var (lines, sings) = await LoadLyricsAsync(trackHash).ConfigureAwait(false);
+        return BuildStructure(features, cues) with { LyricLines = lines, SingsSomewhere = sings };
     }
 
-    /// <summary>Sung lines from the lyrics already stored for this track (never looks them up online).</summary>
-    private async Task<IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>?> LoadLyricLinesAsync(string trackHash)
+    /// <summary>What the lyrics already stored for this track say (never looks them up online): the sung lines when
+    /// they are timed, else whether there is enough text to know that somebody sings.</summary>
+    private async Task<(IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? Lines, bool SingsSomewhere)> LoadLyricsAsync(string trackHash)
     {
         try
         {
-            var lrc = await _database.GetSyncedLyricsAsync(trackHash).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(lrc)) return null;
-            var lines = SLSKDONET.Engine.Analysis.LyricTiming.SungLines(
-                Lyrics.LrclibLyricsService.ParseLrc(lrc).Select(l => (l.Seconds, l.Text)));
-            return lines.Count > 0 ? lines : null;
+            var (lrc, plain) = await _database.GetStoredLyricsAsync(trackHash).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(lrc))
+            {
+                var lines = SLSKDONET.Engine.Analysis.LyricTiming.SungLines(
+                    Lyrics.LrclibLyricsService.ParseLrc(lrc).Select(l => (l.Seconds, l.Text)));
+                if (lines.Count > 0) return (lines, false);
+            }
+            return (null, SLSKDONET.Engine.Analysis.LyricTiming.HasSungText(plain));
         }
         catch (Exception ex)
         {
             // Lyrics only refine the plan; without them it is the plan ORBIT always made.
             Serilog.Log.Warning(ex, "[Mix] Couldn't read the stored lyrics of {Hash}; planning without them", trackHash);
-            return null;
+            return (null, false);
         }
     }
 

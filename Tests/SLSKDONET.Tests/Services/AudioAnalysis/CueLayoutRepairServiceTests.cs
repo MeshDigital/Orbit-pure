@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Models;
+using SLSKDONET.Services;
 using SLSKDONET.Services.AudioAnalysis;
 using Xunit;
 
@@ -81,7 +82,7 @@ public sealed class CueLayoutRepairServiceTests : IDisposable
         {
             DataDirectory = _dir,
             OnlyTracks = new[] { _late, _normal, _manual },
-            Regenerate = (hash, _) => { regenerated.Add(hash); return Task.FromResult(true); },
+            Regenerate = (hash, _) => { regenerated.Add(hash); return Task.FromResult(CueRegenerationOutcome.Regenerated); },
         };
 
         var summary = await service.RunAsync();
