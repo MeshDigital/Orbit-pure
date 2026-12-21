@@ -448,18 +448,24 @@ namespace SLSKDONET.ViewModels
             return Math.Max(0, Math.Min(target, mixStartSeconds - PreviousLeadInBars * bar));
         }
 
+        /// <summary>Where to go back to in the outgoing track to hear the mix that is playing from its start.</summary>
+        private double SecondsBeforeCurrentMix() =>
+            // A mix started by hand ("Mix now") has no scheduled start: count back from where it is.
+            SecondsBeforeMix(_playerService.ScheduledMixStartSeconds ?? _playerService.Time / 1000.0, _playerService.ScheduledMixDurationSeconds ?? 0);
+
+        private double SecondsBeforeMix(double mixStartSeconds, double mixDurationSeconds)
+        {
+            var structure = _mixOutgoingStructure.Hash == CurrentTrack?.Model?.TrackUniqueHash ? _mixOutgoingStructure.Structure : null;
+            double bpm = structure?.Bpm is > 0 ? structure.Bpm : CurrentTrack?.Model?.BPM ?? 0;
+            return PreviousDuringMixSeconds(mixStartSeconds, mixDurationSeconds, bpm, structure?.Drop1, structure?.Drop2);
+        }
+
         /// <summary>Previous while a mix plays: undo the mix and go back before the drop (see
         /// <see cref="PreviousDuringMixSeconds"/>). False when no mix can be undone.</summary>
         private bool TryUndoMixForPrevious()
         {
             if (!IsCrossfading) return false;
-            // A mix started by hand ("Mix now") has no scheduled start: count back from where it is.
-            double start = _playerService.ScheduledMixStartSeconds ?? _playerService.Time / 1000.0;
-            var structure = _mixOutgoingStructure.Hash == CurrentTrack?.Model?.TrackUniqueHash ? _mixOutgoingStructure.Structure : null;
-            double bpm = structure?.Bpm is > 0 ? structure.Bpm : CurrentTrack?.Model?.BPM ?? 0;
-            double target = PreviousDuringMixSeconds(start, _playerService.ScheduledMixDurationSeconds ?? 0, bpm,
-                structure?.Drop1, structure?.Drop2);
-            if (!_playerService.AbortMix(target)) return false;
+            if (!_playerService.AbortMix(SecondsBeforeCurrentMix())) return false;
             // Undone, not completed: no mix play is logged, and the incoming lane goes away.
             _activeMixOutgoingHash = _activeMixIncomingHash = _activeMixTechnique = null;
             ClearActiveCrossfadeUiState();
@@ -503,7 +509,11 @@ namespace SLSKDONET.ViewModels
         
         private void PlayTrackAtIndex(int index)
         {
-            if (!_resuming) ClearResumePoint(); // the user chose other playback: the old return point is stale
+            if (!_resuming)
+            {
+                ClearResumePoint(); // the user chose other playback: the old return point is stale
+                _resumedAtFraction = null;
+            }
             // A queued track that is missing or fails to open is skipped rather than ending
             // playback there. Bounded to one pass over the queue so a queue of nothing but broken
             // files can't loop forever.
@@ -605,6 +615,9 @@ namespace SLSKDONET.ViewModels
         private void SchedulePreloadNext()
         {
             if (_playerService == null) return;
+            // Cue Forge has the player: arming the next track now would mix it into the audition. Resume arms it,
+            // with the cues as they are by then.
+            if (HasResumePoint) return;
 
             // Cleared up front so stale info from whatever pair was previously "up next" doesn't
             // linger on screen while the new pair's saved-transition lookup is still in flight.
@@ -695,7 +708,8 @@ namespace SLSKDONET.ViewModels
             int version = ++_transitionAttachVersion;
             var decision = await new SLSKDONET.Services.Transitions.PlaybackTransitionDecider(
                     _transitionResolver, _transitionRepository, _transitionPlanService)
-                .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming));
+                .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming),
+                    allowEnhanced: _config?.AutoMixAllowDoubleDrop == true);
             // A cue save / transition save while this lookup was in flight starts a newer attach.
             // Never let the older database snapshot overwrite the freshly planned transition.
             if (version != _transitionAttachVersion) return;
@@ -721,14 +735,19 @@ namespace SLSKDONET.ViewModels
 
             if (IsMixSessionActive)
             {
-                Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
-                    preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
-                    decision.PresetName, decision.OutgoingBpm));
+                Dispatcher.UIThread.Post(() =>
+                {
+                    // Before the mix is armed: a mix whose start has already passed begins at once, out of line.
+                    GoBackBeforeMixAfterResume(decision.SourceTriggerSeconds, decision.Plan?.DurationSeconds ?? 0);
+                    _playerService.SetPendingTransitionForNext(
+                        preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
+                        decision.PresetName, decision.OutgoingBpm, decision.Enhanced);
+                });
             }
             else
             {
                 Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
-                    preloadedPath, null, null, null, null, null, null));
+                    preloadedPath, null, null, null, null, null, null, null));
             }
         }
 
@@ -759,8 +778,12 @@ namespace SLSKDONET.ViewModels
         internal void SuspendMixForCueEditing()
         {
             if (_playerService == null) return;
+            // Interrupted, not completed: a mix cut short here must not be logged as played.
+            _activeMixOutgoingHash = _activeMixIncomingHash = _activeMixTechnique = null;
             _playerService.CancelPreload();
-            _playerService.Pause();
+            // The engine's Pause() is a toggle. Calling it on a paused player started playback on every click.
+            if (_playerService.IsPlaying) _playerService.Pause();
+            IsPlaying = false;
             _preloadedQueueIndex = null;
             UpcomingTransitionPresetName = null;
             RefreshTransportCanExecute();

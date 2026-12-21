@@ -1744,6 +1744,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         // Saving is the end of the edit session: hand the player back so the playlist track that
         // was interrupted keeps playing (paused only while the cue was auditioned). Without this,
         // the mix stayed silent on the inspected track until the page was left.
+        Session.CueDragStartedCommand.Subscribe(_ => PauseMixForEditing());
         Session.Saved += (_, _) => HandBackPlayer(resumePlayback: true);
 
         var hasTrack = this.WhenAnyValue(x => x.TrackHash, h => !string.IsNullOrEmpty(h));
@@ -2939,12 +2940,17 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private void PlaceCursor(double seconds)
     {
-        if (IsPlaying)
-        {
-            _transport.Pause();
-            this.RaisePropertyChanged(nameof(IsPlaying));
-        }
+        // SetPlayhead pauses, after remembering that it was playing; pausing here first made Resume come back paused.
         SetPlayhead(seconds);
+    }
+
+    /// <summary>A cue is dragged while the mix plays: pause it, ready to resume. An audition of this track plays on.</summary>
+    private void PauseMixForEditing()
+    {
+        if (!_transport.IsPlaying || _transport.IsInterrupted) return;
+        _transport.MarkInterrupted();
+        _transport.SuspendMixForCueEditing();
+        this.RaisePropertyChanged(nameof(IsPlaying));
     }
 
     private void SetPlayhead(double seconds)
@@ -2953,6 +2959,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         // shared player is still mixing two other decks, where IsAttachedToPlayer is false.
         if (IsAttachedToPlayer || _transport.IsPlaying) _transport.MarkInterrupted();
         _transport.SuspendMixForCueEditing();
+        this.RaisePropertyChanged(nameof(IsPlaying));
         seconds = Math.Clamp(seconds, 0, TrackDuration);
         CurrentPlayPosition = seconds;
         UpdateVocalWarning();
@@ -3023,6 +3030,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
         if (IsPlaying)
         {
+            _transport.MarkInterrupted(); // before pausing, so Resume knows it was playing
             _transport.Pause();
             SeekPlayer(_transportCue);
             this.RaisePropertyChanged(nameof(IsPlaying));
@@ -3076,6 +3084,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         if (IsPlaying)
         {
+            _transport.MarkInterrupted(); // before pausing, so Resume knows it was playing
             _transport.Pause();
             SeekPlayer(_transportCue);
         }

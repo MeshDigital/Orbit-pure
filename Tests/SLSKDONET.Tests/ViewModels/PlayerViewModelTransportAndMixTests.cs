@@ -327,6 +327,98 @@ public sealed class PlayerViewModelTransportAndMixTests : IDisposable
         Assert.Equal(1, sut.CurrentQueueIndex);
     }
 
+    /// <summary>An engine whose Pause() toggles, like the real one.</summary>
+    private static PlayerViewModel CreatePlaying(out Mock<IAudioPlayerService> engine, params PlaylistTrackViewModel[] queue)
+    {
+        var sut = CreateSut(out var mock, out _, queue);
+        bool playing = true;
+        mock.Setup(p => p.IsPlaying).Returns(() => playing);
+        mock.Setup(p => p.Pause()).Callback(() => playing = !playing);
+        mock.Setup(p => p.LoadedFilePath).Returns(queue[0].Model!.ResolvedFilePath);
+        mock.Setup(p => p.Length).Returns(200_000);
+        sut.CurrentQueueIndex = 0;
+        sut.CurrentTrack = queue[0];
+        sut.LengthMs = 200_000;
+        sut.IsPlaying = true;
+        engine = mock;
+        return sut;
+    }
+
+    [Fact]
+    public void ClickingInCueForge_PausesTheMix_AndNeverStartsIt()
+    {
+        var sut = CreatePlaying(out var engine, CreateTrack("cf0"), CreateTrack("cf1"));
+
+        for (int click = 0; click < 3; click++)
+        {
+            sut.SuspendMixForCueEditing();
+            Assert.False(engine.Object.IsPlaying);
+            Assert.False(sut.IsPlaying);
+        }
+    }
+
+    [Fact]
+    public void InterruptedDuringAMix_ResumesBeforeThatMix()
+    {
+        var sut = CreatePlaying(out var engine, CreateTrack("im0"), CreateTrack("im1"));
+        engine.Setup(p => p.ScheduledMixStartSeconds).Returns(100.0);
+        engine.Setup(p => p.ScheduledMixDurationSeconds).Returns(40.0);
+        sut.Position = 0.6f; // 2:00, halfway the mix
+        sut.IsCrossfading = true;
+
+        sut.MarkInterrupted();
+        sut.SuspendMixForCueEditing();
+        sut.MarkInterrupted(); // a second click doesn't move the return point
+
+        var point = (PlaybackResumePoint)GetField(sut, "_resumePoint")!;
+        Assert.True(point.WasPlaying);
+        Assert.InRange(point.Fraction * 200, 60, 100 - PlayerViewModel.PreviousLeadInBars * 240.0 / 128 + 0.01);
+    }
+
+    [Theory]
+    [InlineData(0.6, true)]   // resumed at 2:00, the edited mix starts at 1:40: go back
+    [InlineData(0.4, false)]  // resumed at 1:20: the mix is still ahead
+    public void AMixMovedBeforeTheResumePoint_IsPlayedFromItsStart(double resumedAt, bool goesBack)
+    {
+        var sut = CreatePlaying(out var engine, CreateTrack("mv0"), CreateTrack("mv1"));
+        SetField(sut, "_resumedAtFraction", resumedAt);
+
+        Invoke(sut, "GoBackBeforeMixAfterResume", 100.0, 40.0);
+        engine.VerifySet(p => p.Position = It.Is<float>(f => f * 200 < 100), goesBack ? Times.Once() : Times.Never());
+
+        Invoke(sut, "GoBackBeforeMixAfterResume", 100.0, 40.0); // only once per resume
+        engine.VerifySet(p => p.Position = It.IsAny<float>(), goesBack ? Times.Once() : Times.Never());
+    }
+
+    [Fact]
+    public void WhileCueForgeHasThePlayer_TheNextTrackIsNotArmed()
+    {
+        var sut = CreatePlaying(out var engine, CreateTrack("na0"), CreateTrack("na1"));
+        sut.MarkInterrupted();
+        Invoke(sut, "SchedulePreloadNext");
+        engine.Verify(p => p.PreloadNext(It.IsAny<string>(), It.IsAny<double?>()), Times.Never());
+
+        sut.ClearResumePoint();
+        Invoke(sut, "SchedulePreloadNext");
+        engine.Verify(p => p.PreloadNext(It.IsAny<string>(), It.IsAny<double?>()), Times.Once());
+    }
+
+    [Fact]
+    public void TheResumeButton_Plays_AlsoWhenThePlaylistWasPaused()
+    {
+        var sut = CreatePlaying(out var engine, CreateTrack("rb0"));
+        sut.SuspendMixForCueEditing();
+        SetField(sut, "_resumePoint", new PlaybackResumePoint("C:/music/other.mp3", "Other", "Someone", 0.5, WasPlaying: false, null));
+
+        sut.ResumeInterruptedCommand.Execute(null);
+
+        Assert.True(engine.Object.IsPlaying);
+        Assert.False(sut.HasResumePoint);
+    }
+
+    private static object? GetField(object instance, string name) =>
+        instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance);
+
     private static void SetField(object instance, string name, object? value)
     {
         var field = instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
