@@ -25,8 +25,10 @@ public sealed record TrackStructure
     /// <summary>Where the vocals are (#672); null when the track hasn't been measured with the section rule.</summary>
     public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? VocalSections { get; init; }
     /// <summary>Sung lines from timed lyrics (<see cref="SLSKDONET.Engine.Analysis.LyricTiming"/>); null without them.
-    /// Only used to let a vocal finish, and only when <see cref="VocalSections"/> hasn't been measured.</summary>
+    /// Only used when <see cref="VocalSections"/> hasn't been measured.</summary>
     public IReadOnlyList<SLSKDONET.Engine.Analysis.VocalSection>? LyricLines { get; init; }
+    /// <summary>The stored lyrics have plenty of words but no timing: somebody sings, and nobody knows where.</summary>
+    public bool SingsSomewhere { get; init; }
     /// <summary>0..1.</summary>
     public double Energy { get; init; } = 0.5;
     /// <summary>The track's "Intro end" section marker (set in Cue Forge / Flow Builder); trusted over
@@ -437,7 +439,9 @@ public static class TransitionPlanner
     /// </summary>
     internal static TransitionPlan HoldForVocal(TransitionPlan plan, TrackStructure out_, TrackStructure in_, TrackSections o)
     {
-        if (plan.RunUpBars is not { } runUp || Voice(out_) is not { Count: > 0 } voice) return plan;
+        if (plan.RunUpBars is not { } runUp) return plan;
+        if (Voice(out_) is not { } voice) return HoldForUntimedVocal(plan, out_, in_, runUp);
+        if (voice.Count == 0) return plan;
         double bar = o.BarSeconds;
         double drop = plan.SourceTriggerSeconds + runUp * bar;
         int after = plan.DurationBars - runUp;
@@ -471,6 +475,28 @@ public static class TransitionPlanner
             };
         }
         return plan;
+    }
+
+    /// <summary>
+    /// The outgoing track sings, but only the words are known, not when. Fading it from the drop would then very
+    /// likely fade a voice (91 of 126 measured singing tracks sing within 16 bars of their second drop), so it stays
+    /// at full level through the window it already had and leaves on the phrase line at its end. The window isn't
+    /// made longer on a guess, and nothing is held when the incoming track sings too, or may.
+    /// </summary>
+    private static TransitionPlan HoldForUntimedVocal(TransitionPlan plan, TrackStructure out_, TrackStructure in_, int runUp)
+    {
+        if (!out_.SingsSomewhere || plan.DurationBars - runUp <= HoldFadeBars) return plan;
+        double rate = TempoFold.Ratio(out_.Bpm, in_.Bpm);
+        double barSeconds = plan.DurationSeconds / plan.DurationBars * rate;
+        bool incomingSings = Voice(in_) is { } voice
+            ? voice.Any(v => v.Overlaps(plan.TargetTriggerSeconds + runUp * barSeconds, (plan.DurationBars - runUp) * barSeconds))
+            : in_.SingsSomewhere;
+        if (incomingSings) return plan;
+        return plan with
+        {
+            OutgoingHoldShare = (plan.DurationBars - HoldFadeBars) / (double)plan.DurationBars,
+            Reason = plan.Reason + " · it sings, so it stays until the phrase ends",
+        };
     }
 
     /// <summary>Where a track sings: measured sections first, else its timed lyrics; null when neither is known.</summary>
@@ -523,19 +549,42 @@ public static class TransitionPlanner
             reason += " · shared Mix-In";
         }
         double seconds = bars * bar;
-        bool clash = VocalsOverlap(out_, source, seconds) && VocalsOverlap(in_, target, seconds * 0.5);
+        bool clash = VocalsClash(out_, source, in_, target, seconds);
         return new TransitionPlan(kind, source, target, bars, seconds, clash, reason);
     }
 
+    /// <summary>Two voices for less than this are a breath or an ad-lib running into the next line, not a clash.</summary>
+    private const double MinClashSeconds = 1.0;
+
     /// <summary>
-    /// Vocals of a track are active somewhere in [start, start+length). With measured sections (#672) that is
+    /// Both tracks sing at the same time while both are clearly audible (three quarters of the window). When it is
+    /// known where each of them sings, only real simultaneous singing counts: a line that ends before the other
+    /// voice starts is a hand-over. Otherwise any singing by both in the window counts, as nothing better is known.
+    /// </summary>
+    private static bool VocalsClash(TrackStructure out_, double source, TrackStructure in_, double target, double seconds)
+    {
+        if (Voice(out_) is not { } a || Voice(in_) is not { } b)
+            return VocalsOverlap(out_, source, seconds) && VocalsOverlap(in_, target, seconds * 0.5);
+
+        double rate = TempoFold.Ratio(out_.Bpm, in_.Bpm), end = source + seconds * 0.75, both = 0;
+        foreach (var v in b)
+        {
+            double from = Math.Max(source, source + (v.Start - target) / rate);
+            double to = Math.Min(end, source + (v.End - target) / rate);
+            foreach (var u in a) both += Math.Max(0, Math.Min(to, u.End) - Math.Max(from, u.Start));
+        }
+        return both > MinClashSeconds;
+    }
+
+    /// <summary>
+    /// Vocals of a track are active somewhere in [start, start+length). With measured sections (#672) or timed lyrics that is
     /// exact: a breakdown between two choruses is free. Without them only the first-to-last span is known, so a
     /// track whose "vocals" span nearly all of it (a detector reading everything as voice) isn't treated as a
     /// clash source — that would block every mix.
     /// </summary>
     public static bool VocalsOverlap(TrackStructure t, double start, double length)
     {
-        if (t.VocalSections is { } sections)
+        if (Voice(t) is { } sections)
             return sections.Any(s => s.Overlaps(start, length));
         if (t.VocalStart is not { } vs || t.VocalEnd is not { } ve || ve <= vs) return false;
         if (t.DurationSeconds > 0 && (ve - vs) / t.DurationSeconds > 0.85) return false;

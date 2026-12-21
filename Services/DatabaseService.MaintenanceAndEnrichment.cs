@@ -249,14 +249,15 @@ public partial class DatabaseService
         return await context.AudioFeatures.AsNoTracking().FirstOrDefaultAsync(f => f.TrackUniqueHash == uniqueHash);
     }
 
-    /// <summary>The timed lyrics (LRC text) stored for a track; null when there are none.</summary>
-    public async Task<string?> GetSyncedLyricsAsync(string uniqueHash)
+    /// <summary>The lyrics stored for a track: timed (LRC text) and plain; each null when there are none.</summary>
+    public async Task<(string? Synced, string? Plain)> GetStoredLyricsAsync(string uniqueHash)
     {
         using var context = new AppDbContext();
-        return await context.TrackLyrics.AsNoTracking()
+        var row = await context.TrackLyrics.AsNoTracking()
             .Where(l => l.TrackUniqueHash == uniqueHash)
-            .Select(l => l.SyncedLyrics)
+            .Select(l => new { l.SyncedLyrics, l.PlainLyrics })
             .FirstOrDefaultAsync().ConfigureAwait(false);
+        return (row?.SyncedLyrics, row?.PlainLyrics);
     }
 
     /// <summary>The track's library genre and who wrote it, for metadata-first genre resolution (GA8 #253).

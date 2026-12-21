@@ -1578,7 +1578,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 else if (!lyrics.IsTimed || lyrics.Lines.Count == 0)
                 {
                     TimedLyricLines = null;
-                    LyricsStatus = "Words only — no timing was found for this version.";
+                    bool sings = Engine.Analysis.LyricTiming.HasSungText(string.Join('\n', lyrics.Lines.Select(l => l.Text)));
+                    LyricsStatus = sings && VocalSections == null
+                        ? "Words only: this track sings, but not known where. Measure its vocals to find out."
+                        : "Words only — no timing was found for this version.";
                 }
                 else
                 {

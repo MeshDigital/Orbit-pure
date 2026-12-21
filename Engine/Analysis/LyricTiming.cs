@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace SLSKDONET.Engine.Analysis;
 
@@ -36,6 +37,16 @@ public static class LyricTiming
         }
         return sung;
     }
+
+    /// <summary>Fewer words than this say nothing: a shout, a sample or a placeholder such as "Instrumental". The
+    /// shortest untimed lyrics in the library that were checked against the measured vocal had 36 words, and all 11
+    /// of those tracks sang for 14 to 80 % of their length (2026-12-21).</summary>
+    public const int MinSungWords = 20;
+
+    /// <summary>True when lyrics hold enough words that somebody must be singing them. Section names like [Chorus] don't count.</summary>
+    public static bool HasSungText(string? lyrics) =>
+        !string.IsNullOrWhiteSpace(lyrics)
+        && Regex.Count(Regex.Replace(lyrics, @"\[[^\]\n]*\]", " "), @"\p{L}[\p{L}\p{M}'’]*") >= MinSungWords;
 
     private static double SecondsPerCharacter(IReadOnlyList<(double Seconds, string Text)> lines)
     {
