@@ -152,11 +152,11 @@ public static class SearchQualityProfiles
         return Detect(config) switch
         {
             SearchQualityProfileKind.Stricter =>
-                $"STRICTER · Verified lossless (FLAC only, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength}",
+                $"STRICTER · Verified lossless (FLAC only, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength} without a free slot",
             SearchQualityProfileKind.Strict =>
-                $"STRICT · Verified lossless (FLAC/WAV/AIFF/AIF, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength}",
+                $"STRICT · Verified lossless (FLAC/WAV/AIFF/AIF, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength} without a free slot",
             SearchQualityProfileKind.NonStrict =>
-                $"NON-STRICT · Lossless + MP3 (lossy ≥{config.PreferredMinBitrate} kbps) · max queue {config.MaxPeerQueueLength}",
+                $"NON-STRICT · Lossless + MP3 (lossy ≥{config.PreferredMinBitrate} kbps) · max queue {config.MaxPeerQueueLength} without a free slot",
             _ =>
                 $"CUSTOM · {string.Join("/", NormalizeFormats(config.PreferredFormats).Select(f => f.ToUpperInvariant()))} · lossy ≥{config.PreferredMinBitrate} kbps"
         };

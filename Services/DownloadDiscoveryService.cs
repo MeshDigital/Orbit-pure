@@ -578,6 +578,7 @@ public class DownloadDiscoveryService
             var trackHash = track.TrackUniqueHash; // Alias used throughout for audit logger calls
             var allTracks = new List<Track>();
             var searchStartTime = DateTime.UtcNow;
+            var tierReplies = SearchReplySummary.Empty;
             Track? bestSilverMatch = null;
             double bestSilverScore = 0;
             Track? runnerUpSilverMatch = null;
@@ -692,8 +693,7 @@ public class DownloadDiscoveryService
                     }
 
                     var fastLaneWinner = useFastLane &&
-                                         queueLength <= ScoringConstants.Availability.FastLaneMaxQueue &&
-                                         (searchTrack.HasFreeUploadSlot || queueLength == 0) &&
+                                         PeerAvailability.CanStartNow(searchTrack) &&
                                          score >= ScoringConstants.Availability.FastLaneMinMatchScore &&
                                          (string.Equals(searchTrack.Format, "flac", StringComparison.OrdinalIgnoreCase) ||
                                           searchTrack.Bitrate >= Math.Max(minBitrate, ScoringConstants.Availability.FastLaneMinBitrate));
@@ -792,6 +792,11 @@ public class DownloadDiscoveryService
                 isAlbumSearch: false,
                 fastClearance: useFastLane,
                 timeBudget: timeBudget,
+                onReplies: replies =>
+                {
+                    tierReplies += replies;
+                    log.Replies += replies;
+                },
                 cancellationToken: tierCts.Token))  // Beta 2026: use tierCts so golden hit cancels stream
             {
                 log.ResultsCount++;
@@ -906,7 +911,11 @@ public class DownloadDiscoveryService
                 _logger.LogWarning(
                     "No results found for {Query} (rejected before scoring: {Quality} quality, {Format} format, {Blacklist} blacklisted, {Forensics} forensics)",
                     query, log.RejectedByQuality, log.RejectedByFormat, log.RejectedByBlacklist, log.RejectedByForensics);
-                PublishStatus("No results found on network for this query.", true);
+                var why = tierReplies.Outcome is SearchReplyOutcome.UsableFiles or SearchReplyOutcome.NotSearched
+                    ? "No usable results for this query."
+                    : tierReplies.Describe();
+                PublishStatus(why, true);
+                _auditLogger.Log(trackHash, $"[Search] Tier '{tierName}': {why}");
                 return new DiscoveryResult(null, log);
             }
 
@@ -1208,6 +1217,7 @@ public class DownloadDiscoveryService
     private static void MergeAttemptLog(SearchAttemptLog target, SearchAttemptLog source)
     {
         target.ResultsCount += source.ResultsCount;
+        target.Replies += source.Replies;
         target.RejectedByQuality += source.RejectedByQuality;
         target.RejectedByFormat += source.RejectedByFormat;
         target.RejectedByBlacklist += source.RejectedByBlacklist;

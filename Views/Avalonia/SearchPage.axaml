@@ -236,7 +236,7 @@
                         <ToggleButton Classes="chip" Content="Strict 320" IsChecked="{Binding FilterViewModel.IsStrict}"
                                       ToolTip.Tip="Only files that report 320 kbps or more (unknown bitrates still show)"/>
                         <ToggleButton Classes="chip" Content="Short queue" IsChecked="{Binding FilterViewModel.UseHighReliability}"
-                                      ToolTip.Tip="Hide peers with more than 50 files queued"/>
+                                      ToolTip.Tip="Hide peers with no free slot and more than 50 files queued"/>
                         <ToggleButton Classes="chip" Content="Hide suspects" IsChecked="{Binding FilterViewModel.HideSuspects}"
                                       ToolTip.Tip="Hide flagged files and files whose size doesn't fit their bitrate (likely upscales or fakes)"/>
                         <ToggleButton Classes="chip" Content="Group albums" IsChecked="{Binding IsAlbumMode}"

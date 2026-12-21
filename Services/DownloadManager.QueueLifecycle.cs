@@ -586,6 +586,8 @@ public partial class DownloadManager
                               failureReason == DownloadFailureReason.AllResultsRejectedQuality ||
                               failureReason == DownloadFailureReason.AllResultsRejectedFormat ||
                               failureReason == DownloadFailureReason.AllResultsBlacklisted ||
+                              failureReason == DownloadFailureReason.OnlyBusyPeers ||
+                              failureReason == DownloadFailureReason.OnlyLockedFiles ||
                               failureReason == DownloadFailureReason.DiscoveryTimeout;
 
         // If we have search attempt logs, add the best rejection details

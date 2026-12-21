@@ -15,7 +15,7 @@ public static class SearchCandidateRankingPolicy
         var clampedMatch = Math.Clamp(matchScore, 0, 100);
         var clampedFit = Math.Clamp(fitScore, 0, 100);
         var clampedReliability = Math.Clamp(reliability, 0.0, 1.0);
-        var normalizedQueue = Math.Max(0, queueLength);
+        var filesAhead = PeerAvailability.FilesAhead(hasFreeUploadSlot, queueLength);
 
         var reliabilityBonus = (clampedReliability - 0.5) * 10.0;
 
@@ -29,11 +29,10 @@ public static class SearchCandidateRankingPolicy
         // cold guess, so this outweighs the free-slot bonus.
         var knownGoodPeerBonus = isKnownGoodPeerForTrack ? 15.0 : 0.0;
 
-        // Queue penalty kicks in earlier and scales more steeply than before.
-        // Peers with MaxPeerQueueLength already cap at 50, so the effective range is 0-50.
-        // Queue 0-5: no penalty; 6-50: up to -22.5 penalty.
-        var queuePenalty = normalizedQueue > 5
-            ? Math.Min(22.5, (normalizedQueue - 5) * 0.5)
+        // Only a queue we would really wait in counts (PeerAvailability): 0-5 files ahead is free,
+        // 6-50 costs up to 22.5.
+        var queuePenalty = filesAhead > 5
+            ? Math.Min(22.5, (filesAhead - 5) * 0.5)
             : 0.0;
 
         return (clampedMatch * 0.60) + (clampedFit * 0.40) + reliabilityBonus + freeSlotBonus + knownGoodPeerBonus - queuePenalty;

@@ -64,18 +64,18 @@ public static class SearchCandidateFitScorer
             score += 20;
         }
 
-        // Queue depth bonus — lower queue means shorter wait.
-        // These stack on top of HasFreeUploadSlot since they measure different things:
-        // slot availability vs. backlog depth.
-        if (candidate.QueueLength == 0)
+        // Queue depth bonus — fewer files ahead of us means a shorter wait. A free slot means none
+        // (PeerAvailability).
+        var filesAhead = PeerAvailability.FilesAhead(candidate);
+        if (filesAhead == 0)
         {
             score += 12;
         }
-        else if (candidate.QueueLength <= 3)
+        else if (filesAhead <= 3)
         {
             score += 9;
         }
-        else if (candidate.QueueLength <= 10)
+        else if (filesAhead <= 10)
         {
             score += 5;
         }

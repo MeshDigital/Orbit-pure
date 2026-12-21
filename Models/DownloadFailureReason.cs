@@ -26,7 +26,9 @@ public enum DownloadFailureReason
     PeerRejected,
     UserCancelled,
     Interrupted,        // App closed mid-download
-    DiscoveryTimeout    // 90s search timeout
+    DiscoveryTimeout,   // 90s search timeout
+    OnlyBusyPeers,      // the file is there, but no peer has a free slot and their queues are over the limit
+    OnlyLockedFiles     // the file is there, but its owners only share it with their own list
 }
 
 /// <summary>
@@ -58,6 +60,8 @@ public static class DownloadFailureReasonExtensions
             DownloadFailureReason.UserCancelled => "Cancelled by user",
             DownloadFailureReason.Interrupted => "App closed during download (Incomplete)",
             DownloadFailureReason.DiscoveryTimeout => "Search timed out after 90s",
+            DownloadFailureReason.OnlyBusyPeers => "Only at peers with no free slot and a long queue",
+            DownloadFailureReason.OnlyLockedFiles => "Only as locked files",
             _ => "Unknown failure"
         };
     }
@@ -74,6 +78,10 @@ public static class DownloadFailureReasonExtensions
                 "Adjust allowed formats in Settings or enable format conversion",
             DownloadFailureReason.AllResultsBlacklisted => 
                 "Review your user blacklist in Settings",
+            DownloadFailureReason.OnlyBusyPeers =>
+                "Try again later, when one of them has a free slot",
+            DownloadFailureReason.OnlyLockedFiles =>
+                "Their owners share these files only with people they choose",
             DownloadFailureReason.NetworkError => 
                 "Ensure your firewall allows Soulseek connections",
             DownloadFailureReason.RemoteQueueDenied =>

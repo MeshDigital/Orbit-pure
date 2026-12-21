@@ -83,7 +83,10 @@ public class AppConfig
     public int SearchFileLimit { get; set; } = 200; // was 100
     public int SearchHardResultCap { get; set; } = 10000; // Absolute per-search circuit breaker for accepted candidates
     public int SearchHardFileCap { get; set; } = 50000; // Absolute per-search circuit breaker for inbound files (0 disables)
-    public int MaxPeerQueueLength { get; set; } = 50; // Ignore peers with very long queue lengths
+    public int MaxPeerQueueLength { get; set; } = 50; // Ignore peers with no free slot and more files queued than this (PeerAvailability)
+    /// <summary>A peer with a free upload slot is accepted whatever its queue length. Temporary off switch
+    /// for one release (ini only), in case the measured gain doesn't hold for everyone.</summary>
+    public bool FreeSlotIgnoresQueueLimit { get; set; } = true;
     public int MinSearchDurationSeconds { get; set; } = 16; // Brain buffer floor (halved in DownloadDiscoveryService, clamped 6-15s): gives distant/slower peers real time to answer before a speculative silver-match accept short-circuits the wait
     public int MinLosslessSearchDurationSeconds { get; set; } = 10; // was 20 — accumulator short-circuit handles fast exits; 10s is the fallback for scarce tracks
     public bool EnableSpeculativeEarlyAccept { get; set; } = true; // Accept silver match after minSearchDuration window; avoids waiting full buffer for good-enough results

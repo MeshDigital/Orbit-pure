@@ -54,6 +54,8 @@ public static class DownloadStatusLabels
         DownloadFailureReason.UserCancelled => "Cancelled",
         DownloadFailureReason.Interrupted => "Interrupted",
         DownloadFailureReason.DiscoveryTimeout => "Search timed out",
+        DownloadFailureReason.OnlyBusyPeers => "Peers busy",
+        DownloadFailureReason.OnlyLockedFiles => "Files locked",
         _ => hasRejectionDetails ? "All results rejected" : "Failed",
     };
 
