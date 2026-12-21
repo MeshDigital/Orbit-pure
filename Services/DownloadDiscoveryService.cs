@@ -71,7 +71,9 @@ public class DownloadDiscoveryService
         _eventBus.Publish(new AdaptiveLaneStatusEvent(_currentLaneLimit, 0, _config.EnableAdaptiveLanes ? "Adaptive tuning enabled" : "Adaptive tuning disabled"));
     }
 
-    public record DiscoveryResult(Track? BestMatch, SearchAttemptLog? Log, Track? RunnerUpMatch = null)
+    /// <param name="Alternatives">Other right files from the same search, best first and each from a
+    /// different peer, so a failed source can be replaced without searching again (plan S6).</param>
+    public record DiscoveryResult(Track? BestMatch, SearchAttemptLog? Log, Track? RunnerUpMatch = null, IReadOnlyList<Track>? Alternatives = null)
     {
         public int Bitrate => BestMatch?.Bitrate ?? 0;
     }
@@ -597,6 +599,22 @@ public class DownloadDiscoveryService
                 track.Album,
                 track.CanonicalDuration.HasValue ? Math.Max(0, track.CanonicalDuration.Value / 1000) : null);
 
+            // The winner plus up to four other right files, each from another peer, ranked the same way.
+            // sameBatch: right files scored together with an early winner, not yet in allTracks.
+            DiscoveryResult Found(Track winner, Track? runnerUp, IEnumerable<Track>? sameBatch = null)
+            {
+                var ranking = new TieredTrackComparer(_config.SearchPolicy ?? SearchPolicy.QualityFirst(), new Track { BPM = null });
+                var alternatives = allTracks.Where(IsAcceptableTextualMatch)
+                    .Concat(sameBatch ?? [])
+                    .Where(t => !ReferenceEquals(t, winner) &&
+                                !string.Equals(t.Username, winner.Username, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(t => t, ranking)
+                    .DistinctBy(t => t.Username, StringComparer.OrdinalIgnoreCase)
+                    .Take(4)
+                    .ToList();
+                return new DiscoveryResult(winner, log, runnerUp, alternatives);
+            }
+
             void UpdateTopSilverCandidates(Track candidate, double score)
             {
                 if (bestSilverMatch == null || score > bestSilverScore)
@@ -636,6 +654,7 @@ public class DownloadDiscoveryService
                     var localResult = _matcher.CalculateMatchResult(track, candidate, matchOptions);
                     return (Candidate: candidate, Result: localResult, Score: localResult.Score);
                 }).ToArray();
+                var batchMatches = scoredBatch.Where(x => x.Score >= 70).Select(x => x.Candidate).ToList();
 
                 foreach (var scored in scoredBatch.OrderByDescending(x => x.Score))
                 {
@@ -688,7 +707,7 @@ public class DownloadDiscoveryService
                         {
                             // Optional fast path. Disabled by default to preserve full stream coverage.
                             tierCts.Cancel();
-                            return new DiscoveryResult(searchTrack, log, runnerUpSilverMatch);
+                            return Found(searchTrack, runnerUpSilverMatch, batchMatches);
                         }
                     }
 
@@ -714,7 +733,7 @@ public class DownloadDiscoveryService
                         if (_config.EnableFastLaneEarlyExit)
                         {
                             tierCts.Cancel();
-                            return new DiscoveryResult(searchTrack, log, runnerUpSilverMatch);
+                            return Found(searchTrack, runnerUpSilverMatch, batchMatches);
                         }
                     }
 
@@ -728,7 +747,7 @@ public class DownloadDiscoveryService
 
                         if (_config.EnableQuickStrikeEarlyExit)
                         {
-                            return new DiscoveryResult(searchTrack, log, runnerUpSilverMatch);
+                            return Found(searchTrack, runnerUpSilverMatch, batchMatches);
                         }
                     }
 
@@ -894,7 +913,7 @@ public class DownloadDiscoveryService
                             minSearchDurationSeconds, bestSilverScore, bestSilverMatch.Filename);
 
                         PublishStatus($"⏳ {minSearchDurationSeconds}s window reached. Processing silver match from {bestSilverMatch.Username}");
-                        return new DiscoveryResult(bestSilverMatch, log, runnerUpSilverMatch);
+                        return Found(bestSilverMatch, runnerUpSilverMatch);
                     }
                 }
             }
@@ -950,7 +969,7 @@ public class DownloadDiscoveryService
             {
                 _logger.LogInformation("🧠 BRAIN: Unified Matcher selected: {Filename}", bestMatch.Filename);
                 PublishStatus($"Selected {bestMatch.Username}'s file");
-                return new DiscoveryResult(bestMatch, log, runnerUpMatch);
+                return Found(bestMatch, runnerUpMatch);
             }
 
             // No candidate cleared the textual-match gate, even though some may have looked
@@ -1089,18 +1108,10 @@ public class DownloadDiscoveryService
         return first;
     }
 
+    // One network option is one file at one peer. Keying on the song (Track.UniqueHash, artist +
+    // title) kept only the first copy of the song, so a failed source never had a spare (plan S6).
     private static string BuildGlobalCandidateKey(Track track)
-    {
-        if (!string.IsNullOrWhiteSpace(track.UniqueHash))
-            return $"hash:{track.UniqueHash}";
-
-        var user = track.Username ?? string.Empty;
-        var file = track.Filename ?? string.Empty;
-        var size = track.Size?.ToString() ?? string.Empty;
-        var bitrate = track.Bitrate.ToString();
-        var format = track.Format ?? string.Empty;
-        return $"fallback:{user}|{file}|{size}|{bitrate}|{format}";
-    }
+        => $"{track.Username}|{track.Filename}";
 
     private static bool IsLosslessFormat(string? format)
     {

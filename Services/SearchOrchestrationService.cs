@@ -153,7 +153,8 @@ public class SearchOrchestrationService
             progressiveYield: false,
             cancellationToken,
             timeBudget,
-            onReplies))
+            onReplies,
+            oneCopyPerSong: false))
         {
             yield return track;
         }
@@ -171,7 +172,8 @@ public class SearchOrchestrationService
         bool progressiveYield,
         [EnumeratorCancellation] CancellationToken cancellationToken,
         SearchTimeBudget? timeBudget = null,
-        Action<SearchReplySummary>? onReplies = null)
+        Action<SearchReplySummary>? onReplies = null,
+        bool oneCopyPerSong = true)
     {
         var banRemaining = _searchBanUntilUtc - DateTime.UtcNow;
         if (banRemaining > TimeSpan.Zero)
@@ -280,7 +282,9 @@ public class SearchOrchestrationService
                     timeBudget,
                     cancellationToken))
                 {
-                    if (seenHashes.Add(track.UniqueHash))
+                    // The Search page shows one row per song; an automatic track search keeps every
+                    // peer's copy, so a failed source has a spare (plan S6).
+                    if (seenHashes.Add(oneCopyPerSong ? track.UniqueHash : $"{track.Username}\n{track.Filename}"))
                     {
                         yield return track;
                         totalFound++;

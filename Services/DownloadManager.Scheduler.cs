@@ -587,7 +587,15 @@ public partial class DownloadManager
                         ctx.BlacklistUser(chosen.Username);
                     }
 
-                    var fallbackNotice = chosenValid
+                    // An automatic pick (a saved source from the last search) moves on to the next one first.
+                    if (!handPicked && await TryNextSourceAsync(ctx, $"{chosen.Username} didn't send the file"))
+                    {
+                        return;
+                    }
+
+                    var fallbackNotice = !handPicked
+                        ? "Saved sources didn't work, searching again"
+                        : chosenValid
                         ? "Chosen user didn't respond, searching others"
                         : $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others";
                     ctx.Model.ChosenSource = null;
@@ -667,6 +675,8 @@ public partial class DownloadManager
                 // Found: the next miss starts the schedule from the beginning.
                 ctx.Model.NextSearchAt = null;
                 ctx.Model.NotFoundRestartCount = 0;
+                ctx.Alternatives = discoveryResult.Alternatives?.ToList() ?? new List<Track>();
+                ctx.AlternativesFoundAt = DateTime.UtcNow;
 
                 // Phase 3.1: Download Logic (Downloading State)
                 if (!TryValidateTrackForQueue(
@@ -905,6 +915,9 @@ public partial class DownloadManager
                     return;
                 }
 
+                if (!resetPartForRetry && await TryNextSourceAsync(ctx, transferDisposition.OperatorMessage))
+                    return;
+
                 // Exponential / classified backoff logic
                 ctx.RetryCount++;
                 if (_config.AutoRetryFailedDownloads && ctx.RetryCount < _config.MaxDownloadRetries)
@@ -1083,5 +1096,22 @@ public partial class DownloadManager
         var when = SearchRetrySchedule.Describe(ctx.Model.NextSearchAt.Value, now);
         _logger.LogInformation("Not found: {Title} ({Reason}), {Misses} in a row. Next search {When}.", ctx.Model.Title, failureReason, misses, when);
         await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"{failureReason.ToDisplayMessage()}. Searching again {when}.");
+    }
+    /// <summary>
+    /// A source failed: request the next right file found by the same search, from another peer, without
+    /// searching again (plan S6). False when none is left or the list is more than an hour old.
+    /// </summary>
+    private async Task<bool> TryNextSourceAsync(DownloadContext ctx, string why)
+    {
+        if (ctx.TakeAlternative(DateTime.UtcNow) is not { } next)
+            return false;
+
+        ctx.OverrideCandidate = next;
+        ctx.OverrideIsHandPicked = false;
+        ctx.NextRetryTime = null;
+        ctx.RetryAfterSlot = null;
+        _logger.LogInformation("Next source for {Title}: {User} ({Why}); {Left} more saved.", ctx.Model.Title, next.Username, why, ctx.Alternatives.Count);
+        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Trying another source: {next.Username} ({why})");
+        return true;
     }
 }
