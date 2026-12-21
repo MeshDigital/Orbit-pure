@@ -1206,6 +1206,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         DismissFlowWarningCommand = ReactiveCommand.Create(() => { FlowWarningDismissed = true; });
 
         SortByColumnCommand = ReactiveCommand.Create<TrackSortColumn>(ExecuteSortByColumn);
+        ExitMixModeCommand = ReactiveCommand.Create(() => { IsMixModeEnabled = false; });
 
         BulkExportCsvCommand = ReactiveCommand.CreateFromTask(ExecuteBulkExportCsvAsync);
 
@@ -1443,11 +1444,11 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                 _eventBus,
                 _artworkCache,
                 job.Id,
-                IsMixModeEnabled ? string.Empty : BuildEffectiveFilter(),
+                BuildEffectiveFilter(),
                 IsMixModeEnabled ? true : (IsFilterDownloaded ? true : (IsFilterPending ? false : null)),
-                IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter,
-                camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
-                qualityTier: IsMixModeEnabled ? null : QualityTierFilter,
+                EffectiveHashFilter,
+                camelotKeyFilter: CamelotKeyFilter,
+                qualityTier: QualityTierFilter,
                 sortColumn: ViewSortFor(job.Id).Column,
                 sortDescending: ViewSortFor(job.Id).Descending);
 
@@ -1563,11 +1564,11 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         }
 
         // DB-backed path (playlists, All Tracks, genre views)
-        var effectiveFilter = IsMixModeEnabled ? string.Empty : BuildEffectiveFilter();
+        var effectiveFilter = BuildEffectiveFilter();
         bool? effectiveDownloadedOnly = playableOnly
             ? true
             : (IsMixModeEnabled ? true : (IsFilterDownloaded ? true : (IsFilterPending ? false : null)));
-        var effectiveHashFilter = IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter;
+        var effectiveHashFilter = EffectiveHashFilter;
 
         var sort = ViewSortFor(selectedProjectId);
         var tracks = await _libraryService.GetOrderedPlaylistTracksAsync(
@@ -1575,10 +1576,10 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             filter: effectiveFilter,
             downloadedOnly: effectiveDownloadedOnly,
             hashFilter: effectiveHashFilter,
-            camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
+            camelotKeyFilter: CamelotKeyFilter,
             sortColumn: sort.Column,
             sortDescending: sort.Descending,
-            qualityTier: IsMixModeEnabled ? null : QualityTierFilter);
+            qualityTier: QualityTierFilter);
 
         return playableOnly
             ? tracks.Where(t => !string.IsNullOrEmpty(t.ResolvedFilePath)).ToList()
@@ -1618,9 +1619,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
 
         // Standard Path: Virtualization for DB Projects or "All Tracks"
         // Combine global SearchText with per-column filters into a single query token.
-        // In Mix mode, every other filter is bypassed except GenreFilter (Epic #561 / #563 GV2)
-        // so "mix this genre" mixes only that genre.
-        var effectiveFilter = IsMixModeEnabled ? string.Empty : BuildEffectiveFilter();
+        // Mix mode adds "downloaded only" to the active filters: Mix plays exactly what is listed.
+        var effectiveFilter = BuildEffectiveFilter();
         var virtualized = new VirtualizedTrackCollection(
             _logger,
             _libraryService,
@@ -1629,9 +1629,9 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             selectedProjectId,
             effectiveFilter,
             IsMixModeEnabled ? true : (IsFilterDownloaded ? true : (IsFilterPending ? false : null)),
-            IsMixModeEnabled ? GenreHashFilter : EffectiveHashFilter,
-            camelotKeyFilter: IsMixModeEnabled ? null : CamelotKeyFilter,
-            qualityTier: IsMixModeEnabled ? null : QualityTierFilter,
+            EffectiveHashFilter,
+            camelotKeyFilter: CamelotKeyFilter,
+            qualityTier: QualityTierFilter,
             sortColumn: ViewSortFor(selectedProjectId).Column,
             sortDescending: ViewSortFor(selectedProjectId).Descending);
 
@@ -1690,13 +1690,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     {
         if (obj is not PlaylistTrackViewModel track) return false;
 
-        // "+ Mix" is a dedicated build-transitions view — every other active filter is bypassed
-        // except GenreFilter (Epic #561 / #563 GV2), so "mix this genre" mixes only that genre.
-        if (IsMixModeEnabled)
-        {
-            if (track.State != PlaylistTrackState.Completed) return false;
-            return genreHashes == null || genreHashes.Contains(track.Model.TrackUniqueHash);
-        }
+        // Mix plays what is listed: the active filters still apply, and only downloaded tracks can play.
+        if (IsMixModeEnabled && track.State != PlaylistTrackState.Completed) return false;
 
         if (IsFilterLiked && !track.IsLiked) return false;
 
@@ -1712,7 +1707,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             if (IsFilterDownloaded && track.State != PlaylistTrackState.Completed)
                 return false;
 
-            if (IsFilterPending && track.State == PlaylistTrackState.Completed)
+            if (IsFilterPending && !IsMixModeEnabled && track.State == PlaylistTrackState.Completed)
                 return false;
         }
 
@@ -1848,7 +1843,10 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     }
 
     private bool _isMixModeEnabled;
-    /// <summary>"+ Mix" toggle (Spotify-Mix parity) — when on, each row shows a transition badge
+    /// <summary>Turns Mix mode off without touching what is playing. The header's Mix button turns it on.</summary>
+    public System.Windows.Input.ICommand ExitMixModeCommand { get; }
+
+    /// <summary>Mix mode (Spotify-Mix parity) — when on, each row shows a transition badge
     /// to the next track, and clicking one opens the Mix tab in the CONTEXT sidepanel.</summary>
     public bool IsMixModeEnabled
     {
@@ -1866,10 +1864,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                 // badge showing).
                 if (value) FlowWarningDismissed = false;
                 this.RaisePropertyChanged(nameof(ShowFlowWarningBanner));
-                // Only downloaded tracks show, and every other active filter is bypassed, while
-                // Mix mode is on (FilterTracks/RefreshFilteredTracks's IsMixModeEnabled checks) —
-                // must re-run on both transitions so turning Mix off restores the user's actual
-                // filters exactly as they left them, not just hides the badges.
+                // Only downloaded tracks show while Mix mode is on, so the list must refresh on
+                // both transitions, not just hide the badges.
                 RefreshFilteredTracks();
                 _ = UpdateMixTransitionBadgesAsync();
             }
@@ -1877,7 +1873,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>
-    /// Explicit opt-in shown beside the Mix toggle. Off by default; when on, Auto-Mix may plan
+    /// Explicit opt-in shown while Mix mode is on. Off by default; when on, Auto-Mix may plan
     /// classic double-drop overlaps (Drop Sync / Rolling) instead of ending on the first drop.
     /// Backed by the same setting as Settings → Playback so there is one persisted choice.
     /// </summary>

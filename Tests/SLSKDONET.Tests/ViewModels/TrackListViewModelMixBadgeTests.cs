@@ -197,6 +197,27 @@ public class TrackListViewModelMixBadgeTests
     }
 
     [Fact]
+    public void MixMode_KeepsTheActiveFilters_SoItPlaysWhatIsListed()
+    {
+        // The header's Mix button is the only one: with a filter on, it used to mix the whole playlist instead.
+        var transitionRepo = new Mock<ITransitionRepository>();
+        transitionRepo.Setup(r => r.GetTransitionsForPlaylistAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(new List<PlaylistTrackTransition>());
+        var sut = CreateSut(transitionRepo.Object);
+        var playlistId = Guid.NewGuid();
+        var liked = CreateTrack(playlistId);
+        liked.Model.IsLiked = true;
+        var other = CreateTrack(playlistId);
+        SetField(sut, "_filteredTracks", new ObservableCollection<PlaylistTrackViewModel> { liked, other });
+        SetField(sut, "_currentProjectTracks", new ObservableCollection<PlaylistTrackViewModel> { liked, other });
+        SetField(sut, "_isFilterLiked", true);
+
+        sut.IsMixModeEnabled = true;
+
+        Assert.Equal(liked, Assert.Single(sut.FilteredTracks));
+    }
+
+    [Fact]
     public async Task IsMixModeEnabled_TurnedOff_HidesAllBadges()
     {
         // Regression test for a real, live-verified bug: the IsMixModeEnabled setter only
