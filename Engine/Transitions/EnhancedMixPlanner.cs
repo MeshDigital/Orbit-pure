@@ -131,10 +131,13 @@ public static class EnhancedMixPlanner
         var bass = BuildBassSpans(planChosen, options);
         var events = BuildEvents(bass, chosenDucks, planChosen);
         int switches = Math.Max(0, bass.Count - 1);
+        static string Length(TransitionPlan p) => p.RunUpBars is > 0
+            ? $"{p.RunUpBars}-bar run-up"
+            : $"{p.DurationBars} bars";
         string next = following is null ? "no following track" : incomingNext is null
             ? "no safe handover from the incoming track"
-            : $"{incomingNext.PresetName} after {incomingNext.DurationBars} bars";
-        string summary = $"{planChosen.PresetName} · {planChosen.DurationBars} bars · {switches} bass handoff(s) · next: {next}";
+            : $"{incomingNext.PresetName} · {Length(incomingNext)}";
+        string summary = $"{planChosen.PresetName} · {Length(planChosen)} · {switches} bass handoff(s) · next: {next}";
         return new(planChosen, incomingNext, events, bass, chosenDucks, candidates, chosenConflicts, summary);
     }
 
