@@ -229,6 +229,12 @@ public partial class SoulseekAdapter
             }
 
             searchSent = true;
+            // Every reply restarts the library's idle timer, so a popular query could run for a minute
+            // (#870: a 43 s first search). The right file arrived within 2.5 s for every track found in
+            // the 2026-12-21 test, so automatic searches end at LongestAutomaticSearch. A search the
+            // user is watching runs until the network goes quiet.
+            if (executionProfile?.Interactive != true)
+                searchLifetimeCts.CancelAfter(LongestAutomaticSearch);
             await TrackNetworkCallAsync("Search", query, () => client.SearchAsync(
                 searchQuery,
                 (response) =>
@@ -376,7 +382,11 @@ public partial class SoulseekAdapter
         }
         catch (OperationCanceledException)
         {
-             _logger.LogInformation("Search cancelled for query {SearchQuery}", query);
+             if (!ct.IsCancellationRequested)
+                 _logger.LogInformation("Search for {SearchQuery} ended after {Seconds:0} s, the longest automatic search; keeping {Count} results.",
+                     query, LongestAutomaticSearch.TotalSeconds, Volatile.Read(ref resultCount));
+             else
+                 _logger.LogInformation("Search cancelled for query {SearchQuery}", query);
              return Volatile.Read(ref resultCount); // Return whatever we found before cancellation
         }
         catch (Exception ex)
@@ -404,6 +414,9 @@ public partial class SoulseekAdapter
             ReportReplies();
         }
     }
+
+    /// <summary>How long an automatic search may run in total, however often replies restart the idle timer.</summary>
+    internal TimeSpan LongestAutomaticSearch { get; set; } = TimeSpan.FromSeconds(20);
 
     private async Task<SoulseekClient?> WaitForReadyClientAsync(CancellationToken ct)
     {

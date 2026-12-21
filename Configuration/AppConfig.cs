@@ -15,7 +15,7 @@ public class AppConfig
     public int ListenPort { get; set; } = 49998;
     public bool UseUPnP { get; set; } = false;
     public int ConnectTimeout { get; set; } = 60000; // ms
-    public int SearchTimeout { get; set; } = 20000; // ms; longer idle window improves late peer discovery for lossless searches — not every peer is nearby, give distant/slower ones real time to answer
+    public int SearchTimeout { get; set; } = 6000; // ms of quiet before a search ends. Measured 2026-12-21: 20 s found no extra tracks and doubled the time per list; the right file came within 2.5 s for every track found. Matches ConfigManager's fallback.
     public int SearchAccumulatorWindowSeconds { get; set; } = 15; // was 30 — cap desperate-lane accumulation; accumulatorShortCircuit handles early exits for normal lanes
     public int MaxConcurrentSearches { get; set; } = 3; // Throttling to prevent bans + socket exhaustion (was 5)
     public int MaxDiscoveryLanes { get; set; } = 5; // Concurrent discovery jobs for seeker pipeline
@@ -87,7 +87,7 @@ public class AppConfig
     /// <summary>A peer with a free upload slot is accepted whatever its queue length. Temporary off switch
     /// for one release (ini only), in case the measured gain doesn't hold for everyone.</summary>
     public bool FreeSlotIgnoresQueueLimit { get; set; } = true;
-    public int MinSearchDurationSeconds { get; set; } = 16; // Brain buffer floor (halved in DownloadDiscoveryService, clamped 6-15s): gives distant/slower peers real time to answer before a speculative silver-match accept short-circuits the wait
+    public int MinSearchDurationSeconds { get; set; } = 5; // matches ConfigManager's fallback; Brain buffer floor (halved in DownloadDiscoveryService, clamped 6-15s): gives distant/slower peers real time to answer before a speculative silver-match accept short-circuits the wait
     public int MinLosslessSearchDurationSeconds { get; set; } = 10; // was 20 — accumulator short-circuit handles fast exits; 10s is the fallback for scarce tracks
     public bool EnableSpeculativeEarlyAccept { get; set; } = true; // Accept silver match after minSearchDuration window; avoids waiting full buffer for good-enough results
     public bool EnableAutoAcquireOnImport { get; set; } = false; // Auto-acquire imported Spotify Ghost tracks
