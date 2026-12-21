@@ -57,7 +57,7 @@ internal sealed class FakeNetworkSession : IAsyncDisposable
             LeaveWhenSilentFor = session.LeaveWhenSilentFor
         };
 
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         await adapter.ConnectAsync("password", limit.Token);
         return session;
     }

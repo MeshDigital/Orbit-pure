@@ -8,6 +8,8 @@ using Xunit;
 namespace SLSKDONET.Tests.FakeNetwork;
 
 /// <summary>Which replies become results, and what is said about the others.</summary>
+// Real sockets and timers: alone, so a busy CI machine doesn't starve the fake server.
+[Collection(NonParallelCollection.Name)]
 public class SearchNetworkTests
 {
     private const string Flac = FakeNetworkSession.Flac;
@@ -88,10 +90,15 @@ public class SearchNetworkTests
         await using var session = await FakeNetworkSession.StartAsync(new FakePeer("peer") { Files = [Flac] });
 
         // The search itself would go on for 5 s after the last reply, holding the only outbound slot.
-        var started = DateTime.UtcNow;
+        // Timed from the first result, so a slow start on a busy machine doesn't count.
+        System.Diagnostics.Stopwatch? sinceFirstResult = null;
         await foreach (var _ in session.Adapter.StreamResultsAsync("artist track", ["flac"], (null, null), DownloadMode.Normal))
+        {
+            sinceFirstResult = System.Diagnostics.Stopwatch.StartNew();
             break;
+        }
 
-        Assert.InRange((DateTime.UtcNow - started).TotalSeconds, 0, 4);
+        Assert.NotNull(sinceFirstResult);
+        Assert.InRange(sinceFirstResult!.Elapsed.TotalSeconds, 0, 3);
     }
 }

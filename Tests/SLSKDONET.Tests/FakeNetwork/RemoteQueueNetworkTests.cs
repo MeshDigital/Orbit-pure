@@ -9,6 +9,8 @@ using Xunit;
 namespace SLSKDONET.Tests.FakeNetwork;
 
 /// <summary>Waiting in a peer's upload queue.</summary>
+// Real sockets and timers: alone, so a busy CI machine doesn't starve the fake server.
+[Collection(NonParallelCollection.Name)]
 public class RemoteQueueNetworkTests
 {
     [Fact]
