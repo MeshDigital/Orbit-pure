@@ -53,7 +53,7 @@ public interface ICueForgeTransport
     void LoadPaused(string filePath, string title, string artist);
     void Play();
     void Pause();
-    /// <summary>Stops the shared mix and drops its preloaded incoming deck before cue audition.</summary>
+    /// <summary>Pauses the shared mix (never starts it) and drops its preloaded incoming deck before cue audition.</summary>
     void SuspendMixForCueEditing() { }
     void SeekFraction(double fraction);
     /// <summary>Enables/disables the metronome click, scheduled from the beat grid (issue #222).</summary>
@@ -63,6 +63,9 @@ public interface ICueForgeTransport
     /// <summary>Remembers where playback is before Cue Forge takes the player over (the top bar then
     /// offers "Resume playlist"). The first interruption wins.</summary>
     void MarkInterrupted() { }
+
+    /// <summary>True from the moment Cue Forge interrupted the playlist until it is resumed: what plays now is an audition.</summary>
+    bool IsInterrupted => false;
 
     /// <summary>Returns the player to the remembered point through the queue (re-arming the next
     /// transition). False when nothing was remembered.</summary>
@@ -138,6 +141,7 @@ public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
         _player.SetMetronome(beatTimes, downbeatSeconds, enabled);
 
     public void MarkInterrupted() => _player.MarkInterrupted();
+    public bool IsInterrupted => _player.HasResumePoint;
 
     public bool TryResumeInterrupted(bool play)
     {
