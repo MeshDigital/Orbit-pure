@@ -200,6 +200,9 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
 
     /// <summary>A queued track gives its active place back after this long without the peer starting.</summary>
     internal TimeSpan GivePlaceBackAfter { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>A track still queued at a peer after this long searches once more (plan S10).</summary>
+    internal TimeSpan SearchAgainWhileWaitingAfter { get; set; } = TimeSpan.FromMinutes(30);
     public int TotalWorkerSlots => _maxActiveDownloads;
     public bool SoulseekConnected => _soulseek.IsLoggedIn;
 
@@ -461,6 +464,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
                         // inflated the Dashboard's "Failed retries" forever; the track itself is
                         // reset below and carries the retry.
                         await _crashJournal.CompleteCheckpointAsync(cp.Id);
+                        AskAgainAfterRestart(cp);
                         // Reset the corresponding PlaylistTrack to Pending so it can be retried.
                         if (!string.IsNullOrEmpty(cp.TargetPath))
                             await _databaseService.ResetTrackToMissingByPathAsync(cp.TargetPath);
@@ -493,6 +497,71 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         }
     }
 
+
+    /// <summary>Sources to ask again after a restart, by track, for tracks not yet loaded (plan S11).</summary>
+    private readonly ConcurrentDictionary<string, (Track Source, DateTime AskAt)> _askAgainAfterRestart = new();
+
+    /// <summary>Checkpoints older than this aren't asked again: the peer has likely moved on.</summary>
+    internal static readonly TimeSpan AskAgainWithin = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Plan S11: a download that was waiting at (or receiving from) a peer when ORBIT closed asks the same peer
+    /// for the same file again, instead of searching from scratch. Our old place may be lost; peers often keep
+    /// it, and a part already received resumes. Spread over three minutes so a restart doesn't send them all at once.
+    /// </summary>
+    internal void AskAgainAfterRestart(RecoveryCheckpoint checkpoint)
+    {
+        DownloadCheckpointState? state;
+        try
+        {
+            state = JsonSerializer.Deserialize<DownloadCheckpointState>(checkpoint.StateJson);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "[CrashRecovery] Unreadable checkpoint {Id}; the track searches again instead.", checkpoint.Id);
+            return;
+        }
+
+        if (state is null || string.IsNullOrEmpty(state.TrackGlobalId) ||
+            string.IsNullOrEmpty(state.SoulseekUsername) || string.IsNullOrEmpty(state.SoulseekFilename) ||
+            state.Bitrate <= 0 || DateTime.UtcNow - checkpoint.CreatedAt > AskAgainWithin)
+            return;
+
+        var source = new Track
+        {
+            Artist = state.Artist,
+            Title = state.Title,
+            Username = state.SoulseekUsername,
+            Filename = state.SoulseekFilename,
+            Size = state.ExpectedSize,
+            Bitrate = state.Bitrate,
+            SampleRate = state.SampleRate,
+            Format = state.Format,
+            Length = state.Length,
+        };
+        var askAt = DateTime.UtcNow + TimeSpan.FromSeconds(Random.Shared.Next(0, 180));
+
+        DownloadContext? ctx;
+        lock (_collectionLock) ctx = _downloads.FirstOrDefault(d => d.GlobalId == state.TrackGlobalId);
+        if (ctx != null) AskAgain(ctx, source, askAt);
+        else _askAgainAfterRestart[state.TrackGlobalId] = (source, askAt);
+    }
+
+    private void AskAgainIfRemembered(DownloadContext ctx)
+    {
+        if (!_askAgainAfterRestart.IsEmpty && _askAgainAfterRestart.TryRemove(ctx.GlobalId, out var again))
+            AskAgain(ctx, again.Source, again.AskAt);
+    }
+
+    private void AskAgain(DownloadContext ctx, Track source, DateTime askAt)
+    {
+        if (ctx.OverrideCandidate != null || ctx.State is PlaylistTrackState.Completed or PlaylistTrackState.Cancelled)
+            return;
+        ctx.OverrideCandidate = source;
+        ctx.OverrideIsHandPicked = false; // still checked against the quality settings
+        ctx.NextRetryTime = askAt;
+        _logger.LogInformation("[CrashRecovery] {Title}: asking {Peer} again for the same file after the restart.", ctx.Model.Title, source.Username);
+    }
 
     // Track updates now published via IEventBus (TrackUpdatedEvent)
 

@@ -792,6 +792,12 @@ public partial class DownloadManager
                     ctx.BlacklistUser(ctx.CurrentUsername);
                 }
 
+                // Left a queue or stalled: the saved sources from the same search come first (plan S6).
+                if (await TryNextSourceAsync(ctx, tex.Message))
+                {
+                    return;
+                }
+
                 // Stall: blacklist the peer, go back-of-queue (not immediately re-compete).
                 ctx.Model.Priority = 20;
                 long pendingAheadStall;

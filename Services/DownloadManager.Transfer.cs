@@ -198,7 +198,11 @@ public partial class DownloadManager
             ExpectedSize = bestMatch.Size ?? 0,
             PartFilePath = partPath,
             FinalPath = finalPath,
-            BytesDownloaded = startPosition // Start with existing progress if resuming
+            BytesDownloaded = startPosition, // Start with existing progress if resuming
+            Bitrate = bestMatch.Bitrate,
+            SampleRate = bestMatch.SampleRate,
+            Format = bestMatch.Format,
+            Length = bestMatch.Length,
         };
 
         var checkpoint = new RecoveryCheckpoint
@@ -229,6 +233,8 @@ public partial class DownloadManager
         bool stalledByMonitor = false;
         bool journalWarned = false;
         DateTime? queuedSince = null;
+        var searchedWhileWaiting = false;
+        var leftForAFreeCopy = false;
 
         var heartbeatTask = Task.Run(async () =>
         {
@@ -260,6 +266,42 @@ public partial class DownloadManager
                             _logger.LogInformation("Waiting at {Peer} for {Title}: gave the active place to the next track.", bestMatch.Username, ctx.Model.Title);
                             OnPropertyChanged(nameof(ActiveWorkerSlots));
                             OnPropertyChanged(nameof(WaitingForPeerCount));
+                        }
+
+                        // Plan S10: after a long wait, search once more, keeping our place meanwhile.
+                        // Leave only for a copy that can start at once.
+                        if (!searchedWhileWaiting && DateTime.UtcNow - queuedSince.Value >= SearchAgainWhileWaitingAfter)
+                        {
+                            searchedWhileWaiting = true;
+                            _ = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    var skip = ctx.SnapshotBlacklistedUsers();
+                                    if (!string.IsNullOrEmpty(bestMatch.Username)) skip.Add(bestMatch.Username);
+                                    var found = await _discoveryService.FindBestMatchAsync(ctx.Model, heartbeatCts.Token, skip, ctx.CorrelationId);
+                                    if (found.BestMatch is { } other && PeerAvailability.CanStartNow(other) && ctx.State == PlaylistTrackState.Queued)
+                                    {
+                                        _logger.LogInformation("Leaving the queue of {Peer} for {Title}: {Other} can send it now.", bestMatch.Username, ctx.Model.Title, other.Username);
+                                        ctx.Alternatives.Insert(0, other);
+                                        ctx.AlternativesFoundAt = DateTime.UtcNow;
+                                        leftForAFreeCopy = true;
+                                        stallMonitorCts.Cancel();
+                                    }
+                                    else
+                                    {
+                                        _logger.LogInformation("Searched again while waiting at {Peer} for {Title}: nothing that can start now; keeping our place.", bestMatch.Username, ctx.Model.Title);
+                                    }
+                                }
+                                catch (OperationCanceledException) when (heartbeatCts.IsCancellationRequested)
+                                {
+                                    // The wait ended meanwhile; nothing to do.
+                                }
+                                catch (Exception ex)
+                                {
+                                    _logger.LogWarning(ex, "Searching again while waiting failed for {Title}; keeping our place.", ctx.Model.Title);
+                                }
+                            });
                         }
                     }
                     else
@@ -471,6 +513,11 @@ public partial class DownloadManager
                         // this loop gives them a few quick same-peer shots before moving on.
                         suppressCompletionEventOnFailure: attempt < maxSameUserAttempts
                     );
+                }
+                catch (OperationCanceledException) when (leftForAFreeCopy)
+                {
+                    // Not the peer's fault: the next source (put first in Alternatives) can start at once.
+                    throw new Services.Downloads.PeerQueueAbandonedException($"Left the queue of {bestMatch.Username}: another peer can send this file now.");
                 }
                 catch (OperationCanceledException) when (stalledByMonitor)
                 {

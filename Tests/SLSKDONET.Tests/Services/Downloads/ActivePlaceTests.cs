@@ -14,6 +14,7 @@ using SLSKDONET.Data;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Downloads;
+using SLSKDONET.Services.Models;
 using Xunit;
 
 namespace SLSKDONET.Tests.Services.Downloads;
@@ -147,6 +148,100 @@ public class ActivePlaceTests
         await WaitUntilAsync(() => env.Manager.ActiveWorkerSlots == 0);
     }
 
+    [Fact]
+    public async Task AfterALongWait_ASearchThatFindsAFreeCopy_LeavesTheQueueForIt()
+    {
+        using var env = new Env();
+        env.Manager.SearchAgainWhileWaitingAfter = TimeSpan.FromMilliseconds(300);
+        env.SearchResults.Add(new Track
+        {
+            Artist = "Artist", Title = "Title from slow", Username = "free", Filename = @"@@music\Artist\Artist - Title from slow.flac",
+            Size = 30_000_000, Bitrate = 1000, Format = "flac", Length = 240, HasFreeUploadSlot = true, QueueLength = 0,
+        });
+        var requested = new ConcurrentQueue<string>();
+        var slowCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        env.Soulseek.Setup(s => s.DownloadAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long?>(),
+                It.IsAny<IProgress<double>?>(), It.IsAny<Action<TransferLifecycleUpdate>?>(),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<bool>()))
+            .Returns((string user, string _, string _, long? _, IProgress<double>? _, Action<TransferLifecycleUpdate>? lifecycle,
+                      CancellationToken ct, long _, bool _) => PeerAsync(user, lifecycle, ct));
+
+        async Task<bool> PeerAsync(string user, Action<TransferLifecycleUpdate>? lifecycle, CancellationToken ct)
+        {
+            requested.Enqueue(user);
+            if (user != "slow")
+                return false; // only that it was asked matters here
+            lifecycle?.Invoke(new TransferLifecycleUpdate(TransferLifecyclePhase.RemoteQueued, "Queued remotely by peer"));
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                slowCancelled.TrySetResult();
+                throw;
+            }
+            return false;
+        }
+
+        await env.QueueAsync("slow");
+
+        await WaitUntilAsync(() => requested.Contains("free"));
+        Assert.True(slowCancelled.Task.IsCompleted);
+        Assert.Equal(1, requested.Count(user => user == "slow"));
+    }
+
+    private static RecoveryCheckpoint Checkpoint(string trackHash, DateTime createdAt, int bitrate = 1000) => new()
+    {
+        OperationType = SLSKDONET.Services.OperationType.Download,
+        CreatedAt = createdAt,
+        StateJson = System.Text.Json.JsonSerializer.Serialize(new DownloadCheckpointState
+        {
+            TrackGlobalId = trackHash, Artist = "Artist", Title = "Title", SoulseekUsername = "peer",
+            SoulseekFilename = @"@@music\Artist - Title.flac", ExpectedSize = 30_000_000, Bitrate = bitrate, Format = "flac", Length = 240,
+        }),
+    };
+
+    [Fact]
+    public async Task AfterARestart_TheSamePeerIsAskedForTheSameFile_SpreadOverThreeMinutes()
+    {
+        using var env = new Env();
+        await env.Manager.TogglePauseEngineAsync();
+        await env.QueueAsync("none", withSource: false);
+        var ctx = await WaitForOneAsync(env.Manager);
+
+        var before = DateTime.UtcNow;
+        env.Manager.AskAgainAfterRestart(Checkpoint(ctx.GlobalId, DateTime.UtcNow.AddHours(-2)));
+
+        Assert.Equal("peer", ctx.OverrideCandidate?.Username);
+        Assert.Equal(1000, ctx.OverrideCandidate?.Bitrate);
+        Assert.False(ctx.OverrideIsHandPicked);
+        Assert.InRange(ctx.NextRetryTime!.Value, before, DateTime.UtcNow.AddMinutes(3));
+    }
+
+    [Theory]
+    [InlineData(30, 0)] // written before checkpoints kept the bitrate: can't be checked against the settings
+    [InlineData(25 * 60, 1000)] // more than a day old
+    public async Task AfterARestart_AnOldOrIncompleteCheckpoint_SearchesInstead(int minutesOld, int bitrate)
+    {
+        using var env = new Env();
+        await env.Manager.TogglePauseEngineAsync();
+        await env.QueueAsync("none", withSource: false);
+        var ctx = await WaitForOneAsync(env.Manager);
+
+        env.Manager.AskAgainAfterRestart(Checkpoint(ctx.GlobalId, DateTime.UtcNow.AddMinutes(-minutesOld), bitrate));
+
+        Assert.Null(ctx.OverrideCandidate);
+    }
+
+    private static async Task<DownloadContext> WaitForOneAsync(DownloadManager manager)
+    {
+        await WaitUntilAsync(() => manager.ActiveDownloads.Count == 1);
+        return manager.ActiveDownloads[0];
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(15);
@@ -179,7 +274,8 @@ public class ActivePlaceTests
             Soulseek.Setup(s => s.StreamResultsAsync(
                     It.IsAny<string>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<(int?, int?)>(), It.IsAny<DownloadMode>(),
                     It.IsAny<SearchExecutionProfile?>(), It.IsAny<CancellationToken>(), It.IsAny<SearchScopeKind>()))
-                .Returns(NoResults);
+                .Returns((string _, IEnumerable<string>? _, (int?, int?) _, DownloadMode _, SearchExecutionProfile? _, CancellationToken ct, SearchScopeKind _) =>
+                    Results(SearchResults, ct));
 
             var services = new ServiceCollection();
             SLSKDONET.App.ConfigureSharedServices(services);
@@ -204,15 +300,20 @@ public class ActivePlaceTests
             Manager.GivePlaceBackAfter = TimeSpan.FromMilliseconds(100);
         }
 
-        private static async IAsyncEnumerable<Track> NoResults(
-            string _, IEnumerable<string>? __, (int?, int?) ___, DownloadMode ____, SearchExecutionProfile? _____,
-            [EnumeratorCancellation] CancellationToken ct, SearchScopeKind ______)
+        /// <summary>What every search finds.</summary>
+        public List<Track> SearchResults { get; } = new();
+
+        private static async IAsyncEnumerable<Track> Results(List<Track> tracks, [EnumeratorCancellation] CancellationToken ct)
         {
             await Task.Yield();
-            yield break;
+            foreach (var track in tracks.ToList())
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return track;
+            }
         }
 
-        public Task QueueAsync(string peer) => Manager.QueueTracksAsync(new List<PlaylistTrack>
+        public Task QueueAsync(string peer, bool withSource = true) => Manager.QueueTracksAsync(new List<PlaylistTrack>
         {
             new()
             {
@@ -222,7 +323,7 @@ public class ActivePlaceTests
                 Title = $"Title from {peer}",
                 Status = TrackStatus.Missing,
                 Priority = 0, // asked for by the user, not a background import
-                ChosenSource = new Track
+                ChosenSource = !withSource ? null : new Track
                 {
                     Artist = "Artist", Title = $"Title from {peer}", Username = peer, Filename = $@"@@music\{peer}.flac",
                     Size = 30_000_000, Bitrate = 1000, Format = "flac", Length = 240, HasFreeUploadSlot = peer != "slow",
