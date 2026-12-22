@@ -33,6 +33,7 @@ public class DownloadDiscoveryService
     private readonly Network.ProtocolHardeningService _hardeningService;
     private readonly PeerReliabilityService _peerReliability;
     private readonly SearchNormalizationService _searchNormalization;
+    private readonly BlockedNameMonitor _blockedNames;
     private readonly INetworkHealthService _healthService;
     private readonly SLSKDONET.Services.Diagnostics.ITrackAuditLogger _auditLogger;
     private readonly DatabaseService _databaseService;
@@ -49,8 +50,10 @@ public class DownloadDiscoveryService
         PeerReliabilityService peerReliability,
         INetworkHealthService healthService,
         SLSKDONET.Services.Diagnostics.ITrackAuditLogger auditLogger,
-        DatabaseService databaseService)
+        DatabaseService databaseService,
+        BlockedNameMonitor blockedNames)
     {
+        _blockedNames = blockedNames;
         _logger = logger;
         _searchOrchestrator = searchOrchestrator;
         _matcher = matcher;
@@ -161,6 +164,21 @@ public class DownloadDiscoveryService
         var allowMp3Fallback = IsMp3FallbackAllowed(track);
         var globalSeenCandidates = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
         
+        // Three titles by this artist got no reply while other searches did: is the name blocked, or just rare?
+        if (_blockedNames.NameCheckDue(track.Artist))
+            await CheckArtistNameAsync(track, timedCt);
+
+        // Soulseek seems to block this artist's name: say so instead of sending searches nobody answers.
+        if (!track.SearchEvenIfBlocked && _blockedNames.SuspectedUntil(track.Artist, DateTime.UtcNow) is { } blockedUntil)
+        {
+            log.SeemsBlocked = true;
+            _logger.LogInformation("Not searching for {Artist} - {Title}: Soulseek seems to block this name (until {Until:u}).", track.Artist, track.Title, blockedUntil);
+            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Soulseek seems to block searches for this name. You can still search by hand.", true, operationCorrelationId));
+            _auditLogger.Log(trackHash, "[Search] Skipped: Soulseek seems to block searches for this artist's name.");
+            return new DiscoveryResult(null, log);
+        }
+        track.SearchEvenIfBlocked = false;
+
         // Phase 3D: Integrated Fallback - try lossless queries first, then a single MP3 fallback if needed
         var queryTiers = plannedQueries.ToArray();
         var tierNames = queryTiers.Select((_, index) => index == 0 ? "Full" : "Short").ToArray();
@@ -225,6 +243,8 @@ public class DownloadDiscoveryService
 
                     MergeAttemptLog(log, flacLog);
                     MergeAttemptLog(log, hedgeLog);
+                    if (flacLog.Replies.Searches > 0)
+                        _blockedNames.Record(track.Artist, track.Title, flacLog.Replies.PeersAnswered + hedgeLog.Replies.PeersAnswered > 0, DateTime.UtcNow);
 
                     var hedgedWinner = SelectPreferredResult(flacResult, hedgeResult);
                     if (hedgedWinner.BestMatch != null)
@@ -238,7 +258,10 @@ public class DownloadDiscoveryService
                 }
 
                 _logger.LogInformation("Discovery Tier {Tier} (Lossless) for: {Query}", tierNames[i], hardenedQuery);
+                var repliesBefore = log.Replies;
                 var result = await PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
+                if (log.Replies.Searches > repliesBefore.Searches)
+                    _blockedNames.Record(track.Artist, track.Title, log.Replies.PeersAnswered > repliesBefore.PeersAnswered, DateTime.UtcNow);
 
                 if (result.BestMatch != null)
                 {
@@ -303,6 +326,38 @@ public class DownloadDiscoveryService
         {
             ReleaseDiscoveryLane();
         }
+    }
+
+    /// <summary>
+    /// Searches for the artist's name alone and tells <see cref="BlockedNameMonitor"/> whether anyone
+    /// answered. Any format counts: the question is only whether Soulseek lets the name through.
+    /// </summary>
+    private async Task CheckArtistNameAsync(PlaylistTrack track, CancellationToken ct)
+    {
+        var query = _hardeningService.NormalizeSearchQuery(track.Artist);
+        if (string.IsNullOrWhiteSpace(query)) return;
+
+        var replies = SearchReplySummary.Empty;
+        try
+        {
+            _logger.LogInformation("Searching for the name {Artist} alone: three titles got no reply while other searches did.", track.Artist);
+            await foreach (var _ in _searchOrchestrator.SearchAsync(
+                track, query, "flac,wav,aiff,alac,mp3,m4a,aac,ogg,opus", 0, 0, isAlbumSearch: false,
+                onReplies: summary => replies += summary, cancellationToken: ct))
+            {
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return; // stopped before it could tell; it is still due next time
+        }
+
+        if (replies.Searches == 0) return; // never reached the network
+        var answered = replies.PeersAnswered > 0;
+        _blockedNames.RecordNameCheck(track.Artist, answered, DateTime.UtcNow);
+        _logger.LogInformation(answered
+            ? "The name {Artist} alone got replies: rare, not blocked."
+            : "The name {Artist} alone got no reply either: Soulseek seems to block it.", track.Artist);
     }
 
     private async Task<DiscoveryResult?> TryTargetedKnownGoodPeerSearchAsync(PlaylistTrack track, string knownGoodPeer, CancellationToken ct)

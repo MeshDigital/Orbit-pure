@@ -85,6 +85,25 @@ public class SearchRetryScheduleTests
     }
 
     [Fact]
+    public async Task ANameThatSeemsBlocked_IsNotAMiss_AndWaitsAWeek_EvenWhenMp3IsAllowed()
+    {
+        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac", "mp3"], EnableMp3Fallback = true });
+        var ctx = new DownloadContext(NewTrack()) { State = PlaylistTrackState.Searching };
+        ctx.Model.NotFoundRestartCount = 2;
+        ctx.SearchAttempts.Add(new SearchAttemptLog { SeemsBlocked = true });
+
+        var before = DateTime.UtcNow;
+        await InvokeScheduleNextSearchAsync(manager, ctx);
+
+        Assert.Equal(PlaylistTrackState.Failed, ctx.State);
+        Assert.Equal(DownloadFailureReason.SeemsBlocked, ctx.FailureReason);
+        Assert.Equal(2, ctx.Model.NotFoundRestartCount);
+        Assert.NotEqual(TrackStatus.OnHold, ctx.Model.Status);
+        Assert.InRange(ctx.Model.NextSearchAt!.Value, before.AddDays(7), DateTime.UtcNow.AddDays(7));
+        Assert.Contains("Retry to search anyway", ctx.ErrorMessage);
+    }
+
+    [Fact]
     public async Task TheQueue_LoadsOnlyTracksWhoseSearchIsDue()
     {
         var database = CreateDatabaseService();

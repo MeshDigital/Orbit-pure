@@ -242,6 +242,7 @@ public partial class App
         // Library Folder Scanner
         services.AddSingleton<SLSKDONET.Services.Network.ProtocolHardeningService>();
         services.AddSingleton<SearchNormalizationService>();
+        services.AddSingleton<BlockedNameMonitor>();
         services.AddSingleton<ISafetyFilterService, SafetyFilterService>();
         services.AddSingleton<SearchResultMatcher>();
         services.AddSingleton<AutoSearchService>();

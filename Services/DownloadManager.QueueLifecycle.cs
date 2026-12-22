@@ -166,6 +166,7 @@ public partial class DownloadManager
                         existingCtx.RetryCount = 0;
                         existingCtx.NextRetryTime = null;
                         existingCtx.Model.NextSearchAt = null; // asked for again: search at once
+                        existingCtx.Model.SearchEvenIfBlocked = true;
                         existingCtx.RetryAfterSlot = null; // Clear slot gate on explicit retry
                         existingCtx.FailureReason = null;
                         if (track.ChosenSource != null)
@@ -592,6 +593,7 @@ public partial class DownloadManager
                               failureReason == DownloadFailureReason.AllResultsBlacklisted ||
                               failureReason == DownloadFailureReason.OnlyBusyPeers ||
                               failureReason == DownloadFailureReason.OnlyLockedFiles ||
+                              failureReason == DownloadFailureReason.SeemsBlocked ||
                               failureReason == DownloadFailureReason.DiscoveryTimeout;
 
         // If we have search attempt logs, add the best rejection details
@@ -1277,6 +1279,7 @@ public partial class DownloadManager
             ctx.RetryCount = 0;
             ctx.NextRetryTime = null;
             ctx.Model.NextSearchAt = null; // a manual retry searches at once
+            ctx.Model.SearchEvenIfBlocked = true;
             ctx.FailureReason = null;
             ctx.ErrorMessage = null;
             ctx.Model.IsUserPaused = false;
@@ -1561,6 +1564,7 @@ public partial class DownloadManager
         ctx.RetryCount = 0;
         ctx.NextRetryTime = null;
         ctx.Model.NextSearchAt = null; // a manual retry searches at once
+        ctx.Model.SearchEvenIfBlocked = true;
         ctx.FailureReason = null; // Clear error message
         ctx.ErrorMessage = null;
         ctx.Model.IsUserPaused = false; // Reset user pause

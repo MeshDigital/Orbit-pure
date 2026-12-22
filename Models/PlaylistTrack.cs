@@ -303,6 +303,9 @@ public class PlaylistTrack
     /// <summary>UTC time before which no automatic search runs for this track (SearchRetrySchedule).</summary>
     public DateTime? NextSearchAt { get; set; }
 
+    /// <summary>Set by a manual retry: search once even if the name seems blocked (BlockedNameMonitor). Not saved.</summary>
+    public bool SearchEvenIfBlocked { get; set; }
+
     // Phase 21: Smart Enrichment Retry System (PlaylistTracks table)
     public SLSKDONET.Data.AnalysisStatus AnalysisStatus { get; set; } = SLSKDONET.Data.AnalysisStatus.None;
     public int EnrichmentAttempts { get; set; } = 0;

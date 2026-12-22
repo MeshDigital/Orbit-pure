@@ -19,8 +19,12 @@ public class SearchAttemptLog
     public int RejectedByForensics { get; set; } // Phase 14: Operation Forensic Core
 
     /// <summary>Why this attempt found nothing to download.</summary>
+    /// <summary>No search was sent: Soulseek seems to block this artist's name (BlockedNameMonitor).</summary>
+    public bool SeemsBlocked { get; set; }
+
     public DownloadFailureReason ToFailureReason()
     {
+        if (SeemsBlocked) return DownloadFailureReason.SeemsBlocked;
         if (TimedOut) return DownloadFailureReason.DiscoveryTimeout;
         if (ResultsCount > 0)
         {

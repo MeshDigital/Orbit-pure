@@ -593,11 +593,11 @@ public partial class DownloadManager
                         return;
                     }
 
-                    var fallbackNotice = !handPicked
+                    var fallbackNotice = !chosenValid
+                        ? $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others"
+                        : !handPicked
                         ? "Saved sources didn't work, searching again"
-                        : chosenValid
-                        ? "Chosen user didn't respond, searching others"
-                        : $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others";
+                        : "Chosen user didn't respond, searching others";
                     ctx.Model.ChosenSource = null;
                     ctx.CurrentUsername = null;
                     ctx.Model.ChosenPeerFallbackMessage = fallbackNotice;
@@ -1074,10 +1074,22 @@ public partial class DownloadManager
     private async Task ScheduleNextSearchAsync(DownloadContext ctx)
     {
         var failureReason = ctx.SearchAttempts.LastOrDefault()?.ToFailureReason() ?? DownloadFailureReason.NoSearchResults;
-        var misses = ++ctx.Model.NotFoundRestartCount;
         var now = DateTime.UtcNow;
         ctx.RetryAfterSlot = null;
         ctx.NextRetryTime = null;
+
+        if (failureReason == DownloadFailureReason.SeemsBlocked)
+        {
+            // Not searched, so not a miss, and MP3 wouldn't help: an MP3 search carries the same name.
+            // Looked at again when the suspicion runs out; Retry searches at once.
+            ctx.Model.NextSearchAt = now + BlockedNameMonitor.SuspicionLasts;
+            ctx.FailureReason = failureReason;
+            await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
+                $"{failureReason.ToDisplayMessage()}. Retry to search anyway, or ORBIT tries again {SearchRetrySchedule.Describe(ctx.Model.NextSearchAt.Value, now)}.");
+            return;
+        }
+
+        var misses = ++ctx.Model.NotFoundRestartCount;
 
         if (misses >= 3 && ctx.Model.Status != TrackStatus.OnHold && IsMp3FallbackAllowed(ctx.Model))
         {
