@@ -112,6 +112,13 @@ public class AppConfig
     public int UploadFilesPerPerson { get; set; } = 100;
     /// <summary>Total upload speed limit in KB/s (kibibytes); 0 is no limit.</summary>
     public int UploadSpeedLimitKiBps { get; set; } = 0;
+    /// <summary>
+    /// Ask for a word in chat before someone downloads: their files wait until they reply, and a reply
+    /// lets them through for 7 days. Off by default. Saved as [Library] DownloadGate.
+    /// </summary>
+    public bool DownloadGateEnabled { get; set; } = false;
+    /// <summary>People who skip the download word check. Saved as [Library] TrustedUsers.</summary>
+    public List<string> TrustedUsers { get; set; } = new();
     public int MaxConcurrentDownloads { get; set; } = 3; // Lowered from 5 to reduce peer-socket churn (WSAENOBUFS)
     public string? NameFormat { get; set; } = "{artist|filename} - {title}";
     public bool CheckForDuplicates { get; set; } = true;
@@ -296,6 +303,11 @@ public class AppConfig
     /// no downloads from this library. Saved as [Library] BlockedUsers.
     /// </summary>
     public List<string> BlacklistedUsers { get; set; } = new();
+
+    /// <summary>Whether a Soulseek name is on the trusted list, which skips the download word check.</summary>
+    public bool IsUserTrusted(string? username)
+        => !string.IsNullOrWhiteSpace(username)
+           && TrustedUsers.Any(t => string.Equals(t?.Trim(), username.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Whether a Soulseek name is on the block list (names compare without case).</summary>
     public bool IsUserBlocked(string? username)

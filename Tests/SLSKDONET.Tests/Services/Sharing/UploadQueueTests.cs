@@ -212,3 +212,30 @@ public sealed class UploadQueueTests
         }
     }
 }
+
+public sealed class UploadQueueHoldTests
+{
+    [Fact]
+    public void AHeldPerson_WaitsWhileOthersStart_AndStartsWhenLetThrough()
+    {
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ann" };
+        var queue = new UploadQueue(() => new UploadLimits(2, 100), held.Contains);
+
+        var (_, ann) = queue.Request("ann", "a1");
+        var (_, bob) = queue.Request("bob", "b1");
+
+        Assert.False(ann!.WaitForTurnAsync().IsCompleted);
+        Assert.True(bob!.WaitForTurnAsync().IsCompletedSuccessfully);
+        // Ann's held file doesn't count against a newcomer, nor in Bob's place.
+        Assert.True(queue.HasFreeSlot);
+        var (_, bob2) = queue.Request("bob", "b2");
+        Assert.Equal(1, queue.PlaceInQueue("bob", "b2"));
+        Assert.Equal(new[] { "ann", "bob" }, queue.People().OrderBy(p => p).ToArray());
+
+        held.Clear();
+        queue.LimitsChanged();
+
+        Assert.True(ann.WaitForTurnAsync().IsCompletedSuccessfully);
+        Assert.False(bob2!.WaitForTurnAsync().IsCompleted);
+    }
+}
