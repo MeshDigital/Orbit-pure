@@ -228,6 +228,7 @@ public partial class DownloadManager
         long lastThroughputBytes = startPosition;
         bool stalledByMonitor = false;
         bool journalWarned = false;
+        DateTime? queuedSince = null;
 
         var heartbeatTask = Task.Run(async () =>
         {
@@ -251,9 +252,19 @@ public partial class DownloadManager
                         // the peer eventually starts transferring.
                         stallCount = 0;
                         lastThroughputBytes = currentBytes;
+
+                        // Plan S9: waiting does nothing with an active place, so give it to the next track.
+                        queuedSince ??= DateTime.UtcNow;
+                        if (DateTime.UtcNow - queuedSince.Value >= GivePlaceBackAfter && ctx.Place?.GiveBack() == true)
+                        {
+                            _logger.LogInformation("Waiting at {Peer} for {Title}: gave the active place to the next track.", bestMatch.Username, ctx.Model.Title);
+                            OnPropertyChanged(nameof(ActiveWorkerSlots));
+                            OnPropertyChanged(nameof(WaitingForPeerCount));
+                        }
                     }
                     else
                     {
+                        queuedSince = null;
                         var bytesDelta = currentBytes - lastThroughputBytes;
                         var minimumBytesExpected = throughputFloorBytesPerSecond * heartbeatIntervalSeconds;
 
@@ -422,6 +433,7 @@ public partial class DownloadManager
                             switch (update.Phase)
                             {
                                 case TransferLifecyclePhase.RemoteQueued:
+                                    ctx.QueuedAtPeerSince ??= DateTime.UtcNow;
                                     _ = UpdateStateAsync(ctx, PlaylistTrackState.Queued, update.Detail ?? "Queued remotely by peer");
                                     _eventBus.Publish(new Events.TrackDetailedStatusEvent(
                                         ctx.GlobalId,
@@ -439,6 +451,15 @@ public partial class DownloadManager
                                     break;
                                 case TransferLifecyclePhase.Transferring:
                                     ctx.CurrentQueuePosition = 0; // We're no longer in queue
+                                    ctx.QueuedAtPeerSince = null;
+                                    // The peer started: never turn it away, take a place (an extra one if all are busy).
+                                    if (ctx.Place?.TakeBackEvenIfFull() == true)
+                                    {
+                                        _logger.LogInformation("{Peer} started sending {Title}; took an active place back ({Extra} extra running).",
+                                            bestMatch.Username, ctx.Model.Title, _places.Extra);
+                                        OnPropertyChanged(nameof(ActiveWorkerSlots));
+                                        OnPropertyChanged(nameof(WaitingForPeerCount));
+                                    }
                                     _ = UpdateStateAsync(ctx, PlaylistTrackState.Downloading, update.Detail);
                                     break;
                             }

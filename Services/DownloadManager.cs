@@ -78,8 +78,12 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _perPeerGates =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Files requested from one peer at a time (plan S10). Was 1: a second track from a peer
+    /// we were queued at waited here, holding an active place, until the first finished.</summary>
+    internal const int MostRequestsPerPeer = 3;
+
     private SemaphoreSlim GetOrCreatePeerGate(string username) =>
-        _perPeerGates.GetOrAdd(username, _ => new SemaphoreSlim(1, 1));
+        _perPeerGates.GetOrAdd(username, _ => new SemaphoreSlim(MostRequestsPerPeer, MostRequestsPerPeer));
 
     // Opt-P3: Thread-safe RNG for retry jitter (avoids Random allocation per call)
     private static readonly Random _jitterRandom = new();
@@ -98,6 +102,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     // Phase 2.5: Concurrency control with SemaphoreSlim throttling
     private CancellationTokenSource _globalCts = new();
     private readonly SemaphoreSlim _downloadSemaphore; // Initialized in optimization
+    private readonly ActivePlacePool _places; // the semaphore's places, given back while waiting at a peer
     private readonly SemaphoreSlim _searchSemaphore;
     private const int DEFAULT_DOWNLOAD_LANES = 3;
     private const int DEFAULT_SEARCH_LANES = 5;
@@ -185,7 +190,16 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     /// <summary>Whether a transfer is currently in flight against this peer — used to gate features that should only react to peers we're actively downloading from (e.g. auto-solving their "reply to unlock" gate-bot challenges).</summary>
     public bool HasActiveTransferWithPeer(string username) => _activeTransfers.HasAnyForUser(username);
 
-    public int ActiveWorkerSlots => _maxActiveDownloads - _downloadSemaphore.CurrentCount;
+    public int ActiveWorkerSlots => _maxActiveDownloads - _downloadSemaphore.CurrentCount + _places.Extra;
+
+    /// <summary>Tracks waiting in a peer's queue without holding an active place (plan S9).</summary>
+    public int WaitingForPeerCount
+    {
+        get { lock (_collectionLock) return _downloads.Count(d => d.IsWaitingForPeer); }
+    }
+
+    /// <summary>A queued track gives its active place back after this long without the peer starting.</summary>
+    internal TimeSpan GivePlaceBackAfter { get; set; } = TimeSpan.FromSeconds(20);
     public int TotalWorkerSlots => _maxActiveDownloads;
     public bool SoulseekConnected => _soulseek.IsLoggedIn;
 
@@ -280,6 +294,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
 
         _maxActiveDownloads = initialLimit;
         _downloadSemaphore = new SemaphoreSlim(initialLimit, 50); // Hard cap at 50 to prevent DOS
+        _places = new ActivePlacePool(_downloadSemaphore);
         _searchSemaphore = new SemaphoreSlim(initialSearchLanes, _config.MaxAdaptiveSearchLanes);
         _currentSearchLanes = initialSearchLanes;
 
@@ -379,7 +394,6 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public int MaxQueueWaitTimeMinutes => _config.MaxQueueWaitTimeMinutes;
 
     public async Task InitAsync()
 

@@ -186,7 +186,12 @@ public class AppConfig
     public int MaxDownloadRetries { get; set; } = 2;
     public int PeerConnectFailFastSeconds { get; set; } = 10;
     public int TransferStallTimeoutSeconds { get; set; } = 60;
-    public int MaxQueueWaitTimeMinutes { get; set; } = 30; // was 60 — re-discover sooner when a peer's queue stalls
+    /// <summary>
+    /// The longest a track waits in a peer's queue (plan decision 2). Six hours: a waiting track no longer
+    /// holds an active place (plan S9), and the longest successful wait in the 2026-12-21 test was 113 minutes.
+    /// Replaces MaxQueueWaitTimeMinutes (30), set when waiting blocked a place.
+    /// </summary>
+    public int LongestPeerWaitMinutes { get; set; } = 360;
     // Brain 2.0 & Quality Guard
     public SearchPolicy SearchPolicy { get; set; } = SearchPolicy.QualityFirst(); // [NEW] The "Biggers App" Search Policy
 

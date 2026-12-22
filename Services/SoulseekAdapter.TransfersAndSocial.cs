@@ -71,7 +71,7 @@ public partial class SoulseekAdapter
             var connectFailFastSeconds = Math.Clamp(_config.PeerConnectFailFastSeconds, 5, 30);
             var stallTimeoutSeconds = Math.Clamp(_config.TransferStallTimeoutSeconds, 15, 180);
 
-            var queueWatch = RemoteQueueWatchFactory(TimeSpan.FromMinutes(Math.Max(5, _config.MaxQueueWaitTimeMinutes)));
+            var queueWatch = RemoteQueueWatchFactory(TimeSpan.FromMinutes(Math.Max(5, _config.LongestPeerWaitMinutes)));
             Task placeRequest = Task.CompletedTask;
 
             var downloadOptions = new TransferOptions(
