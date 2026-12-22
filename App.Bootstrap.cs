@@ -327,6 +327,7 @@ public partial class App
         _ = services.GetRequiredService<NotificationCenterService>();
         _ = services.GetRequiredService<PeerVerificationChallengeService>();
         _ = services.GetRequiredService<SLSKDONET.Services.Sharing.DownloadGateService>();
+        _ = services.GetRequiredService<SLSKDONET.Services.Sharing.UploadHistoryService>();
 
         try
         {

@@ -513,6 +513,14 @@ public readonly record struct UserDownloadSummary(
     int CompletedDownloads,
     DateTime LastDownloadedAtUtc);
 
+/// <summary>Per-person upload counts, grouped from UploadHistory: everything asked for, what was sent, and when last.</summary>
+public readonly record struct UserUploadSummary(
+    string Username,
+    int TotalFiles,
+    int CompletedFiles,
+    long CompletedBytes,
+    DateTime LastAtUtc);
+
 /// <summary>A 1:1 conversation's most recent message — powers the Users page's Conversations list.</summary>
 public readonly record struct ConversationSummary(
     string Username,

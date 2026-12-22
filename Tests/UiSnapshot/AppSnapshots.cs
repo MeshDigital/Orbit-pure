@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Logging;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
@@ -172,6 +173,35 @@ static class AppSnapshots
                         });
                 });
                 break;
+            case "Users":
+                // People downloading from you, and one person's Uploads tab (demo names, throwaway profile).
+                var usersPage = window.GetVisualDescendants().OfType<UsersPage>().First();
+                var users = (UsersViewModel)usersPage.DataContext!;
+                yield return ("uploads", () =>
+                {
+                    var db = provider.GetRequiredService<DatabaseService>();
+                    var now = DateTime.UtcNow;
+                    foreach (var (who, file, outcome, minutes) in new[]
+                    {
+                        ("dnb_vault", @"Music\Sub Focus - Solar System.flac", UploadHistoryEntity.Completed, 5),
+                        ("dnb_vault", @"Music\Sub Focus - Rock It.flac", UploadHistoryEntity.Completed, 9),
+                        ("dnb_vault", @"Music\Netsky - Rio.flac", UploadHistoryEntity.Dropped, 14),
+                        ("liquid_lab", @"Music\Calibre - Even If.flac", UploadHistoryEntity.Failed, 300),
+                    })
+                        db.RecordUploadAsync(new UploadHistoryEntity
+                        {
+                            PeerUsername = who, Filename = file, SizeBytes = 41_000_000, Outcome = outcome,
+                            RequestedAtUtc = now.AddMinutes(-minutes - 1), FinishedAtUtc = now.AddMinutes(-minutes),
+                        }).GetAwaiter().GetResult();
+                    users.IsUploadersListActive = true;
+                    _ = users.RefreshUploadersAsync();
+                });
+                yield return ("uploads-person", () => users.OpenProfileCommand.Execute("dnb_vault").Subscribe());
+                yield return ("uploads-drawer", () => users.SelectedProfile!.ToggleInfoPanelCommand.Execute().Subscribe());
+                yield return ("uploads-tab", () => usersPage.GetVisualDescendants().OfType<TabControl>()
+                    .First(t => t.Items.OfType<TabItem>().Any(i => i.Header as string == "Uploads"))
+                    .SelectedIndex = 3);
+                break;
             case "CueForge":
                 yield return ("loaded", () => _ = provider.GetRequiredService<CueForgeViewModel>().LoadTrackAsync("t0", "Solar System", "Sub Focus", autoMeasureVocals: false));
                 break;
@@ -188,12 +218,21 @@ static class AppSnapshots
                 yield return ("editor", () => mix.OpenFirstTransitionCommand.Execute().Subscribe());
                 break;
             case "Settings":
-                var tabs = window.GetVisualDescendants().OfType<SettingsPage>().First().GetVisualDescendants().OfType<TabControl>().First();
+                var settingsPage = window.GetVisualDescendants().OfType<SettingsPage>().First();
+                var tabs = settingsPage.GetVisualDescendants().OfType<TabControl>().First();
                 for (int i = 1; i < tabs.ItemCount; i++)
                 {
                     var index = i;
                     yield return ($"tab{index}", () => tabs.SelectedIndex = index);
                 }
+                // Library → Sharing with the download word check on, which shows the trusted list.
+                yield return ("sharing-gate", () =>
+                {
+                    tabs.SelectedIndex = 3;
+                    ((SettingsViewModel)settingsPage.DataContext!).DownloadGateEnabled = true;
+                    Dispatcher.UIThread.Post(() => settingsPage.GetVisualDescendants().OfType<TextBlock>()
+                        .First(t => t.Text == "Trusted people").BringIntoView());
+                });
                 break;
         }
     }

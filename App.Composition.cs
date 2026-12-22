@@ -354,6 +354,7 @@ public partial class App
         services.AddSingleton<RoomChatService>();
         services.AddSingleton<PeerVerificationChallengeService>();
         services.AddSingleton<SLSKDONET.Services.Sharing.DownloadGateService>();
+        services.AddSingleton<SLSKDONET.Services.Sharing.UploadHistoryService>();
         services.AddSingleton<WindowsToastService>();
         // Tray icon + Windows taskbar button (thumbnail toolbar, download progress). Started from
         // the startup barrier once the main window is open; all three constructors are no-throw.

@@ -740,6 +740,51 @@ public partial class DatabaseService
             .ConfigureAwait(false);
     }
 
+    // ── Sharing: what people got from this library ──────────────────────────────
+
+    public async Task RecordUploadAsync(Data.Entities.UploadHistoryEntity entity)
+    {
+        await _writeSemaphore.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            using var context = new AppDbContext();
+            context.UploadHistory.Add(entity);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeSemaphore.Release();
+        }
+    }
+
+    /// <summary>What one person asked for from this library, newest first.</summary>
+    public async Task<List<Data.Entities.UploadHistoryEntity>> GetUploadHistoryForUserAsync(string username, int limit = 200)
+    {
+        using var context = new AppDbContext();
+        return await context.UploadHistory
+            .Where(x => x.PeerUsername == username)
+            .OrderByDescending(x => x.FinishedAtUtc)
+            .Take(limit)
+            .ToListAsync()
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Everyone who asked for files from this library, with counts.</summary>
+    public async Task<List<UserUploadSummary>> GetUploadedUsersSummaryAsync()
+    {
+        using var context = new AppDbContext();
+        return await context.UploadHistory
+            .GroupBy(x => x.PeerUsername)
+            .Select(g => new UserUploadSummary(
+                g.Key,
+                g.Count(),
+                g.Count(x => x.Outcome == Data.Entities.UploadHistoryEntity.Completed),
+                g.Where(x => x.Outcome == Data.Entities.UploadHistoryEntity.Completed).Sum(x => x.SizeBytes),
+                g.Max(x => x.FinishedAtUtc)))
+            .ToListAsync()
+            .ConfigureAwait(false);
+    }
+
     // ── Social: 1:1 private messages ─────────────────────────────────────────────
 
     /// <summary>

@@ -3288,6 +3288,25 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 55. Sharing: what people got from this library (Users page, "Downloading from you").
+            if (!TableExists("UploadHistory"))
+            {
+                _logger.LogInformation("Patching Schema: Creating UploadHistory table...");
+                command.CommandText = @"
+                    CREATE TABLE ""UploadHistory"" (
+                        ""Id""              TEXT NOT NULL CONSTRAINT ""PK_UploadHistory"" PRIMARY KEY,
+                        ""PeerUsername""    TEXT NOT NULL,
+                        ""Filename""        TEXT NOT NULL,
+                        ""SizeBytes""       INTEGER NOT NULL DEFAULT 0,
+                        ""RequestedAtUtc""  TEXT NOT NULL,
+                        ""FinishedAtUtc""   TEXT NOT NULL,
+                        ""Outcome""         TEXT NOT NULL
+                    );
+                    CREATE INDEX ""IX_UploadHistory_PeerUsername"" ON ""UploadHistory"" (""PeerUsername"", ""FinishedAtUtc"");
+                ";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

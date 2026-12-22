@@ -15,6 +15,12 @@ public record RoomMessageReceivedEvent(Guid Id, string RoomName, string Username
 
 public record RoomMembershipChangedEvent(string RoomName, string Username, bool Joined);
 
+/// <summary>Someone's upload finished (sent, failed, stopped or dropped); UploadHistoryService saves it.</summary>
+public record UploadFinishedEvent(SLSKDONET.Data.Entities.UploadHistoryEntity Record);
+
+/// <summary>The upload queue or the upload history changed; the Users page reloads its "Downloading from you" list.</summary>
+public record UploadsChangedEvent;
+
 /// <summary>Published when the user clicks a chat/room notification — asks the Users page to open that thread.</summary>
 public record OpenConversationRequestedEvent(string? Username, string? RoomName);
 
