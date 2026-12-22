@@ -100,8 +100,6 @@ public class AppConfig
     public bool EnableFastLaneEarlyExit { get; set; } = true; // Idle peer winner cancels the lane immediately; avoids waiting for the rest of the stream
     public bool EnableQuickStrikeEarlyExit { get; set; } = true; // Score>95 exits the tier immediately without waiting for full buffer
     public bool EnableAccumulatorPerfectMatchShortCircuit { get; set; } = true; // Breaks collection loop when a perfect candidate arrives; most impactful speed-up
-    public bool EnableHedgedSearch { get; set; } = false; // Disabled — causes delays and complexity
-    public int HedgedSearchDelaySeconds { get; set; } = 8; // Delay MP3 hedge so FLAC lanes get first chance to settle
     public bool EnableMp3Fallback { get; set; } = true; // Allow MP3 download when lossless is unavailable; set false for strict lossless-only
     public bool EnableHedgedDownloadFailover { get; set; } = false; // Disabled — use single best match only
     public bool IsSoulseekSupporter { get; set; } = false;

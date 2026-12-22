@@ -26,7 +26,9 @@ public sealed record FeedbackReport(string ZipPath, long SizeBytes, bool Include
 /// Bundles what a tester's bug report needs into one zip they can send over WhatsApp or mail:
 /// a screenshot, the last <see cref="LogWindow"/> of the run logs (current and previous run, so a
 /// crash right before restarting is covered), basic system / connection info and their note.
-/// Secrets and the Windows user folder name are scrubbed from the logs. Nothing is uploaded.
+/// Secrets and the Windows user folder name are scrubbed from the logs, and so are the names and shared
+/// file paths of Soulseek peers (plan S13): the structured run log says which logged values are peer names
+/// and remote files. Nothing is uploaded.
 /// </summary>
 public sealed class FeedbackReportService
 {
@@ -132,6 +134,8 @@ public sealed class FeedbackReportService
             .OrderBy(Path.GetFileName, StringComparer.Ordinal)
             .TakeLast(RunLogsToScan);
 
+        var hidePeers = PeerDetailsRedactor(candidates.Select(txt => Path.ChangeExtension(txt, ".json")), ct);
+
         var sb = new StringBuilder();
         foreach (var file in candidates)
         {
@@ -150,7 +154,7 @@ public sealed class FeedbackReportService
 
             files.Add(Path.GetFileName(file));
             sb.Append("===== ").Append(Path.GetFileName(file)).AppendLine(" =====");
-            foreach (var line in lines) sb.AppendLine(Redact(line));
+            foreach (var line in lines) sb.AppendLine(hidePeers(Redact(line)));
             sb.AppendLine();
         }
 
@@ -196,6 +200,87 @@ public sealed class FeedbackReportService
     }
 
     /// <summary>Removes passwords, tokens, OAuth codes and the Windows user folder name from a log line.</summary>
+    /// <summary>Log properties that hold a Soulseek peer's name.</summary>
+    private static readonly HashSet<string> PeerNameProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "User", "Username", "UserName", "Peer", "PeerUsername", "PeerName", "Uploader",
+    };
+
+    /// <summary>Log properties that hold a file path; only shared (remote) audio paths are hidden.</summary>
+    private static readonly HashSet<string> RemoteFileProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Filename", "File", "FileName", "RemotePath", "SoulseekFilename",
+    };
+
+    private static readonly Regex RemoteAudioPath = new(
+        @"\\[^\\]+\.(flac|wav|aiff?|alac|ape|wv|mp3|m4a|aac|ogg|opus|wma)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private const int MostPeerDetails = 5000;
+
+    /// <summary>
+    /// Reads the structured (compact JSON) run logs for the peer names and shared file paths they logged, and
+    /// returns a function that replaces them with &lt;peer&gt; and &lt;peer file&gt; in a text log line.
+    /// </summary>
+    internal Func<string, string> PeerDetailsRedactor(IEnumerable<string> jsonLogs, CancellationToken ct)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in jsonLogs)
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                while (reader.ReadLine() is { } line && names.Count + files.Count < MostPeerDetails)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    CollectPeerDetails(line, names, files);
+                }
+            }
+            catch (IOException ex)
+            {
+                _logger.LogWarning(ex, "Feedback report: couldn't read {File} for peer names; they may remain in the log", Path.GetFileName(path));
+            }
+        }
+
+        var all = names.Where(n => n.Length >= 3).Select(n => (Text: n, Mask: "<peer>"))
+            .Concat(files.Select(f => (Text: f, Mask: "<peer file>")))
+            .OrderByDescending(x => x.Text.Length)
+            .ToList();
+        if (all.Count == 0) return line => line;
+
+        var masks = all.GroupBy(x => x.Text, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Mask, StringComparer.Ordinal);
+        var pattern = new Regex(
+            @"(?<![\w])(" + string.Join("|", masks.Keys.Select(Regex.Escape)) + @")(?![\w])",
+            RegexOptions.CultureInvariant);
+        return line => pattern.Replace(line, m => masks[m.Value]);
+    }
+
+    internal static void CollectPeerDetails(string jsonLine, HashSet<string> names, HashSet<string> files)
+    {
+        if (jsonLine.Length == 0 || jsonLine[0] != '{') return;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(jsonLine);
+            foreach (var property in doc.RootElement.EnumerateObject())
+            {
+                if (property.Value.ValueKind != System.Text.Json.JsonValueKind.String) continue;
+                var value = property.Value.GetString();
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                if (PeerNameProperties.Contains(property.Name))
+                    names.Add(value);
+                else if (RemoteFileProperties.Contains(property.Name) && RemoteAudioPath.IsMatch(value))
+                    files.Add(value);
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // intentional: a line cut off while Serilog was writing it; the text log still gets the other redactions.
+        }
+    }
+
     internal static string Redact(string line)
     {
         line = QuerySecret.Replace(line, "$1***");

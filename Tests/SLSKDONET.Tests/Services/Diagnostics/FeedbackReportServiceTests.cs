@@ -118,6 +118,37 @@ public sealed class FeedbackReportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateReport_LeavesOutPeerNamesAndTheirFilePaths()
+    {
+        // Plan S13: the zip gets counts and reasons, not peers' names or file paths. The structured run log
+        // next to the text log says which logged values were peer names and shared files.
+        const string remote = @"@@kx3d\Music\DNB\Artist - Title.flac";
+        File.WriteAllLines(Path.Combine(_logs, "run_20261025_142000_000.txt"), new[]
+        {
+            Line(Now.AddMinutes(-3), $"Requesting chosen file directly from dnb_hoarder99 for Title"),
+            Line(Now.AddMinutes(-2), $"Left the queue of dnb_hoarder99 for {remote}: 12 peers answered, but only with other formats (31 files)."),
+            Line(Now.AddMinutes(-1), @"Moved C:\Music\Library\Artist - Title.flac into the library"),
+        });
+        File.WriteAllLines(Path.Combine(_logs, "run_20261025_142000_000.json"), new[]
+        {
+            "{\"@t\":\"2026-10-25T14:27:00Z\",\"@mt\":\"Requesting chosen file directly from {User} for {Title}\",\"User\":\"dnb_hoarder99\",\"Title\":\"Title\"}",
+            "{\"@t\":\"2026-10-25T14:28:00Z\",\"@mt\":\"Left the queue of {Peer} for {Filename}\",\"Peer\":\"dnb_hoarder99\",\"Filename\":\"" + remote.Replace(@"\", @"\\") + "\"}",
+            "{\"@t\":\"2026-10-25T14:29:00Z\",\"@mt\":\"Moved {Path} into the library\",\"Path\":\"C:\\\\Music\\\\Library\\\\Artist - Title.flac\"}",
+            "{\"@t\":\"2026-10-25T14:29:30Z\",\"@mt\":\"cut off while writi",
+        });
+
+        var report = await CreateService().CreateReportAsync(new FeedbackReportRequest(null, null));
+
+        using var zip = ZipFile.OpenRead(report.ZipPath);
+        var log = Read(zip, "log-last-15-min.txt");
+        Assert.DoesNotContain("dnb_hoarder99", log);
+        Assert.DoesNotContain("kx3d", log);
+        Assert.Contains("Requesting chosen file directly from <peer> for Title", log);
+        Assert.Contains("Left the queue of <peer> for <peer file>: 12 peers answered", log);
+        Assert.Contains(@"C:\Music\Library\Artist - Title.flac", log); // the user's own library stays readable
+    }
+
+    [Fact]
     public async Task CreateReport_WithoutScreenshotOrNote_LeavesThemOut()
     {
         var report = await CreateService().CreateReportAsync(new FeedbackReportRequest("  ", null));

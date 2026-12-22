@@ -268,6 +268,20 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
     public bool CanCancel { get => _canCancel; private set => this.RaiseAndSetIfChanged(ref _canCancel, value); }
     public bool CanForceDownload { get => _canForceDownload; private set => this.RaiseAndSetIfChanged(ref _canForceDownload, value); }
 
+    /// <summary>
+    /// "Force download" skips quality rules but not the format, so it can't help when only other formats were
+    /// found; "Get the MP3" takes its place there, keeping the action bar at three.
+    /// </summary>
+    private void RefreshFailedActions()
+    {
+        CanGetMp3 = Track.CanGetMp3;
+        CanForceDownload = Track.State is PlaylistTrackState.Failed or PlaylistTrackState.Cancelled && !CanGetMp3;
+    }
+
+    private bool _canGetMp3;
+    /// <summary>Only other formats were found on a lossless-only profile: offer the MP3 of this track (plan S13).</summary>
+    public bool CanGetMp3 { get => _canGetMp3; private set => this.RaiseAndSetIfChanged(ref _canGetMp3, value); }
+
     private void OnTrackPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
@@ -300,6 +314,9 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
                 RefreshStatusLabel();
                 break;
             case nameof(UnifiedTrackViewModel.FailureEnum):
+                RefreshFailedActions();
+                RefreshStatusLabel();
+                break;
             case nameof(UnifiedTrackViewModel.FailureReason):
             case nameof(UnifiedTrackViewModel.RemoteQueuePosition):
             case nameof(UnifiedTrackViewModel.HasRejectionDetails):
@@ -353,7 +370,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         CanResume = state == PlaylistTrackState.Paused;
         CanStartNow = state is PlaylistTrackState.Pending or PlaylistTrackState.Stalled or PlaylistTrackState.Paused;
         CanRetry = status is DownloadRowStatus.Failed or DownloadRowStatus.Cancelled;
-        CanForceDownload = state is PlaylistTrackState.Failed or PlaylistTrackState.Cancelled;
+        RefreshFailedActions();
         CanReveal = status == DownloadRowStatus.Completed;
         CanCancel = status is not (DownloadRowStatus.Completed or DownloadRowStatus.Failed or DownloadRowStatus.Cancelled);
 

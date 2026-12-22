@@ -70,7 +70,6 @@ public class ChosenSourceDownloadTests
             Config.EnableHedgedDownloadFailover = false;
             Config.PreferredFormats = new List<string> { "wav", "flac", "mp3" };
             Config.PreferredMinBitrate = 128;
-            Config.EnableHedgedSearch = false;
             Config.EnableSpeculativeEarlyAccept = false;
             Config.MinSearchDurationSeconds = 0;
             Config.RelaxationTimeoutSeconds = 1;

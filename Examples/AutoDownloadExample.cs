@@ -129,7 +129,7 @@ public class AutoDownloadExample
         Console.WriteLine($"🔨 Building filtered query for: {track.Title}");
 
         var baseQuery = $"{track.Artist} {track.Title}";
-        var filteredQuery = _searchHelper.BuildFilteredQuery(track, baseQuery, enforceFormatFilters: true);
+        var filteredQuery = _searchHelper.BuildFilteredQuery(baseQuery);
 
         Console.WriteLine($"  Base: {baseQuery}");
         Console.WriteLine($"  Filtered: {filteredQuery}");

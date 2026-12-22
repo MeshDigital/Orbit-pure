@@ -200,63 +200,6 @@ public class DownloadDiscoveryService
                     track.SourceProvenance = "ShieldSanitized";
                 }
 
-                // Hyper-Drive: Hedged Search
-                // Run first FLAC lane and a delayed MP3 hedge in parallel.
-                // Winner is whichever produces an acceptable match first.
-                if (i == 0 && _config.EnableHedgedSearch && allowMp3Fallback && track.Status != TrackStatus.OnHold)
-                {
-                    var flacLog = new SearchAttemptLog();
-                    var hedgeLog = new SearchAttemptLog();
-
-                    // Pre-harden the hedge query through the Shield before any network use.
-                    var hedgeRawQuery = queryTiers[^1];
-                    var hardenedHedgeQuery = _hardeningService.NormalizeSearchQuery(hedgeRawQuery);
-
-                    using var hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(timedCt);
-                    var flacTask = PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, flacLog, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
-                    var hedgeTask = Task.Run(async () =>
-                    {
-                        try
-                        {
-                            await Task.Delay(TimeSpan.FromSeconds(Math.Max(3, _config.HedgedSearchDelaySeconds)), hedgeCts.Token);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Hedge activated: launching MP3 lane in parallel.", false, operationCorrelationId));
-                            if (hardenedHedgeQuery == null)
-                            {
-                                // Banned phrase in hedge query — skip rather than abort the whole search
-                                _logger.LogWarning("[MP3-Hedge] Shield blocked hedge query for {Title} — skipping hedge.", track.Title);
-                                return new DiscoveryResult(null, hedgeLog);
-                            }
-                            _logger.LogInformation("[TIER MP3-Hedge] MP3 search: '{Query}' for {Title}", hardenedHedgeQuery, track.Title);
-                            return await PerformSearchTierAsync(track, hardenedHedgeQuery, "MP3-Hedge", hedgeCts.Token, blacklistedUsers, hedgeLog, operationCorrelationId, globalSeenCandidates, forceMp3: true, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            return new DiscoveryResult(null, hedgeLog);
-                        }
-                    });
-
-                    var flacResult = await flacTask;
-                    // A lossless match always beats the MP3 one, so don't spend a rationed search on it.
-                    if (flacResult.BestMatch != null && IsLosslessFormat(flacResult.BestMatch.Format))
-                        hedgeCts.Cancel();
-                    var hedgeResult = await hedgeTask;
-
-                    MergeAttemptLog(log, flacLog);
-                    MergeAttemptLog(log, hedgeLog);
-                    if (flacLog.Replies.Searches > 0)
-                        _blockedNames.Record(track.Artist, track.Title, flacLog.Replies.PeersAnswered + hedgeLog.Replies.PeersAnswered > 0, DateTime.UtcNow);
-
-                    var hedgedWinner = SelectPreferredResult(flacResult, hedgeResult);
-                    if (hedgedWinner.BestMatch != null)
-                    {
-                        _auditLogger.Log(trackHash, $"[Search] SUCCESS (Hedged): Found best match. Peer: {hedgedWinner.BestMatch.Username} | Score: {hedgedWinner.BestMatch.CurrentRank:F1}/100 | Format: {hedgedWinner.BestMatch.Format} | Bitrate: {hedgedWinner.BestMatch.Bitrate}kbps | File: {hedgedWinner.BestMatch.Filename}");
-                        return hedgedWinner;
-                    }
-
-                    if (timedCt.IsCancellationRequested) break;
-                    continue;
-                }
-
                 _logger.LogInformation("Discovery Tier {Tier} (Lossless) for: {Query}", tierNames[i], hardenedQuery);
                 var repliesBefore = log.Replies;
                 var result = await PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
@@ -550,7 +493,11 @@ public class DownloadDiscoveryService
             // 1. Configure preferences (Respect per-track overrides)
             // Phase 21: FLAC-First Policy. If OnHold OR forceMp3, we ONLY want MP3.
             List<string> formatsList;
-            if ((track.Status == TrackStatus.OnHold || forceMp3) && allowMp3Fallback)
+            // The MP3 lane: the fallback (forceMp3), or a track put on hold for MP3. Its files must
+            // also pass the safety gate as lossy; it used to check forceMp3 only, so the on-hold lane
+            // rejected every MP3 it found.
+            var mp3Lane = (track.Status == TrackStatus.OnHold || forceMp3) && allowMp3Fallback;
+            if (mp3Lane)
             {
                 formatsList = new List<string> { "mp3" };
                 _logger.LogInformation("🛠️ MP3 Mode: Searching strictly for MP3 fallback for {Title} (Reason: {Reason})", 
@@ -623,7 +570,7 @@ public class DownloadDiscoveryService
             // null = no upper limit. Explicit 0 was previously used but printed as "320-0" in logs,
             // making it look like a misconfigured range. Using null is semantically correct and
             // produces "320-∞" in the search-started log instead.
-            int maxBitrate = forceMp3 ? 320 : 0; // 320 caps MP3 hedge/fallback; 0 = unlimited for FLAC lanes
+            int maxBitrate = forceMp3 ? 320 : 0; // 320 caps the MP3 fallback; 0 = unlimited for FLAC lanes
 
             // 2. Perform Search via Orchestrator
             // Use streaming, but since we need the 'best' match from the entire set,
@@ -645,7 +592,7 @@ public class DownloadDiscoveryService
             // Old clamp (3–8 s) was too aggressive — accept a silver score after just 3 s is too soon.
             // Aligned to the brain buffer floor: half of SearchTimeout is a reasonable speculative window.
             var minSearchDurationSeconds = Math.Clamp(_config.MinSearchDurationSeconds / 2, 6, 15);
-            var matchOptions = forceMp3
+            var matchOptions = mp3Lane
                 ? SearchResultMatcher.MatchOptions.LossyFallback(Math.Max(0, _config.SearchLengthToleranceSeconds))
                 : SearchResultMatcher.MatchOptions.StrictLossless(Math.Max(0, _config.SearchLengthToleranceSeconds));
             var targetMetadata = new InputParsers.TargetMetadata(
@@ -893,7 +840,7 @@ public class DownloadDiscoveryService
                     continue;
                 }
 
-                // De-duplicate candidates across all lanes (lossless, hedge, and fallback)
+                // De-duplicate candidates across all lanes (lossless and fallback)
                 // within one discovery operation so ranking is based on unique network options.
                 var globalCandidateKey = BuildGlobalCandidateKey(searchTrack);
                 if (!globalSeenCandidates.TryAdd(globalCandidateKey, 0))
@@ -905,7 +852,7 @@ public class DownloadDiscoveryService
                 // Phase 14: Forensic Gatekeeping (The Bouncer)
                 // Audit Trail: Log why we rejected this candidate
                 var targetDurationSeconds = track.CanonicalDuration.HasValue ? track.CanonicalDuration.Value / 1000 : (int?)null;
-                var safety = _safetyFilter.EvaluateCandidate(searchTrack, query, targetDurationSeconds, allowLossy: forceMp3, policy: _config.SearchPolicy);
+                var safety = _safetyFilter.EvaluateCandidate(searchTrack, query, targetDurationSeconds, allowLossy: mp3Lane, policy: _config.SearchPolicy);
                 
                 // Track entity usually has Length in seconds. PlaylistTrack has CanonicalDuration (ms) or Duration (ms). 
                 // Let's check what PlaylistTrack has. It has 'Duration' (Timespan?) or 'CanonicalDuration'.
@@ -1129,7 +1076,11 @@ public class DownloadDiscoveryService
 
     private bool IsMp3FallbackAllowed(PlaylistTrack track)
     {
-        // EnableMp3Fallback is the primary gate: when true, MP3 fallback/hedge are always allowed
+        // The user asked for an MP3 of this one track (plan S13).
+        if (track.Mp3AskedFor)
+            return true;
+
+        // EnableMp3Fallback is the primary gate: when true, MP3 fallback is always allowed
         // regardless of which lossless formats are listed in PreferredFormats.
         // This prevents a config like ["flac","wav"] from silently disabling MP3 recovery entirely.
         if (_config.EnableMp3Fallback)
@@ -1140,38 +1091,10 @@ public class DownloadDiscoveryService
         return formats.Any(f => string.Equals(f?.Trim(), "mp3", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static DiscoveryResult SelectPreferredResult(DiscoveryResult first, DiscoveryResult second)
-    {
-        if (first.BestMatch == null) return second;
-        if (second.BestMatch == null) return first;
-
-        var a = first.BestMatch;
-        var b = second.BestMatch;
-
-        var aLossless = IsLosslessFormat(a.Format);
-        var bLossless = IsLosslessFormat(b.Format);
-
-        if (aLossless != bLossless)
-            return aLossless ? first : second;
-
-        if (a.CurrentRank != b.CurrentRank)
-            return a.CurrentRank > b.CurrentRank ? first : second;
-
-        if (a.Bitrate != b.Bitrate)
-            return a.Bitrate >= b.Bitrate ? first : second;
-
-        return first;
-    }
-
     // One network option is one file at one peer. Keying on the song (Track.UniqueHash, artist +
     // title) kept only the first copy of the song, so a failed source never had a spare (plan S6).
     private static string BuildGlobalCandidateKey(Track track)
         => $"{track.Username}|{track.Filename}";
-
-    private static bool IsLosslessFormat(string? format)
-    {
-        return SLSKDONET.Services.Audio.AudioFormats.IsLossless(format);
-    }
 
     private static string? BuildDiscoveryReason(Track track, string? scoreBreakdown, bool useFastLane, int queueLength)
     {
@@ -1277,26 +1200,6 @@ public class DownloadDiscoveryService
         catch (OperationCanceledException)
         {
             return false;
-        }
-    }
-
-    private static void MergeAttemptLog(SearchAttemptLog target, SearchAttemptLog source)
-    {
-        target.ResultsCount += source.ResultsCount;
-        target.Replies += source.Replies;
-        target.RejectedByQuality += source.RejectedByQuality;
-        target.RejectedByFormat += source.RejectedByFormat;
-        target.RejectedByBlacklist += source.RejectedByBlacklist;
-        target.RejectedByForensics += source.RejectedByForensics;
-        target.TimedOut = target.TimedOut || source.TimedOut;
-
-        if (source.Top3RejectedResults.Any())
-        {
-            target.Top3RejectedResults.AddRange(source.Top3RejectedResults);
-            target.Top3RejectedResults = target.Top3RejectedResults
-                .OrderByDescending(x => x.SearchScore)
-                .Take(3)
-                .ToList();
         }
     }
 
