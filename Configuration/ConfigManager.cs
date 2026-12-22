@@ -199,6 +199,7 @@ public class ConfigManager
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList(),
                 DownloadGateEnabled = bool.TryParse(config["Library:DownloadGate"], out var dgate) && dgate,
+                DownloadGateMessage = Services.Sharing.DownloadGate.NormaliseMessage(config["Library:DownloadGateMessage"]),
                 TrustedUsers = (config["Library:TrustedUsers"] ?? string.Empty)
                     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -473,6 +474,7 @@ public class ConfigManager
         iniContent.AppendLine($"UploadSpeedLimitKiBps = {config.UploadSpeedLimitKiBps}");
         iniContent.AppendLine($"BlockedUsers = {string.Join(",", config.BlacklistedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
         iniContent.AppendLine($"DownloadGate = {config.DownloadGateEnabled}");
+        iniContent.AppendLine($"DownloadGateMessage = {Services.Sharing.DownloadGate.NormaliseMessage(config.DownloadGateMessage)}");
         iniContent.AppendLine($"TrustedUsers = {string.Join(",", config.TrustedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
 
         iniContent.AppendLine();

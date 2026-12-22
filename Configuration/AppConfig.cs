@@ -117,6 +117,11 @@ public class AppConfig
     /// lets them through for 7 days. Off by default. Saved as [Library] DownloadGate.
     /// </summary>
     public bool DownloadGateEnabled { get; set; } = false;
+    /// <summary>
+    /// The user's own chat message with the word; empty for the standard one. {word} becomes the word,
+    /// {days} the days an unlock lasts. Saved as [Library] DownloadGateMessage.
+    /// </summary>
+    public string DownloadGateMessage { get; set; } = string.Empty;
     /// <summary>People who skip the download word check. Saved as [Library] TrustedUsers.</summary>
     public List<string> TrustedUsers { get; set; } = new();
     public int MaxConcurrentDownloads { get; set; } = 3; // Lowered from 5 to reduce peer-socket churn (WSAENOBUFS)

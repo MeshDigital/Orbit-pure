@@ -77,6 +77,9 @@ Off by default; Settings → Library → Sharing → "Ask for a word before down
 - No reply within an hour: their held files are dropped. Asking again while the word is still good
   (24 h) is turned down with "Reply to my chat message to unlock downloads". After 24 h they get a
   new word, so one person gets at most one word a day.
+- The message is the user's own if they set one (Settings, "Message with the word"): `{word}` becomes the
+  word, `{days}` the unlock days; without `{word}` the word is added at the end; empty means the standard
+  text, which other clients' auto-solvers recognise.
 - Trusted people skip it. Files queued before a word went out (the gate was just turned on) are not
   held. Turning the gate off starts held files at once.
 - It stops scrapers that never read chat. Clients that answer gate bots, ORBIT's own auto-solver

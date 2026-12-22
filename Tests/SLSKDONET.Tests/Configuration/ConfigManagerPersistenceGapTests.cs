@@ -37,6 +37,7 @@ public class ConfigManagerPersistenceGapTests
                 BlacklistedUsers = new List<string> { "spam bot", "Mallory" },
                 DownloadGateEnabled = true,
                 TrustedUsers = new List<string> { "Friend One", "dj pal" },
+                DownloadGateMessage = "Hoi = stuur {word} terug;\n voor {days} dagen",
             });
             var loaded = manager.Load();
 
@@ -48,6 +49,7 @@ public class ConfigManagerPersistenceGapTests
             Assert.True(loaded.DownloadGateEnabled);
             Assert.Equal(new[] { "Friend One", "dj pal" }, loaded.TrustedUsers);
             Assert.True(loaded.IsUserTrusted("DJ PAL"));
+            Assert.Equal("Hoi = stuur {word} terug; voor {days} dagen", loaded.DownloadGateMessage);
 
             var fresh = new ConfigManager(Path.Combine(Path.GetTempPath(), $"orbit-config-none-{Guid.NewGuid():N}.ini")).Load();
             Assert.Equal(10, fresh.UploadSlots);
@@ -56,6 +58,7 @@ public class ConfigManagerPersistenceGapTests
             Assert.Empty(fresh.BlacklistedUsers);
             Assert.False(fresh.DownloadGateEnabled);
             Assert.Empty(fresh.TrustedUsers);
+            Assert.Equal("", fresh.DownloadGateMessage);
         }
         finally
         {
