@@ -1,8 +1,8 @@
 # Search and acquire engine: overhaul plan (2026-12-21)
 
-**Status:** Phase 1 (S0–S3, Release A) is merged (#932). Phase 2 (S4–S8, Release B) is built on
-`feat/search-planner`; each step below ends with what was built and what the replay bench measured. Neither has been
-tried in the app on the live network. Code references are to `origin/master` at `7b2696b4`.
+**Status:** Phase 1 (S0–S3, Release A) is merged (#932), and so is Phase 2 (S4–S8, Release B, #933). Phase 3
+(S9–S12, Release C) is built on `feat/queue-waiting`. Each built step ends with what was built and, where the replay
+bench applies, what it measured. None of it has been tried in the app on the live network. Code references are to `origin/master` at `7b2696b4`.
 
 **Goal:** get the right lossless file for more tracks, with fewer searches, and always say honestly why a
 track is still missing.
@@ -270,7 +270,7 @@ capped.
 
 ## Phase 3: wait for a peer without blocking the queue
 
-### S9. Give the active place back
+### S9. Give the active place back (built)
 
 **Why:** the user allows 8 active tracks. One slow peer can hold a place for an hour while doing nothing.
 
@@ -287,7 +287,15 @@ capped.
 **Tests:** 8 waiting tracks still let 8 others run; places never leak after success, failure, cancel, pause or lost
 connection; no more than 2 extra downloads run.
 
-### S10. Rules for waiting
+**Built:** `ActivePlace` gives each track's place back exactly once, whatever path it takes. After 20 seconds queued
+at a peer the place goes to the next track; when the peer starts, the track takes one back, or an extra one if all are
+busy. **Changed:** extra places are not capped at 2. The transfer has already started when we learn of it, and
+refusing it would lose our place in the queue; instead, extras are paid back before any new track may start. The
+same-peer limit went from 1 to 3 requests, because a second track from a peer we were queued at waited holding a place.
+Tests run the real download loop with one place: a queued track lets the next one start, and the place count returns to
+zero afterwards; 8,000 give/take cycles from four threads leak nothing.
+
+### S10. Rules for waiting (partly built)
 
 | Situation | What ORBIT does |
 |---|---|
@@ -305,14 +313,25 @@ connection; no more than 2 extra downloads run.
 The numbers are starting points from a small test. Keep them together in one place, and review them after two weeks
 of real use.
 
-### S11. Survive a restart
+**Built:** the 30-minute search (leaves only for a copy that can start at once), the 6-hour longest wait
+(`LongestPeerWaitMinutes`, replacing the 30-minute `MaxQueueWaitTimeMinutes`), up to 3 requests per peer, and leaving
+a queue or a stall now tries the saved sources first. Refusals and offline peers were handled in Release A.
+**Not built:** joining two queues at once, and the 10,000 rule: the "max queue" setting (120 by default) already turns
+away busy peers with long queues.
+
+### S11. Survive a restart (built differently)
 
 **Change**
 - Save waiting tracks: track, peer, file, when joined, last known place.
 - Ask again at the next start, spread over a few minutes. The old place may be lost.
 - Schema change through `SchemaMigratorService` raw SQL, with `FreshDatabaseSchemaParityTests` green.
 
-### S12. Show it
+**Built without a schema change:** the crash journal already saved the peer and file of every download, waiting or
+not, and threw them away at the next start. It now also keeps the bitrate, format, sample rate and length, and a
+restart asks the same peer for the same file again, spread over three minutes and still checked against the quality
+settings. Entries over a day old, or written by an older version, search as before.
+
+### S12. Show it (built)
 
 **Change**
 - Before requesting: `Free slot · 3,126 queued · 6 slots`.
@@ -320,6 +339,11 @@ of real use.
 - A Waiting count and filter in the Downloads page, with "Try another source" and "Stop waiting".
 - Peers report how many upload slots they have and whether one is free, never how many are free. Don't imply otherwise.
 - Follow `DOCS/UI_DESIGN_SYSTEM.md`: mono font for numbers, designed empty state, no coloured pills.
+
+**Built:** queued rows read `Waiting · place 415 · 6 min`. Their one action was a disabled "Start now"; it is now
+"Try another source". The Downloads overview already counted "N in a peer's queue", and the Queued filter already
+includes them, so no new filter was added. A download's details already showed the peer's free slot and queue (#848);
+the number of upload slots isn't in search replies, so it isn't shown.
 
 ---
 
