@@ -500,49 +500,74 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         // Safety: Ensure filtering runs on UI thread to update ObservableCollection
         Dispatcher.UIThread.Post(async () =>
         {
-            var filtered = string.IsNullOrWhiteSpace(SearchText)
-                ? AllProjects.ToList()
-                : AllProjects.Where(p =>
-                    (p.SourceTitle?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (p.SourceType?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
-
-            FilteredProjects.Clear();
-
-            // Detach each discarded card from its (long-lived) PlaylistJob before clearing, or the
-            // subscription leaks — this rebuild runs on every throttled search keystroke.
-            foreach (var oldCard in FilteredProjectCards) oldCard.Dispose();
-            FilteredProjectCards.Clear();
-
-            foreach (var p in filtered)
+            // A newer refresh replaces this one: its leftover chunks must not add a second copy
+            // of the cards.
+            var generation = ++_cardsGeneration;
+            _populatingCards = true;
+            try
             {
-                FilteredProjects.Add(p);
+                await PopulateFilteredProjectCardsAsync(generation);
             }
-
-            // Workstation 2026: populate card VM list in background-priority chunks
-            // to keep the UI fluid with large libraries.
-            const int initialChunk = 40;
-            const int chunkSize = 30;
-
-            foreach (var p in filtered.Take(initialChunk))
+            finally
             {
-                FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
-            }
-            SyncSelectedProjectCard();
-
-            for (int i = initialChunk; i < filtered.Count; i += chunkSize)
-            {
-                var batch = filtered.Skip(i).Take(chunkSize).ToList();
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                if (generation == _cardsGeneration)
                 {
-                    foreach (var p in batch)
-                    {
-                        FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
-                    }
-
-                    SyncSelectedProjectCard();
-                }, DispatcherPriority.Background);
+                    _populatingCards = false;
+                    ScheduleRebuildTree();
+                }
             }
         });
+    }
+
+    private int _cardsGeneration;
+    private bool _populatingCards;
+
+    private async Task PopulateFilteredProjectCardsAsync(int generation)
+    {
+        var filtered = string.IsNullOrWhiteSpace(SearchText)
+            ? AllProjects.ToList()
+            : AllProjects.Where(p =>
+                (p.SourceTitle?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (p.SourceType?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+
+        FilteredProjects.Clear();
+
+        // Detach each discarded card from its (long-lived) PlaylistJob before clearing, or the
+        // subscription leaks — this rebuild runs on every throttled search keystroke.
+        foreach (var oldCard in FilteredProjectCards) oldCard.Dispose();
+        FilteredProjectCards.Clear();
+
+        foreach (var p in filtered)
+        {
+            FilteredProjects.Add(p);
+        }
+
+        // Workstation 2026: populate card VM list in background-priority chunks
+        // to keep the UI fluid with large libraries.
+        const int initialChunk = 40;
+        const int chunkSize = 30;
+
+        foreach (var p in filtered.Take(initialChunk))
+        {
+            FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
+        }
+        SyncSelectedProjectCard();
+
+        for (int i = initialChunk; i < filtered.Count; i += chunkSize)
+        {
+            var batch = filtered.Skip(i).Take(chunkSize).ToList();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (generation != _cardsGeneration) return;
+                foreach (var p in batch)
+                {
+                    FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
+                }
+
+                SyncSelectedProjectCard();
+            }, DispatcherPriority.Background);
+            if (generation != _cardsGeneration) return;
+        }
     }
 
     private void SyncSelectedProjectCard()
@@ -598,6 +623,9 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     private void ScheduleRebuildTree()
     {
+        // RefreshFilteredProjects asks again once the whole list is in. Building the tree from a
+        // half-filled list dropped the rows of the playlists still to come and then built them again.
+        if (_populatingCards) return;
         if (_rebuildTreeScheduled) return;
         _rebuildTreeScheduled = true;
         Dispatcher.UIThread.Post(() =>
@@ -613,43 +641,12 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     private void RebuildTree()
     {
-        var folderNodes = AllFolders.ToDictionary(f => f.Id, f => new PlaylistTreeFolderNodeViewModel(f));
-
-        foreach (var folder in AllFolders)
-        {
-            if (folder.ParentFolderId.HasValue && folderNodes.TryGetValue(folder.ParentFolderId.Value, out var parentNode))
-            {
-                parentNode.ChildNodes.Add(folderNodes[folder.Id]);
-            }
-        }
-
-        foreach (var card in FilteredProjectCards)
-        {
-            var folderId = card.Model.FolderId;
-            if (folderId.HasValue && folderNodes.TryGetValue(folderId.Value, out var folderNode))
-            {
-                folderNode.ChildNodes.Add(new PlaylistTreeCardNodeViewModel(card));
-            }
-        }
-
-        var newRoots = new List<PlaylistTreeNodeViewModel>();
-        newRoots.AddRange(AllFolders
-            .Where(f => f.ParentFolderId == null)
-            .OrderBy(f => f.SortOrder)
-            .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(f => (PlaylistTreeNodeViewModel)folderNodes[f.Id]));
-        newRoots.AddRange(FilteredProjectCards
-            .Where(c => !c.Model.FolderId.HasValue || !folderNodes.ContainsKey(c.Model.FolderId.Value))
-            .Select(c => (PlaylistTreeNodeViewModel)new PlaylistTreeCardNodeViewModel(c)));
-
-        RootTreeNodes.Clear();
-        foreach (var node in newRoots)
-        {
-            RootTreeNodes.Add(node);
-        }
-
+        _treeBuilder ??= new PlaylistTreeBuilder();
+        _treeBuilder.Rebuild(AllFolders, FilteredProjectCards, RootTreeNodes);
         SyncSelectedTreeNodeFromCard(SelectedProjectCard);
     }
+
+    private PlaylistTreeBuilder? _treeBuilder;
 
     private async Task ExecuteCreateFolderAsync(Guid? parentFolderId)
     {

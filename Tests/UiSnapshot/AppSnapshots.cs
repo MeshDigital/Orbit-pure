@@ -35,7 +35,7 @@ using SLSKDONET.Views.Avalonia.Dialogs;
 /// the background services the app starts after its window are left alone.
 /// Prints warnings and binding errors per page. Opt-in: SNAP_ONLY=app (SNAP_PAGES=Library,Home to pick).
 /// </summary>
-static class AppSnapshots
+static partial class AppSnapshots
 {
     private const double Duration = 300;
 
