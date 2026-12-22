@@ -361,6 +361,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             await _downloadManager.HardRetryTrack(GlobalId),
             this.WhenAnyValue(x => x.IsFailed, x => x.IsStalled, (f, s) => f || s));
 
+        // Plan S12: leave this peer's queue; the next saved source, or a new search, takes over.
+        TryAnotherSourceCommand = ReactiveCommand.Create(
+            () => { _downloadManager.TryAnotherSource(GlobalId); },
+            this.WhenAnyValue(x => x.State, s => s == PlaylistTrackState.Queued));
+
         ForceStartCommand = ReactiveCommand.CreateFromTask(async () => 
             await _downloadManager.ForceStartTrack(GlobalId),
             this.WhenAnyValue(x => x.State, s => s == PlaylistTrackState.Pending || s == PlaylistTrackState.Stalled || s == PlaylistTrackState.Paused));
@@ -567,6 +572,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             {
                 var previousState = _state;
                 this.RaiseAndSetIfChanged(ref _state, value);
+                QueuedSince = value == PlaylistTrackState.Queued ? QueuedSince ?? DateTime.UtcNow : null;
 
                 if (value == PlaylistTrackState.Downloading)
                 {
@@ -1322,6 +1328,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     public ICommand RemoveFromQueueCommand { get; }
     public ICommand RetryCommand { get; }
     public ICommand ForceStartCommand { get; }
+    public ICommand TryAnotherSourceCommand { get; }
+
+    /// <summary>When this track entered a peer's queue, for "Waiting · place N · M min".</summary>
+    public DateTime? QueuedSince { get; private set; }
     public ICommand ForceDownloadIgnoreGuardsCommand { get; }
     public ICommand SearchAgainCommand { get; }
     public ICommand BumpToTopCommand { get; }

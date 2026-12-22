@@ -48,6 +48,19 @@ public class DownloadContext
         new(_blacklistedUsers.Keys, StringComparer.OrdinalIgnoreCase);
     public string? CurrentUsername { get; set; } // Track active peer for Health Monitor
     public ActiveTransferRegistry.TransferKey? ActiveTransferKey { get; set; }
+
+    /// <summary>This run's active place; given back while the track waits in a peer's queue (plan S9).</summary>
+    public ActivePlace? Place { get; set; }
+
+    /// <summary>Waiting in a peer's queue without holding an active place.</summary>
+    public bool IsWaitingForPeer => State == PlaylistTrackState.Queued && Place is { IsHeld: false };
+
+    /// <summary>The user asked to leave the peer's queue for another source (plan S12).</summary>
+    public bool SwitchSourceRequested { get => Volatile.Read(ref _switchSourceRequested); set => Volatile.Write(ref _switchSourceRequested, value); }
+    private bool _switchSourceRequested;
+
+    /// <summary>When the peer put this track in its queue, for "Waiting · place N · M min".</summary>
+    public DateTime? QueuedAtPeerSince { get; set; }
     public Track? HedgeMatch { get; set; }
     public Track? OverrideCandidate { get; set; }
 

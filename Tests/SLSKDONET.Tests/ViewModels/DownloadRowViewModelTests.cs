@@ -52,6 +52,9 @@ public class DownloadRowViewModelTests
         Assert.Equal(DownloadRowStatus.Queued, row.Status);
         Assert.Equal("In peer queue", row.StatusLabel);
         Assert.Equal(DownloadRowPriority.Active, row.Priority);
+        // A peer's queue can't be skipped: the one action is to try another source (plan S12).
+        Assert.Equal("Try another source", row.PrimaryActionLabel);
+        Assert.Same(track.TryAnotherSourceCommand, row.PrimaryAction);
     }
 
     [Fact]

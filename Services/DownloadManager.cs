@@ -78,8 +78,12 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _perPeerGates =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Files requested from one peer at a time (plan S10). Was 1: a second track from a peer
+    /// we were queued at waited here, holding an active place, until the first finished.</summary>
+    internal const int MostRequestsPerPeer = 3;
+
     private SemaphoreSlim GetOrCreatePeerGate(string username) =>
-        _perPeerGates.GetOrAdd(username, _ => new SemaphoreSlim(1, 1));
+        _perPeerGates.GetOrAdd(username, _ => new SemaphoreSlim(MostRequestsPerPeer, MostRequestsPerPeer));
 
     // Opt-P3: Thread-safe RNG for retry jitter (avoids Random allocation per call)
     private static readonly Random _jitterRandom = new();
@@ -98,6 +102,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     // Phase 2.5: Concurrency control with SemaphoreSlim throttling
     private CancellationTokenSource _globalCts = new();
     private readonly SemaphoreSlim _downloadSemaphore; // Initialized in optimization
+    private readonly ActivePlacePool _places; // the semaphore's places, given back while waiting at a peer
     private readonly SemaphoreSlim _searchSemaphore;
     private const int DEFAULT_DOWNLOAD_LANES = 3;
     private const int DEFAULT_SEARCH_LANES = 5;
@@ -185,7 +190,33 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     /// <summary>Whether a transfer is currently in flight against this peer — used to gate features that should only react to peers we're actively downloading from (e.g. auto-solving their "reply to unlock" gate-bot challenges).</summary>
     public bool HasActiveTransferWithPeer(string username) => _activeTransfers.HasAnyForUser(username);
 
-    public int ActiveWorkerSlots => _maxActiveDownloads - _downloadSemaphore.CurrentCount;
+    public int ActiveWorkerSlots => _maxActiveDownloads - _downloadSemaphore.CurrentCount + _places.Extra;
+
+    /// <summary>Tracks waiting in a peer's queue without holding an active place (plan S9).</summary>
+    public int WaitingForPeerCount
+    {
+        get { lock (_collectionLock) return _downloads.Count(d => d.IsWaitingForPeer); }
+    }
+
+    /// <summary>A queued track gives its active place back after this long without the peer starting.</summary>
+    internal TimeSpan GivePlaceBackAfter { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Leaves the peer's queue for another source (plan S12): the next saved source from the same search,
+    /// or else a new search without this peer. Acted on within a few seconds by the transfer's heartbeat.
+    /// </summary>
+    public bool TryAnotherSource(string globalId)
+    {
+        DownloadContext? ctx;
+        lock (_collectionLock) ctx = _downloads.FirstOrDefault(d => d.GlobalId == globalId);
+        if (ctx?.State != PlaylistTrackState.Queued) return false;
+        ctx.SwitchSourceRequested = true;
+        _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"Leaving the queue of {ctx.CurrentUsername ?? "the peer"} for another source.", false, ctx.CorrelationId));
+        return true;
+    }
+
+    /// <summary>A track still queued at a peer after this long searches once more (plan S10).</summary>
+    internal TimeSpan SearchAgainWhileWaitingAfter { get; set; } = TimeSpan.FromMinutes(30);
     public int TotalWorkerSlots => _maxActiveDownloads;
     public bool SoulseekConnected => _soulseek.IsLoggedIn;
 
@@ -280,6 +311,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
 
         _maxActiveDownloads = initialLimit;
         _downloadSemaphore = new SemaphoreSlim(initialLimit, 50); // Hard cap at 50 to prevent DOS
+        _places = new ActivePlacePool(_downloadSemaphore);
         _searchSemaphore = new SemaphoreSlim(initialSearchLanes, _config.MaxAdaptiveSearchLanes);
         _currentSearchLanes = initialSearchLanes;
 
@@ -379,7 +411,6 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public int MaxQueueWaitTimeMinutes => _config.MaxQueueWaitTimeMinutes;
 
     public async Task InitAsync()
 
@@ -447,6 +478,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
                         // inflated the Dashboard's "Failed retries" forever; the track itself is
                         // reset below and carries the retry.
                         await _crashJournal.CompleteCheckpointAsync(cp.Id);
+                        AskAgainAfterRestart(cp);
                         // Reset the corresponding PlaylistTrack to Pending so it can be retried.
                         if (!string.IsNullOrEmpty(cp.TargetPath))
                             await _databaseService.ResetTrackToMissingByPathAsync(cp.TargetPath);
@@ -479,6 +511,71 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         }
     }
 
+
+    /// <summary>Sources to ask again after a restart, by track, for tracks not yet loaded (plan S11).</summary>
+    private readonly ConcurrentDictionary<string, (Track Source, DateTime AskAt)> _askAgainAfterRestart = new();
+
+    /// <summary>Checkpoints older than this aren't asked again: the peer has likely moved on.</summary>
+    internal static readonly TimeSpan AskAgainWithin = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Plan S11: a download that was waiting at (or receiving from) a peer when ORBIT closed asks the same peer
+    /// for the same file again, instead of searching from scratch. Our old place may be lost; peers often keep
+    /// it, and a part already received resumes. Spread over three minutes so a restart doesn't send them all at once.
+    /// </summary>
+    internal void AskAgainAfterRestart(RecoveryCheckpoint checkpoint)
+    {
+        DownloadCheckpointState? state;
+        try
+        {
+            state = JsonSerializer.Deserialize<DownloadCheckpointState>(checkpoint.StateJson);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "[CrashRecovery] Unreadable checkpoint {Id}; the track searches again instead.", checkpoint.Id);
+            return;
+        }
+
+        if (state is null || string.IsNullOrEmpty(state.TrackGlobalId) ||
+            string.IsNullOrEmpty(state.SoulseekUsername) || string.IsNullOrEmpty(state.SoulseekFilename) ||
+            state.Bitrate <= 0 || DateTime.UtcNow - checkpoint.CreatedAt > AskAgainWithin)
+            return;
+
+        var source = new Track
+        {
+            Artist = state.Artist,
+            Title = state.Title,
+            Username = state.SoulseekUsername,
+            Filename = state.SoulseekFilename,
+            Size = state.ExpectedSize,
+            Bitrate = state.Bitrate,
+            SampleRate = state.SampleRate,
+            Format = state.Format,
+            Length = state.Length,
+        };
+        var askAt = DateTime.UtcNow + TimeSpan.FromSeconds(Random.Shared.Next(0, 180));
+
+        DownloadContext? ctx;
+        lock (_collectionLock) ctx = _downloads.FirstOrDefault(d => d.GlobalId == state.TrackGlobalId);
+        if (ctx != null) AskAgain(ctx, source, askAt);
+        else _askAgainAfterRestart[state.TrackGlobalId] = (source, askAt);
+    }
+
+    private void AskAgainIfRemembered(DownloadContext ctx)
+    {
+        if (!_askAgainAfterRestart.IsEmpty && _askAgainAfterRestart.TryRemove(ctx.GlobalId, out var again))
+            AskAgain(ctx, again.Source, again.AskAt);
+    }
+
+    private void AskAgain(DownloadContext ctx, Track source, DateTime askAt)
+    {
+        if (ctx.OverrideCandidate != null || ctx.State is PlaylistTrackState.Completed or PlaylistTrackState.Cancelled)
+            return;
+        ctx.OverrideCandidate = source;
+        ctx.OverrideIsHandPicked = false; // still checked against the quality settings
+        ctx.NextRetryTime = askAt;
+        _logger.LogInformation("[CrashRecovery] {Title}: asking {Peer} again for the same file after the restart.", ctx.Model.Title, source.Username);
+    }
 
     // Track updates now published via IEventBus (TrackUpdatedEvent)
 

@@ -342,7 +342,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
     {
         Status = status;
         Priority = MapPriority(status);
-        PrimaryActionLabel = ResolvePrimaryActionLabel(status);
+        PrimaryActionLabel = ResolvePrimaryActionLabel(Track, status);
         PrimaryAction = ResolvePrimaryAction(Track, status);
         IsProgressVisible = status is DownloadRowStatus.Downloading or DownloadRowStatus.Verifying;
         IsSpeedVisible = status == DownloadRowStatus.Downloading;
@@ -415,11 +415,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
                         !string.IsNullOrWhiteSpace(waitingPeer) ? $"Waiting for {waitingPeer}" : "Waiting for the peer to connect",
                         DownloadStatusTone.Info),
                     PlaylistTrackState.Queued => (
-                        !string.IsNullOrWhiteSpace(waitingPeer)
-                            ? (track.RemoteQueuePosition > 0
-                                ? $"Queued at {waitingPeer}, position {track.RemoteQueuePosition}"
-                                : $"Waiting for {waitingPeer}")
-                            : (track.RemoteQueuePosition > 0 ? $"Peer queue #{track.RemoteQueuePosition}" : "In peer queue"),
+                        WaitingLabel(track, waitingPeer, DateTime.UtcNow),
                         track.StatusText, DownloadStatusTone.Neutral),
                     PlaylistTrackState.Pending when !string.IsNullOrWhiteSpace(track.Model.ChosenSource?.Username) => (
                         "Waiting",
@@ -489,8 +485,23 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         return Math.Clamp(progress / 100.0, 0.0, 1.0);
     }
 
-    private static string ResolvePrimaryActionLabel(DownloadRowStatus status)
+    /// <summary>
+    /// "Waiting · place 415 · 6 min" for a track in a peer's queue (plan S12). Peers report a place, not a
+    /// time, so no estimate is shown.
+    /// </summary>
+    public static string WaitingLabel(UnifiedTrackViewModel track, string? peer, DateTime utcNow)
     {
+        if (track.RemoteQueuePosition <= 0)
+            return !string.IsNullOrWhiteSpace(peer) ? $"Waiting for {peer}" : "In peer queue";
+        var label = $"Waiting · place {SLSKDONET.Utils.CountFormat.N(track.RemoteQueuePosition)}";
+        var minutes = track.QueuedSince is { } since ? (int)(utcNow - since).TotalMinutes : 0;
+        return minutes >= 1 ? $"{label} · {SLSKDONET.Utils.CountFormat.N(minutes)} min" : label;
+    }
+
+    private static string ResolvePrimaryActionLabel(UnifiedTrackViewModel track, DownloadRowStatus status)
+    {
+        if (track.State == PlaylistTrackState.Queued)
+            return "Try another source";
         return status switch
         {
             DownloadRowStatus.Completed => "Reveal",
@@ -505,6 +516,9 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
 
     private static ICommand ResolvePrimaryAction(UnifiedTrackViewModel track, DownloadRowStatus status)
     {
+        // A peer's queue can't be skipped, so "Start now" never applied here.
+        if (track.State == PlaylistTrackState.Queued)
+            return track.TryAnotherSourceCommand;
         return status switch
         {
             DownloadRowStatus.Completed => track.RevealFileCommand,

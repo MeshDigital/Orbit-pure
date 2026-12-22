@@ -326,7 +326,6 @@ public partial class DownloadManager
                 _logger.LogDebug("Spinning up search/download for {Title} (Priority: {Prio}, VIP: {Vip})",
                     nextContext.Model.Title, nextContext.Model.Priority, nextContext.IsVip);
 
-                bool tookSemaphoreSlot = false;
                 // STRICT CONCURRENCY: every track lifecycle (search -> match -> download) consumes exactly one worker slot.
                 // No VIP bypass here; slider value is authoritative for "no more, no less" active tracks.
                 if (!_downloadSemaphore.Wait(0))
@@ -334,7 +333,7 @@ public partial class DownloadManager
                     await Task.Delay(200, token);
                     continue;
                 }
-                tookSemaphoreSlot = true;
+                var place = _places.AlreadyTaken();
 
                 OnPropertyChanged(nameof(ActiveWorkerSlots));
 
@@ -362,7 +361,7 @@ public partial class DownloadManager
                 {
                     // False alarm or lane filled up while waiting
                     _logger.LogDebug("Race Condition: Slot acquired but no eligible track found after wait. Releasing.");
-                    if (tookSemaphoreSlot) _downloadSemaphore.Release();
+                    place.GiveBack();
                     await Task.Delay(100, token); // Backoff
                     continue;
                 }
@@ -389,7 +388,7 @@ public partial class DownloadManager
                 Interlocked.Increment(ref _schedulerSlot);
 
                 // Fire-and-forget pattern with guaranteed semaphore release
-                bool finalTookSlot = tookSemaphoreSlot; // Capture for lambda
+                nextContext.Place = place;
                 _ = Task.Run(async () =>
                 {
                     try
@@ -398,14 +397,12 @@ public partial class DownloadManager
                     }
                     finally
                     {
-                        // ALWAYS release the semaphore, but ONLY if we actually took a slot (not VIP)
-                        if (finalTookSlot)
-                        {
-                            _downloadSemaphore.Release();
+                        // Exactly once: a track waiting at a peer may have given it back already.
+                        if (place.GiveBack())
                             _logger.LogDebug("Released semaphore slot. Available slots: {Available}/{Total}",
                                 _downloadSemaphore.CurrentCount, _maxActiveDownloads);
-                        }
                         OnPropertyChanged(nameof(ActiveWorkerSlots));
+                        OnPropertyChanged(nameof(WaitingForPeerCount));
                     }
                 }, token);
             }
@@ -591,6 +588,14 @@ public partial class DownloadManager
                     if (!handPicked && await TryNextSourceAsync(ctx, $"{chosen.Username} didn't send the file"))
                     {
                         return;
+                    }
+
+                    // It may have given its place back while queued at that peer; searching needs one.
+                    if (ctx.Place is { IsHeld: false } placeToRetake)
+                    {
+                        await UpdateStateAsync(ctx, PlaylistTrackState.Searching, "Waiting for a free place to search again");
+                        await placeToRetake.TakeBackWhenFreeAsync(trackCt);
+                        OnPropertyChanged(nameof(ActiveWorkerSlots));
                     }
 
                     var fallbackNotice = !chosenValid
@@ -785,6 +790,12 @@ public partial class DownloadManager
                 if (!string.IsNullOrEmpty(ctx.CurrentUsername))
                 {
                     ctx.BlacklistUser(ctx.CurrentUsername);
+                }
+
+                // Left a queue or stalled: the saved sources from the same search come first (plan S6).
+                if (await TryNextSourceAsync(ctx, tex.Message))
+                {
+                    return;
                 }
 
                 // Stall: blacklist the peer, go back-of-queue (not immediately re-compete).

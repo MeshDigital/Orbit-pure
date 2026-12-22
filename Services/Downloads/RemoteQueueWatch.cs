@@ -79,7 +79,7 @@ public sealed class RemoteQueueWatch(TimeSpan maxWait)
             if (!_joined) return null;
             if (_offline) return "The peer went offline while we were in its queue.";
             if (now - _joinedAt > maxWait)
-                return $"Still queued after {maxWait.TotalMinutes:0} minutes, the longest wait in Settings.";
+                return $"Still queued after {(maxWait.TotalMinutes >= 120 ? $"{maxWait.TotalHours:0.#} hours" : $"{maxWait.TotalMinutes:0} minutes")}, the longest wait.";
             if (now - _lastAnswerAt > LeaveWhenSilentFor)
                 return $"The peer hasn't answered for {LeaveWhenSilentFor.TotalMinutes:0} minutes.";
             return null;

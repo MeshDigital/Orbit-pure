@@ -378,7 +378,10 @@ public partial class DownloadManager
             }
 
             if (addedContexts.Count > 0)
+            {
                 _downloads.AddRange(addedContexts);
+                foreach (var added in addedContexts) AskAgainIfRemembered(added);
+            }
         }
 
         // Issue #4 / #316: Publish outside _collectionLock so event subscribers never run under the lock.
