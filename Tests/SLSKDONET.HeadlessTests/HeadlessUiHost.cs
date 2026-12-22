@@ -190,6 +190,9 @@ public sealed class HeadlessSession
         Navigation = Provider.GetRequiredService<INavigationService>();
 
         Window = new MainWindow { DataContext = MainVm, Width = 1280, Height = 800 };
+        // Headless popups are drawn inside this window, so the tooltip of the button the mouse rests on opened on top
+        // of it and swallowed the next click (seen on slow Windows CI runs). In the app a tooltip is its own window.
+        ToolTip.SetServiceEnabled(Window, false);
         Window.Show();
         MainVm.IsInitializing = false;
         MainVm.ConnectionViewModel.IsLoginOverlayVisible = false;
