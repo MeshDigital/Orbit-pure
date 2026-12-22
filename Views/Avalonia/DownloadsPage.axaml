@@ -165,6 +165,7 @@
                         <MenuItem Header="Resume" Command="{Binding Track.ResumeCommand}" IsVisible="{Binding CanResume}"/>
                         <MenuItem Header="Retry" Command="{Binding Track.RetryCommand}" IsVisible="{Binding CanRetry}"/>
                         <MenuItem Header="Force download (ignore quality rules)" Command="{Binding Track.ForceDownloadIgnoreGuardsCommand}" IsVisible="{Binding CanForceDownload}"/>
+                        <MenuItem Header="Get the MP3" Command="{Binding Track.GetMp3Command}" IsVisible="{Binding CanGetMp3}"/>
                         <MenuItem Header="Play" Command="{Binding Track.PlayCommand}" IsVisible="{Binding CanReveal}"/>
                         <MenuItem Header="Reveal in Explorer" Command="{Binding Track.RevealFileCommand}" IsVisible="{Binding CanReveal}"/>
                         <Separator/>
@@ -963,6 +964,8 @@
                                 <Button Classes="secondary small" Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryAction}"/>
                                 <Button Classes="ghost small" Content="Force download" Command="{Binding Track.ForceDownloadIgnoreGuardsCommand}"
                                         IsVisible="{Binding CanForceDownload}" ToolTip.Tip="Download the best result, ignoring your quality rules"/>
+                                <Button Classes="ghost small" Content="Get the MP3" Command="{Binding Track.GetMp3Command}"
+                                        IsVisible="{Binding CanGetMp3}" ToolTip.Tip="Only MP3 or other lossy copies were found. Search for an MP3 of this track only"/>
                                 <Button Classes="ghost small" Content="History" Command="{Binding Track.OpenAuditLogCommand}"
                                         ToolTip.Tip="Search and download history for this track"/>
                             </StackPanel>

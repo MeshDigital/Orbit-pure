@@ -550,7 +550,11 @@ public class DownloadDiscoveryService
             // 1. Configure preferences (Respect per-track overrides)
             // Phase 21: FLAC-First Policy. If OnHold OR forceMp3, we ONLY want MP3.
             List<string> formatsList;
-            if ((track.Status == TrackStatus.OnHold || forceMp3) && allowMp3Fallback)
+            // The MP3 lane: the hedge or fallback (forceMp3), or a track put on hold for MP3. Its files must
+            // also pass the safety gate as lossy; it used to check forceMp3 only, so the on-hold lane
+            // rejected every MP3 it found.
+            var mp3Lane = (track.Status == TrackStatus.OnHold || forceMp3) && allowMp3Fallback;
+            if (mp3Lane)
             {
                 formatsList = new List<string> { "mp3" };
                 _logger.LogInformation("🛠️ MP3 Mode: Searching strictly for MP3 fallback for {Title} (Reason: {Reason})", 
@@ -645,7 +649,7 @@ public class DownloadDiscoveryService
             // Old clamp (3–8 s) was too aggressive — accept a silver score after just 3 s is too soon.
             // Aligned to the brain buffer floor: half of SearchTimeout is a reasonable speculative window.
             var minSearchDurationSeconds = Math.Clamp(_config.MinSearchDurationSeconds / 2, 6, 15);
-            var matchOptions = forceMp3
+            var matchOptions = mp3Lane
                 ? SearchResultMatcher.MatchOptions.LossyFallback(Math.Max(0, _config.SearchLengthToleranceSeconds))
                 : SearchResultMatcher.MatchOptions.StrictLossless(Math.Max(0, _config.SearchLengthToleranceSeconds));
             var targetMetadata = new InputParsers.TargetMetadata(
@@ -905,7 +909,7 @@ public class DownloadDiscoveryService
                 // Phase 14: Forensic Gatekeeping (The Bouncer)
                 // Audit Trail: Log why we rejected this candidate
                 var targetDurationSeconds = track.CanonicalDuration.HasValue ? track.CanonicalDuration.Value / 1000 : (int?)null;
-                var safety = _safetyFilter.EvaluateCandidate(searchTrack, query, targetDurationSeconds, allowLossy: forceMp3, policy: _config.SearchPolicy);
+                var safety = _safetyFilter.EvaluateCandidate(searchTrack, query, targetDurationSeconds, allowLossy: mp3Lane, policy: _config.SearchPolicy);
                 
                 // Track entity usually has Length in seconds. PlaylistTrack has CanonicalDuration (ms) or Duration (ms). 
                 // Let's check what PlaylistTrack has. It has 'Duration' (Timespan?) or 'CanonicalDuration'.
@@ -1129,6 +1133,10 @@ public class DownloadDiscoveryService
 
     private bool IsMp3FallbackAllowed(PlaylistTrack track)
     {
+        // The user asked for an MP3 of this one track (plan S13).
+        if (track.Mp3AskedFor)
+            return true;
+
         // EnableMp3Fallback is the primary gate: when true, MP3 fallback/hedge are always allowed
         // regardless of which lossless formats are listed in PreferredFormats.
         // This prevents a config like ["flac","wav"] from silently disabling MP3 recovery entirely.

@@ -107,7 +107,7 @@ public class ActivePlaceTests
     [Fact]
     public async Task WithOnePlace_AQueuedTrackLetsTheNextOneStart_AndTakesAPlaceWhenThePeerStarts()
     {
-        using var env = new Env();
+        using var env = new DownloadTestEnv();
         var requested = new ConcurrentQueue<string>();
         var slowPeerStarts = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -151,7 +151,7 @@ public class ActivePlaceTests
     [Fact]
     public async Task AfterALongWait_ASearchThatFindsAFreeCopy_LeavesTheQueueForIt()
     {
-        using var env = new Env();
+        using var env = new DownloadTestEnv();
         env.Manager.SearchAgainWhileWaitingAfter = TimeSpan.FromMilliseconds(300);
         env.SearchResults.Add(new Track
         {
@@ -196,7 +196,7 @@ public class ActivePlaceTests
     [Fact]
     public async Task TryAnotherSource_LeavesThePeersQueue_AndDoesNotAskThatPeerAgain()
     {
-        using var env = new Env();
+        using var env = new DownloadTestEnv();
         var slowCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         env.Soulseek.Setup(s => s.DownloadAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long?>(),
@@ -236,7 +236,7 @@ public class ActivePlaceTests
     [Fact]
     public async Task AfterARestart_TheSamePeerIsAskedForTheSameFile_SpreadOverThreeMinutes()
     {
-        using var env = new Env();
+        using var env = new DownloadTestEnv();
         await env.Manager.TogglePauseEngineAsync();
         await env.QueueAsync("none", withSource: false);
         var ctx = await WaitForOneAsync(env.Manager);
@@ -255,7 +255,7 @@ public class ActivePlaceTests
     [InlineData(25 * 60, 1000)] // more than a day old
     public async Task AfterARestart_AnOldOrIncompleteCheckpoint_SearchesInstead(int minutesOld, int bitrate)
     {
-        using var env = new Env();
+        using var env = new DownloadTestEnv();
         await env.Manager.TogglePauseEngineAsync();
         await env.QueueAsync("none", withSource: false);
         var ctx = await WaitForOneAsync(env.Manager);
@@ -278,103 +278,6 @@ public class ActivePlaceTests
         {
             if (DateTime.UtcNow > deadline) throw new TimeoutException("Condition not met within 15 s.");
             await Task.Delay(25);
-        }
-    }
-
-    private sealed class Env : IDisposable
-    {
-        private readonly string? _prevProfileDir = Environment.GetEnvironmentVariable(OrbitPaths.ProfileDirectoryEnvironmentVariable);
-        private readonly string? _prevDbPath = Environment.GetEnvironmentVariable(OrbitPaths.DbPathEnvironmentVariable);
-        private readonly string _dir = Path.Combine(Path.GetTempPath(), $"orbit-places-{Guid.NewGuid():N}");
-        private readonly ServiceProvider _provider;
-
-        public Mock<ISoulseekAdapter> Soulseek { get; } = new();
-        public DownloadManager Manager { get; }
-
-        public Env()
-        {
-            Directory.CreateDirectory(_dir);
-            Environment.SetEnvironmentVariable(OrbitPaths.ProfileDirectoryEnvironmentVariable, _dir);
-            Environment.SetEnvironmentVariable(OrbitPaths.DbPathEnvironmentVariable, Path.Combine(_dir, "library.db"));
-
-            Soulseek.SetupGet(s => s.IsConnected).Returns(true);
-            Soulseek.SetupGet(s => s.IsLoggedIn).Returns(true);
-            Soulseek.Setup(s => s.RefreshShareStateAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            Soulseek.Setup(s => s.StreamResultsAsync(
-                    It.IsAny<string>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<(int?, int?)>(), It.IsAny<DownloadMode>(),
-                    It.IsAny<SearchExecutionProfile?>(), It.IsAny<CancellationToken>(), It.IsAny<SearchScopeKind>()))
-                .Returns((string _, IEnumerable<string>? _, (int?, int?) _, DownloadMode _, SearchExecutionProfile? _, CancellationToken ct, SearchScopeKind _) =>
-                    Results(SearchResults, ct));
-
-            var services = new ServiceCollection();
-            SLSKDONET.App.ConfigureSharedServices(services);
-            services.Replace(ServiceDescriptor.Singleton(Soulseek.Object));
-            _provider = services.BuildServiceProvider();
-            _provider.GetRequiredService<DatabaseService>().InitAsync().GetAwaiter().GetResult();
-            _provider.GetRequiredService<CrashRecoveryJournal>().InitAsync().GetAwaiter().GetResult();
-
-            var config = _provider.GetRequiredService<AppConfig>();
-            config.DownloadDirectory = Path.Combine(_dir, "Downloads");
-            config.MaxConcurrentDownloads = 1;
-            config.StallTimeoutSeconds = 1; // the heartbeat that gives the place back ticks every second
-            config.CheckForDuplicates = false;
-            config.AnalyzeNewDownloads = false;
-            config.EnableHedgedSearch = false;
-            config.EnableHedgedDownloadFailover = false;
-            config.PreferredFormats = new List<string> { "flac" };
-            config.MinSearchDurationSeconds = 0;
-
-            Manager = _provider.GetRequiredService<DownloadManager>();
-            Manager.SamePeerRetryDelay = TimeSpan.Zero;
-            Manager.GivePlaceBackAfter = TimeSpan.FromMilliseconds(100);
-        }
-
-        /// <summary>What every search finds.</summary>
-        public List<Track> SearchResults { get; } = new();
-
-        private static async IAsyncEnumerable<Track> Results(List<Track> tracks, [EnumeratorCancellation] CancellationToken ct)
-        {
-            await Task.Yield();
-            foreach (var track in tracks.ToList())
-            {
-                ct.ThrowIfCancellationRequested();
-                yield return track;
-            }
-        }
-
-        public Task QueueAsync(string peer, bool withSource = true) => Manager.QueueTracksAsync(new List<PlaylistTrack>
-        {
-            new()
-            {
-                Id = Guid.NewGuid(),
-                TrackUniqueHash = $"{peer}-{Guid.NewGuid():N}",
-                Artist = "Artist",
-                Title = $"Title from {peer}",
-                Status = TrackStatus.Missing,
-                Priority = 0, // asked for by the user, not a background import
-                ChosenSource = !withSource ? null : new Track
-                {
-                    Artist = "Artist", Title = $"Title from {peer}", Username = peer, Filename = $@"@@music\{peer}.flac",
-                    Size = 30_000_000, Bitrate = 1000, Format = "flac", Length = 240, HasFreeUploadSlot = peer != "slow",
-                },
-            },
-        });
-
-        public void Dispose()
-        {
-            try
-            {
-                Manager.StopAsync().GetAwaiter().GetResult();
-                _provider.Dispose();
-                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            }
-            finally
-            {
-                Environment.SetEnvironmentVariable(OrbitPaths.ProfileDirectoryEnvironmentVariable, _prevProfileDir);
-                Environment.SetEnvironmentVariable(OrbitPaths.DbPathEnvironmentVariable, _prevDbPath);
-                try { Directory.Delete(_dir, recursive: true); }
-                catch (IOException) { /* a file still held by SQLite; the temp folder is cleaned by the OS */ }
-            }
         }
     }
 }

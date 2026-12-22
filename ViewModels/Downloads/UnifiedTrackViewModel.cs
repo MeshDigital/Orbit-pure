@@ -361,6 +361,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             await _downloadManager.HardRetryTrack(GlobalId),
             this.WhenAnyValue(x => x.IsFailed, x => x.IsStalled, (f, s) => f || s));
 
+        // Plan S13: only other formats were found and the profile takes only lossless: offer the MP3 for this track.
+        GetMp3Command = ReactiveCommand.CreateFromTask(
+            async () => { await _downloadManager.GetTheMp3Async(GlobalId); },
+            this.WhenAnyValue(x => x.State, x => x.FailureEnum, (_, _) => CanGetMp3));
+
         // Plan S12: leave this peer's queue; the next saved source, or a new search, takes over.
         TryAnotherSourceCommand = ReactiveCommand.Create(
             () => { _downloadManager.TryAnotherSource(GlobalId); },
@@ -1329,6 +1334,15 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     public ICommand RetryCommand { get; }
     public ICommand ForceStartCommand { get; }
     public ICommand TryAnotherSourceCommand { get; }
+    public ICommand GetMp3Command { get; }
+
+    /// <summary>
+    /// Offer "Get the MP3": the search found only other formats, and the profile takes only lossless, so it
+    /// would never try MP3 by itself (plan decision 3).
+    /// </summary>
+    public bool CanGetMp3 => State == PlaylistTrackState.Failed
+        && FailureEnum == DownloadFailureReason.AllResultsRejectedFormat
+        && !DownloadManager.ProfileAllowsMp3For(_config);
 
     /// <summary>When this track entered a peer's queue, for "Waiting · place N · M min".</summary>
     public DateTime? QueuedSince { get; private set; }

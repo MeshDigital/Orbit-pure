@@ -1283,6 +1283,7 @@ public partial class DownloadManager
             ctx.NextRetryTime = null;
             ctx.Model.NextSearchAt = null; // a manual retry searches at once
             ctx.Model.SearchEvenIfBlocked = true;
+            ctx.Model.Mp3AskedFor = false; // a retry looks for lossless again
             ctx.FailureReason = null;
             ctx.ErrorMessage = null;
             ctx.Model.IsUserPaused = false;
@@ -1504,8 +1505,8 @@ public partial class DownloadManager
             .ToHashSet() ?? new HashSet<string>();
 
         var extension = (track.Format ?? track.GetExtension())?.Trim().TrimStart('.').ToLowerInvariant() ?? string.Empty;
+        // allowFallbackFormat comes from IsMp3FallbackAllowed: the profile, or the user asking for this track.
         var allowMp3FormatFallback = allowFallbackFormat &&
-                                     _config.EnableMp3Fallback &&
                                      string.Equals(extension, "mp3", StringComparison.OrdinalIgnoreCase);
 
         if (preferredFormats.Count > 0 && !string.IsNullOrEmpty(extension) && !preferredFormats.Contains(extension) && !allowMp3FormatFallback)
@@ -1532,15 +1533,44 @@ public partial class DownloadManager
         return true;
     }
 
-    private bool IsMp3FallbackAllowed(PlaylistTrack track)
+    private bool IsMp3FallbackAllowed(PlaylistTrack track) => track.Mp3AskedFor || ProfileAllowsMp3;
+
+    /// <summary>Whether the quality profile itself allows MP3 when no lossless copy is found.</summary>
+    public bool ProfileAllowsMp3 => ProfileAllowsMp3For(_config);
+
+    /// <inheritdoc cref="ProfileAllowsMp3"/>
+    public static bool ProfileAllowsMp3For(AppConfig config)
     {
-        if (_config.EnableMp3Fallback)
+        if (config.EnableMp3Fallback)
             return true;
 
         // Legacy profile compatibility path
-        var formats = _config.PreferredFormats ?? new List<string>();
-
+        var formats = config.PreferredFormats ?? new List<string>();
         return formats.Any(f => string.Equals(f?.Trim(), "mp3", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// "Get the MP3" (plan S13): searches for an MP3 of this one track at once, on a profile that only takes
+    /// lossless. Offered when the search found only other formats; never done automatically.
+    /// </summary>
+    public async Task<bool> GetTheMp3Async(string globalId)
+    {
+        var ctx = FindContextByGlobalId(globalId);
+        if (ctx == null || ctx.State is PlaylistTrackState.Completed or PlaylistTrackState.Downloading) return false;
+
+        _logger.LogInformation("Looking for an MP3 of {Title}, as asked.", ctx.Model.Title);
+        ctx.Model.Mp3AskedFor = true;
+        ctx.Model.Status = TrackStatus.OnHold; // the MP3 lane
+        ctx.Model.NextSearchAt = null;
+        ctx.Model.NotFoundRestartCount = 0;
+        ctx.Model.IsUserPaused = false;
+        ctx.NextRetryTime = null;
+        ctx.RetryAfterSlot = null;
+        ctx.FailureReason = null;
+        ctx.ErrorMessage = null;
+        ctx.Model.Priority = 0;
+        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, "Looking for an MP3, as you asked");
+        return true;
     }
 
     /// <summary>
@@ -1568,6 +1598,7 @@ public partial class DownloadManager
         ctx.NextRetryTime = null;
         ctx.Model.NextSearchAt = null; // a manual retry searches at once
         ctx.Model.SearchEvenIfBlocked = true;
+        ctx.Model.Mp3AskedFor = false; // a retry looks for lossless again
         ctx.FailureReason = null; // Clear error message
         ctx.ErrorMessage = null;
         ctx.Model.IsUserPaused = false; // Reset user pause
