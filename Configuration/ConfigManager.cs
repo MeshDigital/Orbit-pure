@@ -191,6 +191,13 @@ public class ConfigManager
                 UpgradeMinGainKbps = int.TryParse(config["Library:UpgradeMinGainKbps"], out var umgk) ? umgk : 128,
                 UpgradeAutoQueueEnabled = bool.TryParse(config["Library:UpgradeAutoQueueEnabled"], out var uaqe) && uaqe,
                 EnableLibrarySharing = !bool.TryParse(config["Library:EnableLibrarySharing"], out var els) || els, // Default true
+                UploadSlots = int.TryParse(config["Library:UploadSlots"], out var uslots) ? uslots : 10,
+                UploadFilesPerPerson = int.TryParse(config["Library:UploadFilesPerPerson"], out var ufpp) ? ufpp : 100,
+                UploadSpeedLimitKiBps = int.TryParse(config["Library:UploadSpeedLimitKiBps"], out var uspeed) ? Math.Max(0, uspeed) : 0,
+                BlacklistedUsers = (config["Library:BlockedUsers"] ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
 
                 // [Playback]
                 PlaybackCrossfadeEnabled = bool.TryParse(config["Playback:CrossfadeEnabled"], out var pce) && pce,
@@ -456,6 +463,10 @@ public class ConfigManager
         iniContent.AppendLine($"UpgradeMinGainKbps = {config.UpgradeMinGainKbps}");
         iniContent.AppendLine($"UpgradeAutoQueueEnabled = {config.UpgradeAutoQueueEnabled}");
         iniContent.AppendLine($"EnableLibrarySharing = {config.EnableLibrarySharing}");
+        iniContent.AppendLine($"UploadSlots = {config.UploadSlots}");
+        iniContent.AppendLine($"UploadFilesPerPerson = {config.UploadFilesPerPerson}");
+        iniContent.AppendLine($"UploadSpeedLimitKiBps = {config.UploadSpeedLimitKiBps}");
+        iniContent.AppendLine($"BlockedUsers = {string.Join(",", config.BlacklistedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
 
         iniContent.AppendLine();
         iniContent.AppendLine("[Playback]");

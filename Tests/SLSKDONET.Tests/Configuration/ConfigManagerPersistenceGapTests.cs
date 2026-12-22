@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using SLSKDONET.Configuration;
@@ -19,6 +20,43 @@ namespace SLSKDONET.Tests.Configuration;
 
 public class ConfigManagerPersistenceGapTests
 {
+    [Fact]
+    public void SaveLoad_RoundTripsSharingLimitsAndTheBlockList()
+    {
+        // The block list was never saved or loaded, so it was always empty.
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-sharing-{Guid.NewGuid():N}.ini");
+
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            manager.Save(new AppConfig
+            {
+                UploadSlots = 4,
+                UploadFilesPerPerson = 25,
+                UploadSpeedLimitKiBps = 750,
+                BlacklistedUsers = new List<string> { "spam bot", "Mallory" },
+            });
+            var loaded = manager.Load();
+
+            Assert.Equal(4, loaded.UploadSlots);
+            Assert.Equal(25, loaded.UploadFilesPerPerson);
+            Assert.Equal(750, loaded.UploadSpeedLimitKiBps);
+            Assert.Equal(new[] { "spam bot", "Mallory" }, loaded.BlacklistedUsers);
+            Assert.True(loaded.IsUserBlocked("mallory"));
+
+            var fresh = new ConfigManager(Path.Combine(Path.GetTempPath(), $"orbit-config-none-{Guid.NewGuid():N}.ini")).Load();
+            Assert.Equal(10, fresh.UploadSlots);
+            Assert.Equal(100, fresh.UploadFilesPerPerson);
+            Assert.Equal(0, fresh.UploadSpeedLimitKiBps);
+            Assert.Empty(fresh.BlacklistedUsers);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+    }
+
     [Fact]
     public void SaveLoad_RoundTripsPreviouslyStaleSettings()
     {

@@ -15,6 +15,12 @@ public interface ISoulseekAdapter
     Task DisconnectAsync();
     void Disconnect();
     Task RefreshShareStateAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The sharing limits or the block list changed: start uploads that now fit, stop those to blocked
+    /// people, and apply the upload speed limit.
+    /// </summary>
+    Task ApplySharingLimitsAsync(CancellationToken ct = default);
     IAsyncEnumerable<Track> StreamResultsAsync(
         string query,
         IEnumerable<string>? formatFilter,

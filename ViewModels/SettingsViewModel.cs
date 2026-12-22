@@ -331,6 +331,58 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>How many people ORBIT uploads to at once; each person gets one upload at a time.</summary>
+    public int UploadSlots
+    {
+        get => _config.UploadSlots;
+        set => SetSharingLimit(value, _config.UploadSlots, v => _config.UploadSlots = v);
+    }
+
+    /// <summary>How many files one person may have waiting or uploading before ORBIT answers "Too many files".</summary>
+    public int UploadFilesPerPerson
+    {
+        get => _config.UploadFilesPerPerson;
+        set => SetSharingLimit(value, _config.UploadFilesPerPerson, v => _config.UploadFilesPerPerson = v);
+    }
+
+    /// <summary>Total upload speed limit in KB/s; 0 is no limit.</summary>
+    public int UploadSpeedLimitKiBps
+    {
+        get => _config.UploadSpeedLimitKiBps;
+        set => SetSharingLimit(Math.Max(0, value), _config.UploadSpeedLimitKiBps, v => _config.UploadSpeedLimitKiBps = v);
+    }
+
+    /// <summary>Blocked people, one Soulseek name per line.</summary>
+    public string BlockedUsersText
+    {
+        get => string.Join(Environment.NewLine, _config.BlacklistedUsers);
+        set
+        {
+            var names = (value ?? string.Empty)
+                .Split(new[] { '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (names.SequenceEqual(_config.BlacklistedUsers, StringComparer.OrdinalIgnoreCase))
+                return;
+
+            _config.BlacklistedUsers = names;
+            OnPropertyChanged();
+            SaveSettings();
+            _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
+        }
+    }
+
+    private void SetSharingLimit(int value, int current, Action<int> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (value == current)
+            return;
+
+        store(value);
+        OnPropertyChanged(name);
+        SaveSettings();
+        _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
+    }
+
     /// <summary>Opt-in toggle for local keyboard-action usage tracking (Task 19).</summary>
     public bool EnableKeyboardTelemetry
     {

@@ -49,8 +49,13 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     private readonly FrequentSourceService? _frequentSourceService;
     private readonly ShareIndexService _shareIndex;
     private readonly ChatAttachmentService _chatAttachments;
-    private const int MaxConcurrentUploads = 10;
-    private int _activeUploadCount;
+    private readonly Sharing.UploadQueue _uploads;
+
+    /// <summary>Starts one upload; replaced in tests. Arguments: person, file as they asked for it, local path, stop token.</summary>
+    internal Func<string, string, string, CancellationToken, Task> StartUpload { get; set; }
+
+    /// <summary>Who uploads next and what peers are told about the queue (#sharing plan).</summary>
+    internal Sharing.UploadQueue Uploads => _uploads;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
     public bool IsConnected => _client?.State.HasFlag(SoulseekClientStates.Connected) == true && 
                               !_client.State.HasFlag(SoulseekClientStates.Disconnecting);
@@ -112,7 +117,17 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         _shareIndex.CountsChanged += OnShareCountsChanged;
         _chatAttachments = chatAttachments;
         _frequentSourceService = frequentSourceService;
+        _uploads = new Sharing.UploadQueue(() => new Sharing.UploadLimits(_config.UploadSlots, _config.UploadFilesPerPerson));
+        StartUpload = async (username, remoteFilename, localPath, ct) =>
+        {
+            var client = _client ?? throw new InvalidOperationException("Not connected to Soulseek.");
+            await client.UploadAsync(username, remoteFilename, localPath, cancellationToken: ct).ConfigureAwait(false);
+        };
     }
+
+    /// <summary>Soulseek.NET's total upload speed limit in KB/s; int.MaxValue is its "no limit".</summary>
+    internal static int UploadSpeedLimitFor(AppConfig config)
+        => config.UploadSpeedLimitKiBps > 0 ? config.UploadSpeedLimitKiBps : int.MaxValue;
 
     private SoulseekClient? _client;
 
@@ -473,7 +488,10 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             // causing false "no results" decisions in discovery despite valid candidates existing.
             maximumConcurrentSearches: 1,
             maximumConcurrentDownloads: GetEffectiveMaxConcurrentDownloads(),
-            maximumConcurrentUploads: MaxConcurrentUploads,
+            // ORBIT's UploadQueue holds uploads to the user's slot count; Soulseek.NET's own ceiling is
+            // set to the highest count a user can choose so it never holds them back on its own.
+            maximumConcurrentUploads: Sharing.UploadQueue.MostSlots,
+            maximumUploadSpeed: UploadSpeedLimitFor(_config),
             searchResponseResolver: ResolveSearchResponseAsync,
             browseResponseResolver: ResolveBrowseResponseAsync,
             directoryContentsResolver: ResolveDirectoryContentsAsync,
@@ -486,83 +504,137 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     // Everything here answers from ShareIndexService only — never from a peer-supplied path
     // directly — so an incoming request can only ever resolve to a file we chose to share.
 
-    private Task<SearchResponse> ResolveSearchResponseAsync(string username, int token, Soulseek.SearchQuery query)
+    // The library is served only while sharing is on, and never to a blocked person. The switch used to
+    // change only the counts sent to the server: with it off, peers could still search, browse and download.
+    private bool Serves(string username) => _config.EnableLibrarySharing && !_config.IsUserBlocked(username);
+
+    internal Task<SearchResponse> ResolveSearchResponseAsync(string username, int token, Soulseek.SearchQuery query)
     {
+        if (!Serves(username))
+            return Task.FromResult<SearchResponse>(null!);
+
         var matches = _shareIndex.Search(query);
         if (matches.Count == 0)
             return Task.FromResult<SearchResponse>(null!);
 
-        var hasFreeSlot = Volatile.Read(ref _activeUploadCount) < MaxConcurrentUploads;
         var files = matches.Select(m => ShareIndexService.BuildFile(m.VirtualPath, m.Entry, basenameOnly: false));
         var response = new SearchResponse(
             _client?.Username ?? username,
             token,
-            hasFreeSlot,
+            _uploads.HasFreeSlot,
             uploadSpeed: 0,
-            queueLength: 0,
+            queueLength: _uploads.WaitingCount,
             files,
             Enumerable.Empty<Soulseek.File>());
 
         return Task.FromResult(response);
     }
 
-    private Task<BrowseResponse> ResolveBrowseResponseAsync(string username, IPEndPoint endpoint)
+    internal Task<BrowseResponse> ResolveBrowseResponseAsync(string username, IPEndPoint endpoint)
     {
+        if (!Serves(username))
+            return Task.FromResult(new BrowseResponse(Enumerable.Empty<Soulseek.Directory>(), Enumerable.Empty<Soulseek.Directory>()));
+
         var directories = _shareIndex.GetAllDirectories();
         return Task.FromResult(new BrowseResponse(directories, Enumerable.Empty<Soulseek.Directory>()));
     }
 
-    private Task<IEnumerable<Soulseek.Directory>> ResolveDirectoryContentsAsync(string username, IPEndPoint endpoint, int token, string directoryName)
+    internal Task<IEnumerable<Soulseek.Directory>> ResolveDirectoryContentsAsync(string username, IPEndPoint endpoint, int token, string directoryName)
     {
-        var directory = _shareIndex.GetDirectory(directoryName);
+        var directory = Serves(username) ? _shareIndex.GetDirectory(directoryName) : null;
         IEnumerable<Soulseek.Directory> result = directory is not null ? new[] { directory } : null!;
         return Task.FromResult(result);
     }
 
-    private Task<UserInfo> ResolveUserInfoAsync(string username, IPEndPoint endpoint)
-    {
-        var hasFreeSlot = Volatile.Read(ref _activeUploadCount) < MaxConcurrentUploads;
-        return Task.FromResult(new UserInfo("ORBIT", MaxConcurrentUploads, 0, hasFreeSlot, Array.Empty<byte>()));
-    }
+    internal Task<UserInfo> ResolveUserInfoAsync(string username, IPEndPoint endpoint)
+        => Task.FromResult(new UserInfo("ORBIT", _uploads.Slots, _uploads.WaitingCount, _uploads.HasFreeSlot, Array.Empty<byte>()));
 
-    private Task<int?> ResolvePlaceInQueueAsync(string username, IPEndPoint endpoint, string filename)
-        => Task.FromResult<int?>(0);
+    // Was always 0, telling every peer they were next however long the queue.
+    internal Task<int?> ResolvePlaceInQueueAsync(string username, IPEndPoint endpoint, string filename)
+        => Task.FromResult(_uploads.PlaceInQueue(username, filename));
 
-    private Task HandleEnqueueDownloadAsync(string username, IPEndPoint endpoint, string filename)
+    internal Task HandleEnqueueDownloadAsync(string username, IPEndPoint endpoint, string filename)
     {
-        if (_shareIndex.TryGetEntry(filename, out var shareEntry) && shareEntry is not null)
+        if (_config.IsUserBlocked(username))
+            throw new DownloadEnqueueException("Banned");
+
+        if (_config.EnableLibrarySharing && _shareIndex.TryGetEntry(filename, out var shareEntry) && shareEntry is not null)
         {
-            _ = UploadSharedFileAsync(username, filename, shareEntry);
+            var (outcome, ticket) = _uploads.Request(username, filename);
+            if (outcome == Sharing.UploadRequestOutcome.TooManyFiles)
+            {
+                _logger.LogInformation("Turned down {File} for {Username}: {Reply}", filename, username, Sharing.UploadQueue.TooManyFilesReply);
+                throw new DownloadEnqueueException(Sharing.UploadQueue.TooManyFilesReply);
+            }
+
+            if (ticket != null)
+                _ = RunQueuedUploadAsync(ticket, shareEntry.LocalPath);
             return Task.CompletedTask;
         }
 
+        // Chat images are sent to one person on purpose, so they work with sharing off and skip the queue.
         if (_chatAttachments.TryAuthorize(filename, username, out var attachmentEntry) && attachmentEntry is not null)
         {
-            _ = UploadSharedFileAsync(username, filename, attachmentEntry);
+            _ = UploadChatAttachmentAsync(username, filename, attachmentEntry.LocalPath);
             return Task.CompletedTask;
         }
 
         throw new DownloadEnqueueException("File not shared.");
     }
 
-    private async Task UploadSharedFileAsync(string username, string virtualFilename, ShareIndexEntry entry)
+    private async Task RunQueuedUploadAsync(Sharing.UploadTicket ticket, string localPath)
     {
-        if (_client == null)
-            return;
-
-        Interlocked.Increment(ref _activeUploadCount);
         try
         {
-            await _client.UploadAsync(username, virtualFilename, entry.LocalPath, cancellationToken: CancellationToken.None);
+            await ticket.WaitForTurnAsync().ConfigureAwait(false);
+            await StartUpload(ticket.Username, ticket.Filename, localPath, ticket.Token).ConfigureAwait(false);
+            _logger.LogInformation("Uploaded {File} to {Username}", ticket.Filename, ticket.Username);
+        }
+        catch (OperationCanceledException) when (ticket.Token.IsCancellationRequested)
+        {
+            _logger.LogInformation("Stopped the upload of {File} to {Username}", ticket.Filename, ticket.Username);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Upload of {File} to {Username} failed", ticket.Filename, ticket.Username);
+        }
+        finally
+        {
+            _uploads.Finish(ticket);
+        }
+    }
+
+    private async Task UploadChatAttachmentAsync(string username, string virtualFilename, string localPath)
+    {
+        try
+        {
+            await StartUpload(username, virtualFilename, localPath, CancellationToken.None).ConfigureAwait(false);
             _logger.LogInformation("Uploaded {File} to {Username}", virtualFilename, username);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Upload of {File} to {Username} failed", virtualFilename, username);
         }
-        finally
+    }
+
+    public async Task ApplySharingLimitsAsync(CancellationToken ct = default)
+    {
+        foreach (var blocked in _config.BlacklistedUsers.Where(u => !string.IsNullOrWhiteSpace(u)))
+            _uploads.StopPerson(blocked.Trim());
+        _uploads.LimitsChanged();
+
+        var client = _client;
+        if (client == null || !client.State.HasFlag(SoulseekClientStates.Connected))
+            return; // the limit goes in with the options at the next connect
+
+        try
         {
-            Interlocked.Decrement(ref _activeUploadCount);
+            await client.ReconfigureOptionsAsync(
+                new SoulseekClientOptionsPatch(maximumUploadSpeed: UploadSpeedLimitFor(_config)), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not apply the upload speed limit; it applies at the next connect");
         }
     }
 
@@ -1012,7 +1084,13 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
     public async Task RefreshShareStateAsync(CancellationToken ct = default)
     {
-        if (_client == null || !_config.EnableLibrarySharing)
+        if (!_config.EnableLibrarySharing)
+        {
+            await StopSharingAsync(ct);
+            return;
+        }
+
+        if (_client == null)
         {
             SharedFileCount = 0;
             return;
@@ -1073,6 +1151,32 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             SharedFolderCount: sharedDirectoryCount,
             SharedFileCount: sharedFileCount,
             IsSharing: true));
+    }
+
+    // Sharing was turned off: stop what is waiting or uploading, and tell the server there is nothing
+    // to share. It used to only zero this counter, so the server kept the old count.
+    private async Task StopSharingAsync(CancellationToken ct)
+    {
+        SharedFileCount = 0;
+        _uploads.StopAll();
+
+        var client = _client;
+        if (client == null || !client.State.HasFlag(SoulseekClientStates.Connected) || !client.State.HasFlag(SoulseekClientStates.LoggedIn))
+            return;
+
+        try
+        {
+            await client.SetSharedCountsAsync(0, 0, ct).ConfigureAwait(false);
+            _eventBus.Publish(new ShareHealthUpdatedEvent(
+                SharedFolderCount: 0,
+                SharedFileCount: 0,
+                IsSharing: false,
+                Note: "Sharing is off."));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not tell the server that sharing is off");
+        }
     }
 
     /// <summary>

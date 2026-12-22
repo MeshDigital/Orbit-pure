@@ -106,6 +106,12 @@ public class AppConfig
     public string? DownloadDirectory { get; set; }
     public string? SharedFolderPath { get; set; }
     public bool EnableLibrarySharing { get; set; } = true; // Reciprocal sharing improves reputation
+    /// <summary>How many people ORBIT uploads to at once (1–20). Each person gets one upload at a time.</summary>
+    public int UploadSlots { get; set; } = 10;
+    /// <summary>How many files one person may have waiting or uploading; past it ORBIT answers "Too many files".</summary>
+    public int UploadFilesPerPerson { get; set; } = 100;
+    /// <summary>Total upload speed limit in KB/s (kibibytes); 0 is no limit.</summary>
+    public int UploadSpeedLimitKiBps { get; set; } = 0;
     public int MaxConcurrentDownloads { get; set; } = 3; // Lowered from 5 to reduce peer-socket churn (WSAENOBUFS)
     public string? NameFormat { get; set; } = "{artist|filename} - {title}";
     public bool CheckForDuplicates { get; set; } = true;
@@ -285,7 +291,16 @@ public class AppConfig
     public double FuzzyMatchThreshold { get; set; } = 0.70; // Minimum similarity score (0.0-1.0) for fuzzy matching
     
     // Gatekeeper
-    public List<string> BlacklistedUsers { get; set; } = new(); // Users to strictly ignore (e.g. ad-bots, fakes)
+    /// <summary>
+    /// Blocked people: ORBIT doesn't download from them, and they get no search replies, no browsing and
+    /// no downloads from this library. Saved as [Library] BlockedUsers.
+    /// </summary>
+    public List<string> BlacklistedUsers { get; set; } = new();
+
+    /// <summary>Whether a Soulseek name is on the block list (names compare without case).</summary>
+    public bool IsUserBlocked(string? username)
+        => !string.IsNullOrWhiteSpace(username)
+           && BlacklistedUsers.Any(b => string.Equals(b?.Trim(), username.Trim(), StringComparison.OrdinalIgnoreCase));
     
     // Library UI - Column Order Persistence
     public string LibraryColumnOrder { get; set; } = ""; // Comma-separated column IDs (empty = use default)

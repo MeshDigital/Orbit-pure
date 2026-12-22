@@ -917,7 +917,7 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Sharing share folders reputation upload additional folder refresh frequent sources peers'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Sharing share folders reputation upload slots speed limit block blocked people queue additional folder refresh frequent sources peers'}">
                             <TextBlock Classes="section" Text="SHARING"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -953,6 +953,41 @@
                                             <Button Classes="secondary" Content="Browse…" MinWidth="80"
                                                     Command="{Binding BrowseSharedFolderCommand}"/>
                                         </StackPanel>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Upload slots"/>
+                                            <TextBlock Classes="caption" Text="How many people download from you at once. Each person gets one file at a time; the rest wait their turn."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding UploadSlots}"
+                                                       Minimum="1" Maximum="20" Increment="1" FormatString="0"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Files per person"/>
+                                            <TextBlock Classes="caption" Text="How many files one person can have waiting. Past this they are told &quot;Too many files&quot;."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding UploadFilesPerPerson}"
+                                                       Minimum="1" Maximum="1000" Increment="10" FormatString="0"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Upload speed limit (KB/s)"/>
+                                            <TextBlock Classes="caption" Text="Shared by all uploads. 0 means no limit."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding UploadSpeedLimitKiBps}"
+                                                       Minimum="0" Maximum="1000000" Increment="100" FormatString="0"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Blocked people"/>
+                                            <TextBlock Classes="caption" Text="One Soulseek name per line. They can't search, browse or download your files, and ORBIT doesn't download from them."/>
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Classes="mono" Width="232" MinHeight="64" MaxHeight="160"
+                                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                                 Text="{Binding BlockedUsersText, UpdateSourceTrigger=LostFocus}"
+                                                 Watermark="No one"/>
                                     </Grid>
                                     <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
