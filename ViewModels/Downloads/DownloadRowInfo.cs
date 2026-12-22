@@ -226,6 +226,13 @@ public static class DownloadRowInfo
             Add("Looked for", track.UsedMp3Fallback ? "Lossless, then MP3" : null);
         }
         if (track.Model.SearchRetryCount > 0 && status != DownloadRowStatus.Completed) Add("Retries", CountFormat.N(track.Model.SearchRetryCount));
+        // "Why is this missing?" (plan S13): what the last search heard, and when ORBIT looks again.
+        if (status is DownloadRowStatus.Failed or DownloadRowStatus.Queued)
+        {
+            Add("Last search", track.Model.LastSearchSummary);
+            if (track.Model.NextSearchAt is { } next && next > DateTime.UtcNow)
+                Add("Next search", SLSKDONET.Services.SearchRetrySchedule.Describe(DateTime.SpecifyKind(next, DateTimeKind.Utc), DateTime.UtcNow));
+        }
         return facts;
     }
 }

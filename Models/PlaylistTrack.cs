@@ -312,6 +312,9 @@ public class PlaylistTrack
     /// </summary>
     public bool Mp3AskedFor { get; set; }
 
+    /// <summary>What the last automatic search heard, for "Why is this missing?" (plan S13). Not saved.</summary>
+    public string? LastSearchSummary { get; set; }
+
     // Phase 21: Smart Enrichment Retry System (PlaylistTracks table)
     public SLSKDONET.Data.AnalysisStatus AnalysisStatus { get; set; } = SLSKDONET.Data.AnalysisStatus.None;
     public int EnrichmentAttempts { get; set; } = 0;

@@ -104,6 +104,19 @@ public class SearchRetryScheduleTests
     }
 
     [Fact]
+    public void TheLastSearch_IsDescribedForTheDetailsPanel()
+    {
+        var wrongFormat = new SearchAttemptLog { Replies = new SearchReplySummary(2, 12, 31, 0, 0, 0, 31, 0, 0, 0, 0) };
+        Assert.Equal("2 searches · 12 peers answered, but only with other formats (31 files).", DownloadManager.DescribeSearch(wrongFormat));
+
+        var heardButNoMatch = new SearchAttemptLog { Replies = new SearchReplySummary(1, 3, 4, 0, 4, 0, 0, 0, 0, 0, 0) };
+        Assert.EndsWith("None matched this title and length.", DownloadManager.DescribeSearch(heardButNoMatch));
+
+        Assert.Null(DownloadManager.DescribeSearch(new SearchAttemptLog()));
+        Assert.Contains("seems to block", DownloadManager.DescribeSearch(new SearchAttemptLog { SeemsBlocked = true }));
+    }
+
+    [Fact]
     public async Task TheQueue_LoadsOnlyTracksWhoseSearchIsDue()
     {
         var database = CreateDatabaseService();

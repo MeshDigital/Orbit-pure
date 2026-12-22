@@ -1084,7 +1084,9 @@ public partial class DownloadManager
     /// </summary>
     private async Task ScheduleNextSearchAsync(DownloadContext ctx)
     {
-        var failureReason = ctx.SearchAttempts.LastOrDefault()?.ToFailureReason() ?? DownloadFailureReason.NoSearchResults;
+        var lastAttempt = ctx.SearchAttempts.LastOrDefault();
+        var failureReason = lastAttempt?.ToFailureReason() ?? DownloadFailureReason.NoSearchResults;
+        ctx.Model.LastSearchSummary = DescribeSearch(lastAttempt);
         var now = DateTime.UtcNow;
         ctx.RetryAfterSlot = null;
         ctx.NextRetryTime = null;
@@ -1120,6 +1122,19 @@ public partial class DownloadManager
         _logger.LogInformation("Not found: {Title} ({Reason}), {Misses} in a row. Next search {When}.", ctx.Model.Title, failureReason, misses, when);
         await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"{failureReason.ToDisplayMessage()}. Searching again {when}.");
     }
+    /// <summary>"2 searches · 12 peers answered, but only with other formats (31 files)." for the details panel.</summary>
+    internal static string? DescribeSearch(SearchAttemptLog? attempt)
+    {
+        if (attempt is null) return null;
+        if (attempt.SeemsBlocked) return "Not searched: Soulseek seems to block searches for this name.";
+        var replies = attempt.Replies;
+        if (replies.Searches == 0) return null;
+        var heard = replies.Describe();
+        if (replies.Outcome == SearchReplyOutcome.UsableFiles)
+            heard += " None matched this title and length.";
+        return $"{SLSKDONET.Utils.CountFormat.Of(replies.Searches, "search", "searches")} · {heard}";
+    }
+
     /// <summary>
     /// A source failed: request the next right file found by the same search, from another peer, without
     /// searching again (plan S6). False when none is left or the list is more than an hour old.
