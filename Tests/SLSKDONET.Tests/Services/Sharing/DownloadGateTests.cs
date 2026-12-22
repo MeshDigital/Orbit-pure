@@ -130,6 +130,23 @@ public sealed class DownloadGateTests
         Assert.Equal("4821", match.Groups[3].Value);
     }
 
+    [Theory]
+    [InlineData(null, "ORBIT download check. Reply only with this word / Antworte nur mit diesem Wort: 4821. This unlocks downloads for 7 days.")]
+    [InlineData("   ", "ORBIT download check. Reply only with this word / Antworte nur mit diesem Wort: 4821. This unlocks downloads for 7 days.")]
+    [InlineData("Hoi! Stuur {WORD} terug, dan mag je {days} dagen downloaden.", "Hoi! Stuur 4821 terug, dan mag je 7 dagen downloaden.")]
+    [InlineData("Send the word back to download", "Send the word back to download 4821")]
+    [InlineData("{word} {word}", "4821 4821")]
+    public void TheWordMessage_FollowsTheUsersText(string? template, string expected)
+        => Assert.Equal(expected, DownloadGate.WordMessage("4821", template));
+
+    [Fact]
+    public void ATypedMessage_IsMadeOneLine_AndCapped()
+    {
+        Assert.Equal("Reply with {word} please", DownloadGate.NormaliseMessage("  Reply with {word}\r\n\tplease  "));
+        Assert.Equal("", DownloadGate.NormaliseMessage(null));
+        Assert.Equal(DownloadGate.MostMessageLength, DownloadGate.NormaliseMessage(new string('a', 1000)).Length);
+    }
+
     [Fact]
     public void RealWords_AreFourDigits()
     {

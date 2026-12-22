@@ -148,6 +148,23 @@ public sealed class DownloadGateAdapterTests : IDisposable
     }
 
     [Fact]
+    public async Task TheUsersOwnMessage_IsWhatGetsSent()
+    {
+        _config.DownloadGateMessage = "Hoi! Stuur {word} terug voor {days} dagen.";
+        var (adapter, service) = Build();
+
+        await Ask(adapter, "ann", "Song One", _share);
+
+        var (to, text) = Assert.Single(_sent);
+        Assert.Equal("ann", to);
+        var word = Regex.Match(text, @"^Hoi! Stuur (\d{4}) terug voor 7 dagen\.$").Groups[1].Value;
+        Assert.NotEmpty(word);
+
+        service.HandleIncomingMessage("ann", word);
+        await Until(() => _started.Count == 1);
+    }
+
+    [Fact]
     public async Task TrustedPeople_AndEveryoneWithTheGateOff_StartAtOnce()
     {
         var (adapter, _) = Build();

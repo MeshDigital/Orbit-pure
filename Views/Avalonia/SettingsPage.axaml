@@ -917,7 +917,7 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Sharing share folders reputation upload slots speed limit block blocked people trusted word check gate bot download unlock queue additional folder refresh frequent sources peers'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Sharing share folders reputation upload slots speed limit block blocked people trusted word check gate bot message text download unlock queue additional folder refresh frequent sources peers'}">
                             <TextBlock Classes="section" Text="SHARING"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -996,6 +996,21 @@
                                             <TextBlock Classes="caption" Text="The first time someone asks for a file, ORBIT sends them a word in chat and holds their files until they reply with it. A reply lets them download for 7 days; no reply within an hour drops their files. Stops scrapers that never read chat."/>
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding DownloadGateEnabled, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding DownloadGateEnabled}" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Message with the word"/>
+                                            <TextBlock Classes="caption" TextWrapping="Wrap"
+                                                       Text="{}{word} becomes the word and {days} the days it unlocks. Without {word} the word is added at the end. Leave empty for the standard English and German message, which other clients can answer automatically."/>
+                                            <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                <Run Text="They get:"/>
+                                                <Run Text="{Binding DownloadGateMessagePreview}" FontFamily="{StaticResource FontMono}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Width="232" MinHeight="64" MaxHeight="160"
+                                                 AcceptsReturn="False" TextWrapping="Wrap" MaxLength="400"
+                                                 Text="{Binding DownloadGateMessage, UpdateSourceTrigger=LostFocus}"
+                                                 Watermark="Standard message"/>
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding DownloadGateEnabled}" IsEnabled="{Binding EnableLibrarySharing}">
                                         <StackPanel Classes="label">

@@ -376,6 +376,27 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>The user's own message with the word; empty for the standard one.</summary>
+    public string DownloadGateMessage
+    {
+        get => _config.DownloadGateMessage;
+        set
+        {
+            var text = SLSKDONET.Services.Sharing.DownloadGate.NormaliseMessage(value);
+            if (text == _config.DownloadGateMessage)
+                return;
+
+            _config.DownloadGateMessage = text;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DownloadGateMessagePreview));
+            SaveSettings();
+        }
+    }
+
+    /// <summary>The message as someone would get it, with an example word.</summary>
+    public string DownloadGateMessagePreview
+        => SLSKDONET.Services.Sharing.DownloadGate.WordMessage("4821", _config.DownloadGateMessage);
+
     /// <summary>People who skip the download word check, one Soulseek name per line.</summary>
     public string TrustedUsersText
     {

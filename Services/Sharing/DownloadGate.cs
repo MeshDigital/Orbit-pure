@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace SLSKDONET.Services.Sharing;
 
@@ -44,11 +45,38 @@ public sealed class DownloadGate
     public const string RefuseReply = "Reply to my chat message to unlock downloads";
 
     /// <summary>
-    /// The chat message with the word. The common gate-bot wording in English and German, so people
-    /// recognise it and clients that answer such messages (ORBIT's own auto-solver too) can.
+    /// The standard chat message with the word: the common gate-bot wording in English and German,
+    /// so people recognise it and clients that answer such messages (ORBIT's own auto-solver too) can.
     /// </summary>
-    public static string WordMessage(string word)
-        => $"ORBIT download check. Reply only with this word / Antworte nur mit diesem Wort: {word}. This unlocks downloads for {UnlockFor.Days} days.";
+    public const string StandardMessage =
+        "ORBIT download check. Reply only with this word / Antworte nur mit diesem Wort: {word}. This unlocks downloads for {days} days.";
+
+    /// <summary>The longest message a user can set (Settings → Sharing).</summary>
+    public const int MostMessageLength = 400;
+
+    /// <summary>
+    /// The chat message with the word. <paramref name="template"/> is the user's own text (empty for
+    /// <see cref="StandardMessage"/>): <c>{word}</c> becomes the word and <c>{days}</c> the days an
+    /// unlock lasts. A text without <c>{word}</c> gets the word added at the end, so the person always
+    /// has something to reply with.
+    /// </summary>
+    public static string WordMessage(string word, string? template = null)
+    {
+        var text = string.IsNullOrWhiteSpace(template) ? StandardMessage : template.Trim();
+        if (text.IndexOf("{word}", StringComparison.OrdinalIgnoreCase) < 0)
+            text += " {word}";
+
+        return Regex.Replace(text, @"\{(word|days)\}", m =>
+            m.Groups[1].Value.Equals("word", StringComparison.OrdinalIgnoreCase) ? word : UnlockFor.Days.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            RegexOptions.IgnoreCase);
+    }
+
+    /// <summary>What the user typed, made fit to send: one line, trimmed, at most <see cref="MostMessageLength"/> characters.</summary>
+    public static string NormaliseMessage(string? text)
+    {
+        var line = Regex.Replace(text ?? string.Empty, @"\s+", " ").Trim();
+        return line.Length > MostMessageLength ? line[..MostMessageLength].TrimEnd() : line;
+    }
 
     /// <summary>Sent once the right word comes back.</summary>
     public static string UnlockedMessage

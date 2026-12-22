@@ -593,7 +593,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             if (decision == Sharing.GateDecision.HoldAndSendWord && word != null)
             {
                 _logger.LogInformation("Holding downloads for {Username} until they reply with their word", username);
-                GateMessageToSend?.Invoke(username, Sharing.DownloadGate.WordMessage(word));
+                GateMessageToSend?.Invoke(username, Sharing.DownloadGate.WordMessage(word, _config.DownloadGateMessage));
             }
 
             if (outcome == Sharing.UploadRequestOutcome.TooManyFiles)
