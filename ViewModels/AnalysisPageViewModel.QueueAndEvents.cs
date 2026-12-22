@@ -351,7 +351,8 @@ public partial class AnalysisPageViewModel
                     var entry = await Task.Run(() => _libraryService.FindLibraryEntryAsync(evt.TrackGlobalId));
                     if (entry is not null)
                     {
-                        refreshedTrack = await Task.Run(() => MapLibraryEntryToTrack(entry));
+                        var cues = await StoredCueCounts.ForTrackAsync(evt.TrackGlobalId);
+                        refreshedTrack = await Task.Run(() => MapLibraryEntryToTrack(entry, cues));
                         refreshedTrack.IsInPlaylist = track.IsInPlaylist;
                     }
                 }
@@ -489,7 +490,8 @@ public partial class AnalysisPageViewModel
             var track = LibraryTracks.FirstOrDefault(t => t.TrackId == trackHash);
             if (track is null)
             {
-                track = MapLibraryEntryToTrack(entry);
+                // Counts from the last library load; the track gets a fresh count when its analysis finishes.
+                track = MapLibraryEntryToTrack(entry, _storedCueCounts.TryGetValue(trackHash, out var cues) ? cues : 0);
                 HookTrack(track);
                 LibraryTracks.Add(track);
                 ApplyFilter();
@@ -688,12 +690,13 @@ public partial class AnalysisPageViewModel
             var snapshot = await _lifecycleProjectionService.ComputeSnapshotAsync().ConfigureAwait(true);
             var existingEntries = snapshot.ExistingEntries;
             ApplyLifecycleMetrics(snapshot.Metrics);
+            var cueCounts = _storedCueCounts = await LoadStoredCueCountsAsync().ConfigureAwait(true);
 
             LibraryTracks.Clear();
 
             foreach (var entry in existingEntries
                 .OrderByDescending(e => e.AddedAt)
-                .Select(MapLibraryEntryToTrack))
+                .Select(e => MapLibraryEntryToTrack(e, cueCounts.TryGetValue(e.UniqueHash ?? string.Empty, out var n) ? n : 0)))
             {
                 HookTrack(entry);
                 LibraryTracks.Add(entry);
@@ -724,6 +727,23 @@ public partial class AnalysisPageViewModel
         }
     }
 
+    /// <summary>Cue counts per track from the last library load (UI thread only).</summary>
+    private IReadOnlyDictionary<string, int> _storedCueCounts = new Dictionary<string, int>();
+
+    private static async Task<IReadOnlyDictionary<string, int>> LoadStoredCueCountsAsync()
+    {
+        try
+        {
+            return await StoredCueCounts.ForAllTracksAsync();
+        }
+        catch (Exception ex)
+        {
+            // The page still lists the library; tracks then read "cues missing" until the next load.
+            Serilog.Log.Warning(ex, "AnalysisPage: could not count stored cues");
+            return new Dictionary<string, int>();
+        }
+    }
+
     private LifecycleMetrics GetCurrentLifecycleMetrics()
     {
         return new LifecycleMetrics(
@@ -743,7 +763,10 @@ public partial class AnalysisPageViewModel
         _desiredDownloadCount = Math.Max(0, metrics.DesiredDownloads);
     }
 
-    private AnalysisTrackItem MapLibraryEntryToTrack(LibraryEntry entry)
+    /// <param name="storedCueCount">The track's cues in the CuePoints table (<see cref="StoredCueCounts"/>).
+    /// The cue pipeline writes that table, not the legacy CuePointsJson, so without it every cued
+    /// track read "cues missing" and landed in the incomplete-analysis list.</param>
+    internal static AnalysisTrackItem MapLibraryEntryToTrack(LibraryEntry entry, int storedCueCount)
     {
         var hasRealAnalysis = entry.IsEnriched
             || entry.BPM.HasValue
@@ -796,7 +819,7 @@ public partial class AnalysisPageViewModel
             musicalKey: entry.MusicalKey,
             filePath: entry.FilePath,
             analysisData: analysisData,
-            cueCount: ParseCueCount(entry.CuePointsJson),
+            cueCount: Math.Max(ParseCueCount(entry.CuePointsJson), storedCueCount),
             lowBand: entry.LowData,
             midBand: entry.MidData,
             highBand: entry.HighData,

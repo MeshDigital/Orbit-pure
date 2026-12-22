@@ -305,6 +305,13 @@
                                 <TextBlock Classes="caption" Text="{Binding IncompleteAnalysisSummary}" TextWrapping="Wrap"/>
                                 <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding IncompleteAnalysisTracks}">
+                                            <!-- Virtualised: this list can hold the whole library (a fresh import), and a
+                                                 plain StackPanel built every row at once (a 25 s freeze on 4,600 tracks). -->
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <VirtualizingStackPanel/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:AnalysisTrackItem">
                                                     <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="28">

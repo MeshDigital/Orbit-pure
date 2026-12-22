@@ -335,13 +335,8 @@ public class AnalysisPageViewModelTests : IDisposable
     [Fact]
     public void MapLibraryEntryToTrack_UnmeasuredEntry_DoesNotFabricateAnalysisData()
     {
-        var method = typeof(AnalysisPageViewModel).GetMethod(
-            "MapLibraryEntryToTrack", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-        var item = (AnalysisTrackItem)method.Invoke(_vm, new object[]
-        {
-            new LibraryEntry { UniqueHash = "empty", Artist = "Artist", Title = "Title" },
-        })!;
+        var item = AnalysisPageViewModel.MapLibraryEntryToTrack(
+            new LibraryEntry { UniqueHash = "empty", Artist = "Artist", Title = "Title" }, storedCueCount: 0);
 
         Assert.Null(item.AnalysisData);
         Assert.False(item.HasAnalysis);

@@ -48,6 +48,8 @@ try
     if (only == "app") AppSnapshots.Run(output, temp, width, height, Save, Pump);
     // Opt-in: UI-thread work while analysis finishes tracks with the Library open (prints CHURN lines).
     if (only == "churn") AppSnapshots.Churn(temp, width, height, Pump);
+    // Opt-in: UI-thread block when a page first opens, on a copy of a real library (SNAP_DB, SNAP_PAGE).
+    if (only == "pageopen") AppSnapshots.PageOpen(temp, width, height, Pump);
     if (only == "downloads") DownloadsSnapshots.Run(output, temp, width, height, Save, Pump);
     // Opt-in and online: a real Soulseek search and download on a throwaway profile (see LiveSnapshots).
     if (only == "live") LiveSnapshots.Run(output, width, height, Save, Pump);
