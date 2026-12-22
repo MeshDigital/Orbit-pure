@@ -1074,22 +1074,9 @@ public class DownloadDiscoveryService
         }
     }
 
+    // The user asked for an MP3 of this one track (plan S13), or the profile takes MP3 itself.
     private bool IsMp3FallbackAllowed(PlaylistTrack track)
-    {
-        // The user asked for an MP3 of this one track (plan S13).
-        if (track.Mp3AskedFor)
-            return true;
-
-        // EnableMp3Fallback is the primary gate: when true, MP3 fallback is always allowed
-        // regardless of which lossless formats are listed in PreferredFormats.
-        // This prevents a config like ["flac","wav"] from silently disabling MP3 recovery entirely.
-        if (_config.EnableMp3Fallback)
-            return true;
-
-        // Legacy path: if "mp3" is explicitly listed in PreferredFormats, honour it.
-        var formats = _config.PreferredFormats ?? new List<string>();
-        return formats.Any(f => string.Equals(f?.Trim(), "mp3", StringComparison.OrdinalIgnoreCase));
-    }
+        => track.Mp3AskedFor || SearchQualityProfiles.AllowsMp3(_config);
 
     // One network option is one file at one peer. Keying on the song (Track.UniqueHash, artist +
     // title) kept only the first copy of the song, so a failed source never had a spare (plan S6).

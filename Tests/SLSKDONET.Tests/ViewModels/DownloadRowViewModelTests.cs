@@ -168,7 +168,7 @@ public class DownloadRowViewModelTests
     {
         // Plan decision 3: MP3 is offered per track, never automatic. "Force download" can't fetch another
         // format, so it gives way to "Get the MP3".
-        var profile = new AppConfig { EnableMp3Fallback = profileAllowsMp3, PreferredFormats = new() { "flac" } };
+        var profile = new AppConfig { PreferredFormats = profileAllowsMp3 ? new() { "flac", "mp3" } : new() { "flac" } };
         var track = CreateTrackViewModel(CreateTrack("hash-mp3", Guid.NewGuid()), profile);
         track.State = PlaylistTrackState.Failed;
         track.FailureEnum = DownloadFailureReason.AllResultsRejectedFormat;

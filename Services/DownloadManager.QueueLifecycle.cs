@@ -1536,18 +1536,7 @@ public partial class DownloadManager
     private bool IsMp3FallbackAllowed(PlaylistTrack track) => track.Mp3AskedFor || ProfileAllowsMp3;
 
     /// <summary>Whether the quality profile itself allows MP3 when no lossless copy is found.</summary>
-    public bool ProfileAllowsMp3 => ProfileAllowsMp3For(_config);
-
-    /// <inheritdoc cref="ProfileAllowsMp3"/>
-    public static bool ProfileAllowsMp3For(AppConfig config)
-    {
-        if (config.EnableMp3Fallback)
-            return true;
-
-        // Legacy profile compatibility path
-        var formats = config.PreferredFormats ?? new List<string>();
-        return formats.Any(f => string.Equals(f?.Trim(), "mp3", StringComparison.OrdinalIgnoreCase));
-    }
+    public bool ProfileAllowsMp3 => SearchQualityProfiles.AllowsMp3(_config);
 
     /// <summary>
     /// "Get the MP3" (plan S13): searches for an MP3 of this one track at once, on a profile that only takes

@@ -1342,7 +1342,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     /// </summary>
     public bool CanGetMp3 => State == PlaylistTrackState.Failed
         && FailureEnum == DownloadFailureReason.AllResultsRejectedFormat
-        && !DownloadManager.ProfileAllowsMp3For(_config);
+        && !SearchQualityProfiles.AllowsMp3(_config);
 
     /// <summary>When this track entered a peer's queue, for "Waiting · place N · M min".</summary>
     public DateTime? QueuedSince { get; private set; }

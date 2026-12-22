@@ -137,4 +137,24 @@ public sealed class SearchQualityWave1Tests
         config.PreferredFormats = new List<string> { "flac", "mp3" };
         Assert.Equal(SearchQualityProfileKind.Custom, SearchQualityProfiles.Detect(config));
     }
+
+    [Theory]
+    [InlineData(SearchQualityProfileKind.NonStrict, true)]
+    [InlineData(SearchQualityProfileKind.Strict, false)]
+    [InlineData(SearchQualityProfileKind.Stricter, false)]
+    public void AllowsMp3_FollowsTheProfile(SearchQualityProfileKind kind, bool expected)
+    {
+        // Plan decision 3: a lossless-only profile never switches to MP3 by itself; the user asks per track.
+        var config = new AppConfig();
+        SearchQualityProfiles.Apply(config, kind);
+
+        Assert.Equal(expected, SearchQualityProfiles.AllowsMp3(config));
+    }
+
+    [Fact]
+    public void AllowsMp3_DefaultFormatsAreLosslessOnly_AndACustomListWithMp3AllowsIt()
+    {
+        Assert.False(SearchQualityProfiles.AllowsMp3(new AppConfig()));
+        Assert.True(SearchQualityProfiles.AllowsMp3(new AppConfig { PreferredFormats = new List<string> { "flac", " MP3 " } }));
+    }
 }

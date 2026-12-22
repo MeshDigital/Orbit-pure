@@ -18,7 +18,6 @@ public class GetTheMp3Tests
     public async Task OnALosslessOnlyProfile_TheMp3IsTakenOnlyAfterAskingForIt_AndOnlyForThatTrack()
     {
         using var env = new DownloadTestEnv();
-        env.Config.EnableMp3Fallback = false;
         SearchQualityProfiles.Apply(env.Config, SearchQualityProfileKind.Strict); // lossless only; MP3s need 320 kbps
         await env.Manager.TogglePauseEngineAsync(); // the test drives each search itself
         var mp3 = new Track

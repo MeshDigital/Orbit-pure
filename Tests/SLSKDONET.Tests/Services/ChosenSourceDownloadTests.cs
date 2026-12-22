@@ -470,7 +470,6 @@ public class ChosenSourceDownloadTests
         // turn that choice into "Queue rejected".
         using var env = new IsolatedEnv();
         env.Config.PreferredFormats = new List<string> { "flac" };
-        env.Config.EnableMp3Fallback = false;
         env.Config.PreferredMinBitrate = 900;
         var chosen = MakeTrack("peer_mp3", @"@@music\Basstripper - In The City.mp3", size: 9_000_000, bitrate: 320);
 
@@ -486,7 +485,6 @@ public class ChosenSourceDownloadTests
     {
         using var env = new IsolatedEnv();
         env.Config.PreferredFormats = new List<string> { "flac" };
-        env.Config.EnableMp3Fallback = false;
         env.Config.PreferredMinBitrate = 900;
         var mp3Bytes = CreateMp3Bytes();
         var chosen = MakeTrack("peer_mp3", @"@@music\Basstripper - In The City.mp3", size: mp3Bytes.Length, bitrate: 320);
@@ -603,7 +601,6 @@ public class ChosenSourceDownloadTests
         // row says why instead of claiming the user didn't respond.
         using var env = new IsolatedEnv();
         env.Config.PreferredFormats = new List<string> { "flac" };
-        env.Config.EnableMp3Fallback = false;
         env.Config.PreferredMinBitrate = 900;
         env.Soulseek.Setup(s => s.StreamResultsAsync(
                 It.IsAny<string>(),

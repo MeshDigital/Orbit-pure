@@ -397,20 +397,6 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool EnableMp3Fallback
-    {
-        get => _config.EnableMp3Fallback;
-        set
-        {
-            if (_config.EnableMp3Fallback != value)
-            {
-                _config.EnableMp3Fallback = value;
-                _ = _configManager.SaveAsync(_config);
-                OnPropertyChanged();
-            }
-        }
-    }
-
 
     public async Task InitAsync()
 
