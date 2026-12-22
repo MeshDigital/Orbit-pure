@@ -28,7 +28,8 @@ public enum DownloadFailureReason
     Interrupted,        // App closed mid-download
     DiscoveryTimeout,   // 90s search timeout
     OnlyBusyPeers,      // the file is there, but no peer has a free slot and their queues are over the limit
-    OnlyLockedFiles     // the file is there, but its owners only share it with their own list
+    OnlyLockedFiles,    // the file is there, but its owners only share it with their own list
+    SeemsBlocked        // searches for this artist get no reply at all while others do (BlockedNameMonitor)
 }
 
 /// <summary>
@@ -62,6 +63,7 @@ public static class DownloadFailureReasonExtensions
             DownloadFailureReason.DiscoveryTimeout => "Search timed out after 90s",
             DownloadFailureReason.OnlyBusyPeers => "Only at peers with no free slot and a long queue",
             DownloadFailureReason.OnlyLockedFiles => "Only as locked files",
+            DownloadFailureReason.SeemsBlocked => "Soulseek seems to block searches for this name",
             _ => "Unknown failure"
         };
     }
@@ -80,6 +82,8 @@ public static class DownloadFailureReasonExtensions
                 "Review your user blacklist in Settings",
             DownloadFailureReason.OnlyBusyPeers =>
                 "Try again later, when one of them has a free slot",
+            DownloadFailureReason.SeemsBlocked =>
+                "Searches for other titles by this artist got no reply at all. You can still search by hand",
             DownloadFailureReason.OnlyLockedFiles =>
                 "Their owners share these files only with people they choose",
             DownloadFailureReason.NetworkError => 

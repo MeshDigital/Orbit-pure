@@ -44,7 +44,9 @@ public interface ITrackRepository
         string? state = null,
         string? error = null,
         DateTime? completedAt = null,
-        string? stalledReason = null);
+        string? stalledReason = null,
+        bool setNextSearchAt = false,
+        DateTime? nextSearchAt = null);
     /// <summary>
     /// Batched analog for group actions (VIP Start / bulk Pause / bulk Resume / bulk Retry / bulk
     /// Cancel) that flip the same status on many tracks at once — one semaphore hold, DbContext,

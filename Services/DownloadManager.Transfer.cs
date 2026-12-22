@@ -729,6 +729,12 @@ public partial class DownloadManager
                 ctx.BlacklistUser(bestMatch.Username);
             }
 
+            if (await TryNextSourceAsync(ctx, $"transfer from {bestMatch.Username} failed"))
+            {
+                _auditLogger.Log(ctx.GlobalId, $"Transfer failed from user {bestMatch.Username}; trying the next saved source.", isError: true);
+                return false;
+            }
+
             ctx.Model.SearchRetryCount++;
 
             if (ctx.Model.SearchRetryCount < _config.MaxSearchAttempts)

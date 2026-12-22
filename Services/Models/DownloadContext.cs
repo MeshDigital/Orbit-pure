@@ -51,6 +51,33 @@ public class DownloadContext
     public Track? HedgeMatch { get; set; }
     public Track? OverrideCandidate { get; set; }
 
+    /// <summary>Other right files from the last search, best first, each from another peer (plan S6).</summary>
+    public List<Track> Alternatives { get; set; } = new();
+
+    /// <summary>When <see cref="Alternatives"/> were found; after an hour they are searched for again.</summary>
+    public DateTime? AlternativesFoundAt { get; set; }
+
+    /// <summary>
+    /// The next saved source that may still work: found within the last hour, from a peer that hasn't
+    /// failed this track. Removed from the list. Null when there is none.
+    /// </summary>
+    public Track? TakeAlternative(DateTime utcNow)
+    {
+        if (AlternativesFoundAt is not { } foundAt || utcNow - foundAt > TimeSpan.FromHours(1))
+        {
+            Alternatives.Clear();
+            return null;
+        }
+
+        while (Alternatives.Count > 0)
+        {
+            var next = Alternatives[0];
+            Alternatives.RemoveAt(0);
+            if (!IsUserBlacklisted(next.Username)) return next;
+        }
+        return null;
+    }
+
     /// <summary>
     /// True when <see cref="OverrideCandidate"/> is a file the owner picked by hand (Search, a
     /// user's shared files, or a manual force from row details). The owner saw its format and

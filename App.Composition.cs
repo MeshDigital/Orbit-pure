@@ -242,6 +242,7 @@ public partial class App
         // Library Folder Scanner
         services.AddSingleton<SLSKDONET.Services.Network.ProtocolHardeningService>();
         services.AddSingleton<SearchNormalizationService>();
+        services.AddSingleton<BlockedNameMonitor>();
         services.AddSingleton<ISafetyFilterService, SafetyFilterService>();
         services.AddSingleton<SearchResultMatcher>();
         services.AddSingleton<AutoSearchService>();
@@ -488,7 +489,6 @@ public partial class App
         services.AddSingleton<SpotifyImportViewModel>();
         services.AddSingleton<ViewModels.LibrarySourcesViewModel>();
         services.AddSingleton<ViewModels.Library.LibraryHealthViewModel>();
-        services.AddSingleton<Services.Import.AutoCleanerService>();
 
         // Utilities
         services.AddSingleton<SearchQueryNormalizer>();

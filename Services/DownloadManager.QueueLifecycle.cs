@@ -165,6 +165,8 @@ public partial class DownloadManager
 
                         existingCtx.RetryCount = 0;
                         existingCtx.NextRetryTime = null;
+                        existingCtx.Model.NextSearchAt = null; // asked for again: search at once
+                        existingCtx.Model.SearchEvenIfBlocked = true;
                         existingCtx.RetryAfterSlot = null; // Clear slot gate on explicit retry
                         existingCtx.FailureReason = null;
                         if (track.ChosenSource != null)
@@ -306,6 +308,7 @@ public partial class DownloadManager
                 SourcePlaylistName = t.SourcePlaylistName,
                 SearchRetryCount = 0, // Reset in-session counter on start
                 NotFoundRestartCount = t.NotFoundRestartCount,
+                NextSearchAt = t.NextSearchAt,
                 // Stamp playlist-level priority from cache (transient, not from DB column)
                 JobPriority = GetEffectiveJobPriority(t.PlaylistId),
                 JobManualSortOrder = _jobManualSortOrder.GetValueOrDefault(t.PlaylistId, 0),
@@ -326,6 +329,8 @@ public partial class DownloadManager
                 ctx.State = t.Status switch
                 {
                     TrackStatus.Downloaded => PlaylistTrackState.Completed,
+                    // Not found earlier and its next search is due (SearchRetrySchedule): search again.
+                    TrackStatus.Failed when t.NextSearchAt is { } due && due <= DateTime.UtcNow => PlaylistTrackState.Pending,
                     TrackStatus.Failed => PlaylistTrackState.Failed,
                     TrackStatus.Skipped => PlaylistTrackState.Cancelled,
                     TrackStatus.OnHold => IsMp3FallbackAllowed(model) ? PlaylistTrackState.Paused : PlaylistTrackState.Pending,
@@ -588,6 +593,7 @@ public partial class DownloadManager
                               failureReason == DownloadFailureReason.AllResultsBlacklisted ||
                               failureReason == DownloadFailureReason.OnlyBusyPeers ||
                               failureReason == DownloadFailureReason.OnlyLockedFiles ||
+                              failureReason == DownloadFailureReason.SeemsBlocked ||
                               failureReason == DownloadFailureReason.DiscoveryTimeout;
 
         // If we have search attempt logs, add the best rejection details
@@ -792,7 +798,9 @@ public partial class DownloadManager
                 state: ctx.State.ToString(),
                 error: ctx.ErrorMessage,
                 completedAt: ctx.Model.CompletedAt,
-                stalledReason: ctx.Model.StalledReason
+                stalledReason: ctx.Model.StalledReason,
+                setNextSearchAt: true,
+                nextSearchAt: ctx.Model.NextSearchAt
             );
 
             // Notify UI to refresh Project Headers
@@ -1270,6 +1278,8 @@ public partial class DownloadManager
             ctx.CancellationTokenSource = new CancellationTokenSource();
             ctx.RetryCount = 0;
             ctx.NextRetryTime = null;
+            ctx.Model.NextSearchAt = null; // a manual retry searches at once
+            ctx.Model.SearchEvenIfBlocked = true;
             ctx.FailureReason = null;
             ctx.ErrorMessage = null;
             ctx.Model.IsUserPaused = false;
@@ -1553,6 +1563,8 @@ public partial class DownloadManager
         ctx.CancellationTokenSource = new CancellationTokenSource();
         ctx.RetryCount = 0;
         ctx.NextRetryTime = null;
+        ctx.Model.NextSearchAt = null; // a manual retry searches at once
+        ctx.Model.SearchEvenIfBlocked = true;
         ctx.FailureReason = null; // Clear error message
         ctx.ErrorMessage = null;
         ctx.Model.IsUserPaused = false; // Reset user pause

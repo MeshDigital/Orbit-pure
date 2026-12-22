@@ -1,7 +1,8 @@
 # Search and acquire engine: overhaul plan (2026-12-21)
 
-**Status:** Phase 1 (S0–S3, Release A) is built on `feat/peer-availability`; not released, and not yet tried in the
-app on the live network. Phases 2–4 are not started. Code references are to `origin/master` at `7b2696b4`.
+**Status:** Phase 1 (S0–S3, Release A) is merged (#932). Phase 2 (S4–S8, Release B) is built on
+`feat/search-planner`; each step below ends with what was built and what the replay bench measured. Neither has been
+tried in the app on the live network. Code references are to `origin/master` at `7b2696b4`.
 
 **Goal:** get the right lossless file for more tracks, with fewer searches, and always say honestly why a
 track is still missing.
@@ -169,7 +170,7 @@ The other half of #866 (searching again for a hand-picked file with cleaned name
 
 ## Phase 2: search less, find more
 
-### S4. One query planner
+### S4. One query planner (built)
 
 **Why:** two planners are stacked. `DownloadDiscoveryService` runs three tiers (Dirty, Smart, Aggressive), and
 `SearchOrchestrationService` turns each into up to three more queries. For most tracks these are the same words. The
@@ -191,7 +192,12 @@ network ignores case and word order, and the library drops one-character words s
 
 **Done when** the bench needs 60 searches or fewer and finds no fewer tracks than before.
 
-### S5. Remember results and retry slowly
+**Built:** `SearchNormalizationService.PlanTrackQueries` gives the full and the shortened query, deduplicated by the
+words the network sees; the orchestrator sends only the query it is given; `AutoCleanerService` is gone. Together with
+S5 and S6, replaying the 52 recorded tracks took 81 searches instead of 241 and found the same 25, all right. The
+"60 or fewer" target counted 50 tracks with one query each; 81 includes the shortened second query for the missing ones.
+
+### S5. Remember results and retry slowly (built)
 
 **Why:** a missing track is searched up to three times per session over three sessions, each time with every tier.
 Repeating a query within minutes rescued 19 of 636.
@@ -205,7 +211,12 @@ Repeating a query within minutes rescued 19 of 636.
 
 **Tests:** use a fake clock; check that a restart keeps the schedule and that a manual retry skips the wait.
 
-### S6. Keep the best few sources
+**Built differently:** a saved schedule instead of a memory of queries. A miss sets `PlaylistTracks.NextSearchAt`
+(patch 53): 30 minutes, then 6 hours, then daily. The queue loads only tracks that are due, and a manual retry clears
+it. The third miss in a row tries MP3 at once if the profile allows MP3, and waits a day if it is lossless only. The
+background scan uses the same schedule. In the replay a missing track gives up after 15 seconds instead of 69.
+
+### S6. Keep the best few sources (built)
 
 **Why:** ORBIT keeps one source and, at most, a runner-up whose failover is off by default. Of the 26 tracks available in
 the test, 19 had more than one source.
@@ -218,7 +229,12 @@ the test, 19 had more than one source.
 
 **Tests:** the first source refuses and the second is used, with no extra search sent.
 
-### S7. Recognise blocked names
+**Built:** up to four other right files from other peers are kept for an hour and tried in turn without a new search.
+Two dedupes keyed on artist + title had been folding every copy of a song into one; automatic searches now key on
+user + file. Because a search stops at the first good enough match, only 6 of the 25 found tracks had spares in the
+replay. Waiting 1.5 seconds longer for more replies made no difference and was not kept.
+
+### S7. Recognise blocked names (built)
 
 **Why:** 26 different Grafix searches in December produced nothing usable, and each was retried as if the track were rare.
 
@@ -230,7 +246,12 @@ the test, 19 had more than one source.
 
 **Not included:** automatic ways around a block. See decision 1.
 
-### S8. One timeout, one default
+**Built, with one extra check:** 7 of the 52 recorded tracks got no reply at all, most by artists nobody blocks, so
+silence alone is not enough. After three silent titles, ORBIT searches once for the artist's name alone. Only if that
+is silent too does it mark the name for a week ("Name blocked?"); any reply clears it. Retry always searches. It is
+kept in memory, so a restart learns it again.
+
+### S8. One timeout, one default (built)
 
 **Why:** `AppConfig` says 20 seconds, `ConfigManager` falls back to 6, and saved settings hold 6. The right first reply
 came within 2.5 seconds for every track found, and 6 seconds lost none.
@@ -240,6 +261,10 @@ came within 2.5 seconds for every track found, and 6 seconds lost none.
 - Check the other limits built on the old value (`MinSearchDurationSeconds`, the brain buffer).
 - The slow first search of a session (#870, part 1) is the 20-second idle timeout, which starts again with every reply.
   6 seconds shortens it; add a longest total time as well.
+
+**Built:** new installs default to 6 seconds and a 5-second minimum, matching the fallbacks; saved settings are
+untouched. Automatic searches end after 20 seconds even while replies keep coming; searches the user starts are not
+capped.
 
 ---
 

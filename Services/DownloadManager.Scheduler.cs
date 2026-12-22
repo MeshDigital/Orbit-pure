@@ -259,6 +259,13 @@ public partial class DownloadManager
                         {
                             eligibleTracks.Add(ctx);
                         }
+                        else if (ctx.State == PlaylistTrackState.Failed &&
+                                 ctx.Model.NextSearchAt is { } nextSearchAt && nextSearchAt <= DateTime.UtcNow)
+                        {
+                            // Not found earlier, and its next search is due (SearchRetrySchedule).
+                            ctx.Model.Status = TrackStatus.Missing;
+                            _ = UpdateStateAsync(ctx, PlaylistTrackState.Pending, "Searching again (scheduled)");
+                        }
                     }
 
                     if (eligibleTracks.Any())
@@ -580,9 +587,17 @@ public partial class DownloadManager
                         ctx.BlacklistUser(chosen.Username);
                     }
 
-                    var fallbackNotice = chosenValid
-                        ? "Chosen user didn't respond, searching others"
-                        : $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others";
+                    // An automatic pick (a saved source from the last search) moves on to the next one first.
+                    if (!handPicked && await TryNextSourceAsync(ctx, $"{chosen.Username} didn't send the file"))
+                    {
+                        return;
+                    }
+
+                    var fallbackNotice = !chosenValid
+                        ? $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others"
+                        : !handPicked
+                        ? "Saved sources didn't work, searching again"
+                        : "Chosen user didn't respond, searching others";
                     ctx.Model.ChosenSource = null;
                     ctx.CurrentUsername = null;
                     ctx.Model.ChosenPeerFallbackMessage = fallbackNotice;
@@ -653,96 +668,15 @@ public partial class DownloadManager
 
                 if (bestMatch == null)
                 {
-                    // Phase 21: Progressive Retry Logic (3x Session, 3x Restart)
-                    ctx.Model.SearchRetryCount++;
-
-                    var failureReason = ctx.SearchAttempts.LastOrDefault()?.ToFailureReason()
-                        ?? DownloadFailureReason.NoSearchResults;
-
-                    if (ctx.Model.SearchRetryCount < _config.MaxSearchAttempts)
-                    {
-                        // In-session retry: send to the back of the queue by requiring all
-                        // currently-pending tracks to be dispatched first.  This prevents a
-                        // failed track from immediately re-competing with fresh tracks.
-                        ctx.Model.Priority = 20; // Low-priority lane for retries
-
-                        long pendingAhead;
-                        lock (_collectionLock)
-                            pendingAhead = _downloads.Count(d =>
-                                d != ctx &&
-                                d.State == PlaylistTrackState.Pending &&
-                                (!d.RetryAfterSlot.HasValue || d.RetryAfterSlot.Value <= _schedulerSlot));
-
-                        // Slot gate: track becomes eligible again after every currently-pending
-                        // track has been dispatched at least once — capped so this doesn't scale
-                        // unboundedly with total queue size (see MAX_RETRY_SLOT_DEFERRAL).
-                        ctx.RetryAfterSlot = _schedulerSlot + Math.Clamp(pendingAhead, 1, MAX_RETRY_SLOT_DEFERRAL);
-
-                        // Time gate: safety net so we don't hammer the network if the queue
-                        // drains faster than expected.  30s base + small jitter.
-                        var jitterSeconds = _jitterRandom.Next(0, 30);
-                        ctx.NextRetryTime = DateTime.UtcNow.AddSeconds(30 + jitterSeconds);
-
-                        _logger.LogWarning(
-                            "🔍 No match for {Title}. In-session retry {Count}/{MaxAttempts}. " +
-                            "Back-of-queue: eligible after slot {Slot} (currently {Now}) | Reason: {Reason}.",
-                            ctx.Model.Title, ctx.Model.SearchRetryCount, _config.MaxSearchAttempts,
-                            ctx.RetryAfterSlot, _schedulerSlot, failureReason);
-
-                        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Queued for retry #{ctx.Model.SearchRetryCount} ({failureReason.ToDisplayMessage()})");
-                        return;
-                    }
-                    else
-                    {
-                        // Exceeded session retries: increment restart count and mark Failed/OnHold
-                        ctx.Model.SearchRetryCount = 0; // Reset for next session
-                        ctx.Model.NotFoundRestartCount++;
-
-                        // If already in OnHold (MP3 lane) and still failing → truly terminal
-                        if (ctx.Model.Status == TrackStatus.OnHold && ctx.Model.NotFoundRestartCount >= _config.MaxSearchAttempts)
-
-                        {
-                            _logger.LogError("🚫 TERMINAL: {Title} failed all FLAC AND MP3 attempts. Marking as permanently Failed.", ctx.Model.Title);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Not found on network — tried FLAC + MP3 across multiple sessions.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, "Terminal: Not found (FLAC + MP3 exhausted)");
-                            return;
-                        }
-
-                        // 3 sessions x 3 retries = 9 total (FLAC lane)
-                        if (ctx.Model.NotFoundRestartCount >= _config.MaxSearchAttempts && IsMp3FallbackAllowed(ctx.Model))
-
-                        {
-                            _logger.LogWarning("🎵 MP3 FALLBACK: {Title} exhausted all FLAC attempts. Auto-escalating to MP3 search lane.", ctx.Model.Title);
-                            ctx.Model.Status = TrackStatus.OnHold;
-                            ctx.Model.NotFoundRestartCount = 0; // Reset so MP3 lane gets fresh attempts
-                            ctx.Model.SearchRetryCount = 0;
-                            ctx.Model.Priority = 15; // Slightly lower priority in the queue
-                            // Send to back of queue — MP3 fallback competes only after fresh tracks
-                            long pendingAheadMp3;
-                            lock (_collectionLock)
-                                pendingAheadMp3 = _downloads.Count(d => d != ctx && d.State == PlaylistTrackState.Pending);
-                            ctx.RetryAfterSlot = _schedulerSlot + Math.Clamp(pendingAheadMp3, 1, MAX_RETRY_SLOT_DEFERRAL);
-                            ctx.NextRetryTime = DateTime.UtcNow.AddSeconds(30);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"FLAC not found after {_config.MaxSearchAttempts * _config.MaxSearchAttempts} attempts — switching to MP3 fallback lane automatically.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"FLAC failed ({_config.MaxSearchAttempts * _config.MaxSearchAttempts}x) → Auto MP3 Fallback queued");
-
-                        }
-                        else if (ctx.Model.NotFoundRestartCount >= _config.MaxSearchAttempts)
-
-                        {
-                            _logger.LogWarning("🛡️ Lossless-only profile active for {Title}; skipping MP3 fallback escalation after FLAC exhaustion.", ctx.Model.Title);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Lossless-only profile active. MP3 fallback skipped.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Lossless-only search exhausted ({failureReason.ToDisplayMessage()}). MP3 fallback disabled by profile.");
-                        }
-                        else
-                        {
-                            _logger.LogWarning("⚠️ Session Failure for {Title}: No results found after 3 attempts. Deferring to next app restart (Session {Count}/3 | Reason: {Reason}).",
-                                ctx.Model.Title, ctx.Model.NotFoundRestartCount, failureReason);
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Search failed 3x in this session ({failureReason.ToDisplayMessage()}). Deferring to next restart.");
-                        }
-                        return;
-                    }
+                    await ScheduleNextSearchAsync(ctx);
+                    return;
                 }
+
+                // Found: the next miss starts the schedule from the beginning.
+                ctx.Model.NextSearchAt = null;
+                ctx.Model.NotFoundRestartCount = 0;
+                ctx.Alternatives = discoveryResult.Alternatives?.ToList() ?? new List<Track>();
+                ctx.AlternativesFoundAt = DateTime.UtcNow;
 
                 // Phase 3.1: Download Logic (Downloading State)
                 if (!TryValidateTrackForQueue(
@@ -981,6 +915,9 @@ public partial class DownloadManager
                     return;
                 }
 
+                if (!resetPartForRetry && await TryNextSourceAsync(ctx, transferDisposition.OperatorMessage))
+                    return;
+
                 // Exponential / classified backoff logic
                 ctx.RetryCount++;
                 if (_config.AutoRetryFailedDownloads && ctx.RetryCount < _config.MaxDownloadRetries)
@@ -1129,4 +1066,64 @@ public partial class DownloadManager
     public PlaylistPriority GetJobPriority(Guid jobId)
         => (PlaylistPriority)Math.Clamp(_jobEffectivePriority.GetValueOrDefault(jobId, (int)PlaylistPriority.Normal), 0, 3);
 
+    /// <summary>
+    /// A search found no usable file: wait 30 minutes, then 6 hours, then a day before searching again
+    /// (SearchRetrySchedule). The time is saved, so a restart keeps it. Where the profile allows MP3,
+    /// the third miss in a row moves the track to the MP3 lane at once instead.
+    /// </summary>
+    private async Task ScheduleNextSearchAsync(DownloadContext ctx)
+    {
+        var failureReason = ctx.SearchAttempts.LastOrDefault()?.ToFailureReason() ?? DownloadFailureReason.NoSearchResults;
+        var now = DateTime.UtcNow;
+        ctx.RetryAfterSlot = null;
+        ctx.NextRetryTime = null;
+
+        if (failureReason == DownloadFailureReason.SeemsBlocked)
+        {
+            // Not searched, so not a miss, and MP3 wouldn't help: an MP3 search carries the same name.
+            // Looked at again when the suspicion runs out; Retry searches at once.
+            ctx.Model.NextSearchAt = now + BlockedNameMonitor.SuspicionLasts;
+            ctx.FailureReason = failureReason;
+            await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
+                $"{failureReason.ToDisplayMessage()}. Retry to search anyway, or ORBIT tries again {SearchRetrySchedule.Describe(ctx.Model.NextSearchAt.Value, now)}.");
+            return;
+        }
+
+        var misses = ++ctx.Model.NotFoundRestartCount;
+
+        if (misses >= 3 && ctx.Model.Status != TrackStatus.OnHold && IsMp3FallbackAllowed(ctx.Model))
+        {
+            _logger.LogWarning("MP3 fallback: {Title} not found as lossless {Misses} times in a row; trying MP3.", ctx.Model.Title, misses);
+            ctx.Model.Status = TrackStatus.OnHold;
+            ctx.Model.NotFoundRestartCount = 0;
+            ctx.Model.NextSearchAt = null;
+            ctx.Model.Priority = 15;
+            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"Lossless not found {misses} times in a row — trying MP3, which your profile allows.", false, ctx.CorrelationId));
+            await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"{failureReason.ToDisplayMessage()}. Trying MP3 next.");
+            return;
+        }
+
+        ctx.Model.NextSearchAt = SearchRetrySchedule.NextSearchAt(misses, now);
+        ctx.FailureReason = failureReason;
+        var when = SearchRetrySchedule.Describe(ctx.Model.NextSearchAt.Value, now);
+        _logger.LogInformation("Not found: {Title} ({Reason}), {Misses} in a row. Next search {When}.", ctx.Model.Title, failureReason, misses, when);
+        await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"{failureReason.ToDisplayMessage()}. Searching again {when}.");
+    }
+    /// <summary>
+    /// A source failed: request the next right file found by the same search, from another peer, without
+    /// searching again (plan S6). False when none is left or the list is more than an hour old.
+    /// </summary>
+    private async Task<bool> TryNextSourceAsync(DownloadContext ctx, string why)
+    {
+        if (ctx.TakeAlternative(DateTime.UtcNow) is not { } next)
+            return false;
+
+        ctx.OverrideCandidate = next;
+        ctx.OverrideIsHandPicked = false;
+        ctx.NextRetryTime = null;
+        ctx.RetryAfterSlot = null;
+        _logger.LogInformation("Next source for {Title}: {User} ({Why}); {Left} more saved.", ctx.Model.Title, next.Username, why, ctx.Alternatives.Count);
+        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Trying another source: {next.Username} ({why})");
+        return true;
+    }
 }

@@ -361,11 +361,13 @@ public partial class DatabaseService
         string? state = null,
         string? error = null,
         DateTime? completedAt = null,
-        string? stalledReason = null)
+        string? stalledReason = null,
+        bool setNextSearchAt = false,
+        DateTime? nextSearchAt = null)
     {
         return await _trackRepository.UpdatePlaylistTrackStatusAndRecalculateJobsAsync(
             trackUniqueHash, newStatus, resolvedPath, searchRetryCount, notFoundRestartCount,
-            state, error, completedAt, stalledReason);
+            state, error, completedAt, stalledReason, setNextSearchAt, nextSearchAt);
     }
 
     public async Task<List<Guid>> BulkUpdatePlaylistTrackStatusAsync(

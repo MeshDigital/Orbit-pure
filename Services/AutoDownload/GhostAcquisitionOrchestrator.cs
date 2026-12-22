@@ -107,10 +107,13 @@ public class GhostAcquisitionOrchestrator : BackgroundService
                 List<PlaylistTrack> ghostTracks = new();
                 await using (var context = await _dbContextFactory.CreateDbContextAsync(stoppingToken))
                 {
+                    // A track not found recently waits for its next search (SearchRetrySchedule).
+                    var now = DateTime.UtcNow;
                     var entities = await context.PlaylistTracks
-                        .Where(t => t.Status == TrackStatus.Missing ||
-                                    t.Status == TrackStatus.Failed ||
-                                    t.Status == TrackStatus.OnHold)
+                        .Where(t => (t.Status == TrackStatus.Missing ||
+                                     t.Status == TrackStatus.Failed ||
+                                     t.Status == TrackStatus.OnHold) &&
+                                    (t.NextSearchAt == null || t.NextSearchAt <= now))
                         .OrderBy(t => t.Status == TrackStatus.Missing ? 0
                                     : t.Status == TrackStatus.Failed ? 1
                                     : 2) // OnHold — already exhausted retries, worst state, tried last
@@ -233,13 +236,13 @@ public class GhostAcquisitionOrchestrator : BackgroundService
                             else
                             {
                                 _logger.LogInformation("Match score {Score} < 95. Match rejected.", score);
-                                await IncrementRetryCountAsync(track.Id, stoppingToken);
+                                await ScheduleNextSearchAsync(track.Id, stoppingToken);
                             }
                         }
                         else
                         {
                             _logger.LogInformation("No match found for '{Artist} - {Title}'.", track.Artist, track.Title);
-                            await IncrementRetryCountAsync(track.Id, stoppingToken);
+                            await ScheduleNextSearchAsync(track.Id, stoppingToken);
                         }
 
                         // Apply 15-second throttle delay with +/- 2s jitter
@@ -262,7 +265,7 @@ public class GhostAcquisitionOrchestrator : BackgroundService
         _logger.LogInformation("GhostAcquisitionOrchestrator stopped.");
     }
 
-    private async Task IncrementRetryCountAsync(Guid trackId, CancellationToken cancellationToken)
+    private async Task ScheduleNextSearchAsync(Guid trackId, CancellationToken cancellationToken)
     {
         try
         {
@@ -270,20 +273,11 @@ public class GhostAcquisitionOrchestrator : BackgroundService
             var dbTrack = await context.PlaylistTracks.FirstOrDefaultAsync(t => t.Id == trackId, cancellationToken);
             if (dbTrack != null)
             {
-                dbTrack.SearchRetryCount++;
-                if (dbTrack.SearchRetryCount >= 3)
-                {
-                    dbTrack.Status = TrackStatus.OnHold;
-                    _logger.LogWarning("Track {Id} ({Artist} - {Title}) failed search 3 times. Bumping to OnHold state.", dbTrack.Id, dbTrack.Artist, dbTrack.Title);
-                    
-                    // Publish event so UI can display OnHold state immediately
-                    _eventBus.Publish(new TrackStateChangedEvent(
-                        dbTrack.TrackUniqueHash,
-                        dbTrack.PlaylistId,
-                        PlaylistTrackState.Paused,
-                        DownloadFailureReason.NoSearchResults,
-                        "Search failed 3 times. Put on hold."));
-                }
+                // Same schedule as the download queue: 30 minutes, 6 hours, then daily.
+                dbTrack.NotFoundRestartCount++;
+                dbTrack.NextSearchAt = SearchRetrySchedule.NextSearchAt(dbTrack.NotFoundRestartCount, DateTime.UtcNow);
+                _logger.LogInformation("Track {Id} not found ({Misses} in a row); next background search {When}.",
+                    dbTrack.Id, dbTrack.NotFoundRestartCount, SearchRetrySchedule.Describe(dbTrack.NextSearchAt.Value, DateTime.UtcNow));
                 await context.SaveChangesAsync(cancellationToken);
             }
         }

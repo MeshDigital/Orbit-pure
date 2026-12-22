@@ -30,9 +30,10 @@ public class DownloadDiscoveryService
     private readonly AppConfig _config;
     private readonly IEventBus _eventBus;
     private readonly ISafetyFilterService _safetyFilter;
-    private readonly Import.AutoCleanerService _autoCleaner;
     private readonly Network.ProtocolHardeningService _hardeningService;
     private readonly PeerReliabilityService _peerReliability;
+    private readonly SearchNormalizationService _searchNormalization;
+    private readonly BlockedNameMonitor _blockedNames;
     private readonly INetworkHealthService _healthService;
     private readonly SLSKDONET.Services.Diagnostics.ITrackAuditLogger _auditLogger;
     private readonly DatabaseService _databaseService;
@@ -44,20 +45,22 @@ public class DownloadDiscoveryService
         AppConfig config,
         IEventBus eventBus,
         ISafetyFilterService safetyFilter,
-        Import.AutoCleanerService autoCleaner,
+        SearchNormalizationService searchNormalization,
         Network.ProtocolHardeningService hardeningService,
         PeerReliabilityService peerReliability,
         INetworkHealthService healthService,
         SLSKDONET.Services.Diagnostics.ITrackAuditLogger auditLogger,
-        DatabaseService databaseService)
+        DatabaseService databaseService,
+        BlockedNameMonitor blockedNames)
     {
+        _blockedNames = blockedNames;
         _logger = logger;
         _searchOrchestrator = searchOrchestrator;
         _matcher = matcher;
         _config = config;
         _eventBus = eventBus;
         _safetyFilter = safetyFilter;
-        _autoCleaner = autoCleaner;
+        _searchNormalization = searchNormalization;
         _hardeningService = hardeningService;
         _peerReliability = peerReliability;
         _healthService = healthService;
@@ -71,7 +74,9 @@ public class DownloadDiscoveryService
         _eventBus.Publish(new AdaptiveLaneStatusEvent(_currentLaneLimit, 0, _config.EnableAdaptiveLanes ? "Adaptive tuning enabled" : "Adaptive tuning disabled"));
     }
 
-    public record DiscoveryResult(Track? BestMatch, SearchAttemptLog? Log, Track? RunnerUpMatch = null)
+    /// <param name="Alternatives">Other right files from the same search, best first and each from a
+    /// different peer, so a failed source can be replaced without searching again (plan S6).</param>
+    public record DiscoveryResult(Track? BestMatch, SearchAttemptLog? Log, Track? RunnerUpMatch = null, IReadOnlyList<Track>? Alternatives = null)
     {
         public int Bitrate => BestMatch?.Bitrate ?? 0;
     }
@@ -153,14 +158,30 @@ public class DownloadDiscoveryService
         using var timeBudget = new SearchTimeBudget(TimeSpan.FromSeconds(90), ct);
         var timedCt = timeBudget.Token;
 
-        var tiers = _autoCleaner.Clean($"{track.Artist} - {track.Title}");
+        // At most two queries, each different on the network (SearchNormalizationService.PlanTrackQueries).
+        var plannedQueries = _searchNormalization.PlanTrackQueries(track.Artist, track.Title);
         var log = new SearchAttemptLog { CorrelationId = operationCorrelationId };
         var allowMp3Fallback = IsMp3FallbackAllowed(track);
         var globalSeenCandidates = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
         
-        // Phase 3D: Integrated Fallback - try lossless tiers first, then a single MP3 fallback if needed
-        var queryTiers = new[] { tiers.Dirty, tiers.Smart, tiers.Aggressive };
-        var tierNames = new[] { "Dirty", "Smart", "Aggressive" };
+        // Three titles by this artist got no reply while other searches did: is the name blocked, or just rare?
+        if (_blockedNames.NameCheckDue(track.Artist))
+            await CheckArtistNameAsync(track, timedCt);
+
+        // Soulseek seems to block this artist's name: say so instead of sending searches nobody answers.
+        if (!track.SearchEvenIfBlocked && _blockedNames.SuspectedUntil(track.Artist, DateTime.UtcNow) is { } blockedUntil)
+        {
+            log.SeemsBlocked = true;
+            _logger.LogInformation("Not searching for {Artist} - {Title}: Soulseek seems to block this name (until {Until:u}).", track.Artist, track.Title, blockedUntil);
+            _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Soulseek seems to block searches for this name. You can still search by hand.", true, operationCorrelationId));
+            _auditLogger.Log(trackHash, "[Search] Skipped: Soulseek seems to block searches for this artist's name.");
+            return new DiscoveryResult(null, log);
+        }
+        track.SearchEvenIfBlocked = false;
+
+        // Phase 3D: Integrated Fallback - try lossless queries first, then a single MP3 fallback if needed
+        var queryTiers = plannedQueries.ToArray();
+        var tierNames = queryTiers.Select((_, index) => index == 0 ? "Full" : "Short").ToArray();
 
         try
         {
@@ -188,7 +209,7 @@ public class DownloadDiscoveryService
                     var hedgeLog = new SearchAttemptLog();
 
                     // Pre-harden the hedge query through the Shield before any network use.
-                    var hedgeRawQuery = tiers.Smart;
+                    var hedgeRawQuery = queryTiers[^1];
                     var hardenedHedgeQuery = _hardeningService.NormalizeSearchQuery(hedgeRawQuery);
 
                     using var hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(timedCt);
@@ -222,6 +243,8 @@ public class DownloadDiscoveryService
 
                     MergeAttemptLog(log, flacLog);
                     MergeAttemptLog(log, hedgeLog);
+                    if (flacLog.Replies.Searches > 0)
+                        _blockedNames.Record(track.Artist, track.Title, flacLog.Replies.PeersAnswered + hedgeLog.Replies.PeersAnswered > 0, DateTime.UtcNow);
 
                     var hedgedWinner = SelectPreferredResult(flacResult, hedgeResult);
                     if (hedgedWinner.BestMatch != null)
@@ -235,7 +258,10 @@ public class DownloadDiscoveryService
                 }
 
                 _logger.LogInformation("Discovery Tier {Tier} (Lossless) for: {Query}", tierNames[i], hardenedQuery);
+                var repliesBefore = log.Replies;
                 var result = await PerformSearchTierAsync(track, hardenedQuery, tierNames[i], timedCt, blacklistedUsers, log, operationCorrelationId, globalSeenCandidates, forceMp3: false, knownGoodPeer: knownGoodPeer, timeBudget: timeBudget);
+                if (log.Replies.Searches > repliesBefore.Searches)
+                    _blockedNames.Record(track.Artist, track.Title, log.Replies.PeersAnswered > repliesBefore.PeersAnswered, DateTime.UtcNow);
 
                 if (result.BestMatch != null)
                 {
@@ -257,9 +283,8 @@ public class DownloadDiscoveryService
                 _logger.LogInformation("🥈 Lossless discovery yielded no matches. Triggering integrated MP3 Fallback Pass for: {Title}", track.Title);
                 _eventBus.Publish(new Events.TrackDetailedStatusEvent(track.TrackUniqueHash, "Lossless tiers failed. Trying MP3 fallback...", false, operationCorrelationId));
 
-                // Use the Aggressive tier for the MP3 fallback so it tries a different query vector
-                // than the Smart MP3 hedge that already ran alongside the Dirty FLAC search.
-                var fallbackRawQuery = tiers.Aggressive;
+                // The shortest planned query: MP3 copies are often tagged without the version text.
+                var fallbackRawQuery = queryTiers.Length > 0 ? queryTiers[^1] : $"{track.Artist} {track.Title}";
                 var hardenedFallbackQuery = _hardeningService.NormalizeSearchQuery(fallbackRawQuery);
                 if (hardenedFallbackQuery == null)
                 {
@@ -301,6 +326,38 @@ public class DownloadDiscoveryService
         {
             ReleaseDiscoveryLane();
         }
+    }
+
+    /// <summary>
+    /// Searches for the artist's name alone and tells <see cref="BlockedNameMonitor"/> whether anyone
+    /// answered. Any format counts: the question is only whether Soulseek lets the name through.
+    /// </summary>
+    private async Task CheckArtistNameAsync(PlaylistTrack track, CancellationToken ct)
+    {
+        var query = _hardeningService.NormalizeSearchQuery(track.Artist);
+        if (string.IsNullOrWhiteSpace(query)) return;
+
+        var replies = SearchReplySummary.Empty;
+        try
+        {
+            _logger.LogInformation("Searching for the name {Artist} alone: three titles got no reply while other searches did.", track.Artist);
+            await foreach (var _ in _searchOrchestrator.SearchAsync(
+                track, query, "flac,wav,aiff,alac,mp3,m4a,aac,ogg,opus", 0, 0, isAlbumSearch: false,
+                onReplies: summary => replies += summary, cancellationToken: ct))
+            {
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return; // stopped before it could tell; it is still due next time
+        }
+
+        if (replies.Searches == 0) return; // never reached the network
+        var answered = replies.PeersAnswered > 0;
+        _blockedNames.RecordNameCheck(track.Artist, answered, DateTime.UtcNow);
+        _logger.LogInformation(answered
+            ? "The name {Artist} alone got replies: rare, not blocked."
+            : "The name {Artist} alone got no reply either: Soulseek seems to block it.", track.Artist);
     }
 
     private async Task<DiscoveryResult?> TryTargetedKnownGoodPeerSearchAsync(PlaylistTrack track, string knownGoodPeer, CancellationToken ct)
@@ -597,6 +654,22 @@ public class DownloadDiscoveryService
                 track.Album,
                 track.CanonicalDuration.HasValue ? Math.Max(0, track.CanonicalDuration.Value / 1000) : null);
 
+            // The winner plus up to four other right files, each from another peer, ranked the same way.
+            // sameBatch: right files scored together with an early winner, not yet in allTracks.
+            DiscoveryResult Found(Track winner, Track? runnerUp, IEnumerable<Track>? sameBatch = null)
+            {
+                var ranking = new TieredTrackComparer(_config.SearchPolicy ?? SearchPolicy.QualityFirst(), new Track { BPM = null });
+                var alternatives = allTracks.Where(IsAcceptableTextualMatch)
+                    .Concat(sameBatch ?? [])
+                    .Where(t => !ReferenceEquals(t, winner) &&
+                                !string.Equals(t.Username, winner.Username, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(t => t, ranking)
+                    .DistinctBy(t => t.Username, StringComparer.OrdinalIgnoreCase)
+                    .Take(4)
+                    .ToList();
+                return new DiscoveryResult(winner, log, runnerUp, alternatives);
+            }
+
             void UpdateTopSilverCandidates(Track candidate, double score)
             {
                 if (bestSilverMatch == null || score > bestSilverScore)
@@ -636,6 +709,7 @@ public class DownloadDiscoveryService
                     var localResult = _matcher.CalculateMatchResult(track, candidate, matchOptions);
                     return (Candidate: candidate, Result: localResult, Score: localResult.Score);
                 }).ToArray();
+                var batchMatches = scoredBatch.Where(x => x.Score >= 70).Select(x => x.Candidate).ToList();
 
                 foreach (var scored in scoredBatch.OrderByDescending(x => x.Score))
                 {
@@ -688,7 +762,7 @@ public class DownloadDiscoveryService
                         {
                             // Optional fast path. Disabled by default to preserve full stream coverage.
                             tierCts.Cancel();
-                            return new DiscoveryResult(searchTrack, log, runnerUpSilverMatch);
+                            return Found(searchTrack, runnerUpSilverMatch, batchMatches);
                         }
                     }
 
@@ -714,7 +788,7 @@ public class DownloadDiscoveryService
                         if (_config.EnableFastLaneEarlyExit)
                         {
                             tierCts.Cancel();
-                            return new DiscoveryResult(searchTrack, log, runnerUpSilverMatch);
+                            return Found(searchTrack, runnerUpSilverMatch, batchMatches);
                         }
                     }
 
@@ -728,7 +802,7 @@ public class DownloadDiscoveryService
 
                         if (_config.EnableQuickStrikeEarlyExit)
                         {
-                            return new DiscoveryResult(searchTrack, log, runnerUpSilverMatch);
+                            return Found(searchTrack, runnerUpSilverMatch, batchMatches);
                         }
                     }
 
@@ -894,7 +968,7 @@ public class DownloadDiscoveryService
                             minSearchDurationSeconds, bestSilverScore, bestSilverMatch.Filename);
 
                         PublishStatus($"⏳ {minSearchDurationSeconds}s window reached. Processing silver match from {bestSilverMatch.Username}");
-                        return new DiscoveryResult(bestSilverMatch, log, runnerUpSilverMatch);
+                        return Found(bestSilverMatch, runnerUpSilverMatch);
                     }
                 }
             }
@@ -950,7 +1024,7 @@ public class DownloadDiscoveryService
             {
                 _logger.LogInformation("🧠 BRAIN: Unified Matcher selected: {Filename}", bestMatch.Filename);
                 PublishStatus($"Selected {bestMatch.Username}'s file");
-                return new DiscoveryResult(bestMatch, log, runnerUpMatch);
+                return Found(bestMatch, runnerUpMatch);
             }
 
             // No candidate cleared the textual-match gate, even though some may have looked
@@ -1089,18 +1163,10 @@ public class DownloadDiscoveryService
         return first;
     }
 
+    // One network option is one file at one peer. Keying on the song (Track.UniqueHash, artist +
+    // title) kept only the first copy of the song, so a failed source never had a spare (plan S6).
     private static string BuildGlobalCandidateKey(Track track)
-    {
-        if (!string.IsNullOrWhiteSpace(track.UniqueHash))
-            return $"hash:{track.UniqueHash}";
-
-        var user = track.Username ?? string.Empty;
-        var file = track.Filename ?? string.Empty;
-        var size = track.Size?.ToString() ?? string.Empty;
-        var bitrate = track.Bitrate.ToString();
-        var format = track.Format ?? string.Empty;
-        return $"fallback:{user}|{file}|{size}|{bitrate}|{format}";
-    }
+        => $"{track.Username}|{track.Filename}";
 
     private static bool IsLosslessFormat(string? format)
     {

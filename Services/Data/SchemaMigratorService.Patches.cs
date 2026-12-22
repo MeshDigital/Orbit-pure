@@ -3271,6 +3271,15 @@ public partial class SchemaMigratorService
                 }
             }
 
+            // 53. When a track that wasn't found is searched for again (SearchRetrySchedule), so a
+            // restart doesn't search everything at once.
+            if (TableExists("PlaylistTracks") && !ColumnExists("PlaylistTracks", "NextSearchAt"))
+            {
+                _logger.LogInformation("Patching Schema: Adding NextSearchAt to PlaylistTracks...");
+                command.CommandText = @"ALTER TABLE ""PlaylistTracks"" ADD COLUMN ""NextSearchAt"" TEXT NULL;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

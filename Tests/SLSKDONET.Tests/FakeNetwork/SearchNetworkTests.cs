@@ -85,6 +85,23 @@ public class SearchNetworkTests
     }
 
     [Fact]
+    public async Task AnAutomaticSearch_EndsAtTheLongestSearchTime_ThoughRepliesKeepComing()
+    {
+        // A reply every second keeps the 5 s idle timer from ever running out until the last one.
+        var peers = Enumerable.Range(1, 9)
+            .Select(i => new FakePeer($"peer{i}") { Files = [Flac], ReplyAfter = TimeSpan.FromSeconds(i) })
+            .ToArray();
+        await using var session = await FakeNetworkSession.StartAsync(peers);
+        session.Adapter.LongestAutomaticSearch = TimeSpan.FromSeconds(3);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (tracks, _) = await session.SearchAsync();
+
+        Assert.InRange(clock.Elapsed.TotalSeconds, 2.5, 8); // not 9 + 5 s
+        Assert.InRange(tracks.Count, 1, 8);                 // keeps what arrived
+    }
+
+    [Fact]
     public async Task Search_EndsAtOnce_WhenTheCallerHasWhatItNeeds()
     {
         await using var session = await FakeNetworkSession.StartAsync(new FakePeer("peer") { Files = [Flac] });

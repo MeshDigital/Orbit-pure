@@ -137,7 +137,10 @@ public class SearchOrchestrationService
         Action<SearchReplySummary>? onReplies = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var searchPlan = _searchNormalization.BuildSearchPlan(target, query);
+        // Automatic track searches send exactly the query they are given: DownloadDiscoveryService
+        // plans the whole list (SearchNormalizationService.PlanTrackQueries), so adding relaxed and
+        // artist-only variations here only repeated words it had sent or chose not to send.
+        var searchPlan = new SearchPlan(_searchNormalization.ExtractTargetMetadata(target), query, null, null);
         await foreach (var track in SearchAsyncCore(
             query,
             searchPlan,
@@ -150,7 +153,8 @@ public class SearchOrchestrationService
             progressiveYield: false,
             cancellationToken,
             timeBudget,
-            onReplies))
+            onReplies,
+            oneCopyPerSong: false))
         {
             yield return track;
         }
@@ -168,7 +172,8 @@ public class SearchOrchestrationService
         bool progressiveYield,
         [EnumeratorCancellation] CancellationToken cancellationToken,
         SearchTimeBudget? timeBudget = null,
-        Action<SearchReplySummary>? onReplies = null)
+        Action<SearchReplySummary>? onReplies = null,
+        bool oneCopyPerSong = true)
     {
         var banRemaining = _searchBanUntilUtc - DateTime.UtcNow;
         if (banRemaining > TimeSpan.Zero)
@@ -277,7 +282,9 @@ public class SearchOrchestrationService
                     timeBudget,
                     cancellationToken))
                 {
-                    if (seenHashes.Add(track.UniqueHash))
+                    // The Search page shows one row per song; an automatic track search keeps every
+                    // peer's copy, so a failed source has a spare (plan S6).
+                    if (seenHashes.Add(oneCopyPerSong ? track.UniqueHash : $"{track.Username}\n{track.Filename}"))
                     {
                         yield return track;
                         totalFound++;
