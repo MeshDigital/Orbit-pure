@@ -997,6 +997,11 @@ public partial class DownloadManager
             return;
         }
 
+        // A cancel or leaving a queue was our choice, not the peer's failure. Counting them ranked peers
+        // last for good, and a health-monitor stall was counted twice (its own record, then the cancel).
+        if (e.EndedByUs)
+            return;
+
         var isStall = !string.IsNullOrWhiteSpace(e.Error) &&
                       (e.Error.Contains("Timeout", StringComparison.OrdinalIgnoreCase) ||
                        e.Error.Contains("stalled", StringComparison.OrdinalIgnoreCase));
