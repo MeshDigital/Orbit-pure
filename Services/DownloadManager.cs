@@ -201,6 +201,20 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
     /// <summary>A queued track gives its active place back after this long without the peer starting.</summary>
     internal TimeSpan GivePlaceBackAfter { get; set; } = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// Leaves the peer's queue for another source (plan S12): the next saved source from the same search,
+    /// or else a new search without this peer. Acted on within a few seconds by the transfer's heartbeat.
+    /// </summary>
+    public bool TryAnotherSource(string globalId)
+    {
+        DownloadContext? ctx;
+        lock (_collectionLock) ctx = _downloads.FirstOrDefault(d => d.GlobalId == globalId);
+        if (ctx?.State != PlaylistTrackState.Queued) return false;
+        ctx.SwitchSourceRequested = true;
+        _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"Leaving the queue of {ctx.CurrentUsername ?? "the peer"} for another source.", false, ctx.CorrelationId));
+        return true;
+    }
+
     /// <summary>A track still queued at a peer after this long searches once more (plan S10).</summary>
     internal TimeSpan SearchAgainWhileWaitingAfter { get; set; } = TimeSpan.FromMinutes(30);
     public int TotalWorkerSlots => _maxActiveDownloads;

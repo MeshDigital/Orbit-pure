@@ -714,10 +714,11 @@ public class ChosenSourceDownloadTests
 
         track.State = PlaylistTrackState.Queued;
         track.RemoteQueuePosition = 4;
-        Assert.Equal("Queued at peer_alpha, position 4", DownloadRowInfo.Activity(track, DownloadRowStatus.Queued, DateTime.UtcNow));
+        Assert.Equal("In the queue of peer_alpha", DownloadRowInfo.Activity(track, DownloadRowStatus.Queued, DateTime.UtcNow));
 
         var (label, _, _) = DownloadRowViewModel.BuildStatusLabel(track, DownloadRowStatus.Queued);
-        Assert.Equal("Queued at peer_alpha, position 4", label);
+        Assert.Equal("Waiting · place 4", label);
+        Assert.Equal("Waiting · place 4 · 6 min", DownloadRowViewModel.WaitingLabel(track, "peer_alpha", track.QueuedSince!.Value.AddMinutes(6.5)));
 
         track.Model.ChosenSource = null;
         track.Model.ChosenPeerFallbackMessage = "Chosen user didn't respond, searching others";

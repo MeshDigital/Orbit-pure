@@ -193,6 +193,35 @@ public class ActivePlaceTests
         Assert.Equal(1, requested.Count(user => user == "slow"));
     }
 
+    [Fact]
+    public async Task TryAnotherSource_LeavesThePeersQueue_AndDoesNotAskThatPeerAgain()
+    {
+        using var env = new Env();
+        var slowCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        env.Soulseek.Setup(s => s.DownloadAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long?>(),
+                It.IsAny<IProgress<double>?>(), It.IsAny<Action<TransferLifecycleUpdate>?>(),
+                It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<bool>()))
+            .Returns(async (string _, string _, string _, long? _, IProgress<double>? _, Action<TransferLifecycleUpdate>? lifecycle,
+                            CancellationToken ct, long _, bool _) =>
+            {
+                lifecycle?.Invoke(new TransferLifecycleUpdate(TransferLifecyclePhase.RemoteQueued, "Queued remotely by peer"));
+                try { await Task.Delay(Timeout.Infinite, ct); }
+                catch (OperationCanceledException) { slowCancelled.TrySetResult(); throw; }
+                return false;
+            });
+
+        await env.QueueAsync("slow");
+        var ctx = await WaitForOneAsync(env.Manager);
+        await WaitUntilAsync(() => ctx.State == PlaylistTrackState.Queued);
+
+        Assert.True(env.Manager.TryAnotherSource(ctx.GlobalId));
+
+        await slowCancelled.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await WaitUntilAsync(() => ctx.State != PlaylistTrackState.Queued);
+        Assert.True(ctx.IsUserBlacklisted("slow"));
+    }
+
     private static RecoveryCheckpoint Checkpoint(string trackHash, DateTime createdAt, int bitrate = 1000) => new()
     {
         OperationType = SLSKDONET.Services.OperationType.Download,

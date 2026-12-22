@@ -55,6 +55,10 @@ public class DownloadContext
     /// <summary>Waiting in a peer's queue without holding an active place.</summary>
     public bool IsWaitingForPeer => State == PlaylistTrackState.Queued && Place is { IsHeld: false };
 
+    /// <summary>The user asked to leave the peer's queue for another source (plan S12).</summary>
+    public bool SwitchSourceRequested { get => Volatile.Read(ref _switchSourceRequested); set => Volatile.Write(ref _switchSourceRequested, value); }
+    private bool _switchSourceRequested;
+
     /// <summary>When the peer put this track in its queue, for "Waiting · place N · M min".</summary>
     public DateTime? QueuedAtPeerSince { get; set; }
     public Track? HedgeMatch { get; set; }

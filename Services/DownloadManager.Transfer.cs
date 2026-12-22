@@ -235,6 +235,8 @@ public partial class DownloadManager
         DateTime? queuedSince = null;
         var searchedWhileWaiting = false;
         var leftForAFreeCopy = false;
+        var leaveReason = $"Left the queue of {bestMatch.Username}: another peer can send this file now.";
+        ctx.SwitchSourceRequested = false;
 
         var heartbeatTask = Task.Run(async () =>
         {
@@ -268,6 +270,14 @@ public partial class DownloadManager
                             OnPropertyChanged(nameof(WaitingForPeerCount));
                         }
 
+                        if (ctx.SwitchSourceRequested && !leftForAFreeCopy)
+                        {
+                            ctx.SwitchSourceRequested = false;
+                            leaveReason = $"Left the queue of {bestMatch.Username}: you asked for another source.";
+                            leftForAFreeCopy = true;
+                            stallMonitorCts.Cancel();
+                        }
+
                         // Plan S10: after a long wait, search once more, keeping our place meanwhile.
                         // Leave only for a copy that can start at once.
                         if (!searchedWhileWaiting && DateTime.UtcNow - queuedSince.Value >= SearchAgainWhileWaitingAfter)
@@ -295,7 +305,7 @@ public partial class DownloadManager
                                 }
                                 catch (OperationCanceledException) when (heartbeatCts.IsCancellationRequested)
                                 {
-                                    // The wait ended meanwhile; nothing to do.
+                                    // intentional: the wait ended meanwhile, so there is nothing to switch.
                                 }
                                 catch (Exception ex)
                                 {
@@ -517,7 +527,7 @@ public partial class DownloadManager
                 catch (OperationCanceledException) when (leftForAFreeCopy)
                 {
                     // Not the peer's fault: the next source (put first in Alternatives) can start at once.
-                    throw new Services.Downloads.PeerQueueAbandonedException($"Left the queue of {bestMatch.Username}: another peer can send this file now.");
+                    throw new Services.Downloads.PeerQueueAbandonedException(leaveReason);
                 }
                 catch (OperationCanceledException) when (stalledByMonitor)
                 {

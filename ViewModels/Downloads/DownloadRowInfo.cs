@@ -108,10 +108,8 @@ public static class DownloadRowInfo
                 var chosenPeer = PeerDisplayName(track);
                 if (track.State == PlaylistTrackState.Queued)
                 {
-                    if (chosenPeer != null && track.RemoteQueuePosition > 0)
-                        return $"Queued at {chosenPeer}, position {track.RemoteQueuePosition}";
                     if (chosenPeer != null)
-                        return $"Waiting for {chosenPeer}";
+                        return $"In the queue of {chosenPeer}";
                 }
                 else if (chosenPeer != null &&
                          (track.State == PlaylistTrackState.WaitingForConnection ||
