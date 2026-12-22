@@ -349,7 +349,7 @@ the number of upload slots isn't in search replies, so it isn't shown.
 
 ## Phase 4: explain, tidy and tune
 
-### S13. "Why is this missing?"
+### S13. "Why is this missing?" (mostly built)
 
 - One panel per track: queries sent, peers that answered, files offered, reasons for rejection, and next retry.
 - An export of raw replies for one track, made only when the user asks.
@@ -357,7 +357,14 @@ the number of upload slots isn't in search replies, so it isn't shown.
 - When only lossy copies exist, say so and offer "Get the MP3". 16 of the 24 tracks with no reachable lossless copy had
   one. Never switch automatically on a lossless-only profile.
 
-### S14. Remove what no longer has a job
+**Built:** a track that failed because every file was another format offers "Get the MP3" in its menu and details bar,
+only when the profile doesn't already allow MP3; that track alone then searches for an MP3. Building it found a bug: a
+track put on hold for MP3 checked its files as lossless, so it rejected every MP3 it found. A track's details now show
+"Last search" (for example `2 searches · 12 peers answered, but only with other formats (31 files).`) and "Next search".
+The feedback zip replaces peers' names and their file paths in the run logs with `<peer>` and `<peer file>`.
+**Not built:** the export of raw replies for one track.
+
+### S14. Remove what no longer has a job (partly built)
 
 - The three-tier cleaner and the lane cascade, once S4 replaces them.
 - `AutoSearchService` strict mode, which is off by default. It adds `minbitrate:320` and `mfs:` to the query. The library
@@ -365,12 +372,18 @@ the number of upload slots isn't in search replies, so it isn't shown.
 - The MP3 hedge search, also off by default.
 - Settings that no longer do anything. Check each one before removing it.
 
-### S15. Pace, only if still needed
+**Built:** the cleaner went in S4. `minbitrate:`/`mfs:`/`ext:` are no longer added to queries, and the MP3 hedge search
+and its two settings are gone (they were never read from `config.ini`). **Not built:** removing `AutoSearchService`
+strict mode itself. It is wired into many places, so it needs its own change.
+
+### S15. Pace, only if still needed (not built)
 
 - Keep one shared budget of about 24 searches per 4 minutes across manual, automatic and background searches. The live
   test sent 380 at that pace without a ban.
 - Do not run searches side by side yet. The pace is already the limit, so it would gain little.
 - Try Soulseek's separate wishlist search for the background scan, and measure it before adopting it.
+
+**Not built:** after S4–S8 a 25-track list sends 81 searches instead of 283, so the pace is not the limit any more.
 
 ---
 
