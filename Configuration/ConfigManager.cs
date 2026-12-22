@@ -198,6 +198,11 @@ public class ConfigManager
                     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList(),
+                DownloadGateEnabled = bool.TryParse(config["Library:DownloadGate"], out var dgate) && dgate,
+                TrustedUsers = (config["Library:TrustedUsers"] ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
 
                 // [Playback]
                 PlaybackCrossfadeEnabled = bool.TryParse(config["Playback:CrossfadeEnabled"], out var pce) && pce,
@@ -467,6 +472,8 @@ public class ConfigManager
         iniContent.AppendLine($"UploadFilesPerPerson = {config.UploadFilesPerPerson}");
         iniContent.AppendLine($"UploadSpeedLimitKiBps = {config.UploadSpeedLimitKiBps}");
         iniContent.AppendLine($"BlockedUsers = {string.Join(",", config.BlacklistedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
+        iniContent.AppendLine($"DownloadGate = {config.DownloadGateEnabled}");
+        iniContent.AppendLine($"TrustedUsers = {string.Join(",", config.TrustedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
 
         iniContent.AppendLine();
         iniContent.AppendLine("[Playback]");

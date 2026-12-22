@@ -356,20 +356,46 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string BlockedUsersText
     {
         get => string.Join(Environment.NewLine, _config.BlacklistedUsers);
+        set => SetNameList(value, _config.BlacklistedUsers, names => _config.BlacklistedUsers = names);
+    }
+
+    /// <summary>Ask for a word in chat before someone downloads (the download gate).</summary>
+    public bool DownloadGateEnabled
+    {
+        get => _config.DownloadGateEnabled;
         set
         {
-            var names = (value ?? string.Empty)
-                .Split(new[] { '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (names.SequenceEqual(_config.BlacklistedUsers, StringComparer.OrdinalIgnoreCase))
+            if (_config.DownloadGateEnabled == value)
                 return;
 
-            _config.BlacklistedUsers = names;
+            _config.DownloadGateEnabled = value;
             OnPropertyChanged();
             SaveSettings();
+            // Turned off: held files start now.
             _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
         }
+    }
+
+    /// <summary>People who skip the download word check, one Soulseek name per line.</summary>
+    public string TrustedUsersText
+    {
+        get => string.Join(Environment.NewLine, _config.TrustedUsers);
+        set => SetNameList(value, _config.TrustedUsers, names => _config.TrustedUsers = names);
+    }
+
+    private void SetNameList(string? text, List<string> current, Action<List<string>> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        var names = (text ?? string.Empty)
+            .Split(new[] { '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (names.SequenceEqual(current, StringComparer.OrdinalIgnoreCase))
+            return;
+
+        store(names);
+        OnPropertyChanged(name);
+        SaveSettings();
+        _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
     }
 
     private void SetSharingLimit(int value, int current, Action<int> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)

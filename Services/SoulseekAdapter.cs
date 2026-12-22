@@ -50,12 +50,25 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     private readonly ShareIndexService _shareIndex;
     private readonly ChatAttachmentService _chatAttachments;
     private readonly Sharing.UploadQueue _uploads;
+    private readonly Sharing.DownloadGate _gate;
 
     /// <summary>Starts one upload; replaced in tests. Arguments: person, file as they asked for it, local path, stop token.</summary>
     internal Func<string, string, string, CancellationToken, Task> StartUpload { get; set; }
 
     /// <summary>Who uploads next and what peers are told about the queue (#sharing plan).</summary>
     internal Sharing.UploadQueue Uploads => _uploads;
+
+    /// <summary>The optional word check before someone downloads from this library (Settings → Sharing).</summary>
+    public Sharing.DownloadGate Gate => _gate;
+
+    /// <summary>
+    /// The gate wants a word sent to someone: (person, chat message). DownloadGateService sends it
+    /// through the chat, so it shows in the conversation with that person.
+    /// </summary>
+    public event Action<string, string>? GateMessageToSend;
+
+    /// <summary>The download gate's clock; replaced in tests.</summary>
+    internal Func<DateTime> GateClock { get; set; } = () => DateTime.UtcNow;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
     public bool IsConnected => _client?.State.HasFlag(SoulseekClientStates.Connected) == true && 
                               !_client.State.HasFlag(SoulseekClientStates.Disconnecting);
@@ -117,7 +130,15 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         _shareIndex.CountsChanged += OnShareCountsChanged;
         _chatAttachments = chatAttachments;
         _frequentSourceService = frequentSourceService;
-        _uploads = new Sharing.UploadQueue(() => new Sharing.UploadLimits(_config.UploadSlots, _config.UploadFilesPerPerson));
+        _gate = new Sharing.DownloadGate(() => _config.DownloadGateEnabled, _config.IsUserTrusted, () => GateClock());
+        _uploads = new Sharing.UploadQueue(
+            () => new Sharing.UploadLimits(_config.UploadSlots, _config.UploadFilesPerPerson),
+            _gate.IsHeld);
+        _gate.Unlocked += username =>
+        {
+            _logger.LogInformation("{Username} replied with their word; their downloads start", username);
+            _uploads.LimitsChanged();
+        };
         StartUpload = async (username, remoteFilename, localPath, ct) =>
         {
             var client = _client ?? throw new InvalidOperationException("Not connected to Soulseek.");
@@ -560,7 +581,20 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
         if (_config.EnableLibrarySharing && _shareIndex.TryGetEntry(filename, out var shareEntry) && shareEntry is not null)
         {
+            var (decision, word) = _gate.Check(username);
+            if (decision == Sharing.GateDecision.Refuse)
+            {
+                _logger.LogInformation("Turned down {File} for {Username}: no reply to their word", filename, username);
+                throw new DownloadEnqueueException(Sharing.DownloadGate.RefuseReply);
+            }
+
             var (outcome, ticket) = _uploads.Request(username, filename);
+            if (decision == Sharing.GateDecision.HoldAndSendWord && word != null)
+            {
+                _logger.LogInformation("Holding downloads for {Username} until they reply with their word", username);
+                GateMessageToSend?.Invoke(username, Sharing.DownloadGate.WordMessage(word));
+            }
+
             if (outcome == Sharing.UploadRequestOutcome.TooManyFiles)
             {
                 _logger.LogInformation("Turned down {File} for {Username}: {Reply}", filename, username, Sharing.UploadQueue.TooManyFilesReply);
@@ -615,6 +649,24 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         {
             _logger.LogWarning(ex, "Upload of {File} to {Username} failed", virtualFilename, username);
         }
+    }
+
+    /// <summary>
+    /// Drops the held files of people who didn't reply within <see cref="Sharing.DownloadGate.HoldFor"/>.
+    /// If they ask again while their word is still good they are told to reply. Run every minute.
+    /// </summary>
+    internal void DropExpiredHolds()
+    {
+        foreach (var username in _uploads.People())
+        {
+            if (!_gate.IsHoldOver(username))
+                continue;
+
+            _logger.LogInformation("Dropped the held downloads of {Username}: no reply to their word", username);
+            _uploads.StopPerson(username);
+        }
+
+        _gate.Prune();
     }
 
     public async Task ApplySharingLimitsAsync(CancellationToken ct = default)

@@ -33,7 +33,7 @@ namespace SLSKDONET.Services;
 /// </summary>
 public sealed class PeerVerificationChallengeService : IDisposable
 {
-    private static readonly Regex ChallengePattern = new(
+    internal static readonly Regex ChallengePattern = new(
         @"(reply|antworte).{0,60}?(word|wort).{0,20}?:\s*([A-Za-z0-9]{1,24})\b",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 

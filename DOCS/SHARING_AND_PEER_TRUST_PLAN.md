@@ -65,6 +65,23 @@ The per-track skip stays as it is.
 4. **True answers:** a free slot only when a new request would start now; the real number waiting;
    an estimated place in the queue for each file.
 
+### Download gate (follow-up, optional)
+
+Off by default; Settings → Library → Sharing → "Ask for a word before downloads".
+
+- The first time someone asks for a file, ORBIT sends them a four-digit word in chat (the common
+  gate-bot wording, English and German) and accepts the request but holds it: their client shows it
+  queued, and held files don't count against other people's places or the free-slot answer.
+- A reply with the word unlocks them for 7 days and their files join the queue. Unlocks are saved
+  in `download-gate-unlocks.json` next to config.ini.
+- No reply within an hour: their held files are dropped. Asking again while the word is still good
+  (24 h) is turned down with "Reply to my chat message to unlock downloads". After 24 h they get a
+  new word, so one person gets at most one word a day.
+- Trusted people skip it. Files queued before a word went out (the gate was just turned on) are not
+  held. Turning the gate off starts held files at once.
+- It stops scrapers that never read chat. Clients that answer gate bots, ORBIT's own auto-solver
+  included, get through.
+
 ### Not in this change
 
 - An uploads view listing who is downloading what.

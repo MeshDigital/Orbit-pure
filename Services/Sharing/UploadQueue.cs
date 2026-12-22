@@ -76,15 +76,22 @@ public sealed class UploadQueue
 
     private readonly object _lock = new();
     private readonly Func<UploadLimits> _limits;
+    private readonly Func<string, bool> _isHeld;
     private readonly Dictionary<string, Person> _people = new(StringComparer.OrdinalIgnoreCase);
     private long _nextOrder;
     private long _nextTurn;
     private int _running;
     private int _waiting;
 
-    public UploadQueue(Func<UploadLimits> limits)
+    /// <param name="limits">The limits, read again at every decision.</param>
+    /// <param name="isHeld">
+    /// Whether a person's files must wait whatever the free slots (the download gate: they haven't
+    /// replied with their word yet). Asked under the queue's lock, so it must not call back into the queue.
+    /// </param>
+    public UploadQueue(Func<UploadLimits> limits, Func<string, bool>? isHeld = null)
     {
         _limits = limits ?? throw new ArgumentNullException(nameof(limits));
+        _isHeld = isHeld ?? (_ => false);
     }
 
     public int RunningCount
@@ -107,7 +114,7 @@ public sealed class UploadQueue
         {
             lock (_lock)
             {
-                var startable = _people.Values.Count(p => p.Running == null && p.Waiting.Count > 0);
+                var startable = _people.Values.Count(CanStart);
                 return Slots - _running - startable > 0;
             }
         }
@@ -123,7 +130,7 @@ public sealed class UploadQueue
         {
             if (!_people.TryGetValue(username, out var person))
             {
-                person = new Person();
+                person = new Person(username);
                 _people[username] = person;
             }
 
@@ -172,7 +179,7 @@ public sealed class UploadQueue
         }
     }
 
-    /// <summary>The limits changed (more slots): start whatever now fits.</summary>
+    /// <summary>The limits changed (more slots) or someone was let through: start whatever now fits.</summary>
     public void LimitsChanged()
     {
         var limits = Normalise(_limits());
@@ -208,6 +215,9 @@ public sealed class UploadQueue
                     continue;
                 }
 
+                if (_isHeld(other.Name))
+                    continue; // held files don't start until that person is let through
+
                 place += Math.Min(other.Waiting.Count, index);
                 if (other.Waiting.Count > index && GoesBefore(other, person))
                     place++;
@@ -224,6 +234,13 @@ public sealed class UploadQueue
 
     /// <summary>Stops everything, waiting and running (sharing was turned off).</summary>
     public void StopAll() => StopWhere(_ => true);
+
+    /// <summary>The people with files waiting or uploading.</summary>
+    public IReadOnlyList<string> People()
+    {
+        lock (_lock)
+            return _people.Keys.ToList();
+    }
 
     /// <summary>Stops everything for one person (they were blocked).</summary>
     public void StopPerson(string username)
@@ -254,7 +271,7 @@ public sealed class UploadQueue
             Person? next = null;
             foreach (var person in _people.Values)
             {
-                if (person.Running != null || person.Waiting.Count == 0)
+                if (!CanStart(person))
                     continue;
                 if (next == null || GoesBefore(person, next))
                 {
@@ -275,6 +292,10 @@ public sealed class UploadQueue
         }
     }
 
+    // Under _lock.
+    private bool CanStart(Person person)
+        => person.Running == null && person.Waiting.Count > 0 && !_isHeld(person.Name);
+
     internal static UploadLimits Normalise(UploadLimits limits) => new(
         Math.Clamp(limits.Slots, 1, MostSlots),
         Math.Clamp(limits.FilesPerPerson, 1, MostFilesPerPerson));
@@ -283,6 +304,9 @@ public sealed class UploadQueue
 
     private sealed class Person
     {
+        public Person(string name) => Name = name;
+
+        public string Name { get; }
         public List<UploadTicket> Waiting { get; } = new();
         public UploadTicket? Running { get; set; }
         public long LastTurn { get; set; }

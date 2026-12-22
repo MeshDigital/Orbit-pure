@@ -35,6 +35,8 @@ public class ConfigManagerPersistenceGapTests
                 UploadFilesPerPerson = 25,
                 UploadSpeedLimitKiBps = 750,
                 BlacklistedUsers = new List<string> { "spam bot", "Mallory" },
+                DownloadGateEnabled = true,
+                TrustedUsers = new List<string> { "Friend One", "dj pal" },
             });
             var loaded = manager.Load();
 
@@ -43,12 +45,17 @@ public class ConfigManagerPersistenceGapTests
             Assert.Equal(750, loaded.UploadSpeedLimitKiBps);
             Assert.Equal(new[] { "spam bot", "Mallory" }, loaded.BlacklistedUsers);
             Assert.True(loaded.IsUserBlocked("mallory"));
+            Assert.True(loaded.DownloadGateEnabled);
+            Assert.Equal(new[] { "Friend One", "dj pal" }, loaded.TrustedUsers);
+            Assert.True(loaded.IsUserTrusted("DJ PAL"));
 
             var fresh = new ConfigManager(Path.Combine(Path.GetTempPath(), $"orbit-config-none-{Guid.NewGuid():N}.ini")).Load();
             Assert.Equal(10, fresh.UploadSlots);
             Assert.Equal(100, fresh.UploadFilesPerPerson);
             Assert.Equal(0, fresh.UploadSpeedLimitKiBps);
             Assert.Empty(fresh.BlacklistedUsers);
+            Assert.False(fresh.DownloadGateEnabled);
+            Assert.Empty(fresh.TrustedUsers);
         }
         finally
         {
