@@ -523,6 +523,35 @@ public static class BeatGridFitter
         return new StructuralEvents(a.SubBassReturnTimestamps, a.SubBassDropoutTimestamps, a.StructuralStrippingReturnTimestamps);
     }
 
+    /// <summary>
+    /// True when the grid's beats are spaced at <paramref name="bpm"/> (or half or double it), so a
+    /// player syncing to that BPM stays on these beats: at least 90 % of the gaps within 0.5 % of the
+    /// beat. A grid with fewer than 16 gaps isn't judged. Real grids vary by at most 0.25 % (Rekordbox
+    /// stores whole milliseconds); 0.5 % is already a 110 ms slide over 16 bars at 174 BPM.
+    ///
+    /// Grids that fail are raw beat-tracker output that the fitter could not turn into one tempo:
+    /// gaps flipping between frame-quantised values (172.27 / 178.2 around 174 BPM) and wandering
+    /// through intros, stored with one of those values as the BPM. On a real library (2026-12-22)
+    /// 4,749 of 4,831 grids matched 100 % and the other 82 under 75 %, nothing in between; a pair
+    /// with one of those 82 slid more than an eighth of a beat apart within 16 bars of a mix.
+    /// </summary>
+    public static bool HoldsBpm(IReadOnlyList<double> ticks, double bpm)
+    {
+        const double GapTolerance = 0.005;
+        if (bpm <= 0 || ticks.Count < 17) return true;
+        double beat = 60.0 / bpm;
+        int gaps = 0, matching = 0;
+        for (int i = 1; i < ticks.Count; i++)
+        {
+            double gap = ticks[i] - ticks[i - 1];
+            if (gap <= 0) continue;
+            gaps++;
+            if (Math.Abs(gap / beat - 1) < GapTolerance || Math.Abs(gap / (beat / 2) - 1) < GapTolerance || Math.Abs(gap / (beat * 2) - 1) < GapTolerance)
+                matching++;
+        }
+        return gaps < 16 || matching >= 0.9 * gaps;
+    }
+
     /// <summary>Parses stored <see cref="AudioFeaturesEntity.BeatGridJson"/>; empty on any failure.</summary>
     public static double[] ParseTicks(string? json)
     {
