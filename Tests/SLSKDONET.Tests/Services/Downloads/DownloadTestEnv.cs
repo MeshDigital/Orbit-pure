@@ -31,6 +31,9 @@ internal sealed class DownloadTestEnv : IDisposable
     public DownloadManager Manager { get; }
     public AppConfig Config { get; }
 
+    /// <summary>The peer reliability record the download manager writes to.</summary>
+    public PeerReliabilityService Peers => _provider.GetRequiredService<PeerReliabilityService>();
+
     public DownloadTestEnv()
     {
         Directory.CreateDirectory(_dir);

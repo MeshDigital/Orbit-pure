@@ -3280,6 +3280,14 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 54. Peer history fades (PeerReliabilityService.HistoryHalfLife): when the counts were last halved.
+            if (TableExists("PeerReliability") && !ColumnExists("PeerReliability", "CountsAgedAtTicks"))
+            {
+                _logger.LogInformation("Patching Schema: Adding CountsAgedAtTicks to PeerReliability...");
+                command.CommandText = @"ALTER TABLE ""PeerReliability"" ADD COLUMN ""CountsAgedAtTicks"" INTEGER NOT NULL DEFAULT 0;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

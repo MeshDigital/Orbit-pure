@@ -19,5 +19,8 @@ public class PeerReliabilityEntity
     public long BytesTransferred { get; set; }
     public long LastSeenTicks { get; set; }
 
+    /// <summary>When the counts were last halved (PeerReliabilityService.HistoryHalfLife); 0 for rows saved before.</summary>
+    public long CountsAgedAtTicks { get; set; }
+
     public DateTime LastUpdated { get; set; } = DateTime.UtcNow;
 }

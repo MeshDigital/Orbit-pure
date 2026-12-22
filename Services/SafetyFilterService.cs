@@ -229,7 +229,7 @@ public class SafetyFilterService : ISafetyFilterService
 
         if (bannedKeywords.Any(k => filename.Contains(k))) return true;
 
-        if (item.Username != null && _config.BlacklistedUsers.Contains(item.Username))
+        if (_config.IsUserBlocked(item.Username))
         {
             return true;
         }

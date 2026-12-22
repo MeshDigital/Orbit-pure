@@ -258,7 +258,7 @@ public partial class SoulseekAdapter
             // Not gated by suppressCompletionEventOnFailure: this rethrows, so it always ends the
             // same-peer retry loop immediately (no later attempt to consolidate with) — it's the
             // one and only signal for this episode regardless of which attempt it landed on.
-            DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, "Cancelled"));
+            DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, DownloadCompletedEventArgs.CancelledError));
 
             throw;
         }
@@ -266,8 +266,9 @@ public partial class SoulseekAdapter
         {
             this._logger.LogWarning("Left the queue of {Username} for {Filename}: {Message}", username, filename, ex.Message);
 
-            // Rethrown, like a rejection: the caller moves to another peer instead of retrying this one.
-            DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, "Timeout"));
+            // Rethrown, like a rejection: the caller moves to another peer instead of retrying this one. Our
+            // choice, not the peer's fault, so it isn't reported as a timeout.
+            DownloadCompleted?.Invoke(this, new DownloadCompletedEventArgs(filename, username, false, DownloadCompletedEventArgs.LeftQueueError));
             throw;
         }
         catch (TimeoutException ex)

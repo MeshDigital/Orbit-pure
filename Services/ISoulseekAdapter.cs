@@ -15,6 +15,12 @@ public interface ISoulseekAdapter
     Task DisconnectAsync();
     void Disconnect();
     Task RefreshShareStateAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The sharing limits or the block list changed: start uploads that now fit, stop those to blocked
+    /// people, and apply the upload speed limit.
+    /// </summary>
+    Task ApplySharingLimitsAsync(CancellationToken ct = default);
     IAsyncEnumerable<Track> StreamResultsAsync(
         string query,
         IEnumerable<string>? formatFilter,
@@ -237,6 +243,15 @@ public class DownloadProgressEventArgs : EventArgs
 
 public class DownloadCompletedEventArgs : EventArgs
 {
+    /// <summary>The download was stopped on our side (a cancel, a pause, closing the app).</summary>
+    public const string CancelledError = "Cancelled";
+
+    /// <summary>ORBIT left the peer's queue on purpose (the longest wait, a free copy elsewhere, "Try another source").</summary>
+    public const string LeftQueueError = "Left the queue";
+
+    /// <summary>True when the peer didn't cause the failure, so it must not count against them.</summary>
+    public bool EndedByUs => Error is CancelledError or LeftQueueError;
+
     public string Filename { get; }
     public string Username { get; }
     public bool Success { get; }
