@@ -21,6 +21,18 @@ public enum UploadRequestOutcome
     TooManyFiles
 }
 
+public enum UploadEntryState
+{
+    Uploading,
+    Waiting,
+
+    /// <summary>Held by the download gate until the person replies with their word.</summary>
+    WaitingForWord
+}
+
+/// <summary>One file in the queue as the Users page shows it.</summary>
+public sealed record UploadQueueEntry(string Username, string Filename, UploadEntryState State, DateTime RequestedAtUtc);
+
 /// <summary>One file one person asked for. Its token stops the wait or the transfer.</summary>
 public sealed class UploadTicket
 {
@@ -32,7 +44,10 @@ public sealed class UploadTicket
         Username = username;
         Filename = filename;
         Order = order;
+        RequestedAtUtc = DateTime.UtcNow;
     }
+
+    public DateTime RequestedAtUtc { get; }
 
     public string Username { get; }
     public string Filename { get; }
@@ -234,6 +249,28 @@ public sealed class UploadQueue
 
     /// <summary>Stops everything, waiting and running (sharing was turned off).</summary>
     public void StopAll() => StopWhere(_ => true);
+
+    /// <summary>Every file uploading or waiting, uploads first, then in the order they asked.</summary>
+    public IReadOnlyList<UploadQueueEntry> Snapshot()
+    {
+        lock (_lock)
+        {
+            var entries = new List<UploadQueueEntry>();
+            foreach (var (name, person) in _people)
+            {
+                if (person.Running != null)
+                    entries.Add(new UploadQueueEntry(name, person.Running.Filename, UploadEntryState.Uploading, person.Running.RequestedAtUtc));
+
+                var state = _isHeld(name) ? UploadEntryState.WaitingForWord : UploadEntryState.Waiting;
+                entries.AddRange(person.Waiting.Select(t => new UploadQueueEntry(name, t.Filename, state, t.RequestedAtUtc)));
+            }
+
+            return entries
+                .OrderBy(e => e.State == UploadEntryState.Uploading ? 0 : 1)
+                .ThenBy(e => e.RequestedAtUtc)
+                .ToList();
+        }
+    }
 
     /// <summary>The people with files waiting or uploading.</summary>
     public IReadOnlyList<string> People()

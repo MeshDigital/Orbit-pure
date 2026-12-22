@@ -80,7 +80,7 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,24,12">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                 <TextBlock Classes="h1" Text="Users"/>
-                <TextBlock Classes="subtitle" Text="People you've downloaded from, their shares and presence, 1:1 chat and rooms"/>
+                <TextBlock Classes="subtitle" Text="People you download from and who download from you, 1:1 chat and rooms"/>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
@@ -151,11 +151,21 @@
                     </ScrollViewer>
                 </StackPanel>
 
-                <!-- All contacts -->
+                <!-- People: who you download from, and who downloads from you -->
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <TextBlock Classes="section" Text="CONTACTS"/>
-                        <TextBlock Classes="num" Text="{Binding Rows.Count}"/>
+                        <Border Classes="segmented">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <RadioButton Classes="chip" GroupName="peopleList" Content="Downloads"
+                                             ToolTip.Tip="People you download from"
+                                             IsChecked="{Binding !IsUploadersListActive, Mode=OneWay}"/>
+                                <RadioButton Classes="chip" GroupName="peopleList" Content="Uploads"
+                                             ToolTip.Tip="People who download from you, and what they got"
+                                             IsChecked="{Binding IsUploadersListActive, Mode=TwoWay}"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Classes="num" Text="{Binding Rows.Count}" IsVisible="{Binding !IsUploadersListActive}"/>
+                        <TextBlock Classes="num" Text="{Binding Uploaders.Count}" IsVisible="{Binding IsUploadersListActive}"/>
                     </StackPanel>
                     <Button Grid.Column="1" Classes="icon small" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload contacts">
                         <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
@@ -180,7 +190,42 @@
                         <TextBlock Classes="caption" Text="People you download from show up here. You can also start a chat with any username above."/>
                     </StackPanel>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoUploaders}">
+                        <PathIcon Data="{StaticResource icon_users}"/>
+                        <TextBlock Classes="h3" Text="No uploads yet"/>
+                        <TextBlock Classes="caption" Text="{Binding NoUploadersText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsUploadersListActive}">
+                        <ItemsControl ItemsSource="{Binding Uploaders}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:UploaderRowViewModel">
+                                    <Button Classes="list-row"
+                                            Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
+                                            CommandParameter="{Binding Username}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="caption" FontFamily="{StaticResource FontMono}" Text="{Binding SentText}"
+                                                           IsVisible="{Binding !IsActive}"/>
+                                                <TextBlock Classes="caption accent" Text="{Binding LiveText}"
+                                                           TextTrimming="CharacterEllipsis" IsVisible="{Binding IsActive}"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Classes="num" Text="{Binding LastText}" Margin="8,0,0,0"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsUploadersListActive}">
                         <ItemsControl ItemsSource="{Binding Rows}">
                             <!-- Every peer ever downloaded from: can run into the thousands, so virtualise. -->
                             <ItemsControl.ItemsPanel>
@@ -354,7 +399,7 @@
                                             </Grid>
                                         </TabItem>
 
-                                        <TabItem Header="History">
+                                        <TabItem Header="Downloads">
                                             <Panel Margin="0,12,0,0">
                                                 <StackPanel Classes="empty-state"
                                                             IsVisible="{Binding SelectedProfile.DownloadHistory.Count, Converter={x:Static conv:NumericConverters.IsZero}}">
@@ -382,6 +427,39 @@
                                                                     </StackPanel>
                                                                     <TextBlock Grid.Column="1" Classes="num" Margin="8,0,0,0"
                                                                                Text="{Binding RecordedAt, StringFormat='{}{0:yyyy-MM-dd}'}"/>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </Panel>
+                                        </TabItem>
+
+                                        <TabItem Header="Uploads">
+                                            <Panel Margin="0,12,0,0">
+                                                <StackPanel Classes="empty-state"
+                                                            IsVisible="{Binding SelectedProfile.Uploads.Count, Converter={x:Static conv:NumericConverters.IsZero}}">
+                                                    <PathIcon Data="{StaticResource icon_history}"/>
+                                                    <TextBlock Classes="h3" Text="No uploads yet"/>
+                                                    <TextBlock Classes="caption" Text="Files this user gets from your library are listed here."/>
+                                                </StackPanel>
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding SelectedProfile.Uploads}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <VirtualizingStackPanel/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:UploadFileRowViewModel">
+                                                                <Grid ColumnDefinitions="*,Auto" MinHeight="40" ToolTip.Tip="{Binding Filename}">
+                                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                                        <TextBlock Classes="body-sm" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Classes="caption" Text="{Binding Detail}"
+                                                                                   Classes.accent="{Binding IsLive}"/>
+                                                                    </StackPanel>
+                                                                    <TextBlock Grid.Column="1" Classes="num" Margin="8,0,0,0"
+                                                                               Text="{Binding WhenText}" VerticalAlignment="Center"/>
                                                                 </Grid>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>

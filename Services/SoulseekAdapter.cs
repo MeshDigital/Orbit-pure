@@ -138,6 +138,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         {
             _logger.LogInformation("{Username} replied with their word; their downloads start", username);
             _uploads.LimitsChanged();
+            PublishUploadsChanged();
         };
         StartUpload = async (username, remoteFilename, localPath, ct) =>
         {
@@ -602,7 +603,10 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             }
 
             if (ticket != null)
-                _ = RunQueuedUploadAsync(ticket, shareEntry.LocalPath);
+            {
+                _ = RunQueuedUploadAsync(ticket, shareEntry.LocalPath, shareEntry.Size);
+                PublishUploadsChanged();
+            }
             return Task.CompletedTask;
         }
 
@@ -616,16 +620,22 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         throw new DownloadEnqueueException("File not shared.");
     }
 
-    private async Task RunQueuedUploadAsync(Sharing.UploadTicket ticket, string localPath)
+    private async Task RunQueuedUploadAsync(Sharing.UploadTicket ticket, string localPath, long size)
     {
+        var started = false;
+        var outcome = Data.Entities.UploadHistoryEntity.Failed;
         try
         {
             await ticket.WaitForTurnAsync().ConfigureAwait(false);
+            started = true;
+            PublishUploadsChanged();
             await StartUpload(ticket.Username, ticket.Filename, localPath, ticket.Token).ConfigureAwait(false);
+            outcome = Data.Entities.UploadHistoryEntity.Completed;
             _logger.LogInformation("Uploaded {File} to {Username}", ticket.Filename, ticket.Username);
         }
         catch (OperationCanceledException) when (ticket.Token.IsCancellationRequested)
         {
+            outcome = started ? Data.Entities.UploadHistoryEntity.Stopped : Data.Entities.UploadHistoryEntity.Dropped;
             _logger.LogInformation("Stopped the upload of {File} to {Username}", ticket.Filename, ticket.Username);
         }
         catch (Exception ex)
@@ -635,8 +645,22 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         finally
         {
             _uploads.Finish(ticket);
+            _eventBus.Publish(new UploadFinishedEvent(new Data.Entities.UploadHistoryEntity
+            {
+                PeerUsername = ticket.Username,
+                Filename = ticket.Filename,
+                SizeBytes = size,
+                RequestedAtUtc = ticket.RequestedAtUtc,
+                FinishedAtUtc = DateTime.UtcNow,
+                Outcome = outcome,
+            }));
+            PublishUploadsChanged();
         }
     }
+
+    public IReadOnlyList<Sharing.UploadQueueEntry> CurrentUploads() => _uploads.Snapshot();
+
+    private void PublishUploadsChanged() => _eventBus.Publish(new UploadsChangedEvent());
 
     private async Task UploadChatAttachmentAsync(string username, string virtualFilename, string localPath)
     {

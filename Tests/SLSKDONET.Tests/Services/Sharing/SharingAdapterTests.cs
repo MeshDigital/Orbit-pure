@@ -28,6 +28,7 @@ public sealed class SharingAdapterTests : IDisposable
     private readonly ShareIndexService _share;
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _uploads = new();
     private readonly ConcurrentQueue<string> _started = new();
+    private readonly EventBusService _bus = new();
 
     public SharingAdapterTests()
     {
@@ -43,7 +44,7 @@ public sealed class SharingAdapterTests : IDisposable
             UploadSlots = 1,
             UploadFilesPerPerson = 100,
         };
-        var bus = new EventBusService();
+        var bus = _bus;
         _share = new ShareIndexService(_config, null, NullLogger<ShareIndexService>.Instance);
         _adapter = new SoulseekAdapter(NullLogger<SoulseekAdapter>.Instance, _config,
             new ProtocolHardeningService(NullLogger<ProtocolHardeningService>.Instance, _config, bus), bus,
@@ -167,6 +168,31 @@ public sealed class SharingAdapterTests : IDisposable
 
         await Until(() => _adapter.Uploads.RunningCount == 0 && _adapter.Uploads.WaitingCount == 0);
         Assert.Single(_started);
+    }
+
+    [Fact]
+    public async Task EveryFinishedUpload_IsReported_AsSentStoppedOrNotSent()
+    {
+        var finished = new ConcurrentQueue<SLSKDONET.Data.Entities.UploadHistoryEntity>();
+        using var subscription = _bus.GetEvent<SLSKDONET.Models.UploadFinishedEvent>().Subscribe(e => finished.Enqueue(e.Record));
+        await Ask("ann", "Song One");
+        await Ask("bob", "Song Two");
+        await Ask("carl", "Song Three");
+        await Until(() => _started.Count == 1);
+        Assert.Equal(3, _adapter.CurrentUploads().Count);
+
+        Finish("ann", "Song One");
+        await Until(() => _started.Count == 2);
+        _config.EnableLibrarySharing = false;
+        await _adapter.RefreshShareStateAsync();
+
+        await Until(() => finished.Count == 3);
+        var outcomes = finished.ToDictionary(f => f.PeerUsername, f => f.Outcome);
+        Assert.Equal(SLSKDONET.Data.Entities.UploadHistoryEntity.Completed, outcomes["ann"]);
+        Assert.Equal(SLSKDONET.Data.Entities.UploadHistoryEntity.Stopped, outcomes["bob"]);
+        Assert.Equal(SLSKDONET.Data.Entities.UploadHistoryEntity.Dropped, outcomes["carl"]);
+        Assert.Equal(3, finished.Single(f => f.PeerUsername == "ann").SizeBytes);
+        Assert.Empty(_adapter.CurrentUploads());
     }
 
     [Fact]

@@ -21,6 +21,9 @@ public interface ISoulseekAdapter
     /// people, and apply the upload speed limit.
     /// </summary>
     Task ApplySharingLimitsAsync(CancellationToken ct = default);
+
+    /// <summary>Every file uploading or waiting right now, for the Users page.</summary>
+    IReadOnlyList<Sharing.UploadQueueEntry> CurrentUploads();
     IAsyncEnumerable<Track> StreamResultsAsync(
         string query,
         IEnumerable<string>? formatFilter,
