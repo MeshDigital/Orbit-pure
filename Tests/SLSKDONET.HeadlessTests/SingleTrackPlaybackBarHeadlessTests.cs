@@ -189,6 +189,15 @@ public sealed class SingleTrackPlaybackBarHeadlessTests
                     libraryVm.Tracks.UpdateSelection(new[] { trackVm });
                     s.PumpUi(15);
                     var returnedPlayBtn = FindButtonByTooltip(returnedLibraryPage, "Play the lead selected track");
+                    // The mouse still rests on this button from the first click. Wait longer than a tooltip takes to
+                    // open, as a slow CI runner does by itself: it must not end up between the mouse and the button.
+                    var resting = System.Diagnostics.Stopwatch.StartNew();
+                    while (resting.ElapsedMilliseconds < ToolTip.GetShowDelay(returnedPlayBtn) + 600)
+                    {
+                        s.PumpUi(1);
+                        s.Window.UpdateLayout();
+                        Thread.Sleep(5);
+                    }
                     s.ClickControl(returnedPlayBtn);
                     WaitUntil(s, () => s.MainVm.ShowBottomPlayerDrawer);
                     Assert.True(s.MainVm.ShowBottomPlayerDrawer);
