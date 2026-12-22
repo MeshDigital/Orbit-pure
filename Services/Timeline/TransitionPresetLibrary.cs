@@ -127,9 +127,10 @@ public static class TransitionPresetLibrary
     public const double TempoJumpThreshold = 0.06;
 
     /// <summary>
-    /// Returns true when an automatic pair lacks a beat grid on either side or exceeds the 6 %
-    /// tempo-jump threshold — in both cases playback falls back to an echo-out or cut transition
-    /// instead of attempting a beat-locked EQ blend (Epic #517 / #528).
+    /// Returns true when an automatic pair lacks a beat grid on either side, has a grid whose beats
+    /// aren't spaced at its BPM (raw beat-tracker output: syncing to that BPM slides off the beat
+    /// within a few bars, #910), or exceeds the 6 % tempo-jump threshold. Playback then falls back
+    /// to an echo-out or cut transition instead of attempting a beat-locked EQ blend (Epic #517 / #528).
     /// </summary>
     public static bool RequiresUnreadyFallback(
         Engine.Transitions.TrackStructure? outgoing,
@@ -139,6 +140,7 @@ public static class TransitionPresetLibrary
     {
         if (outgoing is null || incoming is null) return true;
         if (outgoing.BeatGrid is not { Count: > 0 } || incoming.BeatGrid is not { Count: > 0 }) return true;
+        if (!outgoing.GridHoldsBpm || !incoming.GridHoldsBpm) return true;
 
         double outBpm = outgoing.Bpm > 0 ? outgoing.Bpm : (fallbackOutgoingBpm ?? 0);
         double inBpm = incoming.Bpm > 0 ? incoming.Bpm : (fallbackIncomingBpm ?? 0);

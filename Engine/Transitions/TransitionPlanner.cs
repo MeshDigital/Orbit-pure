@@ -48,6 +48,11 @@ public sealed record TrackStructure
     /// <summary>Bars of the countdown cues that really sit before Drop 2 ([IN2 -32] → 32).</summary>
     public IReadOnlyCollection<int> Drop2Countdowns { get; init; } = Array.Empty<int>();
 
+    /// <summary>False when the grid's beats aren't spaced at <see cref="Bpm"/>, so syncing to that BPM
+    /// would slide off them (see <see cref="SLSKDONET.Services.AudioAnalysis.BeatGridFitter.HoldsBpm"/>).</summary>
+    public bool GridHoldsBpm => BeatGrid is not { Count: > 0 } beats
+        || SLSKDONET.Services.AudioAnalysis.BeatGridFitter.HoldsBpm(beats, Bpm);
+
     /// <summary>The BPM of the tempo section containing <paramref name="seconds"/> (issue #226).</summary>
     public double LocalBpmAt(double seconds) =>
         BeatGrid is { Count: > 0 } beats

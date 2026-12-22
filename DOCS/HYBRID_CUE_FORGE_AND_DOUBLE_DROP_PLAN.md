@@ -100,5 +100,9 @@ tempo is the user-side fix.
 3. DD1: a pure double-drop planner (bass owner per phrase, vocal mutes, ramps on bar lines), unit-tested on
    synthetic tracks. Its vocal-mute events also fix Finding 2 for ordinary handovers.
 4. DD2: measure drift and phase error on fixed real pairs with MixBenchmark **before** DD3 ships.
+   **Measured 2026-12-22** (`--drift`, `--grid-audio`; results in `Tests/MixBenchmark/README.md`).
+   The decks don't drift apart on their own, so DD3 doesn't need a phase-lock loop. The real cause was
+   82 unfitted raw grids whose stored BPM is wrong. Pairs with such a grid now echo out. Still open:
+   refit or re-analyse those tracks.
 5. HC4/HC5, HC6, then DD3–DD5.
 6. Retire the Mix page once Cue Forge covers choosing, previewing and saving a transition for every pair.

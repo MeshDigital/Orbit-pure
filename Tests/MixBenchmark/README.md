@@ -32,6 +32,14 @@ This tool covers both **Part A** (plan level, fast, no audio rendered) and **Par
    - `--worst 20` lists the beat-matched pairs with the largest phase error, with both tracks' grid,
      intro and drop data.
    - `--trace "<artist or title>"` prints every pair whose outgoing track matches.
+4. Drift checks (DD2, epic #910):
+   - `--drift` measures how far two beat-matched decks slide apart after 16, 32, 64 and 128 bars. It
+     plays the incoming grid at the player's own speed (`TempoSyncRatio`) and compares it with the
+     outgoing grid. Add `--worst 10` to list the pairs that slide most.
+   - `--grid-audio 200` checks whether the audio itself follows the grid, for 200 tracks spread over
+     the library. It decodes each file, finds the kicks and measures how far they slide against the
+     grid, in ms per minute. It runs three synthetic self-tests first. It is slow (it decodes audio),
+     and many tracks can't be measured because they have no steady kick.
 
 ## What it measures
 
@@ -53,6 +61,25 @@ This tool covers both **Part A** (plan level, fast, no audio rendered) and **Par
   - **bars_aligned.pct**: whether the two downbeats line up, not just the beats.
 - **tempo.\*** and **key.\***: the pairs' tempo and Camelot relations. These are reported only, and
   never shown in the app.
+
+## Drift results (2026-12-22, DD2)
+
+Library copy: 4,831 grids, 3,735 beat-matched pairs.
+- **The mixer doesn't drift.** `VariSpeedSampleProvider` keeps an exact fractional read position, and
+  the incoming speed is set once from the two BPMs. Two decks can only slide apart when a track's BPM
+  doesn't match its own grid, or when the audio doesn't match the grid.
+- **98.2 % of grids are perfectly even**, and their stored BPM matches their tempo to within 0.001 %
+  (median).
+- **82 grids are raw tracker ticks** that `BeatGridFitter` couldn't fit. All of them come from
+  Analysis. Their ticks sit on 512-sample frames, so the gaps alternate between two tempos and the
+  stored BPM is wrong (for example 172.27 instead of 174).
+  - Before the guard, 1.9 % of pairs slid more than 1/8 beat within 16 bars.
+  - **After the guard** (`BeatGridFitter.HoldsBpm` in `TransitionPresetLibrary.RequiresUnreadyFallback`),
+    no pair slides that far at any length. 72 pairs (1.5 %) now echo out instead (23.6 → 25.1 %).
+    After 64 bars the median slide is 1.0 ms and the largest is 19.8 ms.
+- **The audio check is less certain.** In 200 tracks, 132 had no steady kick to measure. Of those
+  measured, the median slide is 2.1 ms per 64 bars, but about a quarter slide more than 20 ms. Some of
+  that may be the arrangement (breaks, fills) rather than the grid.
 
 ## Not measured here
 

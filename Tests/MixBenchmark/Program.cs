@@ -43,6 +43,9 @@ if (string.Equals(dbPath, livePath, StringComparison.OrdinalIgnoreCase))
 if (!File.Exists(dbPath)) { Console.Error.WriteLine($"Database copy not found: {dbPath}"); return 2; }
 // Every `new AppDbContext()` in the services below now opens the copy.
 Environment.SetEnvironmentVariable(OrbitPaths.DbPathEnvironmentVariable, dbPath);
+// A copy taken from an older release lacks newer columns: bring the copy up to this build's schema,
+// exactly as the app does at start-up.
+await new SLSKDONET.Services.SchemaMigratorService(NullLogger<SLSKDONET.Services.SchemaMigratorService>.Instance).InitializeDatabaseAsync();
 
 // ── The production decision path ────────────────────────────────────────────
 var factory = new CopyDbFactory();
@@ -81,6 +84,9 @@ var playlists = rows.GroupBy(r => r.PlaylistId)
 var results = new List<PairResult>();
 var labelled = new List<(PairResult Result, string Text)>();
 var audioScores = new List<MixBenchmark.AudioMixEvaluator.AudioPairScore>();
+var drifts = new List<DriftMeasure.PairDrift>();
+// --grid-audio: one entry per track met in a beat-matched pair (path, grid, BPM).
+var gridTracks = new Dictionary<string, (string Path, IReadOnlyList<double> Ticks, double Bpm, string Label)>();
 foreach (var list in playlists)
 {
     for (int i = 0; i + 1 < list.Count; i++)
@@ -93,6 +99,19 @@ foreach (var list in playlists)
         var inFeat = features.GetValueOrDefault(n.TrackUniqueHash);
         results.Add(PairScorer.Score(o, n, decision, outFeat));
         labelled.Add((results[^1], results[^1].Describe(o, n)));
+        if (opts.GridAudio > 0 && decision.Path != PlaybackTransitionPath.EchoOutFallback)
+        {
+            if (decision.OutgoingStructure is { BeatGrid: { } og } os0 && !string.IsNullOrEmpty(o.ResolvedFilePath))
+                gridTracks.TryAdd(o.TrackUniqueHash, (o.ResolvedFilePath, og, os0.Bpm, $"{o.Artist} - {o.Title}"));
+            if (decision.IncomingStructure is { BeatGrid: { } ig } is0 && !string.IsNullOrEmpty(n.ResolvedFilePath))
+                gridTracks.TryAdd(n.TrackUniqueHash, (n.ResolvedFilePath, ig, is0.Bpm, $"{n.Artist} - {n.Title}"));
+        }
+        if (opts.Drift)
+        {
+            var (start, entry) = PairScorer.StartAndEntry(o, decision, outFeat);
+            if (DriftMeasure.Measure(decision, start, entry, $"{o.Artist} - {o.Title}  →  {n.Artist} - {n.Title}") is { } drift)
+                drifts.Add(drift);
+        }
         if (opts.Trace is { } trace && ($"{o.Artist} {o.Title}".Contains(trace, StringComparison.OrdinalIgnoreCase)))
             Console.WriteLine(results[^1].Describe(o, n));
 
@@ -112,6 +131,23 @@ if (results.Count == 0)
 
 var summary = Report.Build(results, playlists.Count, audioScores);
 Report.Print(summary, results, audioScores, opts.AudioDetail);
+if (opts.Drift && drifts.Count > 0) DriftMeasure.Print(drifts, opts.Worst);
+if (opts.GridAudio > 0 && gridTracks.Count > 0)
+{
+    MixBenchmark.GridAudioCheck.SelfTest(174.0, 174.0);
+    MixBenchmark.GridAudioCheck.SelfTest(174.5, 174.0);
+    MixBenchmark.GridAudioCheck.SelfTest(123.0, 123.11);
+    // An even spread over the tracks, always the same ones for the same copy.
+    var picked = gridTracks.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList();
+    int step = Math.Max(1, picked.Count / opts.GridAudio);
+    var measured = new List<MixBenchmark.GridAudioCheck.TrackDrift>();
+    for (int k = 0; k < picked.Count && measured.Count < opts.GridAudio; k += step)
+    {
+        var (path, ticks, bpm, label) = picked[k].Value;
+        if (MixBenchmark.GridAudioCheck.Measure(path, ticks, bpm, label) is { } m) measured.Add(m);
+    }
+    MixBenchmark.GridAudioCheck.Print(measured, opts.Worst);
+}
 if (opts.Worst > 0)
 {
     Console.WriteLine();
@@ -167,7 +203,8 @@ sealed record PairResult(
 
 static class PairScorer
 {
-    public static PairResult Score(PlaylistTrackEntity o, PlaylistTrackEntity n, PlaybackTransitionDecision d, AudioFeaturesEntity? outFeatures)
+    /// <summary>Where the player starts the mix in the outgoing file, and where the incoming track enters.</summary>
+    public static (double Start, double Entry) StartAndEntry(PlaylistTrackEntity o, PlaybackTransitionDecision d, AudioFeaturesEntity? outFeatures)
     {
         // AudioPlayerService.TransitionSeconds: bars follow the outgoing track's tempo when known.
         double barBpm = d.OutgoingBpm is > 0 ? d.OutgoingBpm.Value : d.IncomingBpm;
@@ -179,8 +216,15 @@ static class PairScorer
         double start = d.SourceTriggerSeconds is { } src
             ? SLSKDONET.Services.AudioPlayerService.LatestMixStart(src, outDuration, transitionSeconds)
             : Math.Max(0, outDuration - transitionSeconds);
+        return (start, d.TargetTriggerSeconds ?? 0);
+    }
+
+    public static PairResult Score(PlaylistTrackEntity o, PlaylistTrackEntity n, PlaybackTransitionDecision d, AudioFeaturesEntity? outFeatures)
+    {
+        double barBpm = d.OutgoingBpm is > 0 ? d.OutgoingBpm.Value : d.IncomingBpm;
+        double transitionSeconds = d.Model.DurationBeats * 60.0 / Math.Max(1, barBpm);
+        var (start, entry) = StartAndEntry(o, d, outFeatures);
         bool clamped = d.SourceTriggerSeconds is { } s0 && start < s0 - 0.001;
-        double entry = d.TargetTriggerSeconds ?? 0;
 
         var outGrid = d.OutgoingStructure?.BeatGrid;
         var inGrid = d.IncomingStructure?.BeatGrid;
@@ -214,6 +258,7 @@ static class PairScorer
         string fallbackReason = d.Path != PlaybackTransitionPath.EchoOutFallback ? ""
             : d.OutgoingStructure is null || d.IncomingStructure is null ? "no analysis"
             : d.OutgoingStructure.BeatGrid is not { Count: > 0 } || d.IncomingStructure.BeatGrid is not { Count: > 0 } ? "no grid"
+            : !d.OutgoingStructure.GridHoldsBpm || !d.IncomingStructure.GridHoldsBpm ? "grid off its BPM"
             : "tempo jump";
 
         return new PairResult(d.Path, d.PresetName, fallbackReason, clamped, transitionSeconds,
@@ -317,7 +362,7 @@ static class Report
         };
         foreach (var path in Enum.GetValues<PlaybackTransitionPath>())
             s[$"path.{path}.pct"] = Pct(r, x => x.Path == path);
-        foreach (var reason in new[] { "no analysis", "no grid", "tempo jump" })
+        foreach (var reason in new[] { "no analysis", "no grid", "grid off its BPM", "tempo jump" })
             s[$"fallback.{reason.Replace(' ', '_')}.pct"] = Pct(r, x => x.FallbackReason == reason);
         s["fallback.tempo_jump_but_half_double.pct"] = Pct(r, x => x.FallbackReason == "tempo jump" && x.Tempo == "synced half/double");
         foreach (var preset in r.Where(x => x.Path == PlaybackTransitionPath.Planned).GroupBy(x => x.Preset))
@@ -424,13 +469,14 @@ static class Report
         sorted.Count == 0 ? 0 : sorted[Math.Clamp((int)Math.Ceiling(q * sorted.Count) - 1, 0, sorted.Count - 1)];
 }
 
-sealed record Options(string? DbPath, string? SummaryPath, string? ComparePath, string? Trace, int MaxPlaylists, int Worst, bool Audio, int AudioPairs, bool AudioDetail, bool VariSpeedCheck)
+sealed record Options(string? DbPath, string? SummaryPath, string? ComparePath, string? Trace, int MaxPlaylists, int Worst, bool Audio, int AudioPairs, bool AudioDetail, bool VariSpeedCheck, bool Drift = false, int GridAudio = 0)
 {
     public static Options? Parse(string[] args)
     {
         string? db = null, summary = null, compare = null, trace = null;
         int max = int.MaxValue, worst = 0, audioPairs = 25;
-        bool audio = false, audioDetail = false, variSpeedCheck = false;
+        bool audio = false, audioDetail = false, variSpeedCheck = false, drift = false;
+        int gridAudio = 0;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -446,10 +492,12 @@ sealed record Options(string? DbPath, string? SummaryPath, string? ComparePath, 
                 case "--audio-pairs": audio = true; audioPairs = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--audio-detail": audio = true; audioDetail = true; break;
                 case "--varispeed-check": variSpeedCheck = true; break;
+                case "--drift": drift = true; break;
+                case "--grid-audio": gridAudio = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 default: Console.Error.WriteLine($"Unknown option {args[i]}"); return null;
             }
         }
-        return (db is null && !variSpeedCheck) ? null : new Options(db, summary, compare, trace, max, worst, audio, audioPairs, audioDetail, variSpeedCheck);
+        return (db is null && !variSpeedCheck) ? null : new Options(db, summary, compare, trace, max, worst, audio, audioPairs, audioDetail, variSpeedCheck, drift, gridAudio);
     }
 
     public static void PrintUsage() => Console.Error.WriteLine("""
@@ -463,5 +511,7 @@ sealed record Options(string? DbPath, string? SummaryPath, string? ComparePath, 
           --audio-pairs <n>       number of beat-matched pairs to render for Part B (default 25)
           --audio-detail          print per-pair Part B kick/broadband onset offsets and correlations
           --varispeed-check       measure VariSpeedSampleProvider HF roll-off and aliasing at x1.04
+          --drift                 how far beat-matched pairs slide apart over 16-128 bars of overlap (#910 DD2)
+          --grid-audio <n>        decode n tracks and check their kicks stay on their grid all the way through
         """);
 }
