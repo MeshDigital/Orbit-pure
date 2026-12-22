@@ -87,7 +87,7 @@ public sealed class EmbeddingExtractionService : IEmbeddingExtractionService
         await db.SaveChangesAsync(ct);
 
         _logger.LogInformation("[Embedding] Synced {Dim}-D embedding for {Hash}", embedding.Length, trackHash);
-        _similarityIndex.InvalidateIndex();
+        await _similarityIndex.UpsertAsync(trackHash, embedding, ct);
         return true;
     }
 

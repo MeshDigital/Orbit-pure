@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.Utils;
 using SLSKDONET.Views;
 using Avalonia.Controls.Selection;
 using SLSKDONET.Data;
@@ -956,7 +957,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
                 // Backfills/renders can finish while Library is hidden. Mark it stale instead of
                 // reloading every playlist and the selected track list on the hidden page.
                 if (!_isViewActive) { _reloadWhenVisible = true; return; }
-                _ = ReloadAfterExternalAddAsync(evt.Reason);
+                RequestExternalReload(evt.Reason);
             })));
         // Playlist Overview stats should update live as tracks land in whichever playlist is
         // currently open, not just when the user re-selects it — filtered so an import into a
@@ -1416,13 +1417,42 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
             ApplyFileIngestionStarted(evt));
     }
 
+    private CoalescingRunner? _externalReload;
+    private string _externalReloadReason = string.Empty;
+
+    /// <summary>
+    /// Asks for one reload of the playlists and the open track list. Analysis re-files a track every
+    /// few seconds and each one says "library updated": one reload at a time, and a burst of
+    /// requests becomes one reload.
+    /// </summary>
+    private void RequestExternalReload(string reason)
+    {
+        _externalReloadReason = reason;
+        _externalReload ??= new CoalescingRunner(
+            () =>
+            {
+                if (_isDisposed) return Task.CompletedTask;
+                // The page may have been left while the reload waited.
+                if (!_isViewActive) { _reloadWhenVisible = true; return Task.CompletedTask; }
+                return ReloadAfterExternalAddAsync(_externalReloadReason);
+            },
+            ExternalReloadQuiet,
+            ex => _logger.LogWarning(ex, "Library reload after external add failed"));
+        _externalReload.Request();
+    }
+
+    internal static readonly TimeSpan ExternalReloadQuiet = TimeSpan.FromSeconds(1.5);
+
     private async Task ReloadAfterExternalAddAsync(string reason)
     {
         try
         {
             await _libraryCacheService.ClearCacheAsync();
+            var before = SelectedProject;
             await Projects.LoadProjectsAsync();
-            if (SelectedProject is { } current)
+            // LoadProjectsAsync re-selects the reloaded copy of the open playlist, and selecting a
+            // playlist loads its tracks: loading them here too did the work twice.
+            if (SelectedProject is { } current && ReferenceEquals(current, before))
                 await Tracks.LoadProjectTracksAsync(current);
         }
         catch (Exception ex)
@@ -1437,7 +1467,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         _isViewActive = true;
         if (!_reloadWhenVisible) return;
         _reloadWhenVisible = false;
-        _ = ReloadAfterExternalAddAsync("updates while Library was hidden");
+        RequestExternalReload("updates while Library was hidden");
     }
 
     public void OnViewDeactivated() => _isViewActive = false;
