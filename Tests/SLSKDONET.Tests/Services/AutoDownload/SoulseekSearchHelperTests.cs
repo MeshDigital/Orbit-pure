@@ -58,7 +58,7 @@ public class SoulseekSearchHelperTests
         _service.RegisterServerExcludedPhrases(new[] { "fake", "ad", "promo" });
 
         // Act
-        var filtered = _service.BuildFilteredQuery(track, baseQuery);
+        var filtered = _service.BuildFilteredQuery(baseQuery);
 
         // Assert: "fake" should be stripped
         Assert.DoesNotContain("fake", filtered, StringComparison.OrdinalIgnoreCase);
@@ -87,7 +87,7 @@ public class SoulseekSearchHelperTests
         _mockConfig.Object.AutoDownloadExcludedPhrases = "remix,cover,live";
 
         // Act
-        var filtered = _service.BuildFilteredQuery(track, baseQuery);
+        var filtered = _service.BuildFilteredQuery(baseQuery);
 
         // Assert (Epic #543 / #545): user-excluded phrases are NOT stripped from the outgoing query
         // (asking for a remix must still find remixes); instead they reject unrequested candidates.
@@ -96,84 +96,17 @@ public class SoulseekSearchHelperTests
     }
 
     /// <summary>
-    /// ARRANGE: Create a track with multi-format preference
-    /// ACT: Call BuildFilteredQuery
-    /// ASSERT: ext tokens are omitted (multi-format mode)
+    /// Plan S14: Soulseek has no filter syntax. "minbitrate:320", "mfs:512000" and "ext:flac" were sent as
+    /// ordinary words that every file name had to contain, so a strict-mode search could find almost nothing.
+    /// Format and bitrate are filtered on the replies instead.
     /// </summary>
     [Fact]
-    public void OmitsExtTokensForMultiFormat()
+    public void BuildFilteredQuery_AddsNoFilterWords()
     {
-        // Arrange
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Artist",
-            Title = "Song",
-            Status = TrackStatus.Missing
-        };
-
-        _mockConfig.Object.PreferredFormats = new List<string> { "flac", "wav" };
-
-        // Act
-        var filtered = _service.BuildFilteredQuery(track, "Artist Song");
-
-        // Assert: Multi-format strategy omits ext tokens to avoid malformed OR chains.
-        Assert.DoesNotContain("ext:flac", filtered);
-        Assert.DoesNotContain("ext:wav", filtered);
-        Assert.Contains("minbitrate:320", filtered);
-        Assert.Contains("mfs:512000", filtered);
-    }
-
-    /// <summary>
-    /// ARRANGE: Create a track with exactly one allowed format
-    /// ACT: Call BuildFilteredQuery
-    /// ASSERT: single ext token is appended
-    /// </summary>
-    [Fact]
-    public void AppendsSingleExtTokenForSingleFormat()
-    {
-        // Arrange
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Artist",
-            Title = "Song",
-            Status = TrackStatus.Missing
-        };
-
         _mockConfig.Object.AutoDownloadAllowedExtensions = new List<string> { "flac" };
+        _mockConfig.Object.AutoDownloadMinBitrateKbps = 320;
 
-        // Act
-        var filtered = _service.BuildFilteredQuery(track, "Artist Song");
-
-        // Assert
-        Assert.Contains("ext:flac", filtered);
-    }
-
-    /// <summary>
-    /// ARRANGE: Create a track with minimum bitrate requirement (320kbps)
-    /// ACT: Call BuildFilteredQuery
-    /// ASSERT: "minbitrate:320" token is appended
-    /// </summary>
-    [Fact]
-    public void AppendsMinBitrateToken()
-    {
-        // Arrange
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Test",
-            Title = "Track",
-            Status = TrackStatus.Missing
-        };
-
-        _mockConfig.Object.PreferredMinBitrate = 320;
-
-        // Act
-        var filtered = _service.BuildFilteredQuery(track, "Test Track");
-
-        // Assert: minbitrate token should be present
-        Assert.Contains("minbitrate:320", filtered);
+        Assert.Equal("Artist Song", _service.BuildFilteredQuery("Artist Song"));
     }
 
     /// <summary>
@@ -227,52 +160,6 @@ public class SoulseekSearchHelperTests
     }
 
     /// <summary>
-    /// ARRANGE: Track in OnHold status (MP3 fallback mode)
-    /// ACT: Call BuildFilteredQuery
-    /// ASSERT: Only MP3 format filter is applied
-    /// </summary>
-    [Fact]
-    public void OnHoldTracksUseMP3Only()
-    {
-        // Arrange
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Artist",
-            Title = "Song",
-            Status = TrackStatus.OnHold // MP3 fallback mode
-        };
-
-        // Act
-        var filtered = _service.BuildFilteredQuery(track, "Artist Song");
-
-        // Assert: Only MP3 should be in filters
-        Assert.Contains("ext:mp3", filtered);
-        Assert.DoesNotContain("ext:flac", filtered);
-        Assert.DoesNotContain("ext:wav", filtered);
-    }
-
-    [Fact]
-    public void OnHoldTracksDoNotForceMP3WhenFallbackDisabled()
-    {
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Artist",
-            Title = "Song",
-            Status = TrackStatus.OnHold
-        };
-
-        _mockConfig.Object.EnableMp3Fallback = false;
-        _mockConfig.Object.AutoDownloadAllowedExtensions = new List<string> { "flac" };
-
-        var filtered = _service.BuildFilteredQuery(track, "Artist Song");
-
-        Assert.DoesNotContain("ext:mp3", filtered, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("ext:flac", filtered, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
     /// ARRANGE: Multiple server-excluded phrases
     /// ACT: Register them and strip from query
     /// ASSERT: All phrases are removed
@@ -294,7 +181,7 @@ public class SoulseekSearchHelperTests
         _service.RegisterServerExcludedPhrases(excludedPhrases);
 
         // Act
-        var filtered = _service.BuildFilteredQuery(track, baseQuery);
+        var filtered = _service.BuildFilteredQuery(baseQuery);
 
         // Assert: All excluded phrases should be gone
         foreach (var phrase in excludedPhrases)
@@ -391,58 +278,10 @@ public class SoulseekSearchHelperTests
         var baseQuery = "Test   Song    Version";
 
         // Act
-        var filtered = _service.BuildFilteredQuery(track, baseQuery);
+        var filtered = _service.BuildFilteredQuery(baseQuery);
 
         // Assert: Extra spaces should be collapsed
         Assert.DoesNotContain("   ", filtered);
-    }
-
-    /// <summary>
-    /// ARRANGE: Track with custom per-track bitrate override
-    /// ACT: Call BuildFilteredQuery
-    /// ASSERT: Override bitrate is used in filter token (not config default)
-    /// </summary>
-    [Fact]
-    public void UsesTrackBitrateOverride()
-    {
-        // Arrange
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Test",
-            Title = "Song",
-            Status = TrackStatus.Missing,
-            MinBitrateOverride = 500 // Override default 320
-        };
-
-        _mockConfig.Object.PreferredMinBitrate = 320;
-
-        // Act
-        var filtered = _service.BuildFilteredQuery(track, "Test Song");
-
-        // Assert: Should use override (500) not default (320)
-        // Note: The current implementation doesn't show this directly, but it's handled in the logic
-        Assert.NotEmpty(filtered);
-    }
-
-    [Fact]
-    public void BuildFilteredQuery_UsesConfigMinBitrate_WhenOverrideIsZero()
-    {
-        var track = new PlaylistTrack
-        {
-            Id = Guid.NewGuid(),
-            Artist = "Test",
-            Title = "Song",
-            Status = TrackStatus.Missing,
-            MinBitrateOverride = 0
-        };
-
-        _mockConfig.Object.AutoDownloadMinBitrateKbps = 320;
-        _mockConfig.Object.AutoDownloadAllowedExtensions = new List<string> { "flac" };
-
-        var filtered = _service.BuildFilteredQuery(track, "Test Song");
-
-        Assert.Contains("minbitrate:320", filtered, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

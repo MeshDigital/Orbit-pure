@@ -235,7 +235,7 @@ public class AutoSearchService
             var baseQuery = string.IsNullOrWhiteSpace(normalizedQuery)
                 ? NormalizeQuery(track)
                 : normalizedQuery;
-            var filteredQuery = _searchHelper.BuildFilteredQuery(track, baseQuery, enforceFormatFilters: true);
+            var filteredQuery = _searchHelper.BuildFilteredQuery(baseQuery);
             var allowedFormats = ResolveAllowedExtensions(track);
             var minBitrate = ResolveMinBitrate(track);
             var maxCandidates = Math.Max(1, _config.AutoDownloadMaxCandidatesToScore);
@@ -291,7 +291,7 @@ public class AutoSearchService
             var minBitrate = ResolveMinBitrate(track);
             var maxCandidates = Math.Max(1, _config.AutoDownloadMaxCandidatesToScore);
             var templates = BuildTemplateQueries(track, normalizedQuery)
-                .Select(q => _searchHelper.BuildFilteredQuery(track, q, enforceFormatFilters: true))
+                .Select(q => _searchHelper.BuildFilteredQuery(q))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
