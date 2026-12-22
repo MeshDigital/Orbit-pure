@@ -162,6 +162,17 @@ public static class SearchQualityProfiles
         };
     }
 
+    /// <summary>
+    /// Whether ORBIT may switch to MP3 by itself when no lossless copy is found: only when the formats list
+    /// MP3 (Non-strict, or a Custom list with MP3). Strict and Stricter never do; there the user asks for an
+    /// MP3 of one track ("Get the MP3", plan decision 3).
+    /// </summary>
+    public static bool AllowsMp3(AppConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return NormalizeFormats(config.PreferredFormats).Contains("mp3");
+    }
+
     public static HashSet<string> NormalizeFormats(IEnumerable<string>? formats) =>
         (formats ?? Array.Empty<string>())
             .Where(x => !string.IsNullOrWhiteSpace(x))

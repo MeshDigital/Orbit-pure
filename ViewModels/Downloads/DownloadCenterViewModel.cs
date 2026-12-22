@@ -598,19 +598,6 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public bool EnableMp3Fallback
-    {
-        get => _downloadManager.EnableMp3Fallback;
-        set 
-        {
-             if (_downloadManager.EnableMp3Fallback != value)
-             {
-                 _downloadManager.EnableMp3Fallback = value;
-                 this.RaisePropertyChanged();
-             }
-        }
-    }
-    
     public bool DownloadProfileNonStrict
 
     {
@@ -649,11 +636,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     }
 
     public string DownloadProfileModeText => DownloadProfileStricter
-        ? "FLAC only, 701 kbps floor"
+        ? "FLAC only. MP3 only if you ask, track by track"
         : DownloadProfileStrict
-            ? "Lossless only (FLAC, WAV, AIFF), 320 kbps floor"
+            ? "Lossless only (FLAC, WAV, AIFF). MP3 only if you ask, track by track"
             : DownloadProfileNonStrict
-                ? "Lossless or MP3, 320 kbps floor"
+                ? $"Lossless or MP3, {SearchQualityProfiles.NonStrict.LossyMinBitrateKbps} kbps floor"
                 : "Custom formats from Settings";
 
     // ── #140 Batch Profile ────────────────────────────────────────────────────

@@ -581,6 +581,7 @@ public class AutoSearchServiceTests
             Artist = "Test Artist",
             Title = "Test Track",
             Status = TrackStatus.OnHold,
+            Mp3AskedFor = true, // the default profile is lossless-only: an MP3 lane needs the user to ask
             MinBitrateOverride = 256,
             CanonicalDuration = 200 * 1000
         };

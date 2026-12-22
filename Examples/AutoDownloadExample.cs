@@ -90,7 +90,7 @@ public class AutoDownloadExample
             AllowedExtensions = _config.AutoDownloadAllowedExtensions ?? new(),
             MinBitrateKbps = _config.AutoDownloadMinBitrateKbps,
             MinFileSizeBytes = _config.AutoDownloadMinFileSizeBytes,
-            AllowMp3Fallback = _config.EnableMp3Fallback
+            AllowMp3Fallback = SearchQualityProfiles.AllowsMp3(_config)
         };
 
         var scoredCandidates = candidates

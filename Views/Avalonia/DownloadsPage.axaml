@@ -447,7 +447,6 @@
                                             </StackPanel>
                                         </Border>
                                         <TextBlock Classes="caption" Text="{Binding DownloadProfileModeText}" TextWrapping="Wrap"/>
-                                        <CheckBox IsChecked="{Binding EnableMp3Fallback}" Content="Fall back to MP3 when no lossless copy is found"/>
                                     </StackPanel>
 
                                     <StackPanel Spacing="8">

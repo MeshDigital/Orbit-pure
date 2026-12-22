@@ -43,7 +43,7 @@ public class SearchRetryScheduleTests
     [Fact]
     public async Task AMiss_SchedulesTheNextSearch_AndSaysWhen()
     {
-        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac"], EnableMp3Fallback = false });
+        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac"] });
         var ctx = new DownloadContext(NewTrack()) { State = PlaylistTrackState.Searching };
 
         var before = DateTime.UtcNow;
@@ -58,7 +58,7 @@ public class SearchRetryScheduleTests
     [Fact]
     public async Task TheThirdMissInARow_WaitsADay_WhenOnlyLosslessIsAllowed()
     {
-        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac"], EnableMp3Fallback = false });
+        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac"] });
         var track = NewTrack();
         track.NotFoundRestartCount = 2;
         var ctx = new DownloadContext(track) { State = PlaylistTrackState.Searching };
@@ -87,7 +87,7 @@ public class SearchRetryScheduleTests
     [Fact]
     public async Task ANameThatSeemsBlocked_IsNotAMiss_AndWaitsAWeek_EvenWhenMp3IsAllowed()
     {
-        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac", "mp3"], EnableMp3Fallback = true });
+        var manager = CreateDownloadManager(new AppConfig { PreferredFormats = ["flac", "mp3"] });
         var ctx = new DownloadContext(NewTrack()) { State = PlaylistTrackState.Searching };
         ctx.Model.NotFoundRestartCount = 2;
         ctx.SearchAttempts.Add(new SearchAttemptLog { SeemsBlocked = true });
