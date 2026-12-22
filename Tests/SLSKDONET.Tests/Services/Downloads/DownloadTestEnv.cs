@@ -59,7 +59,6 @@ internal sealed class DownloadTestEnv : IDisposable
         config.StallTimeoutSeconds = 1; // the heartbeat that gives the place back ticks every second
         config.CheckForDuplicates = false;
         config.AnalyzeNewDownloads = false;
-        config.EnableHedgedSearch = false;
         config.EnableHedgedDownloadFailover = false;
         config.PreferredFormats = new List<string> { "flac" };
         config.MinSearchDurationSeconds = 0;
