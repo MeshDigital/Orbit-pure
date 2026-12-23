@@ -489,6 +489,7 @@ namespace SLSKDONET.ViewModels
                     Lyrics?.SetTrack(value?.Model);
                     OnTrackChangedForAutoVisual();
                     IsDeckOnIncomingTrack = false;
+                    if (value is null) IsTrackOpen = false;
                     RefreshTransportCanExecute();
                 }
             }

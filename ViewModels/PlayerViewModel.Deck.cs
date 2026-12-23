@@ -36,6 +36,11 @@ namespace SLSKDONET.ViewModels
         public string DeckNextLabel => DeckNextTrack is not { } next ? string.Empty
             : ShowUpcomingTransitionLabel ? $"Next: {next.Title} · {UpcomingTransitionPresetName}" : $"Next: {next.Title}";
 
+        private bool _isTrackOpen;
+        /// <summary>The player has opened the current track, so there is something to seek. False after startup, when
+        /// last session's track is only remembered: the deck is one row until it is played.</summary>
+        public bool IsTrackOpen { get => _isTrackOpen; private set => SetProperty(ref _isTrackOpen, value); }
+
         private bool _isDeckMixOpen;
         /// <summary>True from <see cref="DeckLeadInBars"/> before a mix until it is done.</summary>
         public bool IsDeckMixOpen { get => _isDeckMixOpen; private set => SetProperty(ref _isDeckMixOpen, value); }

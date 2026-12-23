@@ -1,9 +1,14 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SLSKDONET.Data;
 using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
@@ -47,6 +52,17 @@ public sealed class PlayerDeckHeadlessTests
                 Assert.Null(Find<HorizontalPlayerControl>(s));
                 Assert.Equal(1, PlayButtons(s));
 
+                // Restored but not opened yet: one row, and every button inside it. Opened: the seek row joins in.
+                Set(player, nameof(PlayerViewModel.IsTrackOpen), false);
+                s.PumpUi(10);
+                Assert.True(deck!.Bounds.Height is > 40 and <= 64, $"{deck.Bounds.Height}: " + string.Join(", ", deck.GetVisualDescendants().OfType<Control>()
+                    .Where(c => c.IsEffectivelyVisible && c.Bounds.Height > 40).Select(c => $"{c.GetType().Name} {c.Name} {c.Bounds.Height}")));
+                AssertButtonsInside(deck);
+                Set(player, nameof(PlayerViewModel.IsTrackOpen), true);
+                s.PumpUi(10);
+                Assert.InRange(deck.Bounds.Height, 65, 92);
+                AssertButtonsInside(deck);
+
                 var stage = deck!.GetVisualDescendants().OfType<Border>().First(b => b.Name == "MixStage");
                 stage.Transitions = null;
                 var page = (Control)s.MainVm.CurrentPage!;
@@ -54,8 +70,7 @@ public sealed class PlayerDeckHeadlessTests
                 double before = page.Bounds.Height, deckBefore = deck.Bounds.Height;
                 Assert.Equal(0, stage.Bounds.Height);
 
-                typeof(PlayerViewModel).GetProperty(nameof(PlayerViewModel.IsDeckMixOpen), BindingFlags.Instance | BindingFlags.Public)!
-                    .SetValue(player, true);
+                Set(player, nameof(PlayerViewModel.IsDeckMixOpen), true);
                 s.PumpUi(10);
                 Assert.True(stage.Bounds.Height > 100);
                 Assert.Equal(deck.Bounds.Height - deckBefore, before - page.Bounds.Height, 1);
@@ -73,18 +88,74 @@ public sealed class PlayerDeckHeadlessTests
                 // No track: nothing to control, so the top bar's transport is the one on screen.
                 player.CurrentTrack = null;
                 s.PumpUi(10);
+                Assert.False(player.IsTrackOpen);
                 Assert.Null(Find<PlayerDeck>(s));
                 Assert.Equal(1, PlayButtons(s));
             }
             finally
             {
-                typeof(PlayerViewModel).GetProperty(nameof(PlayerViewModel.IsDeckMixOpen))!.SetValue(player, false);
+                Set(player, nameof(PlayerViewModel.IsDeckMixOpen), false);
                 events.Publish(new PlayerDeckChangedEvent(true, false));
                 player.CurrentTrack = null;
                 s.PumpUi(5);
                 s.Reset();
             }
         });
+    }
+
+    [Fact]
+    public void RestoredTrack_IsNamedInTheDeck_ButNotOpenedYet()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            var player = s.MainVm.PlayerViewModel;
+            var file = Path.GetTempFileName(); // restore skips tracks whose file is gone
+            var track = new PlaylistTrackEntity
+            {
+                Id = Guid.NewGuid(), TrackUniqueHash = "deck-restored", Artist = "Sub Focus", Title = "Solar System", IsLiked = true, ResolvedFilePath = file,
+            };
+            try
+            {
+                player.ClearQueue();
+                s.PumpUi(10);
+                using (var db = new AppDbContext())
+                {
+                    db.PlaylistTracks.Add(track);
+                    db.SaveChanges();
+                }
+                s.WaitFor(s.Provider.GetRequiredService<DatabaseService>().SaveQueueAsync(new() { (track.Id, 0, true) }));
+                s.WaitFor((Task)typeof(PlayerViewModel).GetMethod("LoadQueueAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(player, null)!);
+                s.PumpUi(10);
+
+                Assert.Equal("Solar System", player.TrackTitle);
+                Assert.Equal("Sub Focus", player.TrackArtist);
+                Assert.True(player.IsCurrentTrackLiked);
+                Assert.False(player.IsTrackOpen);
+            }
+            finally
+            {
+                player.ClearQueue();
+                player.CurrentTrack = null;
+                player.IsCurrentTrackLiked = false;
+                s.PumpUi(10);
+                using (var db = new AppDbContext()) db.PlaylistTracks.Where(t => t.Id == track.Id).ExecuteDelete();
+                File.Delete(file);
+                s.Reset();
+            }
+        });
+    }
+
+    private static void Set(PlayerViewModel player, string property, object value) =>
+        typeof(PlayerViewModel).GetProperty(property)!.SetValue(player, value);
+
+    private static void AssertButtonsInside(PlayerDeck deck)
+    {
+        foreach (var b in deck.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible))
+        {
+            var top = b.TranslatePoint(default, deck)!.Value.Y;
+            Assert.True(top >= 0 && top + b.Bounds.Height <= deck.Bounds.Height, $"{ToolTip.GetTip(b)} at {top}, {b.Bounds.Height} high, deck {deck.Bounds.Height}");
+        }
     }
 
     private static T? Find<T>(HeadlessSession s) where T : Control =>

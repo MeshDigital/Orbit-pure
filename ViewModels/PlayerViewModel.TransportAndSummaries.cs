@@ -507,6 +507,7 @@ namespace SLSKDONET.ViewModels
                 }
                 else _playerService.LoadWithoutPlaying(filePath, loudnessLufs, fileBpm);
                 IsPlaying = autoPlay;
+                IsTrackOpen = true;
 
                 // Hide loading state
                 Dispatcher.UIThread.Post(() => IsLoading = false);
@@ -634,6 +635,10 @@ namespace SLSKDONET.ViewModels
                     {
                         CurrentQueueIndex = currentIndex;
                         CurrentTrack = Queue[currentIndex];
+                        // Play starts this track, so the player names it instead of saying "No Track Playing".
+                        TrackTitle = CurrentTrack.Title ?? "Unknown";
+                        TrackArtist = CurrentTrack.Artist ?? "Unknown";
+                        IsCurrentTrackLiked = CurrentTrack.Model?.IsLiked ?? false;
                     }
 
                     Serilog.Log.Information("[PlayerViewModel] Loaded {Count} tracks from saved queue{Skipped}", Queue.Count, skipped > 0 ? $" ({skipped} skipped — file no longer exists)" : "");

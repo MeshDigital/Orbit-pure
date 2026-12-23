@@ -243,9 +243,9 @@ Measured at 1440 x 900.
 |---|---|---|
 | Library: tracks, with playlists and details open | 651 px (45%) | 797 px (55%) |
 | Cue Forge: waveform drawing, no player deck | 242 px (27%) | at least 405 px (45%) |
-| Cue Forge: waveform drawing, player deck shown (real app) | not measured | about 278 px (31%) |
+| Cue Forge: waveform drawing, track playing in the player deck (real app) | not measured | about 312 px (35%); 278 px before the slimmer deck |
 
-- **The 45% target is not met while the player deck is on screen.** The deck takes about 125 px. The Dock button, or
+- **The 45% target is not met while the player deck is on screen.** The deck takes 62-90 px. The Dock button, or
   dragging the splitter, gives the waveform more.
 - **Library:** the details and playlist panels follow the window until you drag them (details 300-400 px, playlists
   260-340 px). A width you dragged is kept. A saved 400 px was the old fixed default, so it counts as "never dragged".
@@ -257,3 +257,13 @@ Measured at 1440 x 900.
 - **Finding 10 was partly wrong:** the pads were white because the demo data had no cue colours. Pads, markers and list
   already followed the cue's colour.
 - `WorkspaceSizesHeadlessTests` checks these sizes in the real main window.
+
+### Slimmer deck
+
+- **62 px, one row, until a track is opened** (was about 125 px). After startup, last session's track is only remembered,
+  so there is nothing to seek yet (`PlayerViewModel.IsTrackOpen`).
+- **About 90 px, two rows, once a track is open,** also while paused. The mix timeline still adds its own 112 px.
+- Every control is still there. `PlayerDeckHeadlessTests` checks both heights and that no button is cut off.
+- The deck now names the remembered track, and its like, instead of "No Track Playing".
+- Found, not changed (audible): the saved queue does not restore a track's loudness, so the first tracks after a restart
+  play without volume matching. The remembered track's cover is also missing until it plays.

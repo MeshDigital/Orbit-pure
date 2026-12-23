@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
-             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="112"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="92"
              x:Class="SLSKDONET.Views.Avalonia.PlayerDeck"
              x:DataType="vm:PlayerViewModel">
 
@@ -38,7 +38,7 @@
 
     <Border Background="{StaticResource BrushBg2}"
             BorderBrush="{StaticResource BrushBorder1}" BorderThickness="1"
-            CornerRadius="{StaticResource RadiusXl}" Margin="12,8,12,12" ClipToBounds="True">
+            CornerRadius="{StaticResource RadiusXl}" Margin="12,4,12,8" ClipToBounds="True">
         <Panel>
             <!-- The playing track's artwork colour on the left; the incoming one's grows on the right as it fades in. -->
             <controls:ArtTint OutgoingArt="{Binding CurrentTrack.Artwork.Image}"
@@ -50,12 +50,12 @@
             <controls:SpectrumBarVisualizer Width="220" HorizontalAlignment="Right" Margin="0,0,12,0"
                                             Opacity="0.4" IsHitTestVisible="False"/>
 
-            <StackPanel Margin="12,8" Spacing="4">
+            <StackPanel Margin="12,4">
                 <Grid ColumnDefinitions="*,Auto,*">
 
                     <!-- Track -->
                     <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
-                        <Button Classes="art" Width="48" Height="48" Padding="0"
+                        <Button Classes="art" Width="40" Height="40" Padding="0"
                                 Background="{StaticResource BrushBg0}" BorderThickness="0"
                                 CornerRadius="{StaticResource RadiusMd}" ClipToBounds="True"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
@@ -79,11 +79,11 @@
                             </Panel>
                         </Button>
                         <Panel Grid.Column="2" Margin="8,0,12,0" VerticalAlignment="Center">
-                            <StackPanel Classes="identity" Spacing="2" IsVisible="{Binding !IsDeckOnIncomingTrack}">
+                            <StackPanel Classes="identity" IsVisible="{Binding !IsDeckOnIncomingTrack}">
                                 <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding TrackTitle}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Classes="body-sm" Text="{Binding TrackArtist}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <StackPanel Classes="identity" Spacing="2" IsVisible="{Binding IsDeckOnIncomingTrack}">
+                            <StackPanel Classes="identity" IsVisible="{Binding IsDeckOnIncomingTrack}">
                                 <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding DeckNextTrack.Title}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Classes="body-sm" Text="{Binding DeckNextTrack.Artist}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
@@ -231,7 +231,13 @@
                                 </Panel>
                             </Button>
                             <Slider x:Name="VolumeSlider" Width="96" Minimum="0" Maximum="100"
-                                    Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center" ToolTip.Tip="Volume"/>
+                                    Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center" ToolTip.Tip="Volume">
+                                <!-- The theme's 15 px above and below would make this the tallest thing in the deck. -->
+                                <Slider.Resources>
+                                    <GridLength x:Key="SliderPreContentMargin">4</GridLength>
+                                    <GridLength x:Key="SliderPostContentMargin">4</GridLength>
+                                </Slider.Resources>
+                            </Slider>
                             <Button Classes="icon" Command="{Binding OpenPlayerViewCommand}" ToolTip.Tip="Open full now playing view">
                                 <PathIcon Data="{StaticResource icon_open_external}"/>
                             </Button>
@@ -305,8 +311,9 @@
                     </Grid>
                 </Border>
 
-                <!-- The whole track: always there, so seeking keeps working during a mix. -->
-                <Grid ColumnDefinitions="Auto,48,*,48">
+                <!-- The whole track: there once a track is opened, so seeking keeps working during a mix.
+                     Before that there is nothing to seek, and the deck is one row. -->
+                <Grid x:Name="SeekRow" Margin="0,4,0,0" ColumnDefinitions="Auto,48,*,48" IsVisible="{Binding IsTrackOpen}">
                     <Border x:Name="Spectrum" Width="48" Height="24" Margin="0,0,12,0" ClipToBounds="True"
                             CornerRadius="{StaticResource RadiusSm}" IsVisible="{Binding IsPlaying}">
                         <controls:VibeVisualizer
@@ -320,7 +327,7 @@
                     </Border>
                     <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding CurrentTimeStr}"
                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                    <Panel Grid.Column="2" Height="28" Margin="8,0">
+                    <Panel Grid.Column="2" Height="24" Margin="8,0">
                         <controls:WaveformControl WaveformData="{Binding CurrentTrack.WaveformData}"
                                                   AutomationProperties.Name="Playback waveform"
                                                   LowBand="{Binding CurrentTrack.LowData}"

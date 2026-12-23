@@ -1491,6 +1491,7 @@ public partial class DatabaseService
                     ArtistImageUrl = trackEntity.ArtistImageUrl,
                     Arousal = trackEntity.Arousal,
                     IsDjTool = trackEntity.IsDjTool,
+                    IsLiked = trackEntity.IsLiked,
                     // Map other fields as needed...
                 };
                 

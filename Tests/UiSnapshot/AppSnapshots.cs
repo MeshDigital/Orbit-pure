@@ -355,6 +355,7 @@ static partial class AppSnapshots
             player.CurrentTrack = player.Queue[0];
             (player.TrackTitle, player.TrackArtist) = (player.Queue[0].Title, player.Queue[0].Artist);
             player.IsPlayerVisible = true;
+            Set(nameof(PlayerViewModel.IsTrackOpen), true);
             var bar = 4 * 60 / 174.0;
             Set(nameof(PlayerViewModel.LiveMix), new TransitionOverlayModel
             {
