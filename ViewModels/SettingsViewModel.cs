@@ -864,6 +864,26 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public static IReadOnlyList<LibraryStartViewOption> LibraryStartViewOptions { get; } = new[]
+    {
+        new LibraryStartViewOption(SLSKDONET.Configuration.LibraryStartView.AllTracks, "All tracks", "Every track in your library."),
+        new LibraryStartViewOption(SLSKDONET.Configuration.LibraryStartView.LastOpened, "Last opened playlist", "The playlist you had open when you closed ORBIT."),
+        new LibraryStartViewOption(SLSKDONET.Configuration.LibraryStartView.NewestPlaylist, "Newest playlist", "The playlist you made or imported most recently."),
+    };
+
+    /// <summary>What the Library shows when it first opens after ORBIT starts.</summary>
+    public LibraryStartViewOption SelectedLibraryStartView
+    {
+        get => System.Linq.Enumerable.FirstOrDefault(LibraryStartViewOptions, o => o.Value == _config.LibraryStartView) ?? LibraryStartViewOptions[0];
+        set
+        {
+            if (value is null || _config.LibraryStartView == value.Value) return;
+            _config.LibraryStartView = value.Value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
     public bool LibraryNavigationAutoHideEnabled
     {
         get => _config.LibraryNavigationAutoHideEnabled;

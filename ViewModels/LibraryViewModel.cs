@@ -858,6 +858,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         }
 
         Projects = projects;
+        Projects.StartViewPreference = () => (_appConfig.LibraryStartView, _appConfig.LibraryLastOpenedPlaylistId);
         Tracks = tracks;
         Operations = operations;
         SmartPlaylists = smartPlaylists;

@@ -170,6 +170,10 @@ public partial class App
                 }
                 Serilog.Log.Information("Background initialization completed");
                 _ = Task.Run(RunMaintenanceTasksAsync);
+                // Load the playlists now, so the first Library visit shows the whole sidebar and the
+                // chosen start view at once instead of popping them in after the page appears.
+                // LoadProjectsAsync logs its own failures; the page retries on its first visit.
+                _ = Services.GetRequiredService<LibraryViewModel>().EnsureProjectsLoadedAsync();
             });
         }
         catch (OperationCanceledException)

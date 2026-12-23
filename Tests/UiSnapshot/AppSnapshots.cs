@@ -233,6 +233,13 @@ static partial class AppSnapshots
                     Dispatcher.UIThread.Post(() => settingsPage.GetVisualDescendants().OfType<TextBlock>()
                         .First(t => t.Text == "Trusted people").BringIntoView());
                 });
+                // Library → Playlist panel: how the Library first opens.
+                yield return ("library-start-view", () =>
+                {
+                    tabs.SelectedIndex = 3;
+                    Dispatcher.UIThread.Post(() => settingsPage.GetVisualDescendants().OfType<TextBlock>()
+                        .First(t => t.Text == "Open the Library on").BringIntoView());
+                });
                 break;
         }
     }

@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
+using SLSKDONET.Configuration;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Views;
@@ -166,6 +167,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 SyncSelectedTreeNodeFromCard(cardForSelection);
 
                 if (ReferenceEquals(value, _allTracksJob)) _ = RefreshAllTracksCountsAsync();
+                AutoSelectedStartView = _selectingStartView ? value : null;
 
                 // Raise event for parent ViewModel to handle
                 ProjectSelected?.Invoke(this, value);
@@ -437,9 +439,13 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 // Database reloads create new PlaylistJob instances. Restore by stable ID so the
                 // selected playlist, tree card and track context survive manual refreshes and
                 // navigation reloads; only fall back to the first project when it no longer exists.
-                var restoredSelection = FindRestoredSelection(AllProjects, SelectedProject, _allTracksJob);
+                var (startView, lastOpened) = StartViewPreference?.Invoke() ?? (LibraryStartView.AllTracks, null);
+                var restoredSelection = FindRestoredSelection(AllProjects, SelectedProject, _allTracksJob, startView, lastOpened);
                 if (!ReferenceEquals(SelectedProject, restoredSelection))
-                    SelectedProject = restoredSelection;
+                {
+                    if (SelectedProject == null) SelectAsStartView(restoredSelection);
+                    else SelectedProject = restoredSelection;
+                }
             });
         }
         catch (Exception ex)
@@ -456,13 +462,59 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         job.IsSmartPlaylist && job.TotalTracks == 0
         && string.Equals(job.SourceType, "Smart:Liked", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// How the Library opens when nothing is selected yet: the user's choice in Settings, and the
+    /// playlist open when ORBIT last closed. Set by LibraryViewModel; null means All tracks.
+    /// </summary>
+    internal Func<(LibraryStartView View, Guid? LastOpenedId)>? StartViewPreference { get; set; }
+
+    private bool _selectingStartView;
+
+    /// <summary>
+    /// The view the Library opened on by itself, until the user picks another. Selecting it doesn't
+    /// open the Intelligence panel, so the first view stays put; picking a playlist still does.
+    /// </summary>
+    public PlaylistJob? AutoSelectedStartView { get; private set; }
+
+    /// <summary>Selects the view the Library opens on (Settings → Playlist panel → "Open the Library on").</summary>
+    public void SelectStartView()
+    {
+        var (view, lastOpened) = StartViewPreference?.Invoke() ?? (LibraryStartView.AllTracks, null);
+        SelectAsStartView(ChooseStartView(AllProjects, _allTracksJob, view, lastOpened));
+    }
+
+    private void SelectAsStartView(PlaylistJob? project)
+    {
+        _selectingStartView = true;
+        try { SelectedProject = project; }
+        finally { _selectingStartView = false; }
+    }
+
+    /// <summary>
+    /// The view to open on. A remembered or newest playlist that no longer exists falls back to
+    /// All tracks, which ORBIT loads at startup anyway.
+    /// </summary>
+    internal static PlaylistJob ChooseStartView(
+        IReadOnlyCollection<PlaylistJob> projects,
+        PlaylistJob allTracks,
+        LibraryStartView view,
+        Guid? lastOpenedId) => view switch
+    {
+        LibraryStartView.NewestPlaylist => projects.OrderByDescending(p => p.CreatedAt).FirstOrDefault() ?? allTracks,
+        LibraryStartView.LastOpened when lastOpenedId is { } id && id != Guid.Empty
+            => projects.FirstOrDefault(p => p.Id == id) ?? allTracks,
+        _ => allTracks,
+    };
+
     internal static PlaylistJob? FindRestoredSelection(
         IEnumerable<PlaylistJob> projects,
         PlaylistJob? current,
-        PlaylistJob allTracks)
+        PlaylistJob allTracks,
+        LibraryStartView startView = LibraryStartView.AllTracks,
+        Guid? lastOpenedId = null)
     {
         var available = projects.ToList();
-        if (current == null) return available.FirstOrDefault();
+        if (current == null) return ChooseStartView(available, allTracks, startView, lastOpenedId);
         if (current.Id == Guid.Empty) return allTracks;
         return available.FirstOrDefault(project => project.Id == current.Id) ?? available.FirstOrDefault();
     }

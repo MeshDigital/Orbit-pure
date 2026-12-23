@@ -104,23 +104,21 @@ public partial class LibraryPage : UserControl
                 // FIX: Check if projects are already loaded to prevent aggressive reloading on tab switch
                 if (!vm.Projects.AllProjects.Any())
                 {
-                    _logger?.LogInformation("[PERF] LibraryPage.OnLoaded: Starting LoadProjectsAsync");
-                    await vm.LoadProjectsAsync();
-                    _logger?.LogInformation("[PERF] LoadProjectsAsync took {Ms}ms", stepSw.ElapsedMilliseconds);
+                    // Usually already done: startup preloads the playlists (App.Bootstrap). A visit
+                    // during that load waits for it instead of starting a second one.
+                    _logger?.LogInformation("[PERF] LibraryPage.OnLoaded: waiting for the playlists");
+                    await vm.EnsureProjectsLoadedAsync();
+                    _logger?.LogInformation("[PERF] Playlists ready after {Ms}ms", stepSw.ElapsedMilliseconds);
                 }
                 else
                 {
                     _logger?.LogInformation("[PERF] Projects already loaded ({Count} items), check took {Ms}ms", vm.Projects.AllProjects.Count, stepSw.ElapsedMilliseconds);
-                    
-                    // FIX: Eagerly select first project if none selected to avoid 3s UI binding delay
-                    if (vm.Projects.SelectedProject == null && vm.Projects.FilteredProjects.Count > 0)
-                    {
-                        stepSw.Restart();
-                        _logger?.LogInformation("[PERF] Selecting first project...");
-                        vm.Projects.SelectedProject = vm.Projects.FilteredProjects[0];
-                        _logger?.LogInformation("[PERF] Project selection took {Ms}ms", stepSw.ElapsedMilliseconds);
-                    }
                 }
+
+                // Nothing selected yet: open on the user's start view (Settings → Playlist panel),
+                // All tracks by default. Used to jump to the newest playlist.
+                if (vm.Projects.SelectedProject == null)
+                    vm.Projects.SelectStartView();
                 
                 stepSw.Restart();
                 _logger?.LogInformation("[PERF] LoadProjectsAsync completed. AllProjects count: {Count}", vm.Projects.AllProjects.Count);
