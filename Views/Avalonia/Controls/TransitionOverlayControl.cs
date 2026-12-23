@@ -43,6 +43,14 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
     public static readonly StyledProperty<System.Windows.Input.ICommand?> SetFaderPointCommandProperty =
         AvaloniaProperty.Register<TransitionOverlayControl, System.Windows.Input.ICommand?>(nameof(SetFaderPointCommand));
 
+    /// <summary>Playback view: this many bars fill the width and the timeline scrolls under a fixed playhead.
+    /// 0 (the editor) fits the whole timeline and moves the playhead instead.</summary>
+    public static readonly StyledProperty<double> FollowBarsProperty =
+        AvaloniaProperty.Register<TransitionOverlayControl, double>(nameof(FollowBars));
+    /// <summary>A above and B below, instead of over each other.</summary>
+    public static readonly StyledProperty<bool> LanesProperty =
+        AvaloniaProperty.Register<TransitionOverlayControl, bool>(nameof(Lanes));
+
     public static readonly StyledProperty<IBrush?> OutgoingFillProperty =
         AvaloniaProperty.Register<TransitionOverlayControl, IBrush?>(nameof(OutgoingFill));
     public static readonly StyledProperty<IBrush?> IncomingFillProperty =
@@ -68,6 +76,8 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
     public double? PlayheadSeconds { get => GetValue(PlayheadSecondsProperty); set => SetValue(PlayheadSecondsProperty, value); }
     public System.Windows.Input.ICommand? ShiftIncomingCommand { get => GetValue(ShiftIncomingCommandProperty); set => SetValue(ShiftIncomingCommandProperty, value); }
     public System.Windows.Input.ICommand? SetFaderPointCommand { get => GetValue(SetFaderPointCommandProperty); set => SetValue(SetFaderPointCommandProperty, value); }
+    public double FollowBars { get => GetValue(FollowBarsProperty); set => SetValue(FollowBarsProperty, value); }
+    public bool Lanes { get => GetValue(LanesProperty); set => SetValue(LanesProperty, value); }
     public IBrush? OutgoingFill { get => GetValue(OutgoingFillProperty); set => SetValue(OutgoingFillProperty, value); }
     public IBrush? IncomingFill { get => GetValue(IncomingFillProperty); set => SetValue(IncomingFillProperty, value); }
     public IBrush? OutgoingCurveBrush { get => GetValue(OutgoingCurveBrushProperty); set => SetValue(OutgoingCurveBrushProperty, value); }
@@ -80,6 +90,10 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
 
     private const double RulerHeight = 14;
     private const double ColumnStep = 2; // px per envelope sample
+    /// <summary>Where the fixed playhead stands in the playback view (share of the width).</summary>
+    public const double FollowPlayheadShare = 0.36;
+    /// <summary>Height of the plain bar drawn for a track without a waveform (share of full).</summary>
+    private const double PlainBarLevel = 0.35;
 
     // Cached geometry (rebuilt on model / data / size change only).
     private StreamGeometry? _outgoingEnvelope, _incomingEnvelope, _outgoingCurve, _incomingCurve;
@@ -133,7 +147,9 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ModelProperty || change.Property == OutgoingWaveformProperty || change.Property == IncomingWaveformProperty)
+        if (change.Property == FollowBarsProperty)
+            Cursor = FollowBars > 0 ? Cursor.Default : new Cursor(StandardCursorType.SizeWestEast);
+        if (change.Property == ModelProperty || change.Property == FollowBarsProperty || change.Property == LanesProperty || change.Property == OutgoingWaveformProperty || change.Property == IncomingWaveformProperty)
         {
             _geometryDirty = true;
             InvalidateVisual();
@@ -161,6 +177,10 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
     public static double XToTime(double x, TransitionOverlayModel model, double width) =>
         width <= 0 ? model.StartTime : model.StartTime + x / width * model.SpanSeconds;
 
+    /// <summary>Width of the whole timeline when <paramref name="followBars"/> of it fill the view (0 = it fits).</summary>
+    public static double TimelineWidth(TransitionOverlayModel model, double viewWidth, double followBars) =>
+        followBars > 0 ? viewWidth * model.SpanSeconds / (followBars * model.BarSeconds) : viewWidth;
+
     // ── Rendering ────────────────────────────────────────────────────────────────────────
 
     public override void Render(DrawingContext ctx)
@@ -171,6 +191,20 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
         if (model == null || size.Width < 2 || size.Height < RulerHeight + 8) return;
 
         if (_pensDirty) BuildPens();
+        if (FollowBars > 0)
+        {
+            // The same drawing on a wider timeline, slid so that "now" stays under the playhead.
+            double wide = TimelineWidth(model, size.Width, FollowBars), at = size.Width * FollowPlayheadShare;
+            using (ctx.PushTransform(Matrix.CreateTranslation(at - TimeToX(PlayheadSeconds ?? 0, model, wide), 0)))
+                DrawTimeline(ctx, model, new Size(wide, size.Height));
+            if (_playheadPen != null) ctx.DrawLine(_playheadPen, new Point(at, 0), new Point(at, size.Height));
+            return;
+        }
+        DrawTimeline(ctx, model, size);
+    }
+
+    private void DrawTimeline(DrawingContext ctx, TransitionOverlayModel model, Size size)
+    {
         if (_geometryDirty || Math.Abs(_builtFor.Width - size.Width) > 0.5 || Math.Abs(_builtFor.Height - size.Height) > 0.5)
             BuildGeometry(model, size);
 
@@ -178,7 +212,7 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
 
         // Blend window.
         double ox0 = TimeToX(0, model, w), ox1 = TimeToX(model.WindowSeconds, model, w);
-        if (OverlapFill != null) ctx.FillRectangle(OverlapFill, new Rect(ox0, top, Math.Max(0, ox1 - ox0), h - top));
+        if (OverlapFill != null && model.HasBlendZone) ctx.FillRectangle(OverlapFill, new Rect(ox0, top, Math.Max(0, ox1 - ox0), h - top));
 
         DrawGrid(ctx, model, w, h);
 
@@ -233,7 +267,7 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
             ctx.DrawText(ghost, new Point(Math.Clamp(ox0 + shiftPx + 4, 0, Math.Max(0, w - ghost.Width)), top + 2));
 
         // Preview playhead.
-        if (PlayheadSeconds is { } p && _playheadPen != null && p >= model.StartTime && p <= model.EndTime)
+        if (FollowBars <= 0 && PlayheadSeconds is { } p && _playheadPen != null && p >= model.StartTime && p <= model.EndTime)
         {
             double px = TimeToX(p, model, w);
             ctx.DrawLine(_playheadPen, new Point(px, 0), new Point(px, h));
@@ -415,36 +449,50 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
         double w = size.Width, top = RulerHeight + 2, bottom = size.Height - 2;
         double mid = (top + bottom) / 2, half = (bottom - top) / 2 * 0.92;
 
-        _outgoingEnvelope = Envelope(OutgoingWaveform, model, w, mid, half, outgoing: true);
-        _incomingEnvelope = Envelope(IncomingWaveform, model, w, mid, half, outgoing: false);
+        // In playback the waveforms also follow the faders, so what you hear least is drawn smallest.
+        bool live = FollowBars > 0;
+        int upper = Lanes ? 1 : 0;
+        _outgoingEnvelope = Envelope(OutgoingWaveform, model, w, mid, half, outgoing: true, live, upper);
+        _incomingEnvelope = Envelope(IncomingWaveform, model, w, mid, half, outgoing: false, live, -upper);
         _outgoingCurve = Curve(model, w, top, bottom, outgoing: true);
         _incomingCurve = Curve(model, w, top, bottom, outgoing: false);
     }
 
-    private static StreamGeometry? Envelope(WaveformAnalysisData? data, TransitionOverlayModel model, double w, double mid, double half, bool outgoing)
+    /// <param name="live">Scale by the fader, and draw a plain bar when there is no waveform.</param>
+    /// <param name="side">0 mirrored around the centre, 1 above it only, -1 below it only.</param>
+    private static StreamGeometry? Envelope(WaveformAnalysisData? data, TransitionOverlayModel model, double w, double mid, double half,
+        bool outgoing, bool live, int side)
     {
-        if (data == null || data.PeakData.Length < 2 || data.DurationSeconds <= 0) return null;
+        if (data != null && (data.PeakData.Length < 2 || data.DurationSeconds <= 0)) data = null;
+        if (data == null && !live) return null;
         int cols = Math.Max(2, (int)(w / ColumnStep));
         var amps = new double[cols + 1];
         var sounds = new bool[cols + 1];
         bool any = false;
-        double perSecond = data.PeakData.Length / data.DurationSeconds;
+        double perSecond = data == null ? 0 : data.PeakData.Length / data.DurationSeconds;
         for (int c = 0; c <= cols; c++)
         {
             double t0 = XToTime(c * ColumnStep, model, w), t1 = XToTime((c + 1) * ColumnStep, model, w);
             bool on = outgoing ? model.OutgoingSoundsAt(t0) : model.IncomingSoundsAt(t0);
             sounds[c] = on;
             if (!on) continue;
+            any = true;
+            double gain = !live ? 1 : outgoing ? model.OutgoingGainAt(t0) : model.IncomingGainAt(t0);
+            if (data == null)
+            {
+                amps[c] = PlainBarLevel * gain * half;
+                continue;
+            }
             double a0 = outgoing ? model.OutgoingTrackTime(t0) : model.IncomingTrackTime(t0);
             double a1 = outgoing ? model.OutgoingTrackTime(t1) : model.IncomingTrackTime(t1);
             int i0 = (int)Math.Clamp(a0 * perSecond, 0, data.PeakData.Length - 1);
             int i1 = (int)Math.Clamp(Math.Ceiling(a1 * perSecond), i0 + 1, data.PeakData.Length);
             int peak = 0;
             for (int i = i0; i < i1; i++) if (data.PeakData[i] > peak) peak = data.PeakData[i];
-            amps[c] = peak / 255.0 * half;
-            any = true;
+            amps[c] = peak / 255.0 * half * gain;
         }
         if (!any) return null;
+        double up = side >= 0 ? 1 : 0, down = side <= 0 ? 1 : 0;
 
         // One closed figure per contiguous run where the track sounds.
         var geo = new StreamGeometry();
@@ -458,9 +506,9 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
                 int start = c;
                 while (c <= cols && sounds[c]) c++;
                 int end = c - 1;
-                g.BeginFigure(new Point(start * ColumnStep, mid - amps[start]), true);
-                for (int k = start + 1; k <= end; k++) g.LineTo(new Point(k * ColumnStep, mid - amps[k]));
-                for (int k = end; k >= start; k--) g.LineTo(new Point(k * ColumnStep, mid + amps[k]));
+                g.BeginFigure(new Point(start * ColumnStep, mid - up * amps[start]), true);
+                for (int k = start + 1; k <= end; k++) g.LineTo(new Point(k * ColumnStep, mid - up * amps[k]));
+                for (int k = end; k >= start; k--) g.LineTo(new Point(k * ColumnStep, mid + down * amps[k]));
                 g.EndFigure(true);
             }
         }

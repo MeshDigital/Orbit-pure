@@ -58,6 +58,10 @@ public class AppConfig
     public bool EnableNetworkActivityMonitor { get; set; } = true;
     /// <summary>Windows Mica behind the top bar and navigation (Settings → Advanced → Appearance).</summary>
     public bool GlassEnabled { get; set; } = true;
+    /// <summary>The new player deck instead of the top transport and bottom bar (Settings → Advanced → Appearance).</summary>
+    public bool PlayerDeckEnabled { get; set; }
+    /// <summary>The deck draws a mix as two lanes instead of overlapping waveforms.</summary>
+    public bool PlayerDeckLanes { get; set; }
     // Epic #517 (#536): Labs features (Sets, Workstation, Edit Lab, and background knowledge agents).
     // Off by default on fresh installs; auto-enabled once for existing users with saved Sets data (#537).
     public bool LabsEnabled { get; set; } = false;

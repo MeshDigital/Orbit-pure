@@ -2286,7 +2286,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private async Task OpenTrackInCueForgeAsync(PlaylistTrackViewModel? track, bool startFullAnalysis = false, double? focusSeconds = null)
+    internal async Task OpenTrackInCueForgeAsync(PlaylistTrackViewModel? track, bool startFullAnalysis = false, double? focusSeconds = null)
     {
         var hash = track?.Model?.TrackUniqueHash;
         if (string.IsNullOrWhiteSpace(hash)) return;

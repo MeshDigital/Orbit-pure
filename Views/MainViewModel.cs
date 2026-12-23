@@ -448,6 +448,14 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.HistoryChanged += OnNavigationHistoryChanged;
         _navigationService.IsLabsEnabled = () => _config.LabsEnabled;
         _navigationService.LabsNavigationBlocked += OnLabsNavigationBlocked;
+        _isPlayerDeckEnabled = _config.PlayerDeckEnabled;
+        PlayerViewModel.DeckLanes = _config.PlayerDeckLanes;
+        _disposables.Add(_eventBus.GetEvent<PlayerDeckChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() =>
+            {
+                PlayerViewModel.DeckLanes = evt.Lanes;
+                IsPlayerDeckEnabled = evt.Enabled;
+            })));
         _isGlassEnabled = _config.GlassEnabled;
         _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => IsGlassEnabled = evt.Enabled)));
@@ -688,7 +696,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
                     IsNavigationCollapsed = false;
                     IsTopCommandBarVisible = true;
                 }
-                OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+                RaisePlayerBarVisibility();
             }
         }
     }
@@ -1019,7 +1027,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             or nameof(PlayerViewModel.HasCurrentTrack)
             or nameof(PlayerViewModel.CurrentTrack))
         {
-            OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+            RaisePlayerBarVisibility();
         }
     }
 
@@ -1194,6 +1202,28 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             OnPropertyChanged(propertyName);
         }
+    }
+
+    private bool _isPlayerDeckEnabled;
+    /// <summary>Settings: the new player deck replaces the top transport and the bottom bar.</summary>
+    public bool IsPlayerDeckEnabled
+    {
+        get => _isPlayerDeckEnabled;
+        private set
+        {
+            if (SetProperty(ref _isPlayerDeckEnabled, value)) RaisePlayerBarVisibility();
+        }
+    }
+
+    /// <summary>The player deck is on screen; the top transport steps aside, so there is one transport.</summary>
+    public bool ShowPlayerDeck => IsPlayerDeckEnabled && ShowBottomPlayerDrawer;
+    public bool ShowClassicPlayerBar => !IsPlayerDeckEnabled && ShowBottomPlayerDrawer;
+
+    private void RaisePlayerBarVisibility()
+    {
+        OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+        OnPropertyChanged(nameof(ShowPlayerDeck));
+        OnPropertyChanged(nameof(ShowClassicPlayerBar));
     }
 
     private bool _isGlassEnabled = true;
@@ -1414,7 +1444,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             // Player visibility is now computed based on CurrentPageType
-            OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+            RaisePlayerBarVisibility();
             OnPropertyChanged(nameof(IsGlobalSidebarOpen));
             
             _logger.LogInformation("Navigation sync: CurrentPage updated to {PageType}", CurrentPageType);

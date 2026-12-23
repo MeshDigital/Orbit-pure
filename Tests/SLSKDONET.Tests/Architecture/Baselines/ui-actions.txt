@@ -338,6 +338,7 @@ DrumsMuted
 DuplicateClipCommand
 DuplicateDetectionCommand
 DuplicateSetCommand
+EditDeckMixCommand
 EditInCueForgeCommand
 EditLabOutputDirectoryDisplay
 EditTagsCommand
@@ -433,6 +434,7 @@ GetFpcalcCommand
 GetKeyCommand
 GetMp3Command
 GetStemModelCommand
+GlassEnabled
 GoBackCommand
 GoForwardCommand
 GroupActiveByPlaylist
@@ -728,6 +730,7 @@ OpenComponentsSettingsCommand
 OpenCurrentTrackFlowCommand
 OpenCurrentTrackInspectorCommand
 OpenDashboardCommand
+OpenDeckNextInCueForgeCommand
 OpenDownloadsCommand
 OpenFirstTransitionCommand
 OpenFlowBuilderCommand
@@ -789,6 +792,8 @@ PlayPauseAllCommand
 PlayPauseCommand
 PlayQueueItemCommand
 PlayTrackCommand
+PlayerDeckEnabled
+PlayerDeckMixView
 PlaylistName
 PlaylistUpgradeCandidateCommand
 PlaylistUrl
@@ -892,6 +897,7 @@ ResetGenreRuleCommand
 ResetGridCommand
 ResetKeyShiftCommand
 ResetListeningEqCommand
+ResetPitchCommand
 ResetSelectionCommand
 ResetShiftCommand
 ResetToDefaultCommand

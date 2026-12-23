@@ -164,7 +164,21 @@ public sealed record TransitionOverlayModel
     }
 
     /// <summary>Bars of each track shown alone around a live mix.</summary>
-    public const int LiveContextBars = 8;
+    public const int LiveContextBars = 20;
+
+    /// <summary>When the mix is B's (shared seconds): the last bass swap or cut to it, else where it gets louder than A.</summary>
+    public double TakeoverSeconds
+    {
+        get
+        {
+            for (int i = Markers.Count - 1; i >= 0; i--)
+                if (Markers[i].Label is "Bass swap" or "Cut") return Markers[i].Seconds;
+            const int steps = 64;
+            for (int i = 0; i <= steps; i++)
+                if (WindowSeconds * i / steps is var t && IncomingGainAt(t) > OutgoingGainAt(t)) return t;
+            return WindowSeconds;
+        }
+    }
 
     /// <summary>
     /// The overlay for the mix the player has armed or is playing. Everything about the sound comes from

@@ -311,6 +311,8 @@ public class ConfigManager
 
                 // [Appearance]
                 GlassEnabled = !bool.TryParse(config["Appearance:Glass"], out var glass) || glass, // Default true
+                PlayerDeckEnabled = bool.TryParse(config["Appearance:PlayerDeck"], out var playerDeck) && playerDeck,
+                PlayerDeckLanes = bool.TryParse(config["Appearance:PlayerDeckLanes"], out var deckLanes) && deckLanes,
 
                 // [Advanced]
                 EnableNetworkActivityMonitor = !bool.TryParse(config["Advanced:EnableNetworkActivityMonitor"], out var enam) || enam, // Default true
@@ -611,6 +613,8 @@ public class ConfigManager
         iniContent.AppendLine();
         iniContent.AppendLine("[Appearance]");
         iniContent.AppendLine($"Glass = {config.GlassEnabled}");
+        iniContent.AppendLine($"PlayerDeck = {config.PlayerDeckEnabled}");
+        iniContent.AppendLine($"PlayerDeckLanes = {config.PlayerDeckLanes}");
 
         iniContent.AppendLine("[Advanced]");
         iniContent.AppendLine($"EnableNetworkActivityMonitor = {config.EnableNetworkActivityMonitor}");

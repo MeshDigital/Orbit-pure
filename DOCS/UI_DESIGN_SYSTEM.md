@@ -60,7 +60,7 @@ only when it should differ.
 **Scales.**
 - Spacing (4px grid): `SpaceXxs 2 · SpaceXs 4 · SpaceSm 8 · SpaceMd 12 · SpaceLg 16 · SpaceXl 24 · Space2xl 32 · Space3xl 48`
 - Padding presets: `PaddingSm 8,4 · PaddingMd 12,8 · PaddingLg 16,12 · PaddingPanel 16 · PaddingPage 24,16 · PaddingButton 12,6 · PaddingButtonSm 10,4`
-- Radius: `RadiusXs 2 · RadiusSm 4` (segments, tags) `· RadiusMd 6` (buttons, inputs, chips) `· RadiusLg 8` (cards, panels, toasts) `· RadiusXl 12` (dialogs) `· RadiusFull`
+- Radius: `RadiusXs 2 · RadiusSm 4` (segments, tags) `· RadiusMd 6` (buttons, inputs, chips) `· RadiusLg 8` (cards, panels, toasts) `· RadiusXl 12` (dialogs, the floating player deck) `· RadiusFull`
 - Type: `TextSizeDisplay 28 · H1 20 · H2 16 · H3 14 · Body 13 · BodySm 12 · Caption 11 · Mono 12 · Value 18`
 - Heights: `ControlHeight 32 · ControlHeightSm 28 · ToolbarHeight 44`
 - Icons: `IconSizeXs 12 · Sm 14 · Md 16` (default) `· Lg 20 · Xl 28` (empty state)

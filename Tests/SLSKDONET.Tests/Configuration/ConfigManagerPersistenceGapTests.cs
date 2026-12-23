@@ -50,6 +50,28 @@ public class ConfigManagerPersistenceGapTests
     }
 
     [Fact]
+    public void SaveLoad_RoundTripsThePlayerDeck_AndIsOffByDefault()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-deck-{Guid.NewGuid():N}.ini");
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            manager.Save(new AppConfig { PlayerDeckEnabled = true, PlayerDeckLanes = true });
+            var loaded = manager.Load();
+            Assert.True(loaded.PlayerDeckEnabled);
+            Assert.True(loaded.PlayerDeckLanes);
+            manager.Save(new AppConfig());
+            Assert.False(manager.Load().PlayerDeckEnabled);
+            Assert.False(new ConfigManager(tempPath + ".none").Load().PlayerDeckEnabled);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
     public void SaveLoad_RoundTripsGlass_AndIsOnByDefault()
     {
         var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-glass-{Guid.NewGuid():N}.ini");

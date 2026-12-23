@@ -76,15 +76,40 @@ public class UiActionParityGuardTests
             "is meant to go:\n  " + string.Join("\n  ", lost));
     }
 
-    [Fact]
-    public void PlayerBar_KeepsItsControlsAndShowsTheMix()
+    /// <summary>What the new deck adds: everything the top transport and the side panel's player offer
+    /// (plan section 4b), and the mix timeline. "UpcomingTransitionPresetName" and the incoming lane of the
+    /// old bar became the next label and that timeline.</summary>
+    private static readonly string[] DeckOnlyMembers =
     {
-        var bar = File.ReadAllText(Path.Combine(RepoGuard.Root, "Views", "Avalonia", "HorizontalPlayerControl.axaml"));
+        "ResumeInterruptedCommand", "Pitch", "ResetPitchCommand", "CrossfadeSeconds", "ResetListeningEqCommand",
+        "ListeningEqLowDb", "ListeningEqMidDb", "ListeningEqHighDb",
+        "JumpToIntroCommand", "JumpToBuildCommand", "JumpToDropCommand", "JumpToOutroCommand",
+        "AnalyzeCurrentTrackCommand", "SeparateCurrentTrackStemsCommand", "OpenCurrentTrackInspectorCommand",
+        "OpenCurrentTrackFlowCommand", "AddCurrentTrackToProjectCommand", "RevealCurrentTrackCommand",
+        "DeckNextLabel", "EditDeckMixCommand", "OpenDeckNextInCueForgeCommand",
+        "LiveMix", "LiveMixPositionSeconds", "DeckNextTrack.WaveformData", "DeckMixTitle", "DeckMixStatus", "DeckLanes",
+    };
+
+    private static readonly string[] ReplacedByTheDeckTimeline =
+    {
+        "UpcomingTransitionPresetName", "ActiveCrossfadePresetName", "IsIncomingTrackVisible", "IncomingTrack.WaveformData", "IncomingPosition",
+    };
+
+    [Fact]
+    public void PlayerBar_KeepsItsControlsAndShowsTheMix() => AssertBinds("HorizontalPlayerControl.axaml", PlayerBarMembers);
+
+    [Fact]
+    public void PlayerDeck_HasEverythingTheBarsItReplacesHave() =>
+        AssertBinds("PlayerDeck.axaml", PlayerBarMembers.Except(ReplacedByTheDeckTimeline).Concat(DeckOnlyMembers));
+
+    private static void AssertBinds(string view, IEnumerable<string> members)
+    {
+        var bar = File.ReadAllText(Path.Combine(RepoGuard.Root, "Views", "Avalonia", view));
         bar = Regex.Replace(bar, "<!--.*?-->", "", RegexOptions.Singleline);
-        var missing = PlayerBarMembers
+        var missing = members
             .Where(m => !Regex.IsMatch(bar, $@"\{{Binding\s+!?{Regex.Escape(m)}\b"))
             .ToList();
-        Assert.True(missing.Count == 0, "The player bar lost: " + string.Join(", ", missing));
+        Assert.True(missing.Count == 0, $"{view} lost: " + string.Join(", ", missing));
     }
 
     /// <summary>"Name" or "Name(parameter)" of everything an interactive control is bound to.</summary>

@@ -167,7 +167,7 @@ Each step ships on its own and leaves the app consistent.
 | **U1** (done) | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
 | **U2** | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
 | **U3a** (done) | **Live mix model:** `PlayerViewModel.LiveMix` and `LiveMixPositionSeconds`, built from what the audio engine has armed (`IAudioPlayerService.LiveMix`) | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
-| **U3b** | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
+| **U3b** (built, behind a setting) | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
 | **U4** | **Mini player and shade** (#810) | L | #810's own checklist. |
 | **U5** | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |
 | **U6** | **Motion:** springs, page transitions, reduced-motion setting | S | Off switch works and no animation runs while idle. |
@@ -179,6 +179,20 @@ unreadable). Without Mica, or with Glass off, the same translucent shell sits on
 on Windows 11: Mica visible, Glass switched off and on live, Zen mode in and out. The rounded content layer costs
 nothing measurable while the Library scrolls (7.6 against 7.7 ms per frame, headless software rendering, 72 tracks).
 For such checks, `SNAP_ONLY=demoprofile` makes a filled profile that `ORBIT.exe --profile` can open.
+
+**U3b as built:** `Views/Avalonia/PlayerDeck.axaml`, off by default (Settings, Advanced, Appearance: "New player deck
+(preview)" and "Mix view on the deck"). While it shows, the top transport and the old bottom bar are gone. On Now Playing,
+or with no track, the top transport is back. The deck has its own window row, so it never covers a page.
+
+- The mix timeline opens 8 bars ahead. The full waveform stays below it, so seeking works during a mix.
+- Title and artwork change at the last bass swap or cut, otherwise where the incoming track gets louder. Like is off from
+  then until the engine reports the new track, because it would still act on the outgoing one.
+- Section 4b: pitch and crossfade length sit with the EQ, the rest of the side panel's items in "More". The queue button
+  still opens the side panel's queue; the queue flyout is not built. Narrower than 1080 px, the volume slider moves in with the EQ.
+- Checked in the real app with real playback (a 4-bar "Relaxed" mix): countdown, blend, title change, next track, seeking,
+  "Edit transition", switching the setting live. About 35% of one core, like the old bar; 48% with the timeline open.
+- Seen in photos with made-up numbers only: long blends with a bass swap, and lanes.
+- Still to do: make it the default, then remove the old bars.
 
 Start with U0 and U1: the smallest changes with the largest visible difference. U2 and U3 should go in the same
 release, because removing the top bar's transport depends on the new deck. The release that carries them must bump

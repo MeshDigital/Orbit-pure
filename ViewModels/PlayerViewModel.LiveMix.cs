@@ -35,11 +35,13 @@ namespace SLSKDONET.ViewModels
             {
                 LiveMix = null;
                 LiveMixPositionSeconds = null;
+                UpdateDeck();
                 return;
             }
             var outgoing = _mixOutgoingStructure.Hash is { } hash && hash == CurrentTrack?.Model?.TrackUniqueHash
                 ? _mixOutgoingStructure.Structure : null;
             var incoming = _mixIncomingStructure.Path == mix.IncomingFilePath ? _mixIncomingStructure.Structure : null;
+            _liveMixName = mix.PresetName;
             LiveMix = TransitionOverlayModel.FromLiveMix(mix, outgoing, incoming);
             UpdateLiveMixPosition();
         }
@@ -56,6 +58,7 @@ namespace SLSKDONET.ViewModels
             LiveMixPositionSeconds = _playerService.IsCrossfading
                 ? _playerService.CrossfadeProgress * model.WindowSeconds - _playerService.OutputDelaySeconds
                 : (Position * model.OutgoingDuration - model.SourceTrigger) / model.OutgoingRate;
+            UpdateDeck();
         }
     }
 }

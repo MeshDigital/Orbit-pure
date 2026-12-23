@@ -393,6 +393,7 @@ namespace SLSKDONET.ViewModels
             (ClearQueueCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (MixNowCommand as RelayCommand)?.RaiseCanExecuteChanged();
             OnPropertyChanged(nameof(CanMixNow));
+            RefreshDeckNextTrack();
         }
 
         private double _crossfadeProgressPercent;
@@ -487,6 +488,7 @@ namespace SLSKDONET.ViewModels
                     ResetAndLoadBeatGrid(value);
                     Lyrics?.SetTrack(value?.Model);
                     OnTrackChangedForAutoVisual();
+                    IsDeckOnIncomingTrack = false;
                     RefreshTransportCanExecute();
                 }
             }

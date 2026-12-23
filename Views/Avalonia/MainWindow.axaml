@@ -125,7 +125,7 @@
         </Style>
     </Window.Styles>
     
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
         <!-- Unified Top Command Bar -->
         <Border Grid.Row="0"
                 Classes="shell-topbar"
@@ -195,8 +195,8 @@
 
                     <!-- Always-visible transport: the full player lives in the sidepanel/bottom
                          drawer, which are often closed, leaving no way to pause from anywhere. -->
-                    <Rectangle Classes="sep"/>
-                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Rectangle Classes="sep" IsVisible="{Binding !ShowPlayerDeck}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding !ShowPlayerDeck}">
                         <Button Classes="icon small" Command="{Binding PlayerViewModel.PreviousTrackCommand}"
                                 ToolTip.Tip="Previous track">
                             <PathIcon Data="{StaticResource icon_skip_previous}"/>
@@ -819,7 +819,7 @@
         </Grid>
 
         <!-- Login Overlay -->
-        <Grid Grid.RowSpan="3"
+        <Grid Grid.RowSpan="4"
               Background="{StaticResource BrushScrim}"
               IsVisible="{Binding ConnectionViewModel.IsLoginOverlayVisible}"
               ZIndex="1000">
@@ -887,7 +887,7 @@
                 BorderBrush="{StaticResource BrushBorder0}"
                 BorderThickness="0,1,0,0"
                 Height="100"
-                IsVisible="{Binding ShowBottomPlayerDrawer}">
+                IsVisible="{Binding ShowClassicPlayerBar}">
              <Grid>
                  <views:HorizontalPlayerControl DataContext="{Binding PlayerViewModel}"/>
                  <!-- Spectrum visualizer — overlays right edge of player bar during library preview -->
@@ -901,7 +901,13 @@
              </Grid>
         </Border>
 
-        <Grid Grid.RowSpan="3"
+        <!-- New player deck (Settings > Advanced > Appearance). Its own row, so it never covers the page or
+             the tablet sheet. MainWindow.axaml.cs creates it when it is first switched on. -->
+        <ContentControl x:Name="PlayerDeckHost" Grid.Row="3"
+                        IsVisible="{Binding ShowPlayerDeck}"
+                        IsEnabled="{Binding !Import.IsOpen, FallbackValue=True}"/>
+
+        <Grid Grid.RowSpan="4"
               Background="{StaticResource BrushScrimStrong}"
               IsVisible="{Binding PlayerViewModel.IsExpandedPlayerOpen}"
               ZIndex="950">
@@ -909,7 +915,7 @@
         </Grid>
 
         <!-- Zen mode hides the top bar; keep a floating play/pause so playback is always reachable. -->
-        <Button Grid.RowSpan="3"
+        <Button Grid.RowSpan="4"
                 Classes="transport-play"
                 IsVisible="{Binding !IsTopCommandBarVisible}"
                 Command="{Binding PlayerViewModel.TogglePlayPauseCommand}"
@@ -926,13 +932,13 @@
 
         <!-- First-run setup wizard (DOCS/FIRST_RUN_SETUP.md): above the shell and the login dialog,
              below toasts so its own notifications stay visible. -->
-        <Panel Grid.RowSpan="3" ZIndex="1500" IsVisible="{Binding Setup.IsWizardOpen, FallbackValue=False}">
+        <Panel Grid.RowSpan="4" ZIndex="1500" IsVisible="{Binding Setup.IsWizardOpen, FallbackValue=False}">
             <setupViews:SetupWizardView DataContext="{Binding Setup.Wizard}"/>
         </Panel>
 
         <!-- Library Maintenance wizard and exact-duplicate review: same overlay tier as the setup
              wizard, over a scrim so the shell behind can't be clicked while one is open. -->
-        <Grid Grid.RowSpan="3" ZIndex="1500" Background="{StaticResource BrushScrim}"
+        <Grid Grid.RowSpan="4" ZIndex="1500" Background="{StaticResource BrushScrim}"
               IsVisible="{Binding Maintenance.IsAnyOpen, FallbackValue=False}">
             <Panel IsVisible="{Binding Maintenance.IsOpen, FallbackValue=False}">
                 <maintenanceViews:LibraryMaintenanceView DataContext="{Binding Maintenance.Wizard}" Margin="16" VerticalAlignment="Center"/>
@@ -946,23 +952,23 @@
         <!-- Folder import sheet: over the shell and the setup wizard (its "Scan now" opens it),
              below the tour and toasts. The scrim plus the disabled shell lock the app while the
              initial import runs; "Run in background" swaps it for the top-bar chip. -->
-        <Grid Grid.RowSpan="3" ZIndex="1550" Background="{StaticResource BrushScrim}"
+        <Grid Grid.RowSpan="4" ZIndex="1550" Background="{StaticResource BrushScrim}"
               IsVisible="{Binding Import.IsOpen, FallbackValue=False}">
             <views:LibraryImportSheet DataContext="{Binding Import}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"/>
         </Grid>
 
         <!-- Quick tour coach marks over the real navigation items -->
-        <Panel Grid.RowSpan="3" ZIndex="1600" IsVisible="{Binding Setup.Tour.IsOpen, FallbackValue=False}">
+        <Panel Grid.RowSpan="4" ZIndex="1600" IsVisible="{Binding Setup.Tour.IsOpen, FallbackValue=False}">
             <setupViews:TourOverlay DataContext="{Binding Setup.Tour}"/>
         </Panel>
 
         <!-- Global keyboard-shortcut cheat-sheet overlay (Ctrl+F1) -->
-        <controls:KeyboardOverlayView Grid.RowSpan="3"
+        <controls:KeyboardOverlayView Grid.RowSpan="4"
                                       DataContext="{Binding KeyboardOverlay}"
                                       ZIndex="1800"/>
 
         <!-- Toast Notifications -->
-        <ItemsControl Grid.RowSpan="3"
+        <ItemsControl Grid.RowSpan="4"
                       ItemsSource="{Binding Toasts}"
                       HorizontalAlignment="Right"
                       VerticalAlignment="Top"
@@ -1017,7 +1023,7 @@
         <!-- Live perf overlay (F12). Avalonia's own native FPS counter (RendererDiagnostics,
              toggled in MainWindow.axaml.cs) renders top-left; this panel — page navigation and
              opted-in ViewModel load timings — sits bottom-right to stay out of its way. -->
-        <Border Grid.RowSpan="3"
+        <Border Grid.RowSpan="4"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
                 Margin="0,0,16,16"

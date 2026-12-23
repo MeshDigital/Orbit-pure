@@ -114,6 +114,91 @@ public class PlayerViewModelMixVisibilityTests
         Assert.Null(sut.LiveMixPositionSeconds);
     }
 
+    /// <summary>UI uplift U3b: the deck opens 8 bars ahead, counts bars, hands over title and colour at the
+    /// bass swap, and goes back when the mix is called off.</summary>
+    [Fact]
+    public void Deck_OpensBeforeTheMix_HandsOverAtTheBassSwap_AndClosesWhenCancelled()
+    {
+        var playlist = Guid.NewGuid();
+        var sut = CreateSut(out var engine, out _);
+        var next = CreateTrack(playlist);
+        sut.Queue.Add(CreateTrack(playlist));
+        sut.Queue.Add(next);
+        SetField(sut, "_currentTrack", sut.Queue[0]);
+        SetField(sut, "_preloadedQueueIndex", (int?)1);
+        engine.SetupGet(p => p.LiveMix).Returns(new SLSKDONET.Services.Audio.LiveMixPlan
+        {
+            IncomingFilePath = "b", PresetName = "Drop Handover", OutgoingStartSeconds = 200, DurationSeconds = 32,
+            OutgoingSpeed = 1, IncomingSpeed = 1, OutgoingDuration = 400, IncomingDuration = 300, BeatSeconds = 0.5,
+            Shape = new SLSKDONET.Services.Audio.MixShape(new[] { 1f, 0f }, new[] { 0f, 1f },
+                new[] { new SLSKDONET.Services.Audio.MixHandover(0.75, "Bass swap") }),
+        });
+
+        SetField(sut, "_position", 0.45f); // 20 s = 10 bars ahead
+        Invoke(sut, "RefreshLiveMix");
+        Assert.False(sut.IsDeckMixOpen);
+
+        SetField(sut, "_position", 0.47f); // 12 s = 6 bars ahead
+        Invoke(sut, "UpdateLiveMixPosition");
+        Assert.True(sut.IsDeckMixOpen);
+        Assert.Same(next, sut.DeckNextTrack);
+        Assert.True(sut.CanEditDeckMix);
+        Assert.Equal("Drop Handover, 16 bars", sut.DeckMixTitle);
+        Assert.Equal("starts in 6 bars · 120.0 BPM", sut.DeckMixStatus);
+        Assert.False(sut.IsDeckOnIncomingTrack);
+
+        engine.SetupGet(p => p.IsCrossfading).Returns(true);
+        engine.SetupGet(p => p.CrossfadeProgress).Returns(0.25);
+        Invoke(sut, "UpdateLiveMixPosition");
+        Assert.Equal("bar 5 of 16 · Bass swap in 8 bars · 120.0 BPM", sut.DeckMixStatus);
+        Assert.Equal(0.25, sut.DeckIncomingLevel, 6);
+        Assert.False(sut.IsDeckOnIncomingTrack);
+
+        engine.SetupGet(p => p.CrossfadeProgress).Returns(0.8);
+        Invoke(sut, "UpdateLiveMixPosition");
+        Assert.True(sut.IsDeckOnIncomingTrack);
+        Assert.Equal("bar 13 of 16 · 120.0 BPM", sut.DeckMixStatus);
+        Assert.False(sut.ShowDeckNext);
+
+        engine.SetupGet(p => p.LiveMix).Returns((SLSKDONET.Services.Audio.LiveMixPlan?)null);
+        Invoke(sut, "RefreshLiveMix");
+        Assert.False(sut.IsDeckOnIncomingTrack);
+        Assert.False(sut.IsDeckMixOpen);
+        Assert.Equal(1, sut.DeckOutgoingLevel);
+    }
+
+    [Fact]
+    public void DeckTakeover_WithoutASwap_IsWhereTheIncomingTrackGetsLouder()
+    {
+        var fade = new TransitionOverlayModel { WindowSeconds = 32, OutgoingGain = new[] { 1f, 0f }, IncomingGain = new[] { 0f, 1f } };
+        Assert.InRange(fade.TakeoverSeconds, 16, 16.6);
+        var cut = fade with { Markers = new[] { new OverlayMarker(4, "Cut"), new OverlayMarker(20, "Drop in") } };
+        Assert.Equal(4, cut.TakeoverSeconds);
+    }
+
+    [Fact]
+    public void DeckDrawing_ScalesTheTimeline_AndPlacesTheGhostWhereTheMixStarts()
+    {
+        var model = new TransitionOverlayModel { ProjectBpm = 120, WindowSeconds = 32, PreSeconds = 40, PostSeconds = 40, SourceTrigger = 200, OutgoingDuration = 400 };
+        // 24 bars of 2 s = 48 s of the 112 s timeline fill the view.
+        Assert.Equal(600 * 112 / 48.0, SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl.TimelineWidth(model, 600, 24), 6);
+        Assert.Equal(600, SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl.TimelineWidth(model, 600, 0));
+        Assert.Equal(0.5, SLSKDONET.Views.Avalonia.Controls.MixGhost.StartShare(model));
+        Assert.Null(SLSKDONET.Views.Avalonia.Controls.MixGhost.StartShare(model with { OutgoingDuration = 0 }));
+        Assert.Null(SLSKDONET.Views.Avalonia.Controls.MixGhost.StartShare(null));
+    }
+
+    [Fact]
+    public void ArtTint_TakesTheVividColour_AndLeavesGreyCoversNeutral()
+    {
+        // Three near-black pixels and one red one (BGRA).
+        byte[] cover = { 5, 5, 5, 255, 8, 8, 8, 255, 5, 5, 5, 255, 20, 30, 220, 255 };
+        var color = SLSKDONET.Views.Avalonia.Controls.ArtTint.Dominant(cover, rgba: false)!.Value;
+        Assert.Equal((220, 30, 20), (color.R, color.G, color.B));
+        Assert.Equal(20, SLSKDONET.Views.Avalonia.Controls.ArtTint.Dominant(cover, rgba: true)!.Value.R);
+        Assert.Null(SLSKDONET.Views.Avalonia.Controls.ArtTint.Dominant(new byte[] { 90, 92, 91, 255, 200, 200, 203, 255 }, rgba: false));
+    }
+
     /// <summary>Live report: during a mix the incoming track had no waveform anywhere; the outgoing
     /// one stayed on screen until it had played out. The incoming lane shows the preloaded track
     /// with its own playhead while the crossfade runs, and goes when it ends.</summary>

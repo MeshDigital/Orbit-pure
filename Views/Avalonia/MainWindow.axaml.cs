@@ -111,6 +111,7 @@ namespace SLSKDONET.Views.Avalonia
                     vm.PropertyChanged -= OnMainViewModelPropertyChanged; // avoid double-subscribing if DataContext is reassigned
                     vm.PropertyChanged += OnMainViewModelPropertyChanged;
                     ApplyGlass(vm.IsGlassEnabled);
+                    ApplyPlayerDeck(vm);
                 }
             };
         }
@@ -124,6 +125,14 @@ namespace SLSKDONET.Views.Avalonia
         {
             TransparencyLevelHint = enabled ? new[] { WindowTransparencyLevel.Mica } : new[] { WindowTransparencyLevel.None };
             UpdateShellBase();
+        }
+
+        /// <summary>The deck only exists while it is switched on, so it costs nothing otherwise.</summary>
+        private void ApplyPlayerDeck(MainViewModel vm)
+        {
+            if (this.FindControl<ContentControl>("PlayerDeckHost") is not { } host) return;
+            if (!vm.IsPlayerDeckEnabled) host.Content = null;
+            else host.Content ??= new PlayerDeck { DataContext = vm.PlayerViewModel };
         }
 
         private void UpdateShellBase()
@@ -152,6 +161,9 @@ namespace SLSKDONET.Views.Avalonia
 
             if (e.PropertyName == nameof(MainViewModel.IsGlassEnabled) && sender is MainViewModel glassVm)
                 ApplyGlass(glassVm.IsGlassEnabled);
+
+            if (e.PropertyName == nameof(MainViewModel.IsPlayerDeckEnabled) && sender is MainViewModel deckVm)
+                ApplyPlayerDeck(deckVm);
 
             if (e.PropertyName == nameof(MainViewModel.IsZenMode) && sender is MainViewModel vm)
                 OnZenModeChanged(vm.IsZenMode);

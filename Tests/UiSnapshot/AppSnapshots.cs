@@ -72,7 +72,7 @@ static partial class AppSnapshots
         problems.Report("start");
 
         var pages = (Environment.GetEnvironmentVariable("SNAP_PAGES")
-            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,Dialogs,Setup,Playing").Split(',');
+            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,Dialogs,Setup,Playing,Deck").Split(',');
         var navigation = provider.GetRequiredService<INavigationService>();
         var n = 0;
         void Shoot(string name, Window? other = null)
@@ -97,9 +97,10 @@ static partial class AppSnapshots
                 }
                 continue;
             }
-            if (page is "Setup" or "Playing")
+            if (page is "Setup" or "Playing" or "Deck")
             {
-                foreach (var (name, open) in page == "Setup" ? Setup(main, window) : Playing(provider, main, playlist, window))
+                foreach (var (name, open) in page == "Setup" ? Setup(main, window)
+                    : page == "Deck" ? Deck(provider, main, playlist, window) : Playing(provider, main, playlist, window))
                 {
                     open();
                     Shoot($"{page}-{name}");
@@ -320,6 +321,56 @@ static partial class AppSnapshots
         player.IsExpandedQueueVisible = true;
         player.IsExpandedPlayerOpen = false;
         if (player.IsAmbientMode) player.ToggleAmbientModeCommand.Execute(null); // the idle timer turns it on
+    }
+
+    /// <summary>The new player deck through a mix: coming up, starting, at the bass swap, as lanes, narrow.
+    /// The engine is not running, so the numbers it would report are set by hand.</summary>
+    private static IEnumerable<(string Name, Action Open)> Deck(IServiceProvider provider, MainViewModel main, Guid playlist, Window window)
+    {
+        var library = provider.GetRequiredService<LibraryViewModel>();
+        var events = provider.GetRequiredService<IEventBus>();
+        var player = main.PlayerViewModel;
+        void Set(string name, object? value) => typeof(PlayerViewModel).GetProperty(name)!.SetValue(player, value);
+        void SetField(string name, object? value) => typeof(PlayerViewModel)
+            .GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(player, value);
+        void At(double seconds)
+        {
+            SetField("_preloadedQueueIndex", (int?)1);
+            SetField("_liveMixName", "Drop Handover");
+            Set(nameof(PlayerViewModel.DeckNextTrack), player.Queue[1]);
+            Set(nameof(PlayerViewModel.LiveMixPositionSeconds), seconds);
+            player.Position = (float)((player.LiveMix!.SourceTrigger + seconds) / Duration);
+            typeof(PlayerViewModel).GetMethod("UpdateDeck", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(player, null);
+        }
+        yield return ("library", () => provider.GetRequiredService<INavigationService>().NavigateTo("Library"));
+        yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
+        yield return ("coming-up", () =>
+        {
+            events.Publish(new PlayerDeckChangedEvent(true, false));
+            player.ClearQueueCommand.Execute(null);
+            foreach (var track in library.Tracks.FilteredTracks.Cast<PlaylistTrackViewModel>().Take(8)) player.Queue.Add(track);
+            player.CurrentTrack = player.Queue[0];
+            (player.TrackTitle, player.TrackArtist) = (player.Queue[0].Title, player.Queue[0].Artist);
+            player.IsPlayerVisible = true;
+            var bar = 4 * 60 / 174.0;
+            Set(nameof(PlayerViewModel.LiveMix), new TransitionOverlayModel
+            {
+                ProjectBpm = 174, OutgoingBpm = 174, IncomingBpm = 174, SourceTrigger = 80 * bar, TargetTrigger = 16 * bar, WindowSeconds = 32 * bar,
+                PreSeconds = 20 * bar, PostSeconds = 20 * bar, OutgoingDuration = Duration, IncomingDuration = Duration,
+                OutgoingGain = new[] { 1f, 1f, 1f, 0.6f, 0f }, IncomingGain = new[] { 0f, 0.5f, 1f, 1f, 1f },
+                Markers = new[] { new OverlayMarker(16 * bar, "Bass swap"), new OverlayMarker(24 * bar, "Drop in") },
+            });
+            At(-40);
+        });
+        yield return ("starting", () => At(-6));
+        yield return ("mixing", () => At(16));
+        yield return ("swapped", () => At(30));
+        yield return ("lanes", () => { At(16);  events.Publish(new PlayerDeckChangedEvent(true, true)); });
+        var width = window.Width;
+        yield return ("narrow", () => window.Width = 900);
+        window.Width = width;
+        yield return ("settings", () => provider.GetRequiredService<INavigationService>().NavigateTo("Settings"));
+        events.Publish(new PlayerDeckChangedEvent(false, false));
     }
 
     /// <summary>The windows DialogService opens, with the same view models.</summary>
