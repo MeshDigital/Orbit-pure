@@ -70,9 +70,71 @@ keeps Liquid Glass to controls and navigation, away from content.
   Auto-Mix goes when #911 lands. Sets and Edit Lab still appear when Labs is on.
 - **Library:** in the mockup the list gets about 60% of the width with details open. Key becomes a small colour
   square plus text, and compatible keys get a dot, so only the selected row is tinted.
-- **Deck:** one 72 px floating bar replaces both the top transport and the 100 px drawer.
-- **Mini player:** compact (380 x 130) and shade (380 x 36), always on top.
+- **Deck:** one floating bar of about 100 px replaces the top transport and today's 100 px drawer. It grows while a
+  mix runs (section 4a).
+- **Mini player:** compact and shade (380 px wide), always on top. Both show the mix.
 - **Cue Forge:** one toolbar row, coloured cues that match their pads, and the waveform gets most of the height.
+
+## 4a. The mix is the deck's main event
+
+Today a running mix adds a 12 px strip under the bottom bar's waveform. In the new deck it is the highlight.
+Try it in the mockup with "Play a mix".
+
+| Moment | What the deck shows |
+|---|---|
+| **Coming up** | The next track and technique are named. The incoming waveform is already visible, ghosted, where it will come in. |
+| **Starting** | The waveform row grows and switches to a zoomed, scrolling timeline with a fixed playhead. The incoming track slides in from the right. |
+| **Mixing** | Both waveforms overlap in the shaded blend zone, with both fader curves, bar lines, the bass swap and the incoming drop marked. A line says the bar, what happens next and the BPM you hear. The deck's right side takes the new track's art colour. |
+| **Bass swap** | Title and artwork change to the incoming track. |
+| **Done** | The outgoing track scrolls away, and the deck shrinks back on the new track. |
+
+Two views, as a user setting: **Overlap** (default) and **Lanes** (outgoing above, incoming below).
+
+How it must be built:
+
+- **Reuse, don't redraw.** `TransitionOverlayControl` and `TransitionOverlayModel` already draw this in the transition
+  editor: both envelopes tempo-corrected on one timeline, gain curves, markers and playhead, with cached geometry.
+  The deck needs a read-only mode that scrolls.
+- **One source of truth.** The model must be built from the plan that playback runs (`PlaybackTransitionDecider`), never
+  from a second guess. The drawing must not promise a bass swap the engine won't do.
+- **Every technique needs a look.** An echo-out has no real overlap: the outgoing track fades as a tail and the
+  incoming one starts clean. A cut has no blend zone. Double drops (#910) mark both drops on one line.
+- **Missing data is normal.** Without a waveform, show a plain bar with the title. Without a plan, show gapless.
+- **The deck never covers controls.** When it grows, the page above gives up height. Cue Forge's pads and the
+  selection bar stay reachable.
+- **Cheap to draw.** No allocations per frame, nothing drawn while minimised, and no change to audio timing.
+
+What `PlayerViewModel` has today: `IsCrossfading`, `IncomingTrack`, `IncomingPosition`, `CrossfadeProgressPercent`,
+`ActiveCrossfadePresetName`, `UpcomingTransitionPresetName`, `CanMixNow`. **Missing:** the live overlay model (blend
+length, gains, markers). That is the main new code in this step.
+
+## 4b. No lost functions
+
+The first mockup left out many controls without saying so. The rule now: **a control may move, but not vanish.**
+
+| Today | New place |
+|---|---|
+| Top bar: transport, track name, full-screen, Resume | Deck. Resume is a visible button while there is something to resume |
+| Top bar: Soulseek, Spotify and sharing dots | One status dot in the title bar, opening all three |
+| Top bar: downloads, analysis, cancel, background work | Activity chip in the title bar and Activity in the rail |
+| Feedback, notifications | Title bar, as now |
+| Bottom bar: shuffle, repeat, like, EQ, queue, mute, volume, mix | On the deck, one click, as now |
+| Bottom bar "more": Mix now, theater, overlay, visual style | Mix now under the next-transition button, the rest under full screen and More |
+| Side-panel player: pitch, crossfade length, jump to intro/build/drop/outro, stems, analyse, inspector, reveal | Deck "More" |
+| Queue rows: play now, remove, edit transition, use Auto | Queue flyout |
+| Now Playing: Smart order, preset, energy, lyrics, ambient, visuals | Stay on that page, also reachable from the deck |
+| Library: Discover, shuffle, Mix, gapless play, tools menu, filters, columns, selection bar, right-click menu | Same places in the Library header, list and menus |
+| Cue Forge: cue transport, beat jump, zoom, follow, snap, layers, undo/redo, lock, loops, pads, cue list, grid, vocals, lyrics, track list with transitions | All stay. One toolbar when wide, wrapping when narrow |
+| Nav: Search, Import, Downloads, Intake / Backup / Sets, Edit Lab | Get music / Settings / Labs |
+
+Checks:
+
+- **`UiActionParityGuardTests` (added now).** It lists every action bound to a control today (1,296) and fails when one has no
+  control left. It also requires the player bar to keep its controls and its mix display.
+- **What it can't see:** controls wired up in C# code, or a button that exists but is hidden or too hard to find.
+  So each step also gets before/after photos and a hand check of the table above.
+- **Shortcuts and right-click menus** are checked by hand in the real app per step.
+- **The old deck stays until the new one passes.** U3 lands behind a setting first; the old bar goes last.
 
 ## 5. What Avalonia allows (we're on 11.2.8)
 
@@ -100,7 +162,8 @@ Each step ships on its own and leaves the app consistent.
 | **U0** | **Quick fixes:** Cue Forge tab class, harmonic dot instead of row tint, lighter `Text2`/`Text3`, own icon for Intake, neutral data bars | S | Findings 9, 11 and 12 are gone. A test checks text contrast at 4.5:1. |
 | **U1** | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
 | **U2** | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
-| **U3** | **One deck:** floating bar with art tint and visualiser. Remove the top transport and the old drawer | L | One transport on screen. Resume, mix lane and EQ still work. |
+| **U3a** | **Live mix model:** build `TransitionOverlayModel` from the running plan and expose it on the player | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
+| **U3b** | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
 | **U4** | **Mini player and shade** (#810) | L | #810's own checklist. |
 | **U5** | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |
 | **U6** | **Motion:** springs, page transitions, reduced-motion setting | S | Off switch works and no animation runs while idle. |
@@ -116,6 +179,7 @@ The Avalonia 11.3 update (#796) should land before U2 or after U4, not between t
 ## 7. Guard against drift
 
 - Update `DOCS/UI_DESIGN_SYSTEM.md` in the same PR as each step (layers, the 12 px floating radius, art-tint rule).
+- `UiActionParityGuardTests` is in place from the start.
 - New tests: `glass` only on floating surfaces, no un-classed `TabControl`, text contrast.
 - Photograph every page before and after with `Tests/UiSnapshot`, and check Mica and focus by hand in the real app.
 
