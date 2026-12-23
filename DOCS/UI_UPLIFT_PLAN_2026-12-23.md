@@ -97,16 +97,20 @@ How it must be built:
   The deck needs a read-only mode that scrolls.
 - **One source of truth.** The model must be built from the plan that playback runs (`PlaybackTransitionDecider`), never
   from a second guess. The drawing must not promise a bass swap the engine won't do.
-- **Every technique needs a look.** An echo-out has no real overlap: the outgoing track fades as a tail and the
-  incoming one starts clean. A cut has no blend zone. Double drops (#910) mark both drops on one line.
+- **Every technique needs a look.** An echo-out fades out as a tail while the incoming track fades in
+  (straight lines, measured on the mix bus). A cut has no blend zone (`HasBlendZone`). Double drops (#910) mark both drops on one line.
 - **Missing data is normal.** Without a waveform, show a plain bar with the title. Without a plan, show gapless.
 - **The deck never covers controls.** When it grows, the page above gives up height. Cue Forge's pads and the
   selection bar stay reachable.
 - **Cheap to draw.** No allocations per frame, nothing drawn while minimised, and no change to audio timing.
 
 What `PlayerViewModel` has today: `IsCrossfading`, `IncomingTrack`, `IncomingPosition`, `CrossfadeProgressPercent`,
-`ActiveCrossfadePresetName`, `UpcomingTransitionPresetName`, `CanMixNow`. **Missing:** the live overlay model (blend
-length, gains, markers). That is the main new code in this step.
+`ActiveCrossfadePresetName`, `UpcomingTransitionPresetName`, `CanMixNow`. U3a added `LiveMix` (blend length, gains,
+bass swaps, drops) and `LiveMixPositionSeconds`; both are null when the next track follows without a mix.
+
+Found in U3a, not changed (it is audible): after a tempo-matched mix the new track should glide back to its own tempo
+over 16 s (`SpeedRampBackSeconds`), but preloading the next track cancels the glide, so it stays at the matched tempo.
+Fixing it also needs the next mix start re-timed, because that is scheduled at the speed of the moment.
 
 ## 4b. No lost functions
 
@@ -162,7 +166,7 @@ Each step ships on its own and leaves the app consistent.
 | **U0** (done) | **Quick fixes:** Cue Forge tab class, harmonic dot instead of row tint, lighter `Text2`/`Text3`, own icon for Intake, neutral data bars | S | Findings 9, 11 and 12 are gone. A test checks text contrast at 4.5:1. |
 | **U1** (done) | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
 | **U2** | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
-| **U3a** | **Live mix model:** build `TransitionOverlayModel` from the running plan and expose it on the player | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
+| **U3a** (done) | **Live mix model:** `PlayerViewModel.LiveMix` and `LiveMixPositionSeconds`, built from what the audio engine has armed (`IAudioPlayerService.LiveMix`) | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
 | **U3b** | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
 | **U4** | **Mini player and shade** (#810) | L | #810's own checklist. |
 | **U5** | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |

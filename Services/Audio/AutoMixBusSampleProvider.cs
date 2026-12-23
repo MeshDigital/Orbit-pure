@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using SLSKDONET.Engine.Transitions;
@@ -596,6 +597,119 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     {
         if (_mixScratch.Length < samples)
             _mixScratch = new float[samples];
+    }
+
+    /// <summary>Points in the curves of <see cref="SampleShape"/> (even spacing, both ends included).</summary>
+    internal const int ShapePoints = 129;
+
+    /// <summary>
+    /// What <paramref name="plan"/> does to both decks, for drawing. Runs this bus's own automation on
+    /// two silent decks instead of repeating its formulas: echo-out and the filter sweeps play other
+    /// fades than <see cref="TransitionEngine"/> returns, and enhanced plans move the bass afterwards.
+    /// Allocates; never call it on the audio thread.
+    /// </summary>
+    public static MixShape SampleShape(ScheduledMixTransition plan)
+    {
+        const int probeRate = 8000;
+        var bus = new AutoMixBusSampleProvider(probeRate);
+        var outgoing = SilentDeck(bus.WaveFormat);
+        var incoming = SilentDeck(bus.WaveFormat);
+        // The echo's delay line isn't heard here, so keep its buffer tiny.
+        bus.ConfigureTransitionStagesLocked(outgoing, new ScheduledMixTransition
+        {
+            Incoming = incoming, StartFrame = 0, DurationFrames = 1, Region = plan.Region,
+            FilterStartHz = plan.FilterStartHz, FilterEndHz = plan.FilterEndHz,
+            FilterSweepRising = plan.FilterSweepRising, BeatDurationSeconds = 0.001,
+        });
+
+        void MoveTo(double t)
+        {
+            bus.ApplyBlockAutomation(outgoing, incoming, plan.Region, t);
+            if (plan.Enhanced is { } enhanced)
+                ApplyEnhancedAutomation(outgoing, incoming, enhanced, t * enhanced.Primary.DurationSeconds);
+        }
+
+        var outGain = new float[ShapePoints];
+        var inGain = new float[ShapePoints];
+        for (int i = 0; i < ShapePoints; i++)
+        {
+            MoveTo(i / (double)(ShapePoints - 1));
+            outGain[i] = outgoing.Gain.Volume;
+            inGain[i] = incoming.Gain.Volume;
+        }
+
+        var handovers = new List<MixHandover>();
+        // Who has more of something at t: +1 outgoing, -1 incoming, 0 neither.
+        int Leader(double t, Func<MixBusDeck, float> level)
+        {
+            MoveTo(t);
+            float d = level(outgoing) - level(incoming);
+            return d > 1e-4f ? 1 : d < -1e-4f ? -1 : 0;
+        }
+        IEnumerable<(double Share, int To)> Changes(Func<MixBusDeck, float> level)
+        {
+            int leader = Leader(0, level);
+            for (int i = 1; i < ShapePoints; i++)
+            {
+                double hi = i / (double)(ShapePoints - 1);
+                int now = Leader(hi, level);
+                if (now == 0 || now == leader) continue;
+                if (leader == 0) { leader = now; continue; }
+                double lo = (i - 1) / (double)(ShapePoints - 1);
+                for (int k = 0; k < 24; k++)
+                {
+                    double mid = (lo + hi) / 2;
+                    if (Leader(mid, level) == now) hi = mid; else lo = mid;
+                }
+                leader = now;
+                yield return (hi, now);
+            }
+        }
+
+        if (plan.Region is { Type: TransitionType.Cut })
+        {
+            foreach (var (share, _) in Changes(d => d.Gain.Volume)) handovers.Add(new MixHandover(share, "Cut"));
+        }
+        else if (outgoing.Eq!.Active)
+        {
+            var crossed = new List<string>();
+            double crossedAt = 0.5;
+            foreach (var (share, to) in Changes(d => d.Eq!.LowGain))
+            {
+                // A swap is over within a beat or so; a cross takes the whole window.
+                MoveTo(Math.Max(0, share - 0.02));
+                float before = outgoing.Eq.LowGain;
+                MoveTo(Math.Min(1, share + 0.02));
+                bool swap = Math.Abs(before - outgoing.Eq.LowGain) > 0.25f;
+                if (swap || plan.Enhanced != null) handovers.Add(new MixHandover(share, to < 0 ? "Bass swap" : "Bass back"));
+                else { crossed.Add("low"); crossedAt = share; }
+            }
+            if (plan.Enhanced == null) // its mid/high moves are vocal ducks, not handovers
+            {
+                foreach (var (share, _) in Changes(d => d.Eq!.MidGain)) { crossed.Add("mid"); crossedAt = share; }
+                foreach (var (share, _) in Changes(d => d.Eq!.HighGain)) { crossed.Add("high"); crossedAt = share; }
+            }
+            if (crossed.Count > 0) handovers.Add(new MixHandover(crossedAt, "EQ " + string.Join("/", crossed) + " cross"));
+        }
+        handovers.Sort((a, b) => a.Share.CompareTo(b.Share));
+        return new MixShape(outGain, inGain, handovers);
+    }
+
+    private static MixBusDeck SilentDeck(WaveFormat format)
+    {
+        var fx = new TransitionFxSampleProvider(new SilenceProvider(format).ToSampleProvider());
+        return new MixBusDeck { Source = fx, Gain = new VolumeSampleProvider(fx), Eq = new EqLevels(), Fx = fx };
+    }
+
+    /// <summary>EQ knobs without a filter, for <see cref="SampleShape"/>.</summary>
+    private sealed class EqLevels : IThreeBandEq
+    {
+        public bool Active { get; set; }
+        public float LowGain { get; set; } = 1f;
+        public float MidGain { get; set; } = 1f;
+        public float HighGain { get; set; } = 1f;
+        public float LowCrossoverHz { get; set; }
+        public float HighCrossoverHz { get; set; }
     }
 
     /// <summary>Builds a <see cref="TransitionRegion"/> from a saved/planned <see cref="TransitionModel"/>.</summary>

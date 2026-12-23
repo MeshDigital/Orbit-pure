@@ -715,6 +715,7 @@ namespace SLSKDONET.ViewModels
             if (version != _transitionAttachVersion) return;
             // Previous during this mix goes back to just before the outgoing track's drop.
             _mixOutgoingStructure = (outgoing.Model?.TrackUniqueHash, decision.OutgoingStructure);
+            _mixIncomingStructure = (preloadedPath, decision.IncomingStructure);
 
             if (decision.Path == SLSKDONET.Services.Transitions.PlaybackTransitionPath.Planned && decision.Plan is { } plan)
             {

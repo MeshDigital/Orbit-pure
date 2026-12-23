@@ -583,12 +583,29 @@ namespace SLSKDONET.Services
                 _isCrossfading = true;
                 _crossfadeProgress = 0;
                 _next?.AnchorDisplayHere();
+                if (LiveMix is { } armed)
+                {
+                    // Now it is known where both tracks really were when the mix began, and how fast they run.
+                    double inSpeed = Math.Max(0.01, plan.Incoming.GetSpeed?.Invoke() ?? 1.0);
+                    LiveMix = armed with
+                    {
+                        IsRunning = true,
+                        OutgoingStartSeconds = _current?.AudioFile?.CurrentTime.TotalSeconds ?? armed.OutgoingStartSeconds,
+                        IncomingStartSeconds = plan.Incoming.InitialFrameOffset * inSpeed / _mixBus.WaveFormat.SampleRate,
+                        OutgoingSpeed = Math.Max(0.01, _current?.VariSpeed?.Speed ?? armed.OutgoingSpeed),
+                        IncomingSpeed = inSpeed,
+                    };
+                }
             }
-            System.Threading.Tasks.Task.Run(() => CrossfadeStarted?.Invoke(this, new CrossfadeStartedEventArgs
+            System.Threading.Tasks.Task.Run(() =>
             {
-                PresetName = plan.PresetName,
-                DurationSeconds = plan.DurationSeconds,
-            }));
+                LiveMixChanged?.Invoke(this, EventArgs.Empty);
+                CrossfadeStarted?.Invoke(this, new CrossfadeStartedEventArgs
+                {
+                    PresetName = plan.PresetName,
+                    DurationSeconds = plan.DurationSeconds,
+                });
+            });
         }
 
         private void OnBusTransitionCompleted(MixBusDeck outgoingBus, MixBusDeck incomingBus)
@@ -602,6 +619,7 @@ namespace SLSKDONET.Services
                 if (!ReferenceEquals(_current, outgoing)) return;
                 _isCrossfading = false;
                 _crossfadeProgress = 0;
+                LiveMix = null;
                 _current = incoming;
                 if (ReferenceEquals(_next, incoming))
                 {
@@ -612,6 +630,7 @@ namespace SLSKDONET.Services
 
             System.Threading.Tasks.Task.Run(() =>
             {
+                LiveMixChanged?.Invoke(this, EventArgs.Empty);
                 LengthChanged?.Invoke(this, (long)(incoming.AudioFile?.TotalTime.TotalMilliseconds ?? 0));
                 try { outgoing.Dispose(); }
                 catch (Exception ex) { Serilog.Log.Warning(ex, "[AudioPlayerService] Deferred disposal of finished deck failed"); }
@@ -634,6 +653,7 @@ namespace SLSKDONET.Services
                     nextToPromote = _next;
                     _next = null;
                     _nextFilePath = null;
+                    LiveMix = null;
                     _current = nextToPromote;
                 }
             }
@@ -648,6 +668,7 @@ namespace SLSKDONET.Services
                 nextToPromote.AnchorDisplayHere();
                 System.Threading.Tasks.Task.Run(() =>
                 {
+                    LiveMixChanged?.Invoke(this, EventArgs.Empty);
                     LengthChanged?.Invoke(this, (long)(nextToPromote.AudioFile?.TotalTime.TotalMilliseconds ?? 0));
                     try { ended.Dispose(); }
                     catch (Exception ex) { Serilog.Log.Warning(ex, "[AudioPlayerService] Deferred disposal of ended deck failed"); }
@@ -674,6 +695,7 @@ namespace SLSKDONET.Services
             {
                 _mixBus.CancelScheduledTransition();
                 ScheduledMixStartSeconds = ScheduledMixDurationSeconds = null;
+                SetLiveMix(null);
                 return;
             }
 
@@ -682,6 +704,7 @@ namespace SLSKDONET.Services
             {
                 _mixBus.CancelScheduledTransition();
                 ScheduledMixStartSeconds = ScheduledMixDurationSeconds = null;
+                SetLiveMix(null);
                 return;
             }
 
@@ -704,7 +727,7 @@ namespace SLSKDONET.Services
                 ? outBpm * speed
                 : next.PendingTransitionBpm;
 
-            _mixBus.ScheduleTransition(new ScheduledMixTransition
+            var scheduled = new ScheduledMixTransition
             {
                 Incoming = next.BusDeck,
                 StartFrame = startFrame,
@@ -717,7 +740,51 @@ namespace SLSKDONET.Services
                 FilterEndHz = pendingTransition?.FilterEndFrequency ?? 300f,
                 FilterSweepRising = pendingTransition?.FilterSweepRising ?? false,
                 BeatDurationSeconds = 60.0 / Math.Max(1.0, beatBpm),
-            });
+            };
+            // Before the bus gets it: a mix that is already due starts on the very next audio block.
+            SetLiveMix(DescribeMix(current, next, scheduled, plannedStartSeconds));
+            _mixBus.ScheduleTransition(scheduled);
+        }
+
+        /// <summary>The armed or playing mix, for drawing it. See <see cref="LiveMixPlan"/>.</summary>
+        public LiveMixPlan? LiveMix { get; private set; }
+
+        public event EventHandler? LiveMixChanged;
+
+        private void SetLiveMix(LiveMixPlan? plan)
+        {
+            lock (_deckLock)
+            {
+                // The mix began while this was being worked out: what is playing stays.
+                if (plan != null && _isCrossfading) return;
+                if (plan is null && LiveMix is null) return;
+                LiveMix = plan;
+            }
+            LiveMixChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private LiveMixPlan DescribeMix(Deck current, Deck next, ScheduledMixTransition scheduled, double startSeconds)
+        {
+            double speed = Math.Max(0.01, current.VariSpeed?.Speed ?? 1.0);
+            double incomingSeconds = next.AudioFile?.TotalTime.TotalSeconds ?? 0;
+            return new LiveMixPlan
+            {
+                IncomingFilePath = _nextFilePath ?? next.FilePath,
+                PresetName = scheduled.PresetName,
+                Technique = scheduled.Region?.Type,
+                OutgoingStartSeconds = startSeconds,
+                // Corrected to the real position when the mix starts (the seek may still be running).
+                IncomingStartSeconds = next.PendingTargetTriggerSeconds is double t && t > 0 && t < incomingSeconds ? t : 0,
+                DurationSeconds = scheduled.DurationSeconds,
+                OutgoingSpeed = speed,
+                IncomingSpeed = speed * TempoSyncRatio(next.PendingSourceBpm, next.PendingTransitionBpm),
+                OutgoingDuration = current.AudioFile?.TotalTime.TotalSeconds ?? 0,
+                IncomingDuration = incomingSeconds,
+                OutgoingBpm = next.PendingSourceBpm ?? 0,
+                IncomingBpm = next.FileBpm ?? 0,
+                BeatSeconds = scheduled.BeatDurationSeconds,
+                Shape = AutoMixBusSampleProvider.SampleShape(scheduled),
+            };
         }
 
         private void OnTimerElapsed(object? sender, ElapsedEventArgs e)
@@ -1164,6 +1231,7 @@ namespace SLSKDONET.Services
                 if (!_isCrossfading || current?.AudioFile == null || next?.AudioFile == null) return false;
                 _isCrossfading = false;
                 _crossfadeProgress = 0;
+                if (LiveMix is { } undone) LiveMix = undone with { IsRunning = false }; // re-armed by the seek below
             }
             // Under the bus lock: after this the incoming deck isn't read, so it can be repositioned.
             _mixBus.CancelScheduledTransition();
@@ -1192,6 +1260,7 @@ namespace SLSKDONET.Services
                 _crossfadeProgress = 0;
             }
             _mixBus.CancelScheduledTransition();
+            SetLiveMix(null);
             next?.Dispose();
             if (wasCrossfading)
                 CrossfadeEnded?.Invoke(this, EventArgs.Empty);
@@ -1236,7 +1305,7 @@ namespace SLSKDONET.Services
                 ? outBpm * speed
                 : next.PendingTransitionBpm;
 
-            _mixBus.ScheduleTransition(new ScheduledMixTransition
+            var scheduled = new ScheduledMixTransition
             {
                 Incoming = next.BusDeck,
                 StartFrame = _mixBus.ActiveRenderedFrames,
@@ -1249,7 +1318,9 @@ namespace SLSKDONET.Services
                 FilterEndHz = pendingTransition?.FilterEndFrequency ?? 300f,
                 FilterSweepRising = pendingTransition?.FilterSweepRising ?? false,
                 BeatDurationSeconds = 60.0 / Math.Max(1.0, beatBpm),
-            });
+            };
+            SetLiveMix(DescribeMix(current, next, scheduled, current.AudioFile.CurrentTime.TotalSeconds));
+            _mixBus.ScheduleTransition(scheduled);
 
             return true;
         }
@@ -2057,6 +2128,7 @@ namespace SLSKDONET.Services
             _mixBus.IsPaused = true;
             _mixBus.CancelScheduledTransition();
             _mixBus.SetActiveDeck(null, 0);
+            SetLiveMix(null);
             try { _sharedOutput?.Stop(); }
             catch (Exception ex) { Serilog.Log.Debug(ex, "[AudioPlayerService] Shared output stop during Stop()"); }
 

@@ -72,6 +72,48 @@ public class PlayerViewModelMixVisibilityTests
         method.Invoke(sut, null);
     }
 
+    private static void Invoke(PlayerViewModel sut, string method) =>
+        typeof(PlayerViewModel).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, null);
+
+    /// <summary>UI uplift U3a: the player's mix timeline follows the engine's armed mix, counts down to it,
+    /// runs on the engine's own progress (minus the Bluetooth delay) and goes away with it.</summary>
+    [Fact]
+    public void LiveMix_FollowsTheEngine_FromCountdownThroughTheMixToNothing()
+    {
+        var sut = CreateSut(out var engine, out _);
+        var track = CreateTrack(Guid.NewGuid());
+        track.Model.TrackUniqueHash = "a";
+        SetField(sut, "_currentTrack", track);
+        SetField(sut, "_mixOutgoingStructure", ((string?)"a", new SLSKDONET.Engine.Transitions.TrackStructure { Drop2 = 216 }));
+        SetField(sut, "_mixIncomingStructure", ((string?)"other file", new SLSKDONET.Engine.Transitions.TrackStructure { Drop1 = 30 }));
+        engine.SetupGet(p => p.OutputDelaySeconds).Returns(0.2);
+        engine.SetupGet(p => p.LiveMix).Returns(new SLSKDONET.Services.Audio.LiveMixPlan
+        {
+            IncomingFilePath = "b", OutgoingStartSeconds = 200, IncomingStartSeconds = 30, DurationSeconds = 32,
+            OutgoingSpeed = 1, IncomingSpeed = 1, OutgoingDuration = 400, IncomingDuration = 300, BeatSeconds = 0.5,
+            Shape = new SLSKDONET.Services.Audio.MixShape(new[] { 1f, 0f }, new[] { 0f, 1f }, Array.Empty<SLSKDONET.Services.Audio.MixHandover>()),
+        });
+        SetField(sut, "_position", 0.45f);
+
+        Invoke(sut, "RefreshLiveMix");
+
+        Assert.Equal(200, sut.LiveMix!.SourceTrigger);
+        var marker = Assert.Single(sut.LiveMix.Markers); // the other file's drop is not this mix's
+        Assert.Equal("Drop out", marker.Label);
+        Assert.Equal(16, marker.Seconds, 6);
+        Assert.Equal(-20, sut.LiveMixPositionSeconds!.Value, 3);
+
+        engine.SetupGet(p => p.IsCrossfading).Returns(true);
+        engine.SetupGet(p => p.CrossfadeProgress).Returns(0.5);
+        Invoke(sut, "UpdateLiveMixPosition");
+        Assert.Equal(15.8, sut.LiveMixPositionSeconds!.Value, 6);
+
+        engine.SetupGet(p => p.LiveMix).Returns((SLSKDONET.Services.Audio.LiveMixPlan?)null);
+        Invoke(sut, "RefreshLiveMix");
+        Assert.Null(sut.LiveMix);
+        Assert.Null(sut.LiveMixPositionSeconds);
+    }
+
     /// <summary>Live report: during a mix the incoming track had no waveform anywhere; the outgoing
     /// one stayed on screen until it had played out. The incoming lane shows the preloaded track
     /// with its own playhead while the crossfade runs, and goes when it ends.</summary>

@@ -55,6 +55,12 @@ namespace SLSKDONET.Services
         /// <summary>How long the scheduled mix lasts (seconds); null when none.</summary>
         double? ScheduledMixDurationSeconds => null;
 
+        /// <summary>The mix that is armed or playing, as the engine will really play it; null when none.</summary>
+        SLSKDONET.Services.Audio.LiveMixPlan? LiveMix => null;
+
+        /// <summary>Raised when <see cref="LiveMix"/> may have changed; read it again. From any thread.</summary>
+        event EventHandler? LiveMixChanged { add { } remove { } }
+
         /// <summary>Undoes a mix that is playing: the current track plays on from
         /// <paramref name="outgoingSeconds"/> and the mix is scheduled again. False when none is playing.</summary>
         bool AbortMix(double outgoingSeconds) => false;

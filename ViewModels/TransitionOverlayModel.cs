@@ -59,6 +59,11 @@ public sealed record TransitionOverlayModel
     /// <summary>B's cue/phrase markers (B's own seconds) for magnetic snap during drag (issue #241).</summary>
     public IReadOnlyList<SnapCandidate> IncomingSnapCandidates { get; init; } = Array.Empty<SnapCandidate>();
 
+    /// <summary>The technique a live mix plays; null in the editor and for the plain fade.</summary>
+    public SLSKDONET.Services.Audio.TransitionType? Technique { get; init; }
+    /// <summary>False for a cut: only one track sounds at any time, so there is no blend to shade.</summary>
+    public bool HasBlendZone => Technique != SLSKDONET.Services.Audio.TransitionType.Cut;
+
     public double StartTime => -PreSeconds;
     public double EndTime => WindowSeconds + PostSeconds;
     public double SpanSeconds => Math.Max(1e-6, EndTime - StartTime);
@@ -66,7 +71,9 @@ public sealed record TransitionOverlayModel
     public double BarSeconds => 240.0 / (ProjectBpm > 0 ? ProjectBpm : 128.0);
 
     /// <summary>Track-seconds of A per shared second (1 when A sets the project tempo).</summary>
-    public double OutgoingRate => OutgoingBpm > 0 && ProjectBpm > 0 ? ProjectBpm / OutgoingBpm : 1.0;
+    public double OutgoingRate => OutgoingPlaybackRate ?? (OutgoingBpm > 0 && ProjectBpm > 0 ? ProjectBpm / OutgoingBpm : 1.0);
+    /// <summary>The speed A really plays at (live mixes only); null derives it from the tempos.</summary>
+    public double? OutgoingPlaybackRate { get; init; }
     /// <summary>The actual tempo-sync rate used by playback and preview. Null retains the unconstrained
     /// mathematical rate for standalone overlay calculations; the editor always supplies the live rate.</summary>
     public double? IncomingPlaybackRate { get; init; }
@@ -154,6 +161,62 @@ public sealed record TransitionOverlayModel
         // No cue in reach: the existing bar/beat snap, with its clamping into B.
         return new SnapResult(ShiftedTargetTrigger(dragSharedSeconds, snapToBar: !shiftHeld),
             shiftHeld ? SnapKind.Beat : SnapKind.Bar, null);
+    }
+
+    /// <summary>Bars of each track shown alone around a live mix.</summary>
+    public const int LiveContextBars = 8;
+
+    /// <summary>
+    /// The overlay for the mix the player has armed or is playing. Everything about the sound comes from
+    /// <paramref name="mix"/>; the structures only add where each track's drops fall. No fader shape or
+    /// snap points: a live mix can't be dragged.
+    /// </summary>
+    public static TransitionOverlayModel FromLiveMix(SLSKDONET.Services.Audio.LiveMixPlan mix,
+        TrackStructure? outgoing = null, TrackStructure? incoming = null)
+    {
+        double beat = mix.BeatSeconds > 0 ? mix.BeatSeconds : 60.0 / 128.0;
+        var model = new TransitionOverlayModel
+        {
+            ProjectBpm = 60.0 / beat,
+            OutgoingBpm = mix.OutgoingBpm,
+            IncomingBpm = mix.IncomingBpm,
+            OutgoingPlaybackRate = mix.OutgoingSpeed,
+            IncomingPlaybackRate = mix.IncomingSpeed,
+            SourceTrigger = mix.OutgoingStartSeconds,
+            TargetTrigger = mix.IncomingStartSeconds,
+            WindowSeconds = Math.Max(0, mix.DurationSeconds),
+            PreSeconds = LiveContextBars * 4 * beat,
+            PostSeconds = LiveContextBars * 4 * beat,
+            OutgoingDuration = mix.OutgoingDuration,
+            IncomingDuration = mix.IncomingDuration,
+            IncomingDownbeat = Math.Max(0, incoming?.FirstDownbeat ?? 0),
+            OutgoingGain = mix.Shape.OutgoingGain,
+            IncomingGain = mix.Shape.IncomingGain,
+            Technique = mix.Technique,
+        };
+
+        var markers = new List<OverlayMarker>();
+        foreach (var h in mix.Shape.Handovers) markers.Add(new OverlayMarker(h.Share * model.WindowSeconds, h.Label));
+        double? dropA = DropInWindow(outgoing, model.SourceTrigger, model.OutgoingRate, model.WindowSeconds, beat);
+        double? dropB = DropInWindow(incoming, model.TargetTrigger, model.IncomingRate, model.WindowSeconds, beat);
+        if (dropA is double a && dropB is double b && Math.Abs(a - b) < beat / 2)
+            markers.Add(new OverlayMarker(b, "Double drop"));
+        else
+        {
+            if (dropA is double onlyA) markers.Add(new OverlayMarker(onlyA, "Drop out"));
+            if (dropB is double onlyB) markers.Add(new OverlayMarker(onlyB, "Drop in"));
+        }
+        markers.Sort((x, y) => x.Seconds.CompareTo(y.Seconds));
+        return model with { Markers = markers };
+    }
+
+    /// <summary>When a track's first drop inside the blend lands (shared seconds); half a beat of slack at both ends.</summary>
+    private static double? DropInWindow(TrackStructure? track, double start, double rate, double window, double beat)
+    {
+        foreach (var drop in new[] { track?.Drop1, track?.Drop2 })
+            if (drop is double d && (d - start) / rate is var t && t >= -beat / 2 && t <= window + beat / 2)
+                return Math.Clamp(t, 0, window);
+        return null;
     }
 
     /// <summary>Builds the overlay for the editor's current state.</summary>
