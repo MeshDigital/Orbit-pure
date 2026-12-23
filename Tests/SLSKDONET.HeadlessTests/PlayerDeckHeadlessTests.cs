@@ -61,6 +61,15 @@ public sealed class PlayerDeckHeadlessTests
                 Assert.Equal(deck.Bounds.Height - deckBefore, before - page.Bounds.Height, 1);
                 Assert.True(deck.GetVisualDescendants().OfType<WaveformControl>().Single().Bounds.Height > 0); // seeking stays possible
 
+                // Top bar hidden (F11): the deck has the transport, so no floating button on top of it.
+                s.MainVm.IsTopCommandBarVisible = false;
+                Assert.False(s.MainVm.ShowFloatingPlayButton);
+                s.MainVm.IsZenMode = true;
+                Assert.True(s.MainVm.ShowFloatingPlayButton);
+                s.MainVm.IsZenMode = false;
+                Assert.False(s.MainVm.ShowFloatingPlayButton);
+                s.PumpUi(5);
+
                 // No track: nothing to control, so the top bar's transport is the one on screen.
                 player.CurrentTrack = null;
                 s.PumpUi(10);

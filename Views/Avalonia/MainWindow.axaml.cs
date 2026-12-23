@@ -79,6 +79,7 @@ namespace SLSKDONET.Views.Avalonia
         {
             InitializeComponent();
             ApplyGlass(true); // until the view model arrives with the saved setting
+            MergedTitleBar.Extend(this, true);
 #if DEBUG
             // Not F12: that is ORBIT's perf-overlay shortcut (DevTools on F12 opened both at once).
             this.AttachDevTools(new global::Avalonia.Input.KeyGesture(global::Avalonia.Input.Key.F12, global::Avalonia.Input.KeyModifiers.Control | global::Avalonia.Input.KeyModifiers.Shift));
@@ -87,7 +88,13 @@ namespace SLSKDONET.Views.Avalonia
             // Get config from DataContext (MainViewModel will set it)
             this.Opened += OnWindowOpened;
             this.Closing += OnWindowClosing;
-            this.Closed += (_, _) => { _globalMediaKeyHook?.Dispose(); _globalMediaKeyHook = null; };
+            this.Closed += (_, _) =>
+            {
+                _globalMediaKeyHook?.Dispose();
+                _globalMediaKeyHook = null;
+                _mergedTitleBar?.Dispose();
+                _mergedTitleBar = null;
+            };
 
             // Responsive layout: auto-collapse navigation on small screens
             this.PropertyChanged += OnWindowPropertyChanged;
@@ -112,6 +119,7 @@ namespace SLSKDONET.Views.Avalonia
                     vm.PropertyChanged += OnMainViewModelPropertyChanged;
                     ApplyGlass(vm.IsGlassEnabled);
                     ApplyPlayerDeck(vm);
+                    UpdateTitleBar();
                 }
             };
         }
@@ -133,6 +141,34 @@ namespace SLSKDONET.Views.Avalonia
             if (this.FindControl<ContentControl>("PlayerDeckHost") is not { } host) return;
             if (!vm.IsPlayerDeckEnabled) host.Content = null;
             else host.Content ??= new PlayerDeck { DataContext = vm.PlayerViewModel };
+        }
+
+        private MergedTitleBar? _mergedTitleBar;
+
+        /// <summary>Shows ORBIT's own window buttons exactly while the top bar is the title bar.</summary>
+        private void UpdateTitleBar()
+        {
+            if (this.FindControl<Grid>("ShellRoot") is not { } root || this.FindControl<StackPanel>("CaptionButtons") is not { } buttons) return;
+            var merged = IsExtendedIntoWindowDecorations && DataContext is MainViewModel { IsTopCommandBarVisible: true };
+            buttons.IsVisible = merged;
+            root.Classes.Set("merged", merged);
+            // A maximised window hangs a few pixels over the screen edges; keep the content inside.
+            root.Margin = IsExtendedIntoWindowDecorations ? OffScreenMargin : default;
+            if (this.FindControl<PathIcon>("MaximizeIcon") is { } icon
+                && this.TryFindResource(WindowState == WindowState.Maximized ? "icon_window_restore" : "icon_window_maximize", out var data))
+                icon.Data = data as global::Avalonia.Media.Geometry;
+        }
+
+        private void OnMinimizeClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void OnMaximizeClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) =>
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+        private void OnCloseClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) => Close();
+
+        private void OnNavMenuResizeCompleted(object? sender, global::Avalonia.Input.VectorEventArgs e)
+        {
+            if (DataContext is MainViewModel vm) vm.SaveNavMenuWidth();
         }
 
         private void UpdateShellBase()
@@ -164,6 +200,14 @@ namespace SLSKDONET.Views.Avalonia
 
             if (e.PropertyName == nameof(MainViewModel.IsPlayerDeckEnabled) && sender is MainViewModel deckVm)
                 ApplyPlayerDeck(deckVm);
+
+            if (e.PropertyName == nameof(MainViewModel.IsTopCommandBarVisible) && sender is MainViewModel barVm)
+            {
+                // Top bar hidden by its shortcut: the normal title bar comes back, so the window can still be
+                // moved and closed. Zen and Theater Mode have no title bar at all.
+                if (!barVm.IsZenMode) MergedTitleBar.Extend(this, barVm.IsTopCommandBarVisible);
+                UpdateTitleBar();
+            }
 
             if (e.PropertyName == nameof(MainViewModel.IsZenMode) && sender is MainViewModel vm)
                 OnZenModeChanged(vm.IsZenMode);
@@ -288,6 +332,9 @@ namespace SLSKDONET.Views.Avalonia
             if (e.Property == ActualTransparencyLevelProperty)
                 UpdateShellBase();
 
+            if (e.Property == IsExtendedIntoWindowDecorationsProperty || e.Property == OffScreenMarginProperty || e.Property == WindowStateProperty)
+                UpdateTitleBar();
+
             // Listen for Bounds changes to detect window resize
             if (e.Property == BoundsProperty && DataContext is MainViewModel vm)
             {
@@ -363,6 +410,9 @@ namespace SLSKDONET.Views.Avalonia
                 onNext: () => DispatchMediaCommand(vm => vm.PlayerViewModel.NextTrackCommand),
                 onPrevious: () => DispatchMediaCommand(vm => vm.PlayerViewModel.PreviousTrackCommand),
                 onStop: () => DispatchMediaCommand(vm => vm.PlayerViewModel.StopCommand));
+            _mergedTitleBar?.Dispose();
+            _mergedTitleBar = MergedTitleBar.TryAttach(this, this.FindControl<Border>("ShellTopBar"),
+                this.FindControl<StackPanel>("CaptionButtons"), this.FindControl<Button>("MaximizeButton"));
             if (_globalMediaKeyHook is { UnavailableKeys: { Count: > 0 } keys })
             {
                 var notifications = (App.Current as App)?.Services?.GetService(typeof(INotificationService)) as INotificationService;

@@ -100,7 +100,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetProperty(ref _currentPageType, value))
             {
-                EnsureNavigationGroupExpanded(value);
+                RememberPageGroup(value);
                 RaiseNavigationStateProperties();
             }
         }
@@ -268,9 +268,11 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         NavigateUsersCommand = new RelayCommand(NavigateToUsers);
         NavigateFlowBuilderCommand = new RelayCommand(NavigateToFlowBuilder);
         NavigateSetsCommand = new RelayCommand(() => _navigationService.NavigateTo("Sets"));
+        NavigateGetMusicCommand = new RelayCommand(() => _navigationService.NavigateTo(_lastGetMusicPage.ToString()));
+        NavigateLabsCommand = new RelayCommand(() => _navigationService.NavigateTo(_lastLabsPage.ToString()));
         PlayPauseCommand = new RelayCommand(() => PlayerViewModel.TogglePlayPauseCommand.Execute(null));
         FocusSearchCommand = new RelayCommand(FocusSearch);
-        // Expanded -> Mini -> Collapsed(hidden) -> Expanded. Each state's width transition is
+        // Wide -> Rail -> Hidden -> Wide. Each state's width transition is
         // handled by the IsNavigationMini/IsNavigationCollapsed setters themselves, so this just
         // walks the flag cycle.
         ToggleNavigationCommand = new RelayCommand(() =>
@@ -286,7 +288,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             else
             {
                 IsNavigationCollapsed = false;
+                IsNavigationMini = false;
             }
+            SaveNavMenuWidth();
         });
         TogglePlayerCommand = new RelayCommand(() =>
         {
@@ -308,9 +312,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleTopBarCommand = new RelayCommand(() => IsTopCommandBarVisible = !IsTopCommandBarVisible);
         TogglePerformanceOverlayCommand = new RelayCommand(() => IsPerformanceOverlayVisible = !IsPerformanceOverlayVisible);
         SendFeedbackCommand = new AsyncRelayCommand(() => _dialogService.ShowFeedbackDialogAsync());
-        ToggleAcquireCommand  = new RelayCommand(() => IsAcquireExpanded  = !IsAcquireExpanded);
-        ToggleSystemCommand   = new RelayCommand(() => IsSystemExpanded   = !IsSystemExpanded);
-        ToggleCreativeCommand = new RelayCommand(() => IsCreativeExpanded = !IsCreativeExpanded);
 
 
         // Downloads Page Commands — all Pause/Resume/Retry/Cancel live on DownloadCenterViewModel
@@ -456,6 +457,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 PlayerViewModel.DeckLanes = evt.Lanes;
                 IsPlayerDeckEnabled = evt.Enabled;
             })));
+        RestoreNavMenuWidth();
         _isGlassEnabled = _config.GlassEnabled;
         _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => IsGlassEnabled = evt.Enabled)));
@@ -608,8 +610,13 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private const double MiniNavSidebarWidth = 56;
-    private double _lastExpandedNavSidebarWidth = 200;
+    /// <summary>The menu rail: icon above label.</summary>
+    public const double MiniNavSidebarWidth = 72;
+    /// <summary>Narrower than this, labels no longer fit beside the icons, so the menu becomes the rail.</summary>
+    public const double MinWideNavSidebarWidth = 140;
+    private const double DefaultWideNavSidebarWidth = 200, MaxNavSidebarWidth = 320;
+    private double _lastExpandedNavSidebarWidth = DefaultWideNavSidebarWidth;
+    private bool _wasMiniBeforeCollapse;
 
     private bool _isNavigationCollapsed;
     /// <summary>
@@ -629,24 +636,34 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (value)
             {
-                // Only remember a genuinely-expanded width, not the mini rail's 56px — otherwise
-                // collapsing from the Mini state would clobber the real expanded width the
-                // Expanded->Mini transition already saved, and re-expanding later would land back
-                // at 56px instead of what the user actually had.
-                if (NavSidebarWidth > MiniNavSidebarWidth) _lastExpandedNavSidebarWidth = NavSidebarWidth;
+                // Come back as the rail or as the wide menu, whichever it was.
+                _wasMiniBeforeCollapse = IsNavigationMini;
+                RememberWideNavWidth();
                 IsNavigationMini = false;
                 NavSidebarWidth = 0;
             }
+            else if (_wasMiniBeforeCollapse)
+            {
+                IsNavigationMini = true;
+            }
             else if (NavSidebarWidth <= 0)
             {
-                NavSidebarWidth = _lastExpandedNavSidebarWidth > 0 ? _lastExpandedNavSidebarWidth : 200;
+                NavSidebarWidth = WideNavWidth;
             }
         }
     }
 
+    private double WideNavWidth =>
+        _lastExpandedNavSidebarWidth >= MinWideNavSidebarWidth ? _lastExpandedNavSidebarWidth : DefaultWideNavSidebarWidth;
+
+    private void RememberWideNavWidth()
+    {
+        if (NavSidebarWidth >= MinWideNavSidebarWidth) _lastExpandedNavSidebarWidth = NavSidebarWidth;
+    }
+
     private bool _isNavigationMini;
     /// <summary>
-    /// Icon-only rail mode (56px). Width bookkeeping lives here (mirroring
+    /// Rail mode (72px, icon above label). Width bookkeeping lives here (mirroring
     /// <see cref="IsNavigationCollapsed"/>) so ToggleNavigationCommand's Expanded/Mini/Collapsed
     /// cycle only has to flip these two flags — every width transition, and remembering the real
     /// expanded width across both mini and hidden states, happens in exactly one place each.
@@ -660,22 +677,45 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (value)
             {
-                if (NavSidebarWidth > MiniNavSidebarWidth) _lastExpandedNavSidebarWidth = NavSidebarWidth;
+                RememberWideNavWidth();
                 NavSidebarWidth = MiniNavSidebarWidth;
             }
-            else if (NavSidebarWidth <= MiniNavSidebarWidth && !IsNavigationCollapsed)
+            else if (NavSidebarWidth < MinWideNavSidebarWidth && !IsNavigationCollapsed)
             {
-                NavSidebarWidth = _lastExpandedNavSidebarWidth > 0 ? _lastExpandedNavSidebarWidth : 200;
+                NavSidebarWidth = WideNavWidth;
             }
         }
     }
 
     /// <summary>User-drag-resizable width of the left nav sidebar; the mini/expanded/collapsed toggle also drives this.</summary>
-    private double _navSidebarWidth = 200;
+    private double _navSidebarWidth = DefaultWideNavSidebarWidth;
     public double NavSidebarWidth
     {
         get => _navSidebarWidth;
-        set => SetProperty(ref _navSidebarWidth, value);
+        set
+        {
+            // Dragging the edge switches between rail and wide menu at the width where labels stop fitting.
+            if (SetProperty(ref _navSidebarWidth, value) && !IsNavigationCollapsed && value > 0)
+                IsNavigationMini = value < MinWideNavSidebarWidth;
+        }
+    }
+
+    private void RestoreNavMenuWidth()
+    {
+        NavSidebarWidth = Math.Clamp(_config.NavMenuWidth, MiniNavSidebarWidth, MaxNavSidebarWidth);
+        if (IsNavigationMini) NavSidebarWidth = MiniNavSidebarWidth;
+    }
+
+    /// <summary>Remembers the menu's shape (rail or wide) for the next start. A hidden menu isn't remembered.</summary>
+    public void SaveNavMenuWidth()
+    {
+        if (IsNavigationCollapsed) return;
+        if (IsNavigationMini) NavSidebarWidth = MiniNavSidebarWidth; // a drag can end between the two shapes
+        var width = (int)Math.Round(NavSidebarWidth);
+        if (width == _config.NavMenuWidth) return;
+        _config.NavMenuWidth = width;
+        try { _configManager.Save(_config); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not save the menu width"); }
     }
 
     private bool _isZenMode;
@@ -705,7 +745,10 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsTopCommandBarVisible
     {
         get => _isTopCommandBarVisible;
-        set => SetProperty(ref _isTopCommandBarVisible, value);
+        set
+        {
+            if (SetProperty(ref _isTopCommandBarVisible, value)) OnPropertyChanged(nameof(ShowFloatingPlayButton));
+        }
     }
 
     /// <summary>Live perf overlay (F12) — MainWindow reacts to this to also toggle Avalonia's own
@@ -725,50 +768,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set => SetProperty(ref _isAcquireVisible, value);
     }
 
-    private bool _isAcquireExpanded = true;
-    public bool IsAcquireExpanded
-    {
-        get => _isAcquireExpanded;
-        set
-        {
-            SetProperty(ref _isAcquireExpanded, value);
-            OnPropertyChanged(nameof(AcquireChevron));
-        }
-    }
-    public string AcquireChevron => _isAcquireExpanded ? "▾" : "▸";
-
     private bool _isSystemVisible = true;
     public bool IsSystemVisible
     {
         get => _isSystemVisible;
         set => SetProperty(ref _isSystemVisible, value);
     }
-
-    private bool _isSystemExpanded = true;
-    public bool IsSystemExpanded
-    {
-        get => _isSystemExpanded;
-        set
-        {
-            SetProperty(ref _isSystemExpanded, value);
-            OnPropertyChanged(nameof(SystemChevron));
-        }
-    }
-    public string SystemChevron => _isSystemExpanded ? "▾" : "▸";
-
-    private bool _isPlayMixExpanded = true;
-    public bool IsPlayMixExpanded
-    {
-        get => _isPlayMixExpanded;
-        set
-        {
-            SetProperty(ref _isPlayMixExpanded, value);
-            OnPropertyChanged(nameof(PlayMixChevron));
-        }
-    }
-    public string PlayMixChevron => _isPlayMixExpanded ? "▾" : "▸";
-    public ICommand TogglePlayMixCommand => _togglePlayMixCommand ??= new RelayCommand(() => IsPlayMixExpanded = !IsPlayMixExpanded);
-    private ICommand? _togglePlayMixCommand;
 
     private bool _isCreativeVisible;
     public bool IsCreativeVisible
@@ -834,18 +839,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             _logger.LogWarning(ex, "Failed to handle Labs navigation prompt for {PageKey}", pageKey);
         }
     }
-
-    private bool _isCreativeExpanded = true;
-    public bool IsCreativeExpanded
-    {
-        get => _isCreativeExpanded;
-        set
-        {
-            SetProperty(ref _isCreativeExpanded, value);
-            OnPropertyChanged(nameof(CreativeChevron));
-        }
-    }
-    public string CreativeChevron => _isCreativeExpanded ? "▾" : "▸";
 
     // ── Responsive breakpoints — Epic 12 (#111/#112) ──────────────────────
 
@@ -1075,7 +1068,11 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         nameof(IsEditLabOverlayActive),
         nameof(IsUsersOverlayActive),
         nameof(IsFlowBuilderOverlayActive),
-        nameof(IsSetsOverlayActive)
+        nameof(IsSetsOverlayActive),
+        nameof(IsGetMusicGroupActive),
+        nameof(IsSettingsGroupActive),
+        nameof(IsLabsGroupActive),
+        nameof(HasPageTabs)
     ];
 
     public static PageType ResolvePageType(Type? pageType, PageType fallback)
@@ -1178,22 +1175,24 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public static bool IsSystemOverlayPage(PageType pageType) => pageType is PageType.Home or PageType.Library or PageType.Analysis or PageType.Intake or PageType.Vault or PageType.NowPlaying or PageType.Settings;
     public static bool IsCreativeOverlayPage(PageType pageType) => pageType is PageType.Workstation or PageType.Decks or PageType.Timeline;
 
-    private void EnsureNavigationGroupExpanded(PageType pageType)
+    // Pages that share one menu entry; a tab strip above the page switches between them.
+    public static bool IsGetMusicPage(PageType pageType) => pageType is PageType.Search or PageType.Import or PageType.Projects or PageType.Intake;
+    public static bool IsSettingsGroupPage(PageType pageType) => pageType is PageType.Settings or PageType.Vault;
+    public static bool IsLabsGroupPage(PageType pageType) => pageType is PageType.Sets or PageType.EditLab;
+
+    public bool IsGetMusicGroupActive => IsGetMusicPage(CurrentPageType);
+    public bool IsSettingsGroupActive => IsSettingsGroupPage(CurrentPageType);
+    public bool IsLabsGroupActive => IsLabsGroupPage(CurrentPageType);
+
+    public bool HasPageTabs => IsGetMusicGroupActive || IsSettingsGroupActive || IsLabsGroupActive;
+
+    private PageType _lastGetMusicPage = PageType.Search;
+    private PageType _lastLabsPage = PageType.Sets;
+
+    private void RememberPageGroup(PageType pageType)
     {
-        if (IsAcquireOverlayPage(pageType))
-        {
-            IsAcquireExpanded = true;
-        }
-
-        if (IsSystemOverlayPage(pageType))
-        {
-            IsSystemExpanded = true;
-        }
-
-        if (IsCreativeOverlayPage(pageType) || pageType == PageType.EditLab)
-        {
-            IsCreativeExpanded = true;
-        }
+        if (IsGetMusicPage(pageType)) _lastGetMusicPage = pageType;
+        if (IsLabsGroupPage(pageType)) _lastLabsPage = pageType;
     }
 
     private void RaiseNavigationStateProperties()
@@ -1219,8 +1218,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowPlayerDeck => IsPlayerDeckEnabled && ShowBottomPlayerDrawer;
     public bool ShowClassicPlayerBar => !IsPlayerDeckEnabled && ShowBottomPlayerDrawer;
 
+    /// <summary>Top bar hidden and no player bar on screen: a floating button keeps play/pause in reach.</summary>
+    public bool ShowFloatingPlayButton => !IsTopCommandBarVisible && !ShowBottomPlayerDrawer;
+
     private void RaisePlayerBarVisibility()
     {
+        OnPropertyChanged(nameof(ShowFloatingPlayButton));
         OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
         OnPropertyChanged(nameof(ShowPlayerDeck));
         OnPropertyChanged(nameof(ShowClassicPlayerBar));
@@ -1345,6 +1348,10 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand NavigateUsersCommand { get; }
     public ICommand NavigateFlowBuilderCommand { get; }
     public ICommand NavigateSetsCommand { get; }
+    /// <summary>The menu's "Get music": opens the page of that group you used last (Search at first).</summary>
+    public ICommand NavigateGetMusicCommand { get; }
+    /// <summary>The menu's "Labs": opens the Labs page you used last (Sets at first).</summary>
+    public ICommand NavigateLabsCommand { get; }
     public ICommand PlayPauseCommand { get; }
     public ICommand FocusSearchCommand { get; }
 
@@ -1362,9 +1369,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePerformanceOverlayCommand { get; }
     /// <summary>Top-bar "Send feedback": zip of screenshot + recent logs for beta testers to send in.</summary>
     public ICommand SendFeedbackCommand { get; }
-    public ICommand ToggleAcquireCommand  { get; }
-    public ICommand ToggleSystemCommand   { get; }
-    public ICommand ToggleCreativeCommand { get; }
     
     public bool IsGlobalSidebarOpen
     {

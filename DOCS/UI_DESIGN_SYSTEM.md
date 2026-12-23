@@ -92,6 +92,8 @@ Prefer the new classes.
 
 ### Navigation
 `Button.nav` (+ `.selected`) for sidebar items: `StackPanel{PathIcon, TextBlock}`.
+`Border.page-tabs` > `StackPanel` > `Button.page-tab` (+ `.selected`) for pages that share one menu entry. Only the
+main window uses it, above the page.
 `Button.group-header` for collapsible sidebar section headers (content: `TextBlock.section`).
 
 ### Chips and segmented control

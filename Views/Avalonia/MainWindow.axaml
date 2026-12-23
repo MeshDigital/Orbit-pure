@@ -51,28 +51,67 @@
             <Setter Property="Width" Value="16"/>
             <Setter Property="Height" Value="16"/>
         </Style>
-        <Style Selector="Border.nav-sidebar.mini TextBlock:nth-child(2)">
-            <Setter Property="Opacity" Value="0"/>
-            <Setter Property="IsVisible" Value="False"/>
+        <Style Selector="Border.nav-sidebar Button.nav StackPanel">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="Spacing" Value="12"/>
         </Style>
-        <!-- Section headers ("ACQUIRE"/"SYSTEM"/"EXPERIMENTAL") are Button.group-header; hide at mini width
-             instead of clipping mid-word against the icon column. -->
-        <Style Selector="Border.nav-sidebar.mini Button.group-header">
-            <Setter Property="Opacity" Value="0"/>
-            <Setter Property="IsVisible" Value="False"/>
+        <Style Selector="Border.nav-sidebar Button.nav TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
+        <!-- Rail: icon above a small label -->
         <Style Selector="Border.nav-sidebar.mini Button.nav StackPanel">
+            <Setter Property="Orientation" Value="Vertical"/>
+            <Setter Property="Spacing" Value="4"/>
+        </Style>
+        <Style Selector="Border.nav-sidebar.mini Button.nav TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource TextSizeCaption}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="Spacing" Value="0"/>
-            <Setter Property="Margin" Value="0"/>
+        </Style>
+        <Style Selector="Border.nav-sidebar.mini Button.nav PathIcon">
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="20"/>
         </Style>
         <Style Selector="Border.nav-sidebar.mini Button.nav">
-            <Setter Property="Width" Value="40"/>
-            <Setter Property="Height" Value="40"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="Margin" Value="0"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="MinHeight" Value="52"/>
+            <Setter Property="Padding" Value="0,8"/>
+            <Setter Property="Margin" Value="4,0"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- The top bar is the title bar on Windows (MergedTitleBar): keep room for the window buttons,
+             also over the full-screen player, whose own buttons sit in the same corner. -->
+        <Style Selector="Border.shell-topbar">
+            <Setter Property="Padding" Value="8,4,12,4"/>
+        </Style>
+        <Style Selector="Grid.merged Border.shell-topbar">
+            <Setter Property="Padding" Value="8,4,148,4"/>
+        </Style>
+        <Style Selector="Grid.merged views|ExpandedPlayerView">
+            <Setter Property="Margin" Value="0,44,0,0"/>
+        </Style>
+        <Style Selector="StackPanel.caption-buttons Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushText0}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style Selector="StackPanel.caption-buttons Button PathIcon">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="Height" Value="10"/>
+        </Style>
+        <Style Selector="StackPanel.caption-buttons Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, StackPanel.caption-buttons Button.hover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource BrushHover}"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushText0}"/>
+        </Style>
+        <Style Selector="StackPanel.caption-buttons Button.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource BrushError}"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushText0}"/>
         </Style>
 
         <!-- Top bar: icon buttons a touch smaller than the 32px default -->
@@ -125,13 +164,27 @@
         </Style>
     </Window.Styles>
     
-    <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <Grid x:Name="ShellRoot" RowDefinitions="Auto,*,Auto,Auto">
+        <!-- Window buttons, above every overlay: a dialog must never take away moving or closing the window. -->
+        <StackPanel x:Name="CaptionButtons" Grid.Row="0" Classes="caption-buttons" Orientation="Horizontal"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" ZIndex="5000" IsVisible="False">
+            <Button Click="OnMinimizeClick" AutomationProperties.Name="Minimize" ToolTip.Tip="Minimize">
+                <PathIcon Data="{StaticResource icon_window_minimize}"/>
+            </Button>
+            <Button x:Name="MaximizeButton" Click="OnMaximizeClick" AutomationProperties.Name="Maximize or restore">
+                <PathIcon x:Name="MaximizeIcon" Data="{StaticResource icon_window_maximize}"/>
+            </Button>
+            <Button Classes="close" Click="OnCloseClick" AutomationProperties.Name="Close" ToolTip.Tip="Close">
+                <PathIcon Data="{StaticResource icon_close}"/>
+            </Button>
+        </StackPanel>
+
         <!-- Unified Top Command Bar -->
         <Border Grid.Row="0"
+                x:Name="ShellTopBar"
                 Classes="shell-topbar"
                 Background="{StaticResource BrushShell}"
-                Padding="8,6,12,6"
-                MinHeight="48"
+                MinHeight="44"
                 IsVisible="{Binding IsTopCommandBarVisible}"
                 IsEnabled="{Binding !Import.IsOpen, FallbackValue=True}">
             <Grid ColumnDefinitions="Auto,*,Auto">
@@ -260,7 +313,8 @@
                     <!-- Background activity: import, analysis, enrichment, loudness in one chip + flyout
                          (replaces the import sheet's own "Run in background" chip). -->
                     <controls:BackgroundActivityChip DataContext="{Binding Activity}"/>
-                    <StackPanel Classes="stat" Orientation="Horizontal" Spacing="5" ToolTip.Tip="Downloads: in progress / failed">
+                    <StackPanel Classes="stat" Orientation="Horizontal" Spacing="5" ToolTip.Tip="Downloads: in progress / failed"
+                                IsVisible="{Binding !IsMobileMode}">
                         <PathIcon Data="{StaticResource icon_download}"/>
                         <TextBlock Text="{Binding TodoCount}"/>
                         <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding FailedCount}" Margin="2,0,0,0">
@@ -312,7 +366,7 @@
 
         <!-- Main Content Area with Sidebars -->
         <!-- ColumnDefinitions:
-             0 = Nav sidebar (user-drag-resizable, 56-320px)
+             0 = Menu (user-drag-resizable: 72 is the rail, 140-320 the wide menu)
              1 = GridSplitter (4px) for Nav sidebar
              2 = Content + Inspector SplitView (*)
         -->
@@ -328,7 +382,7 @@
                      the IsNavigationCollapsed setter in Views/MainViewModel.cs) actually take the
                      column to zero width instead of being floored back up to 56. -->
                 <ColumnDefinition Width="{Binding NavSidebarWidth, Mode=TwoWay, Converter={StaticResource GridLengthPixelConverter}}"
-                                  MinWidth="{Binding !IsNavigationCollapsed, Converter={StaticResource BoolToWidthConverter}, ConverterParameter=56}"
+                                  MinWidth="{Binding !IsNavigationCollapsed, Converter={StaticResource BoolToWidthConverter}, ConverterParameter=72}"
                                   MaxWidth="320"/>
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="*"/>
@@ -342,207 +396,101 @@
                     IsVisible="{Binding !IsNavigationCollapsed}">
                 <Border.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Header="Show ACQUIRE" IsChecked="{Binding IsAcquireVisible}" ToggleType="CheckBox"/>
-                        <MenuItem Header="Show LIBRARY &amp; PREP" IsChecked="{Binding IsSystemVisible}" ToggleType="CheckBox"/>
-                        <MenuItem Header="Show LABS" IsChecked="{Binding IsCreativeVisible}" ToggleType="CheckBox"/>
+                        <MenuItem Header="Now Playing" Command="{Binding NavigatePlayerCommand}"/>
+                        <Separator/>
+                        <MenuItem Header="Show Get music and Users" IsChecked="{Binding IsAcquireVisible}" ToggleType="CheckBox"/>
+                        <MenuItem Header="Show Library, Cue Forge and Analysis" IsChecked="{Binding IsSystemVisible}" ToggleType="CheckBox"/>
+                        <MenuItem Header="Show Labs" IsChecked="{Binding IsCreativeVisible}" ToggleType="CheckBox"/>
                         <Separator/>
                         <MenuItem Header="Zen Mode (F10)" IsChecked="{Binding IsZenMode}" ToggleType="CheckBox"/>
                     </ContextMenu>
                 </Border.ContextMenu>
-                <ScrollViewer>
-                    <StackPanel Margin="0,8,0,12" Spacing="4">
-
-                        <!-- ACQUIRE -->
-                        <StackPanel IsVisible="{Binding IsAcquireVisible}">
-                            <Button Classes="group-header" Command="{Binding ToggleAcquireCommand}"
-                                    ToolTip.Tip="Collapse / expand">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="section" Text="ACQUIRE" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding AcquireChevron}" VerticalAlignment="Center"/>
-                                </Grid>
-                            </Button>
-
-                            <StackPanel Spacing="2" IsVisible="{Binding IsAcquireExpanded}">
-                                <Button x:Name="NavSearch" Classes="nav" Command="{Binding NavigateSearchCommand}"
-                                        ToolTip.Tip="Search (Ctrl+2)"
-                                        Classes.selected="{Binding IsSearchOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_search}"/>
-                                        <TextBlock Text="Search" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavImport" Classes="nav" Command="{Binding NavigateImportCommand}"
-                                        ToolTip.Tip="Import"
-                                        Classes.selected="{Binding IsImportOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_link}"/>
-                                        <TextBlock Text="Import" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavInbox" Classes="nav" Command="{Binding NavigateProjectsCommand}"
-                                        ToolTip.Tip="Downloads (Ctrl+4)"
-                                        Classes.selected="{Binding IsProjectsOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_download}"/>
-                                        <TextBlock Text="Downloads" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavUsers" Classes="nav" Command="{Binding NavigateUsersCommand}"
-                                        ToolTip.Tip="Users &amp; Shares"
-                                        Classes.selected="{Binding IsUsersOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_users}"/>
-                                        <TextBlock Text="Users" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- LIBRARY & PREP -->
-                        <StackPanel IsVisible="{Binding IsSystemVisible}">
-                            <Button Classes="group-header" Command="{Binding ToggleSystemCommand}"
-                                    ToolTip.Tip="Collapse / expand">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="section" Text="LIBRARY &amp; PREP" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SystemChevron}" VerticalAlignment="Center"/>
-                                </Grid>
-                            </Button>
-
-                            <StackPanel Spacing="2" IsVisible="{Binding IsSystemExpanded}">
-                                <Button x:Name="NavLibrary" Classes="nav" Command="{Binding NavigateLibraryCommand}"
-                                        ToolTip.Tip="Library (Ctrl+3)"
-                                        Classes.selected="{Binding IsLibraryOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_library}"/>
-                                        <TextBlock Text="Library" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavCueForge" Classes="nav" Command="{Binding NavigateCueForgeCommand}"
-                                        ToolTip.Tip="Cue Forge — Beat grids, cues, and loops"
-                                        Classes.selected="{Binding IsCueForgeOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_target}"/>
-                                        <TextBlock Text="Cue Forge" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavAnalysis" Classes="nav" Command="{Binding NavigateAnalysisCommand}"
-                                        ToolTip.Tip="Analysis Pipeline — Track analysis queue, integrity scan, and coverage"
-                                        Classes.selected="{Binding IsAnalysisOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_brain}"/>
-                                        <TextBlock Text="Analysis" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavIntake" Classes="nav" Command="{Binding NavigateIntakeCommand}"
-                                        ToolTip.Tip="Intake — Check music from a drive or folder before it joins your library"
-                                        Classes.selected="{Binding IsIntakeOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_inbox}"/>
-                                        <TextBlock Text="Intake" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavVault" Classes="nav" Command="{Binding NavigateVaultCommand}"
-                                        ToolTip.Tip="Backup — Back up your music and library to a drive you own"
-                                        Classes.selected="{Binding IsVaultOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_history}"/>
-                                        <TextBlock Text="Backup" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- PLAY & MIX -->
-                        <StackPanel>
-                            <Button Classes="group-header" Command="{Binding TogglePlayMixCommand}"
-                                    ToolTip.Tip="Collapse / expand">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="section" Text="PLAY &amp; MIX" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding PlayMixChevron}" VerticalAlignment="Center"/>
-                                </Grid>
-                            </Button>
-
-                            <StackPanel Spacing="2" IsVisible="{Binding IsPlayMixExpanded}">
-                                <Button x:Name="NavNowPlaying" Classes="nav" Command="{Binding NavigatePlayerCommand}"
-                                        ToolTip.Tip="Now Playing"
-                                        Classes.selected="{Binding IsPlayerOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_music}"/>
-                                        <TextBlock Text="Now Playing" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavFlowBuilder" Classes="nav" Command="{Binding NavigateFlowBuilderCommand}"
-                                        ToolTip.Tip="Auto-Mix — Arrange how tracks mix together when MIX is enabled"
-                                        Classes.selected="{Binding IsFlowBuilderOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_waves}"/>
-                                        <TextBlock Text="Auto-Mix" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- LABS (off by default on fresh installs; Settings → Labs) -->
-                        <StackPanel IsVisible="{Binding IsCreativeVisible}">
-                            <Button Classes="group-header" Command="{Binding ToggleCreativeCommand}"
-                                    ToolTip.Tip="Collapse / expand">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="section" Text="LABS" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding CreativeChevron}" VerticalAlignment="Center"/>
-                                </Grid>
-                            </Button>
-                            <StackPanel Spacing="2" IsVisible="{Binding IsCreativeExpanded}">
-                                <Button x:Name="NavSets" Classes="nav" Command="{Binding NavigateSetsCommand}"
-                                        ToolTip.Tip="Sets — Plan gigs as slots with roles and energy targets"
-                                        Classes.selected="{Binding IsSetsOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_queue}"/>
-                                        <TextBlock Text="Sets" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavEditLab" Classes="nav" Command="{Binding NavigateEditLabCommand}"
-                                        ToolTip.Tip="Edit Lab — Combine tracks and stems into intros and edits, then render them to the library"
-                                        Classes.selected="{Binding IsEditLabOverlayActive}">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_mix}"/>
-                                        <TextBlock Text="Edit Lab" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- Utility links: Home & Settings -->
-                        <Border Classes="divider" Margin="12,8"/>
-                        <StackPanel Spacing="2">
-                            <Button Classes="nav" Command="{Binding NavigateHomeCommand}"
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer Grid.Row="0">
+                        <StackPanel Margin="0,8" Spacing="4">
+                            <Button x:Name="NavHome" Classes="nav" Command="{Binding NavigateHomeCommand}"
                                     ToolTip.Tip="Home (Ctrl+1)"
                                     Classes.selected="{Binding IsHomeOverlayActive}">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                <StackPanel>
                                     <PathIcon Data="{StaticResource icon_home}"/>
-                                    <TextBlock Text="Home" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Home"/>
                                 </StackPanel>
                             </Button>
-
-                            <Button x:Name="NavSettings" Classes="nav" Command="{Binding NavigateSettingsCommand}"
-                                    ToolTip.Tip="Settings (Ctrl+Shift+S)"
-                                    Classes.selected="{Binding IsSettingsOverlayActive}">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <PathIcon Data="{StaticResource icon_settings}"/>
-                                    <TextBlock Text="Settings" VerticalAlignment="Center"/>
+                            <Button x:Name="NavLibrary" Classes="nav" Command="{Binding NavigateLibraryCommand}"
+                                    ToolTip.Tip="Library (Ctrl+3)"
+                                    Classes.selected="{Binding IsLibraryOverlayActive}"
+                                    IsVisible="{Binding IsSystemVisible}">
+                                <StackPanel>
+                                    <PathIcon Data="{StaticResource icon_library}"/>
+                                    <TextBlock Text="Library"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavCueForge" Classes="nav" Command="{Binding NavigateCueForgeCommand}"
+                                    ToolTip.Tip="Cue Forge: beat grids, cues and loops"
+                                    Classes.selected="{Binding IsCueForgeOverlayActive}"
+                                    IsVisible="{Binding IsSystemVisible}">
+                                <StackPanel>
+                                    <PathIcon Data="{StaticResource icon_target}"/>
+                                    <TextBlock Text="Cue Forge"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavGetMusic" Classes="nav" Command="{Binding NavigateGetMusicCommand}"
+                                    ToolTip.Tip="Get music: Search (Ctrl+2), Import, Downloads (Ctrl+4) and Intake"
+                                    Classes.selected="{Binding IsGetMusicGroupActive}"
+                                    IsVisible="{Binding IsAcquireVisible}">
+                                <StackPanel>
+                                    <PathIcon Data="{StaticResource icon_download}"/>
+                                    <TextBlock Text="Get music"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavFlowBuilder" Classes="nav" Command="{Binding NavigateFlowBuilderCommand}"
+                                    ToolTip.Tip="Auto-Mix: arrange how tracks mix together when MIX is enabled"
+                                    Classes.selected="{Binding IsFlowBuilderOverlayActive}">
+                                <StackPanel>
+                                    <PathIcon Data="{StaticResource icon_waves}"/>
+                                    <TextBlock Text="Auto-Mix"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavUsers" Classes="nav" Command="{Binding NavigateUsersCommand}"
+                                    ToolTip.Tip="Users &amp; Shares"
+                                    Classes.selected="{Binding IsUsersOverlayActive}"
+                                    IsVisible="{Binding IsAcquireVisible}">
+                                <StackPanel>
+                                    <PathIcon Data="{StaticResource icon_users}"/>
+                                    <TextBlock Text="Users"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavLabs" Classes="nav" Command="{Binding NavigateLabsCommand}"
+                                    ToolTip.Tip="Labs: Sets and Edit Lab (turn off in Settings, Labs)"
+                                    Classes.selected="{Binding IsLabsGroupActive}"
+                                    IsVisible="{Binding IsCreativeVisible}">
+                                <StackPanel>
+                                    <PathIcon Data="{StaticResource icon_mix}"/>
+                                    <TextBlock Text="Labs"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" Margin="0,8" Spacing="4">
+                        <Button x:Name="NavAnalysis" Classes="nav" Command="{Binding NavigateAnalysisCommand}"
+                                ToolTip.Tip="Analysis: track queue, integrity scan and coverage"
+                                Classes.selected="{Binding IsAnalysisOverlayActive}"
+                                IsVisible="{Binding IsSystemVisible}">
+                            <StackPanel>
+                                <PathIcon Data="{StaticResource icon_brain}"/>
+                                <TextBlock Text="Analysis"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavSettings" Classes="nav" Command="{Binding NavigateSettingsCommand}"
+                                ToolTip.Tip="Settings (Ctrl+Shift+S) and Backup"
+                                Classes.selected="{Binding IsSettingsGroupActive}">
+                            <StackPanel>
+                                <PathIcon Data="{StaticResource icon_settings}"/>
+                                <TextBlock Text="Settings"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                </ScrollViewer>
+                </Grid>
             </Border>
 
             <!-- GridSplitter: Nav sidebar ↔ Content (col 1). ShowsPreview="True" removed — it
@@ -552,7 +500,8 @@
                           Classes="shell-splitter"
                           HorizontalAlignment="Stretch"
                           ResizeDirection="Columns"
-                          ToolTip.Tip="Drag to resize navigation sidebar"/>
+                          DragCompleted="OnNavMenuResizeCompleted"
+                          ToolTip.Tip="Drag to resize the menu"/>
 
             <!-- Center Content Area with Global Contextual Sidebar -->
             <Border Grid.Column="2" Classes="content-layer" Classes.flush="{Binding IsNavigationCollapsed}">
@@ -677,11 +626,39 @@
                     </Panel>
                 </SplitView.Pane>
 
-                <Grid>
-                    <TransitioningContentControl Content="{Binding CurrentPage}">
+                <Grid RowDefinitions="Auto,*">
+                    <!-- Pages that share one menu entry -->
+                    <Border Grid.Row="0" Classes="page-tabs" IsVisible="{Binding HasPageTabs}">
+                        <Panel>
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding IsGetMusicGroupActive}">
+                                <Button x:Name="NavSearch" Classes="page-tab" Content="Search" Command="{Binding NavigateSearchCommand}"
+                                        Classes.selected="{Binding IsSearchOverlayActive}" ToolTip.Tip="Search (Ctrl+2)"/>
+                                <Button x:Name="NavImport" Classes="page-tab" Content="Import" Command="{Binding NavigateImportCommand}"
+                                        Classes.selected="{Binding IsImportOverlayActive}" ToolTip.Tip="Import playlists and tracklists"/>
+                                <Button x:Name="NavInbox" Classes="page-tab" Content="Downloads" Command="{Binding NavigateProjectsCommand}"
+                                        Classes.selected="{Binding IsProjectsOverlayActive}" ToolTip.Tip="Downloads (Ctrl+4)"/>
+                                <Button x:Name="NavIntake" Classes="page-tab" Content="Intake" Command="{Binding NavigateIntakeCommand}"
+                                        Classes.selected="{Binding IsIntakeOverlayActive}" ToolTip.Tip="Check music from a drive or folder before it joins your library"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding IsSettingsGroupActive}">
+                                <Button x:Name="NavSettingsPage" Classes="page-tab" Content="Settings" Command="{Binding NavigateSettingsCommand}"
+                                        Classes.selected="{Binding IsSettingsOverlayActive}" ToolTip.Tip="Settings (Ctrl+Shift+S)"/>
+                                <Button x:Name="NavVault" Classes="page-tab" Content="Backup" Command="{Binding NavigateVaultCommand}"
+                                        Classes.selected="{Binding IsVaultOverlayActive}" ToolTip.Tip="Back up your music and library to a drive you own"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding IsLabsGroupActive}">
+                                <Button x:Name="NavSets" Classes="page-tab" Content="Sets" Command="{Binding NavigateSetsCommand}"
+                                        Classes.selected="{Binding IsSetsOverlayActive}" ToolTip.Tip="Plan gigs as slots with roles and energy targets"/>
+                                <Button x:Name="NavEditLab" Classes="page-tab" Content="Edit Lab" Command="{Binding NavigateEditLabCommand}"
+                                        Classes.selected="{Binding IsEditLabOverlayActive}" ToolTip.Tip="Combine tracks and stems into intros and edits, then render them to the library"/>
+                            </StackPanel>
+                        </Panel>
+                    </Border>
+
+                    <TransitioningContentControl Grid.Row="1" Content="{Binding CurrentPage}">
                     </TransitioningContentControl>
 
-                    <Border Background="{StaticResource BrushBg1}"
+                    <Border Grid.Row="1" Background="{StaticResource BrushBg1}"
                             IsVisible="{Binding CurrentPage, Converter={x:Static ObjectConverters.IsNull}}">
                         <StackPanel Classes="empty-state">
                             <PathIcon Data="{StaticResource icon_alert}"/>
@@ -914,10 +891,10 @@
             <views:ExpandedPlayerView DataContext="{Binding PlayerViewModel}"/>
         </Grid>
 
-        <!-- Zen mode hides the top bar; keep a floating play/pause so playback is always reachable. -->
+        <!-- Zen mode hides the top bar and the player; keep a floating play/pause so playback is always reachable. -->
         <Button Grid.RowSpan="4"
                 Classes="transport-play"
-                IsVisible="{Binding !IsTopCommandBarVisible}"
+                IsVisible="{Binding ShowFloatingPlayButton}"
                 Command="{Binding PlayerViewModel.TogglePlayPauseCommand}"
                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16"
                 Width="44" Height="44" CornerRadius="22"

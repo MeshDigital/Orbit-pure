@@ -26,16 +26,14 @@ public class LabsAndNavigationTests
     }
 
     [Fact]
-    public void Sidebar_HasCoreGroups_AutoMixLabel_AndLabsGroup()
+    public void Menu_HasEightDestinations_AndLabs_AndTabsForThePagesTheyHold()
     {
         var xaml = ReadRepoFile("Views/Avalonia/MainWindow.axaml");
-        Assert.Contains("Text=\"ACQUIRE\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"LIBRARY &amp; PREP\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"PLAY &amp; MIX\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"LABS\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"Auto-Mix\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"Now Playing\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"Downloads\"", xaml, StringComparison.Ordinal);
+        foreach (var label in new[] { "Home", "Library", "Cue Forge", "Get music", "Auto-Mix", "Users", "Labs", "Analysis", "Settings" })
+            Assert.Contains($"<TextBlock Text=\"{label}\"/>", xaml, StringComparison.Ordinal);
+        foreach (var tab in new[] { "Search", "Import", "Downloads", "Intake", "Settings", "Backup", "Sets", "Edit Lab" })
+            Assert.Contains($"Classes=\"page-tab\" Content=\"{tab}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Header=\"Now Playing\"", xaml, StringComparison.Ordinal);
     }
 
     [Fact]

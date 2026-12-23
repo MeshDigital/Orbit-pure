@@ -287,6 +287,9 @@ public class AppConfig
 
     /// <summary>Width of the right-hand context panel (pixels), resizable by dragging its edge.</summary>
     public int ContextPanelWidth { get; set; } = 400;
+
+    /// <summary>Width of the menu on the left (pixels): 72 is the rail, 140 and up the wide menu.</summary>
+    public int NavMenuWidth { get; set; } = 72;
     public bool DiscoverUseDeezer { get; set; } = true;
     public bool EnableFlowBuilderSuggestedFlowTelemetry { get; set; } = true;
 

@@ -56,9 +56,10 @@ public class ConfigManagerPersistenceGapTests
         try
         {
             var manager = new ConfigManager(tempPath);
-            manager.Save(new AppConfig { PlayerDeckEnabled = false, PlayerDeckLanes = true });
+            manager.Save(new AppConfig { PlayerDeckEnabled = false, PlayerDeckLanes = true, NavMenuWidth = 210 });
             var loaded = manager.Load();
             Assert.False(loaded.PlayerDeckEnabled);
+            Assert.Equal(210, loaded.NavMenuWidth);
             Assert.True(loaded.PlayerDeckLanes);
             manager.Save(new AppConfig());
             Assert.True(manager.Load().PlayerDeckEnabled);

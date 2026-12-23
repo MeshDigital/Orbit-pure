@@ -287,6 +287,7 @@ public class ConfigManager
                 // [Discover]
                 DiscoverUseBeatport = !bool.TryParse(config["Discover:UseBeatport"], out var dub) || dub,
                 ContextPanelWidth = int.TryParse(config["Layout:ContextPanelWidth"], out var cpw) ? cpw : 400,
+                NavMenuWidth = int.TryParse(config["Layout:NavMenuWidth"], out var nmw) ? nmw : 72,
                 DiscoverUseDeezer = !bool.TryParse(config["Discover:UseDeezer"], out var dud) || dud,
 
                 // [Enrichment]
@@ -581,6 +582,7 @@ public class ConfigManager
         iniContent.AppendLine();
         iniContent.AppendLine("[Layout]");
         iniContent.AppendLine($"ContextPanelWidth = {config.ContextPanelWidth}");
+        iniContent.AppendLine($"NavMenuWidth = {config.NavMenuWidth}");
         iniContent.AppendLine();
         iniContent.AppendLine("[Discover]");
         iniContent.AppendLine($"UseBeatport = {config.DiscoverUseBeatport}");

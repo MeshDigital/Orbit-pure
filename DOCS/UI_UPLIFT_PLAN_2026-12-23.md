@@ -165,7 +165,7 @@ Each step ships on its own and leaves the app consistent.
 |---|---|---|---|
 | **U0** (done) | **Quick fixes:** Cue Forge tab class, harmonic dot instead of row tint, lighter `Text2`/`Text3`, own icon for Intake, neutral data bars | S | Findings 9, 11 and 12 are gone. A test checks text contrast at 4.5:1. |
 | **U1** (done) | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
-| **U2** | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
+| **U2** (done) | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
 | **U3a** (done) | **Live mix model:** `PlayerViewModel.LiveMix` and `LiveMixPositionSeconds`, built from what the audio engine has armed (`IAudioPlayerService.LiveMix`) | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
 | **U3b** (done, old bars still behind the setting) | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
 | **U4** | **Mini player and shade** (#810) | L | #810's own checklist. |
@@ -200,6 +200,20 @@ release, because removing the top bar's transport depends on the new deck. The r
 `CurrentSetupVersion` and refresh the "What's new" items, since navigation moves.
 
 The Avalonia 11.3 update (#796) should land before U2 or after U4, not between them.
+
+**U2 as built:**
+
+- The menu is a 72 px rail: Home, Library, Cue Forge, Get music, Auto-Mix, Users, Labs (when on), and at the bottom
+  Analysis and Settings. Analysis and Users keep their names, because their pages have those titles.
+- Pages that share an entry get tabs above the page: Search, Import, Downloads, Intake; Settings, Backup; Sets, Edit Lab.
+  Get music and Labs reopen the tab used last. The shortcuts still go straight to their own page.
+- Ctrl+N goes wide menu, rail, hidden. Dragging the edge past 140 px gives the wide menu. The shape is remembered.
+- Now Playing opens from the deck, or by right-clicking the menu. Collapsing the old section headings is gone with them.
+- The top bar is the title bar on Windows only (`MergedTitleBar`); macOS and Linux keep theirs. F11 hides the bar and
+  brings the normal title bar back.
+- Seen in the real app: window buttons, maximise, double-click, F11, Zen, the full-screen player and a 550 px window.
+  Windows is told where the maximise button is, which is what opens snap layouts; the pop-up itself was not seen.
+- Not built: the single search box in the title bar.
 
 ## 7. Guard against drift
 

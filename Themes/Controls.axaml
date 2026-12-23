@@ -268,6 +268,31 @@
     <Setter Property="Foreground" Value="{DynamicResource BrushAccent}"/>
   </Style>
 
+  <!-- Tabs above a page, for pages that share one menu entry: Border.page-tabs > StackPanel > Button.page-tab (+ .selected) -->
+  <Style Selector="Border.page-tabs">
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder0}"/>
+    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+  </Style>
+  <Style Selector="Button.page-tab">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText1}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0,0,0,2"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="Padding" Value="12,8"/>
+    <Setter Property="FontSize" Value="{DynamicResource TextSizeBody}"/>
+  </Style>
+  <Style Selector="Button.page-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.page-tab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushHover}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
+  </Style>
+  <Style Selector="Button.page-tab.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
+  </Style>
+
   <!-- Collapsible section header in a sidebar (content: TextBlock.section + chevron) -->
   <Style Selector="Button.group-header">
     <Setter Property="Background" Value="Transparent"/>
