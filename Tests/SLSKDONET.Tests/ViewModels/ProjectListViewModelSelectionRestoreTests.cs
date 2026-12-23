@@ -1,4 +1,5 @@
 using System;
+using SLSKDONET.Configuration;
 using SLSKDONET.Models;
 using SLSKDONET.ViewModels.Library;
 using Xunit;
@@ -47,19 +48,56 @@ public class ProjectListViewModelSelectionRestoreTests
     }
 
     [Fact]
-    public void NoCurrentSelection_SelectsFirstAvailableProject()
+    public void NoCurrentSelection_OpensAllTracksByDefault()
     {
-        var first = CreatePlaylist("First");
+        // It used to open the first playlist, jumping away from All tracks (already loaded at
+        // startup) on the first Library visit.
+        var allTracks = CreateAllTracks();
 
         var restored = ProjectListViewModel.FindRestoredSelection(
-            new[] { first, CreatePlaylist("Second") }, null, CreateAllTracks());
+            new[] { CreatePlaylist("First"), CreatePlaylist("Second") }, null, allTracks);
 
-        Assert.Same(first, restored);
+        Assert.Same(allTracks, restored);
     }
 
-    private static PlaylistJob CreatePlaylist(string title, Guid? id = null) => new()
+    [Fact]
+    public void NoCurrentSelection_FollowsTheStartViewSetting()
+    {
+        var older = CreatePlaylist("Older", createdAt: new DateTime(2026, 1, 1));
+        var newest = CreatePlaylist("Newest", createdAt: new DateTime(2026, 12, 20));
+        var allTracks = CreateAllTracks();
+        var projects = new[] { older, newest }; // sidebar order isn't age order
+
+        Assert.Same(newest, ProjectListViewModel.FindRestoredSelection(projects, null, allTracks, LibraryStartView.NewestPlaylist));
+        Assert.Same(older, ProjectListViewModel.FindRestoredSelection(projects, null, allTracks, LibraryStartView.LastOpened, older.Id));
+        Assert.Same(allTracks, ProjectListViewModel.FindRestoredSelection(projects, null, allTracks, LibraryStartView.AllTracks, older.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("00000000-0000-0000-0000-000000000000")] // All tracks was open
+    [InlineData("5b2f5a4e-0000-0000-0000-000000000001")] // that playlist was deleted since
+    public void LastOpened_WithoutAnExistingPlaylist_OpensAllTracks(string? lastOpened)
+    {
+        var allTracks = CreateAllTracks();
+        var chosen = ProjectListViewModel.ChooseStartView(
+            new[] { CreatePlaylist("Other") }, allTracks, LibraryStartView.LastOpened,
+            lastOpened is null ? null : Guid.Parse(lastOpened));
+
+        Assert.Same(allTracks, chosen);
+    }
+
+    [Fact]
+    public void NewestPlaylist_WithNoPlaylists_OpensAllTracks()
+    {
+        var allTracks = CreateAllTracks();
+        Assert.Same(allTracks, ProjectListViewModel.ChooseStartView(Array.Empty<PlaylistJob>(), allTracks, LibraryStartView.NewestPlaylist, null));
+    }
+
+    private static PlaylistJob CreatePlaylist(string title, Guid? id = null, DateTime? createdAt = null) => new()
     {
         Id = id ?? Guid.NewGuid(),
+        CreatedAt = createdAt ?? DateTime.UtcNow,
         SourceTitle = title,
         SourceType = "Test"
     };

@@ -326,6 +326,10 @@ public class AppConfig
     public bool LibraryNavigationAutoHideEnabled { get; set; } = false; // Disabled by default: explicit user control only
     public int LibraryNavigationAutoHideActivationToggleCount { get; set; } = 3; // Require repeated manual collapses before hover behavior arms
     public bool UseNewPlaylistSurface { get; set; } = false; // Gate 1 rollout flag for ItemsRepeater library surface
+    /// <summary>What the Library shows when it first opens (Settings → Playlist panel).</summary>
+    public LibraryStartView LibraryStartView { get; set; } = LibraryStartView.AllTracks;
+    /// <summary>The playlist open when ORBIT last closed, for <see cref="LibraryStartView.LastOpened"/>; Guid.Empty = All tracks.</summary>
+    public Guid? LibraryLastOpenedPlaylistId { get; set; }
 
     // Phase 8: Upgrade Scout (Self-Healing Library)
     public bool UpgradeScoutEnabled { get; set; } = false; // Background upgrading

@@ -181,6 +181,10 @@ public class ConfigManager
                 LibraryColumnOrder = config["Library:ColumnOrder"] ?? "",
                 LibraryNavigationCollapsed = bool.TryParse(config["Library:NavigationCollapsed"], out var navCollapsed) && navCollapsed,
                 LibraryNavigationAutoHideEnabled = bool.TryParse(config["Library:NavigationAutoHideEnabled"], out var navAutoHideEnabled) && navAutoHideEnabled,
+                LibraryStartView = Enum.TryParse<LibraryStartView>(config["Library:StartView"], ignoreCase: true, out var startView) && Enum.IsDefined(startView)
+                    ? startView
+                    : LibraryStartView.AllTracks,
+                LibraryLastOpenedPlaylistId = Guid.TryParse(config["Library:LastOpenedPlaylistId"], out var lastOpened) ? lastOpened : null,
                 LibraryNavigationAutoHideActivationToggleCount = int.TryParse(config["Library:NavigationAutoHideActivationToggleCount"], out var navAutoHideActivationCount)
                     ? Math.Max(2, navAutoHideActivationCount)
                     : 3,
@@ -461,6 +465,8 @@ public class ConfigManager
         iniContent.AppendLine($"ColumnOrder = {config.LibraryColumnOrder}");
         iniContent.AppendLine($"NavigationCollapsed = {config.LibraryNavigationCollapsed}");
         iniContent.AppendLine($"NavigationAutoHideEnabled = {config.LibraryNavigationAutoHideEnabled}");
+        iniContent.AppendLine($"StartView = {config.LibraryStartView}");
+        iniContent.AppendLine($"LastOpenedPlaylistId = {config.LibraryLastOpenedPlaylistId?.ToString() ?? string.Empty}");
         iniContent.AppendLine($"NavigationAutoHideActivationToggleCount = {Math.Max(2, config.LibraryNavigationAutoHideActivationToggleCount)}");
         iniContent.AppendLine($"UseNewPlaylistSurface = {config.UseNewPlaylistSurface}");
         iniContent.AppendLine($"UpgradeScoutEnabled = {config.UpgradeScoutEnabled}");

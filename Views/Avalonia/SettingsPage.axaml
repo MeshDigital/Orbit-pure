@@ -1035,10 +1035,27 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Navigation Behavior hover auto-hide collapsed sidebar activation playlist panel'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Navigation Behavior hover auto-hide collapsed sidebar activation playlist panel open start first view all tracks last newest playlist'}">
                             <TextBlock Classes="section" Text="PLAYLIST PANEL"/>
                             <Border Classes="card">
                                 <StackPanel>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Open the Library on"/>
+                                            <TextBlock Classes="caption" Text="What the Library shows the first time you open it after starting ORBIT."/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" Classes="field" Width="220"
+                                                  ItemsSource="{x:Static vm:SettingsViewModel.LibraryStartViewOptions}"
+                                                  SelectedItem="{Binding SelectedLibraryStartView, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Open the Library on">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:LibraryStartViewOption">
+                                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Description}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                                         <StackPanel Classes="label">
                                             <TextBlock Classes="body" Text="Open on hover"/>

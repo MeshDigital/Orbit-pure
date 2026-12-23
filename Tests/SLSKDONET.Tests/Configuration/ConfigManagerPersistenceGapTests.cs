@@ -21,6 +21,35 @@ namespace SLSKDONET.Tests.Configuration;
 public class ConfigManagerPersistenceGapTests
 {
     [Fact]
+    public void SaveLoad_RoundTripsHowTheLibraryOpens()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-startview-{Guid.NewGuid():N}.ini");
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            var playlist = Guid.NewGuid();
+            manager.Save(new AppConfig { LibraryStartView = LibraryStartView.LastOpened, LibraryLastOpenedPlaylistId = playlist });
+            var loaded = manager.Load();
+            Assert.Equal(LibraryStartView.LastOpened, loaded.LibraryStartView);
+            Assert.Equal(playlist, loaded.LibraryLastOpenedPlaylistId);
+
+            manager.Save(new AppConfig { LibraryStartView = LibraryStartView.NewestPlaylist, LibraryLastOpenedPlaylistId = Guid.Empty });
+            loaded = manager.Load();
+            Assert.Equal(LibraryStartView.NewestPlaylist, loaded.LibraryStartView);
+            Assert.Equal(Guid.Empty, loaded.LibraryLastOpenedPlaylistId); // All tracks was open
+
+            var fresh = new ConfigManager(Path.Combine(Path.GetTempPath(), $"orbit-config-none-{Guid.NewGuid():N}.ini")).Load();
+            Assert.Equal(LibraryStartView.AllTracks, fresh.LibraryStartView);
+            Assert.Null(fresh.LibraryLastOpenedPlaylistId);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
     public void SaveLoad_RoundTripsSharingLimitsAndTheBlockList()
     {
         // The block list was never saved or loaded, so it was always empty.

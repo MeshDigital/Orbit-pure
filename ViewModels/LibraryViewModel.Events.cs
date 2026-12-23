@@ -269,6 +269,21 @@ public partial class LibraryViewModel
         await Projects.LoadProjectsAsync();
     }
 
+    private Task? _initialProjectsLoad;
+
+    /// <summary>
+    /// Loads the playlists once, if they aren't loaded yet. App startup calls this in the background,
+    /// so the first Library visit shows the whole sidebar and the chosen start view in one step
+    /// instead of building the page empty, loading, then jumping to a playlist. A visit during that
+    /// load waits for the same load instead of starting a second one. UI thread only.
+    /// </summary>
+    public Task EnsureProjectsLoadedAsync()
+    {
+        if (Projects.AllProjects.Count > 0) return Task.CompletedTask;
+        if (_initialProjectsLoad is { IsCompleted: false }) return _initialProjectsLoad;
+        return _initialProjectsLoad = LoadProjectsAsync();
+    }
+
     /// <summary>
     /// Handles project selection event from ProjectListViewModel.
     /// Coordinates loading tracks in TrackListViewModel.
@@ -295,6 +310,8 @@ public partial class LibraryViewModel
         // can't know about this outer wrapper. Only surfaced once something (the playlist header)
         // actually needed live updates through the wrapper instead of the direct path.
         UpdateSubscribedHeaderProject(project);
+        // For "Open the Library on: last opened" (saved with the rest of config.ini on close).
+        if (project != null) _appConfig.LibraryLastOpenedPlaylistId = project.Id;
         OnPropertyChanged(nameof(SelectedProject));
         RaiseHeaderChanged();
         if (Tracks.HasGenreFilter)

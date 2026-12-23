@@ -35,6 +35,10 @@ static partial class AppSnapshots
         Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", profile);
         Environment.SetEnvironmentVariable("ORBIT_DB_PATH", Path.Combine(profile, "library.db"));
 
+        // SNAP_LOG=1: the app's own log lines, timestamped, to line them up with the PAGEOPEN timeline.
+        if (Environment.GetEnvironmentVariable("SNAP_LOG") == "1")
+            Serilog.Log.Logger = new Serilog.LoggerConfiguration().MinimumLevel.Information().MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
+                .WriteTo.Sink(new TimestampedConsoleSink()).CreateLogger();
         var services = new ServiceCollection();
         SLSKDONET.App.ConfigureSharedServices(services);
         var provider = services.BuildServiceProvider();
@@ -49,9 +53,18 @@ static partial class AppSnapshots
         main.IsInitializing = false;
         WorkstationSnapshots.Settle(pump, 500);
         main.ConnectionViewModel.IsLoginOverlayVisible = false;
+        // As App.Bootstrap does once startup finishes (SNAP_NO_PRELOAD=1 measures without it).
+        if (Environment.GetEnvironmentVariable("SNAP_NO_PRELOAD") != "1")
+            _ = provider.GetRequiredService<SLSKDONET.ViewModels.LibraryViewModel>().EnsureProjectsLoadedAsync();
         WorkstationSnapshots.Settle(pump, 8000);
 
-        Console.WriteLine($"PAGEOPEN navigating to {page}");
+        // What the user sees, sampled after every pump: printed whenever it changes.
+        Func<string> state = () => "";
+        if (page == "Library" && provider.GetService<SLSKDONET.ViewModels.LibraryViewModel>() is { } lib)
+            state = () => $"projects {lib.Projects.AllProjects?.Count ?? 0}, tree {lib.Projects.RootTreeNodes.Count}, selected '{lib.Projects.SelectedProject?.SourceTitle}', tracks {lib.Tracks.FilteredTracks.Count}";
+        var lastState = state();
+        Console.WriteLine($"PAGEOPEN before: {lastState}");
+        Console.WriteLine($"PAGEOPEN navigating to {page} at {DateTime.Now:HH:mm:ss.fff}");
         var longest = TimeSpan.Zero;
         var busy = TimeSpan.Zero;
         var clock = Stopwatch.StartNew();
@@ -69,7 +82,17 @@ static partial class AppSnapshots
                 Console.WriteLine($"PAGEOPEN  run {run.Elapsed.TotalMilliseconds:F0} ms at {clock.Elapsed.TotalSeconds:F1} s");
                 lastBusy = clock.Elapsed;
             }
+            var render = Stopwatch.StartNew();
             Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            if (render.Elapsed > TimeSpan.FromMilliseconds(100))
+                Console.WriteLine($"PAGEOPEN  render {render.Elapsed.TotalMilliseconds:F0} ms at {clock.Elapsed.TotalSeconds:F1} s");
+            var now = state();
+            if (now != lastState)
+            {
+                Console.WriteLine($"PAGEOPEN  {clock.Elapsed.TotalSeconds:F2} s: {now}");
+                lastState = now;
+                lastBusy = clock.Elapsed;
+            }
             if (clock.Elapsed - lastBusy > TimeSpan.FromSeconds(10)) break;
             Thread.Sleep(10);
         }
@@ -81,5 +104,14 @@ static partial class AppSnapshots
         }
         Console.WriteLine($"PAGEOPEN {page}: longest UI-thread run {longest.TotalMilliseconds:F0} ms, busy {busy.TotalMilliseconds:F0} ms");
         window.Close();
+    }
+
+    private sealed class TimestampedConsoleSink : Serilog.Core.ILogEventSink
+    {
+        public void Emit(Serilog.Events.LogEvent e)
+        {
+            var source = e.Properties.TryGetValue("SourceContext", out var s) ? s.ToString().Trim('"') : "";
+            Console.WriteLine($"LOG {e.Timestamp:HH:mm:ss.fff} [{Environment.CurrentManagedThreadId}] {source}: {e.RenderMessage()}");
+        }
     }
 }
