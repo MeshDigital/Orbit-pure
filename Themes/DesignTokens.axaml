@@ -23,16 +23,17 @@
 
       <!-- ================================================================
            1. PRIMITIVE COLOURS
-           Neutral, very slightly cool greys. Surfaces step up ~6-8 L* each.
+           Neutral, very slightly cool greys. Each level is visibly lighter than the last
+           (UiVisualContractGuardTests), so depth does not rest on hairlines alone.
            ================================================================ -->
 
       <!-- Surfaces (darkest → lightest) -->
-      <Color x:Key="ColorBase0">#0F1012</Color>   <!-- shell chrome: top bar, nav sidebar, sunken wells -->
-      <Color x:Key="ColorBase1">#151618</Color>   <!-- page background -->
-      <Color x:Key="ColorBase2">#1B1C1F</Color>   <!-- panels, cards, side panes -->
-      <Color x:Key="ColorBase3">#222327</Color>   <!-- controls: buttons, inputs, raised rows -->
-      <Color x:Key="ColorBase4">#2A2C30</Color>   <!-- hover surface, selected row (opaque) -->
-      <Color x:Key="ColorBase5">#34363B</Color>   <!-- strongest surface, pressed, scrollbar thumb -->
+      <Color x:Key="ColorBase0">#0D0E10</Color>   <!-- solid shell base, sunken wells -->
+      <Color x:Key="ColorBase1">#17181B</Color>   <!-- page background -->
+      <Color x:Key="ColorBase2">#212327</Color>   <!-- panels, cards, side panes -->
+      <Color x:Key="ColorBase3">#2C2F34</Color>   <!-- controls: buttons, inputs, raised rows -->
+      <Color x:Key="ColorBase4">#373A40</Color>   <!-- hover surface, selected row (opaque) -->
+      <Color x:Key="ColorBase5">#454950</Color>   <!-- strongest surface, pressed, scrollbar thumb -->
 
       <!-- Interaction overlays (translucent — work on any surface) -->
       <Color x:Key="ColorHover">#12FFFFFF</Color>
@@ -89,7 +90,7 @@
       <Color x:Key="ColorText1">#B4B9C1</Color>   <!-- secondary -->
       <Color x:Key="ColorText2">#A0A6AF</Color>   <!-- tertiary / muted / section labels -->
       <Color x:Key="ColorText3">#949AA4</Color>   <!-- hint / placeholder / empty-state icon -->
-      <Color x:Key="ColorTextDisabled">#6A7079</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
+      <Color x:Key="ColorTextDisabled">#7A808A</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
 
       <!-- ================================================================
            2. SEMANTIC BRUSHES (use these in views)
@@ -102,6 +103,10 @@
       <SolidColorBrush x:Key="BrushBg3"          Color="{StaticResource ColorBase3}"/>
       <SolidColorBrush x:Key="BrushBg4"          Color="{StaticResource ColorBase4}"/>
       <SolidColorBrush x:Key="BrushBg5"          Color="{StaticResource ColorBase5}"/>
+
+      <!-- Shell chrome (top bar, nav). Translucent: it sits on Mica, or on solid Bg0 when Glass is off or
+           Windows has no Mica (MainWindow.ApplyGlass). Only the main window's shell may use it. -->
+      <SolidColorBrush x:Key="BrushShell"        Color="#800D0E10"/>
 
       <SolidColorBrush x:Key="BrushHover"        Color="{StaticResource ColorHover}"/>
       <SolidColorBrush x:Key="BrushPressed"      Color="{StaticResource ColorPressed}"/>
@@ -148,7 +153,7 @@
       <SolidColorBrush x:Key="BrushGlass"         Color="#12FFFFFF"/>
       <SolidColorBrush x:Key="BrushGlassHeavy"    Color="#1FFFFFFF"/>
       <SolidColorBrush x:Key="BrushScrim"         Color="#CC000000"/>   <!-- modal overlay backdrop -->
-      <SolidColorBrush x:Key="BrushScrimStrong"   Color="#F20F1012"/>   <!-- full-screen takeover (expanded player) -->
+      <SolidColorBrush x:Key="BrushScrimStrong"   Color="#F20D0E10"/>   <!-- full-screen takeover (expanded player) -->
 
       <!-- Stems -->
       <SolidColorBrush x:Key="BrushStemVocals"    Color="{StaticResource ColorStemVocals}"/>

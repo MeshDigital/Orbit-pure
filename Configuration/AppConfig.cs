@@ -56,6 +56,8 @@ public class AppConfig
     // Settings → Advanced → Network Activity. Local-only, default on since it's the tool used to
     // diagnose ban-causing traffic patterns; overhead is connection/request-level only.
     public bool EnableNetworkActivityMonitor { get; set; } = true;
+    /// <summary>Windows Mica behind the top bar and navigation (Settings → Advanced → Appearance).</summary>
+    public bool GlassEnabled { get; set; } = true;
     // Epic #517 (#536): Labs features (Sets, Workstation, Edit Lab, and background knowledge agents).
     // Off by default on fresh installs; auto-enabled once for existing users with saved Sets data (#537).
     public bool LabsEnabled { get; set; } = false;

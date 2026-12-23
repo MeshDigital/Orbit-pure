@@ -28,6 +28,9 @@ public record AddToProjectRequestEvent(IEnumerable<PlaylistTrack> Tracks, Action
 public record RevealFileRequestEvent(string FilePath);
 public record LabsEnabledChangedEvent(bool Enabled);
 
+/// <summary>Settings → Appearance → Glass was switched.</summary>
+public record GlassEnabledChangedEvent(bool Enabled);
+
 /// <summary>Published after navigating to the Search page via Ctrl+F/"Focus Search" so
 /// SearchPage's code-behind can actually put keyboard focus in the search box — navigation alone
 /// only makes the page visible, it doesn't focus anything inside it.</summary>

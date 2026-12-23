@@ -20,8 +20,7 @@
         Width="1400" Height="900"
         MinWidth="360" MinHeight="500"
         FontSize="{Binding BaseFontSize}"
-        TransparencyLevelHint="Mica, AcrylicBlur"
-        Background="Transparent">
+        Background="{StaticResource BrushBg0}">
 
     <!-- All window-level shortcuts are dispatched in Bubble phase by KeyboardEventRouter so text inputs and active pages always get first crack. -->
 
@@ -35,7 +34,7 @@
         <Style Selector="Border.nav-sidebar">
             <!-- Width is user-drag-resizable via the GridSplitter next to it — bound to
                  NavSidebarWidth on the column, which takes precedence over this style. -->
-            <Setter Property="Background" Value="{StaticResource BrushBg0}"/>
+            <Setter Property="Background" Value="{StaticResource BrushShell}"/>
             <Setter Property="Transitions">
                 <Transitions>
                     <DoubleTransition Property="Width" Duration="0:0:0.25" Easing="QuarticEaseOut"/>
@@ -130,11 +129,9 @@
         <!-- Unified Top Command Bar -->
         <Border Grid.Row="0"
                 Classes="shell-topbar"
-                Background="{StaticResource BrushBg0}"
+                Background="{StaticResource BrushShell}"
                 Padding="8,6,12,6"
                 MinHeight="48"
-                BorderBrush="{StaticResource BrushBorder0}"
-                BorderThickness="0,0,0,1"
                 IsVisible="{Binding IsTopCommandBarVisible}"
                 IsEnabled="{Binding !Import.IsOpen, FallbackValue=True}">
             <Grid ColumnDefinitions="Auto,*,Auto">
@@ -340,8 +337,6 @@
             <!-- Left Navigation Sidebar -->
             <Border Grid.Column="0"
                     HorizontalAlignment="Stretch"
-                    BorderBrush="{StaticResource BrushBorder0}"
-                    BorderThickness="0,0,1,0"
                     Classes="nav-sidebar"
                     Classes.mini="{Binding IsNavigationMini}"
                     IsVisible="{Binding !IsNavigationCollapsed}">
@@ -560,8 +555,8 @@
                           ToolTip.Tip="Drag to resize navigation sidebar"/>
 
             <!-- Center Content Area with Global Contextual Sidebar -->
+            <Border Grid.Column="2" Classes="content-layer" Classes.flush="{Binding IsNavigationCollapsed}">
             <SplitView x:Name="ShellSplitView"
-                       Grid.Column="2"
                        IsPaneOpen="{Binding IsGlobalSidebarOpen}"
                        DisplayMode="Inline"
                        PanePlacement="Right"
@@ -682,7 +677,7 @@
                     </Panel>
                 </SplitView.Pane>
 
-                <Grid Background="{StaticResource BrushBg1}">
+                <Grid>
                     <TransitioningContentControl Content="{Binding CurrentPage}">
                     </TransitioningContentControl>
 
@@ -697,6 +692,7 @@
                     </Border>
                 </Grid>
             </SplitView>
+            </Border>
 
         </Grid>
 

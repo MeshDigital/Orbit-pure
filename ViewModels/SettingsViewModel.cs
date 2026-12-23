@@ -468,6 +468,20 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public bool HasPersonalGenre => PersonalGenre is not null;
 
+    /// <summary>The desktop shows softly through the top bar and navigation. Applies at once.</summary>
+    public bool GlassEnabled
+    {
+        get => _config.GlassEnabled;
+        set
+        {
+            if (_config.GlassEnabled == value) return;
+            _config.GlassEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            _eventBus.Publish(new GlassEnabledChangedEvent(value));
+        }
+    }
+
     /// <summary>Epic #517 (#536): enables Labs pages (Sets, Workstation, Edit Lab) and knowledge agents.</summary>
     public bool LabsEnabled
     {

@@ -448,6 +448,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.HistoryChanged += OnNavigationHistoryChanged;
         _navigationService.IsLabsEnabled = () => _config.LabsEnabled;
         _navigationService.LabsNavigationBlocked += OnLabsNavigationBlocked;
+        _isGlassEnabled = _config.GlassEnabled;
+        _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => IsGlassEnabled = evt.Enabled)));
         _isCreativeVisible = _config.LabsEnabled;
         _disposables.Add(_eventBus.GetEvent<LabsEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() =>
@@ -1191,6 +1194,14 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             OnPropertyChanged(propertyName);
         }
+    }
+
+    private bool _isGlassEnabled = true;
+    /// <summary>The desktop shows softly through the window's frame (Mica). MainWindow applies it.</summary>
+    public bool IsGlassEnabled
+    {
+        get => _isGlassEnabled;
+        private set => SetProperty(ref _isGlassEnabled, value);
     }
 
     private double _baseFontSize = 14.0;

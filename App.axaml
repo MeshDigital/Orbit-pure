@@ -95,7 +95,7 @@
              Themes/DesignTokens.axaml §4. -->
         <FluentTheme>
             <FluentTheme.Palettes>
-                <ColorPaletteResources x:Key="Dark" Accent="#FF4EC9B0" RegionColor="#FF151618"/>
+                <ColorPaletteResources x:Key="Dark" Accent="#FF4EC9B0" RegionColor="#FF17181B"/>
             </FluentTheme.Palettes>
         </FluentTheme>
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>

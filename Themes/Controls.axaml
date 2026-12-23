@@ -769,8 +769,20 @@
   <!-- ================================================================
        SHELL PIECES
        ================================================================ -->
+  <!-- The one content layer: pages and the context panel on top of the shell. Never glass. -->
+  <Style Selector="Border.content-layer">
+    <Setter Property="Background" Value="{DynamicResource BrushBg1}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder1}"/>
+    <Setter Property="BorderThickness" Value="1,1,0,0"/>
+    <Setter Property="CornerRadius" Value="8,0,0,0"/>
+    <Setter Property="ClipToBounds" Value="True"/>
+  </Style>
+  <Style Selector="Border.content-layer.flush">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="0"/>
+  </Style>
   <Style Selector="GridSplitter.shell-splitter">
-    <Setter Property="Background" Value="{DynamicResource BrushBg0}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushShell}"/>
   </Style>
   <Style Selector="GridSplitter.shell-splitter:pointerover">
     <Setter Property="Background" Value="{DynamicResource BrushAccentDim}"/>

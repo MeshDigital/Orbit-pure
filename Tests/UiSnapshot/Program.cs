@@ -45,6 +45,8 @@ try
     if (only == "transitions") TransitionsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "vocals") VocalsSnapshots.Run(temp);
     if (only == "lyrics") LyricsSnapshots.Run(output, temp, width, height, Save, Pump);
+    // Opt-in: leaves a filled profile in the output folder for `ORBIT.exe --profile <folder>`.
+    if (only == "demoprofile") AppSnapshots.DemoProfile(output, Pump);
     if (only == "app") AppSnapshots.Run(output, temp, width, height, Save, Pump);
     // Opt-in: UI-thread work while analysis finishes tracks with the Library open (prints CHURN lines).
     if (only == "churn") AppSnapshots.Churn(temp, width, height, Pump);

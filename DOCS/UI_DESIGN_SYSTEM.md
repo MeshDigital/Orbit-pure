@@ -24,12 +24,13 @@ Use brushes (`Brush*`) in views. `Color*` only where a `Color` is required (grad
 **Surfaces.** Each level is a few shades lighter than the one below.
 | Brush | Hex | Use |
 |---|---|---|
-| `BrushBg0` | #0F1012 | Shell chrome (top bar, nav), sunken wells (`inset`), input fill |
-| `BrushBg1` | #151618 | Page background |
-| `BrushBg2` | #1B1C1F | Panels, cards, side panes, dialogs |
-| `BrushBg3` | #222327 | Controls: buttons, combo boxes, toasts |
-| `BrushBg4` | #2A2C30 | Opaque hover / selected segment |
-| `BrushBg5` | #34363B | Pressed, meter track |
+| `BrushBg0` | #0D0E10 | Solid shell base, sunken wells (`inset`), input fill |
+| `BrushShell` | #0D0E10 at 50% | Top bar and nav only. Sits on Mica, or on Bg0 when Glass is off |
+| `BrushBg1` | #17181B | Page background |
+| `BrushBg2` | #212327 | Panels, cards, side panes, dialogs |
+| `BrushBg3` | #2C2F34 | Controls: buttons, combo boxes, toasts |
+| `BrushBg4` | #373A40 | Opaque hover / selected segment |
+| `BrushBg5` | #454950 | Pressed, meter track |
 | `BrushHover` / `BrushPressed` | white 7% / 12% | Translucent hover/pressed on any surface |
 | `BrushSelected` | accent 12% | Selected row / nav item |
 | `BrushScrim` / `BrushScrimStrong` | | Modal backdrop / full-screen takeover |
@@ -39,7 +40,7 @@ Use brushes (`Brush*`) in views. `Color*` only where a `Color` is required (grad
 
 **Text.** `BrushText0` #E8EAED primary · `BrushText1` #B4B9C1 secondary · `BrushText2` #A0A6AF
 muted/section labels · `BrushText3` #949AA4 hints, placeholders, empty-state icons ·
-`BrushTextDisabled` #6A7079 disabled controls. **Never add `Opacity` to a disabled control:** it is
+`BrushTextDisabled` #7A808A disabled controls. **Never add `Opacity` to a disabled control:** it is
 already muted, and dimming it twice makes the label unreadable (`ReadabilityTests`).
 
 **Text on a data colour** (key badges): bind to `Utils/ReadableText.On(brush)`, which picks dark or

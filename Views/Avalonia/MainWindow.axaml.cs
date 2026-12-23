@@ -78,6 +78,7 @@ namespace SLSKDONET.Views.Avalonia
         public MainWindow()
         {
             InitializeComponent();
+            ApplyGlass(true); // until the view model arrives with the saved setting
 #if DEBUG
             // Not F12: that is ORBIT's perf-overlay shortcut (DevTools on F12 opened both at once).
             this.AttachDevTools(new global::Avalonia.Input.KeyGesture(global::Avalonia.Input.Key.F12, global::Avalonia.Input.KeyModifiers.Control | global::Avalonia.Input.KeyModifiers.Shift));
@@ -109,8 +110,28 @@ namespace SLSKDONET.Views.Avalonia
                 {
                     vm.PropertyChanged -= OnMainViewModelPropertyChanged; // avoid double-subscribing if DataContext is reassigned
                     vm.PropertyChanged += OnMainViewModelPropertyChanged;
+                    ApplyGlass(vm.IsGlassEnabled);
                 }
             };
+        }
+
+        /// <summary>
+        /// Settings → Appearance → Glass. On: ask Windows for Mica behind the translucent shell. Off, or where
+        /// Windows has no Mica: the same shell brushes over a solid base, so nothing else has to change.
+        /// No acrylic fallback: it shows the windows behind, which can leave the navigation text unreadable.
+        /// </summary>
+        private void ApplyGlass(bool enabled)
+        {
+            TransparencyLevelHint = enabled ? new[] { WindowTransparencyLevel.Mica } : new[] { WindowTransparencyLevel.None };
+            UpdateShellBase();
+        }
+
+        private void UpdateShellBase()
+        {
+            if (ActualTransparencyLevel == WindowTransparencyLevel.Mica)
+                Background = global::Avalonia.Media.Brushes.Transparent;
+            else if (this.TryFindResource("BrushBg0", out var solid) && solid is global::Avalonia.Media.IBrush brush)
+                Background = brush;
         }
 
         private void OnMainViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -128,6 +149,9 @@ namespace SLSKDONET.Views.Avalonia
                     }, global::Avalonia.Threading.DispatcherPriority.Input);
                 }
             }
+
+            if (e.PropertyName == nameof(MainViewModel.IsGlassEnabled) && sender is MainViewModel glassVm)
+                ApplyGlass(glassVm.IsGlassEnabled);
 
             if (e.PropertyName == nameof(MainViewModel.IsZenMode) && sender is MainViewModel vm)
                 OnZenModeChanged(vm.IsZenMode);
@@ -149,7 +173,7 @@ namespace SLSKDONET.Views.Avalonia
         /// "fullscreen visualizer" mode. This makes it cover the whole screen with zero chrome.
         ///
         /// Deliberately NOT WindowState.FullScreen: this window uses
-        /// TransparencyLevelHint="Mica, AcrylicBlur", and toggling real FullScreen on top of that
+        /// Mica (see ApplyGlass), and toggling real FullScreen on top of that
         /// reproduced a hard, silent process-terminating crash on this machine (no managed
         /// exception, no Windows Event Log entry — consistent with a native compositor/swapchain
         /// failure, not a .NET fault). Maximized + no system decorations gets the same visual
@@ -249,6 +273,9 @@ namespace SLSKDONET.Views.Avalonia
 
         private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
         {
+            if (e.Property == ActualTransparencyLevelProperty)
+                UpdateShellBase();
+
             // Listen for Bounds changes to detect window resize
             if (e.Property == BoundsProperty && DataContext is MainViewModel vm)
             {

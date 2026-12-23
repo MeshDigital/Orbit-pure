@@ -711,7 +711,7 @@
                                         HorizontalAlignment="Left" Margin="8,0"
                                         IsVisible="{Binding HasVocalScan}">
                                     <Border Width="{Binding VocalBarWidth}" Height="6" CornerRadius="3"
-                                            Background="{StaticResource BrushAccent}"
+                                            Background="{StaticResource BrushText1}"
                                             HorizontalAlignment="Left"/>
                                 </Border>
                             </Panel>

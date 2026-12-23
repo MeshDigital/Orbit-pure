@@ -309,6 +309,9 @@ public class ConfigManager
                 // [Privacy]
                 EnableKeyboardTelemetry = bool.TryParse(config["Privacy:EnableKeyboardTelemetry"], out var ekt) && ekt,
 
+                // [Appearance]
+                GlassEnabled = !bool.TryParse(config["Appearance:Glass"], out var glass) || glass, // Default true
+
                 // [Advanced]
                 EnableNetworkActivityMonitor = !bool.TryParse(config["Advanced:EnableNetworkActivityMonitor"], out var enam) || enam, // Default true
                 LabsEnabled = bool.TryParse(config["Advanced:LabsEnabled"], out var le) && le,
@@ -606,6 +609,9 @@ public class ConfigManager
         iniContent.AppendLine($"EnableKeyboardTelemetry = {config.EnableKeyboardTelemetry}");
 
         iniContent.AppendLine();
+        iniContent.AppendLine("[Appearance]");
+        iniContent.AppendLine($"Glass = {config.GlassEnabled}");
+
         iniContent.AppendLine("[Advanced]");
         iniContent.AppendLine($"EnableNetworkActivityMonitor = {config.EnableNetworkActivityMonitor}");
         iniContent.AppendLine($"LabsEnabled = {config.LabsEnabled}");

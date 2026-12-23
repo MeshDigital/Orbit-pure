@@ -1527,6 +1527,21 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Appearance glass Mica transparent transparency solid background look theme'}">
+                            <TextBlock Classes="section" Text="APPEARANCE"/>
+                            <Border Classes="card">
+                                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                    <StackPanel Classes="label">
+                                        <TextBlock Classes="body" Text="Glass"/>
+                                        <TextBlock Classes="caption" Text="Your desktop colours show softly through the top bar and navigation. Needs Windows 11 with transparency effects on. Off: solid."/>
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding GlassEnabled, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Glass"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Check for Updates GitHub Releases version alpha beta pre-release close button minimise minimize tray taskbar quit background'}">
                             <TextBlock Classes="section" Text="SYSTEM"/>
                             <Border Classes="card">

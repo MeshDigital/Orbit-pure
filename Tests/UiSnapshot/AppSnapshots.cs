@@ -117,6 +117,31 @@ static partial class AppSnapshots
         window.Close();
     }
 
+    /// <summary>
+    /// The same made-up library as a profile the real app can open: setup and tour done, no account, nothing
+    /// online. For checks a headless photo can't make (Mica, focus, real rendering).
+    /// </summary>
+    public static void DemoProfile(string profile, Action pump)
+    {
+        if (Directory.EnumerateFileSystemEntries(profile).Any())
+            throw new InvalidOperationException($"{profile} is not empty; a demo profile needs its own new folder.");
+        Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", profile);
+        Environment.SetEnvironmentVariable("ORBIT_DB_PATH", null);
+
+        var services = new ServiceCollection();
+        SLSKDONET.App.ConfigureSharedServices(services);
+        var provider = services.BuildServiceProvider();
+        Wait(Task.Run(() => provider.GetRequiredService<DatabaseService>().InitAsync()), pump);
+        Seed(profile);
+
+        var config = provider.GetRequiredService<AppConfig>();
+        config.SetupCompleted = config.TourCompleted = config.LabsEnabled = true;
+        config.SetupVersion = SLSKDONET.Services.Setup.FirstRunDetector.CurrentSetupVersion;
+        config.AutoConnectEnabled = config.EnableUpdateCheck = false;
+        provider.GetRequiredService<ConfigManager>().Save(config);
+        Console.WriteLine($"Demo profile ready. Start it with: ORBIT.exe --profile \"{profile}\"");
+    }
+
     /// <summary>What a user opens next on a page.</summary>
     private static IEnumerable<(string Name, Action Open)> Deeper(string page, IServiceProvider provider, Window window, Guid playlist)
     {

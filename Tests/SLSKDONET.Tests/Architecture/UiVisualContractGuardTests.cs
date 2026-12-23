@@ -30,6 +30,29 @@ public class UiVisualContractGuardTests
         }
     }
 
+    /// <summary>Neighbouring surfaces used to differ by 1.05:1, so only hairlines told them apart.</summary>
+    [Fact]
+    public void EachSurface_IsVisiblyLighterThanTheOneBelow()
+    {
+        var colors = TokenColors();
+        for (var i = 1; i <= 5; i++)
+        {
+            Assert.True(Luminance(colors[$"ColorBase{i}"]) > Luminance(colors[$"ColorBase{i - 1}"]));
+            var step = Contrast(colors[$"ColorBase{i}"], colors[$"ColorBase{i - 1}"]);
+            Assert.True(step >= 1.08, string.Create(CultureInfo.InvariantCulture, $"ColorBase{i} is only {step:F2}:1 above ColorBase{i - 1}"));
+        }
+    }
+
+    /// <summary>The shell brush is see-through, so on any other surface it would show whatever is behind it.</summary>
+    [Fact]
+    public void ShellBrush_IsOnlyUsedByTheMainWindowShell()
+    {
+        var others = RepoGuard.ViewAxamlFiles()
+            .Where(f => Path.GetFileName(f) != "MainWindow.axaml" && File.ReadAllText(f).Contains("BrushShell", StringComparison.Ordinal))
+            .Select(RepoGuard.Rel).ToList();
+        Assert.True(others.Count == 0, "BrushShell used outside the shell: " + string.Join(", ", others));
+    }
+
     [Fact]
     public void EveryTabControl_HasATabStyle()
     {

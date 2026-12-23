@@ -50,6 +50,26 @@ public class ConfigManagerPersistenceGapTests
     }
 
     [Fact]
+    public void SaveLoad_RoundTripsGlass_AndIsOnByDefault()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-glass-{Guid.NewGuid():N}.ini");
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            manager.Save(new AppConfig { GlassEnabled = false });
+            Assert.False(manager.Load().GlassEnabled);
+            manager.Save(new AppConfig());
+            Assert.True(manager.Load().GlassEnabled);
+            Assert.True(new ConfigManager(tempPath + ".none").Load().GlassEnabled);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
     public void SaveLoad_RoundTripsSharingLimitsAndTheBlockList()
     {
         // The block list was never saved or loaded, so it was always empty.

@@ -1,6 +1,6 @@
 # ORBIT UI uplift: audit, direction and plan (2026-12-23)
 
-Status: **proposal, nothing built.** Audited on `origin/master` at 056237be, from the code and from about 90
+Status: **U0 and U1 are built on `design/ui-uplift`; the rest is a proposal.** Audited on `origin/master` at 056237be, from the code and from about 90
 headless page photos (`SNAP_ONLY=app`, 1440x900, seeded demo profile), 14 of them studied closely. Interactive mockup:
 `DOCS/design/ui-uplift-mockup.html` (open it in a browser).
 
@@ -159,8 +159,8 @@ Each step ships on its own and leaves the app consistent.
 
 | Step | What | Size | Done when |
 |---|---|---|---|
-| **U0** | **Quick fixes:** Cue Forge tab class, harmonic dot instead of row tint, lighter `Text2`/`Text3`, own icon for Intake, neutral data bars | S | Findings 9, 11 and 12 are gone. A test checks text contrast at 4.5:1. |
-| **U1** | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
+| **U0** (done) | **Quick fixes:** Cue Forge tab class, harmonic dot instead of row tint, lighter `Text2`/`Text3`, own icon for Intake, neutral data bars | S | Findings 9, 11 and 12 are gone. A test checks text contrast at 4.5:1. |
+| **U1** (done) | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
 | **U2** | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
 | **U3a** | **Live mix model:** build `TransitionOverlayModel` from the running plan and expose it on the player | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
 | **U3b** | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
@@ -169,6 +169,12 @@ Each step ships on its own and leaves the app consistent.
 | **U6** | **Motion:** springs, page transitions, reduced-motion setting | S | Off switch works and no animation runs while idle. |
 | **U7** | **Light theme** (#811) | L | #811's own checklist. |
 | **U8** | **Remaining pages:** Home, Get music, People, Settings, Analysis (with #871) | M | Every page photographed at 1400 and 1100 px. |
+
+**U1 as built:** Mica only, no acrylic fallback (acrylic shows the windows behind, which can make the nav text
+unreadable). Without Mica, or with Glass off, the same translucent shell sits on solid `Bg0`. Checked in the real app
+on Windows 11: Mica visible, Glass switched off and on live, Zen mode in and out. The rounded content layer costs
+nothing measurable while the Library scrolls (7.6 against 7.7 ms per frame, headless software rendering, 72 tracks).
+For such checks, `SNAP_ONLY=demoprofile` makes a filled profile that `ORBIT.exe --profile` can open.
 
 Start with U0 and U1: the smallest changes with the largest visible difference. U2 and U3 should go in the same
 release, because removing the top bar's transport depends on the new deck. The release that carries them must bump
