@@ -351,7 +351,9 @@ public partial class LibraryViewModel
         _ = Intelligence.RefreshPlaylistUpgradeCandidatesAsync();
         _ = Intelligence.RefreshOverviewStatsAsync();
 
-        if (Tracks.SelectedTracks.Count == 0)
+        // Not for the view the Library opened on by itself (Settings → "Open the Library on"):
+        // the first view shouldn't pop a side panel open.
+        if (Tracks.SelectedTracks.Count == 0 && !ReferenceEquals(project, Projects.AutoSelectedStartView))
         {
             // Land on the Overview tab (general playlist stats), not whichever tool tab (Smart
             // Insert etc.) happened to be selected last — the panel auto-opens here, and a tool

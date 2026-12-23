@@ -167,6 +167,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 SyncSelectedTreeNodeFromCard(cardForSelection);
 
                 if (ReferenceEquals(value, _allTracksJob)) _ = RefreshAllTracksCountsAsync();
+                AutoSelectedStartView = _selectingStartView ? value : null;
 
                 // Raise event for parent ViewModel to handle
                 ProjectSelected?.Invoke(this, value);
@@ -441,7 +442,10 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 var (startView, lastOpened) = StartViewPreference?.Invoke() ?? (LibraryStartView.AllTracks, null);
                 var restoredSelection = FindRestoredSelection(AllProjects, SelectedProject, _allTracksJob, startView, lastOpened);
                 if (!ReferenceEquals(SelectedProject, restoredSelection))
-                    SelectedProject = restoredSelection;
+                {
+                    if (SelectedProject == null) SelectAsStartView(restoredSelection);
+                    else SelectedProject = restoredSelection;
+                }
             });
         }
         catch (Exception ex)
@@ -464,11 +468,26 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     internal Func<(LibraryStartView View, Guid? LastOpenedId)>? StartViewPreference { get; set; }
 
+    private bool _selectingStartView;
+
+    /// <summary>
+    /// The view the Library opened on by itself, until the user picks another. Selecting it doesn't
+    /// open the Intelligence panel, so the first view stays put; picking a playlist still does.
+    /// </summary>
+    public PlaylistJob? AutoSelectedStartView { get; private set; }
+
     /// <summary>Selects the view the Library opens on (Settings → Playlist panel → "Open the Library on").</summary>
     public void SelectStartView()
     {
         var (view, lastOpened) = StartViewPreference?.Invoke() ?? (LibraryStartView.AllTracks, null);
-        SelectedProject = ChooseStartView(AllProjects, _allTracksJob, view, lastOpened);
+        SelectAsStartView(ChooseStartView(AllProjects, _allTracksJob, view, lastOpened));
+    }
+
+    private void SelectAsStartView(PlaylistJob? project)
+    {
+        _selectingStartView = true;
+        try { SelectedProject = project; }
+        finally { _selectingStartView = false; }
     }
 
     /// <summary>
