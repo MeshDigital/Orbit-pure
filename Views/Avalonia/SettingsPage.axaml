@@ -1542,11 +1542,11 @@
                                     <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                                         <StackPanel Classes="label">
-                                            <TextBlock Classes="body" Text="New player deck (preview)"/>
-                                            <TextBlock Classes="caption" Text="One bar with all player controls. It grows during a mix and shows both tracks sliding over each other."/>
+                                            <TextBlock Classes="body" Text="Player deck"/>
+                                            <TextBlock Classes="caption" Text="One bar with all player controls. It grows during a mix and shows both tracks sliding over each other. Off: the old top and bottom bars."/>
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding PlayerDeckEnabled, Mode=TwoWay}"
-                                                      AutomationProperties.Name="New player deck"/>
+                                                      AutomationProperties.Name="Player deck"/>
                                     </Grid>
                                     <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding PlayerDeckEnabled}">

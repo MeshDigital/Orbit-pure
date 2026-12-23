@@ -311,7 +311,7 @@ public class ConfigManager
 
                 // [Appearance]
                 GlassEnabled = !bool.TryParse(config["Appearance:Glass"], out var glass) || glass, // Default true
-                PlayerDeckEnabled = bool.TryParse(config["Appearance:PlayerDeck"], out var playerDeck) && playerDeck,
+                PlayerDeckEnabled = !bool.TryParse(config["Appearance:PlayerDeck"], out var playerDeck) || playerDeck, // Default true
                 PlayerDeckLanes = bool.TryParse(config["Appearance:PlayerDeckLanes"], out var deckLanes) && deckLanes,
 
                 // [Advanced]

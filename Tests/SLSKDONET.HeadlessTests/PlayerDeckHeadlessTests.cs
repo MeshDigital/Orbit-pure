@@ -29,6 +29,7 @@ public sealed class PlayerDeckHeadlessTests
             var events = s.Provider.GetRequiredService<IEventBus>();
             try
             {
+                events.Publish(new PlayerDeckChangedEvent(false, false));
                 player.ClearQueue();
                 s.PumpUi(10); // clears the current track a moment later
                 s.Navigation.NavigateTo("Library");
@@ -69,7 +70,7 @@ public sealed class PlayerDeckHeadlessTests
             finally
             {
                 typeof(PlayerViewModel).GetProperty(nameof(PlayerViewModel.IsDeckMixOpen))!.SetValue(player, false);
-                events.Publish(new PlayerDeckChangedEvent(false, false));
+                events.Publish(new PlayerDeckChangedEvent(true, false));
                 player.CurrentTrack = null;
                 s.PumpUi(5);
                 s.Reset();

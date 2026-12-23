@@ -901,7 +901,7 @@
              </Grid>
         </Border>
 
-        <!-- New player deck (Settings > Advanced > Appearance). Its own row, so it never covers the page or
+        <!-- Player deck (Settings > Advanced > Appearance). Its own row, so it never covers the page or
              the tablet sheet. MainWindow.axaml.cs creates it when it is first switched on. -->
         <ContentControl x:Name="PlayerDeckHost" Grid.Row="3"
                         IsVisible="{Binding ShowPlayerDeck}"

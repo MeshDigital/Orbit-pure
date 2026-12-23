@@ -370,7 +370,7 @@ static partial class AppSnapshots
         yield return ("narrow", () => window.Width = 900);
         window.Width = width;
         yield return ("settings", () => provider.GetRequiredService<INavigationService>().NavigateTo("Settings"));
-        events.Publish(new PlayerDeckChangedEvent(false, false));
+        events.Publish(new PlayerDeckChangedEvent(true, false));
     }
 
     /// <summary>The windows DialogService opens, with the same view models.</summary>

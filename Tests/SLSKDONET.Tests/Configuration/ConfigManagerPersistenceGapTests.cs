@@ -50,19 +50,19 @@ public class ConfigManagerPersistenceGapTests
     }
 
     [Fact]
-    public void SaveLoad_RoundTripsThePlayerDeck_AndIsOffByDefault()
+    public void SaveLoad_RoundTripsThePlayerDeck_AndIsOnByDefault()
     {
         var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-deck-{Guid.NewGuid():N}.ini");
         try
         {
             var manager = new ConfigManager(tempPath);
-            manager.Save(new AppConfig { PlayerDeckEnabled = true, PlayerDeckLanes = true });
+            manager.Save(new AppConfig { PlayerDeckEnabled = false, PlayerDeckLanes = true });
             var loaded = manager.Load();
-            Assert.True(loaded.PlayerDeckEnabled);
+            Assert.False(loaded.PlayerDeckEnabled);
             Assert.True(loaded.PlayerDeckLanes);
             manager.Save(new AppConfig());
-            Assert.False(manager.Load().PlayerDeckEnabled);
-            Assert.False(new ConfigManager(tempPath + ".none").Load().PlayerDeckEnabled);
+            Assert.True(manager.Load().PlayerDeckEnabled);
+            Assert.True(new ConfigManager(tempPath + ".none").Load().PlayerDeckEnabled);
         }
         finally
         {
