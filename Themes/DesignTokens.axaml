@@ -86,9 +86,9 @@
 
       <!-- Text -->
       <Color x:Key="ColorText0">#E8EAED</Color>   <!-- primary -->
-      <Color x:Key="ColorText1">#A8ADB5</Color>   <!-- secondary -->
-      <Color x:Key="ColorText2">#7A808A</Color>   <!-- tertiary / muted / section labels -->
-      <Color x:Key="ColorText3">#5C626B</Color>   <!-- hint / placeholder / empty-state icon -->
+      <Color x:Key="ColorText1">#B4B9C1</Color>   <!-- secondary -->
+      <Color x:Key="ColorText2">#A0A6AF</Color>   <!-- tertiary / muted / section labels -->
+      <Color x:Key="ColorText3">#949AA4</Color>   <!-- hint / placeholder / empty-state icon -->
       <Color x:Key="ColorTextDisabled">#6A7079</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
 
       <!-- ================================================================

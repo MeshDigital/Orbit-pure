@@ -229,12 +229,12 @@
                             <TextBlock Classes="section" Text="PROFILE"/>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="Energy" VerticalAlignment="Center"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Energy}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Energy}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Energy, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="Danceability" VerticalAlignment="Center"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Danceability}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Danceability}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Danceability, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                         </StackPanel>
@@ -251,7 +251,7 @@
                                         <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                             <TextBlock Classes="caption" Text="{Binding Label}" Foreground="{StaticResource BrushText1}"
                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}"/>
-                                            <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Confidence}"/>
+                                            <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Confidence}"/>
                                             <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Confidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                                         </Grid>
                                     </DataTemplate>
@@ -272,7 +272,7 @@
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="{Binding TopStyleDisplay}" Foreground="{StaticResource BrushText1}"
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TopStyleDisplay}"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding TopStyleConfidence}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding TopStyleConfidence}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding TopStyleConfidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                             <Button Classes="secondary small" Content="Use as genre" Command="{Binding UseAsGenreCommand}"
@@ -333,7 +333,7 @@
                                                     <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                                         <TextBlock Classes="caption" Text="{Binding Label}" Foreground="{StaticResource BrushText1}"
                                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}"/>
-                                                        <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Confidence}"/>
+                                                        <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Confidence}"/>
                                                         <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Confidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                                                     </Grid>
                                                 </DataTemplate>
@@ -413,7 +413,7 @@
                             <TextBlock Classes="caption" Text="{Binding InspectorA10PairContextLabel}" TextWrapping="Wrap"/>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="Overall" VerticalAlignment="Center"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding InspectorA10OverallScore}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding InspectorA10OverallScore}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding InspectorA10OverallScore, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">

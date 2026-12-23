@@ -276,7 +276,7 @@
                                         <TextBlock Classes="caption" Text="{Binding Label}" />
                                         <TextBlock Grid.Column="1" Classes="mono" Text="{Binding ValueText}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding MeterValue}" IsVisible="{Binding HasValue}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding MeterValue}" IsVisible="{Binding HasValue}" />
                                     <TextBlock Classes="caption muted" Text="needs input" IsVisible="{Binding !HasValue}" />
                                 </StackPanel>
                             </DataTemplate>
@@ -462,21 +462,21 @@
                                         <TextBlock Classes="caption" Text="Harmonic" />
                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedTransition.HarmonicLabel, FallbackValue=''}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding SelectedTransition.HarmonicScore, FallbackValue=0}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding SelectedTransition.HarmonicScore, FallbackValue=0}" />
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Classes="caption" Text="BPM" />
                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedTransition.BpmLabel, FallbackValue=''}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding SelectedTransition.BpmScore, FallbackValue=0}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding SelectedTransition.BpmScore, FallbackValue=0}" />
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Classes="caption" Text="Energy" />
                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedTransition.EnergyLabel, FallbackValue=''}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding SelectedTransition.EnergyScore, FallbackValue=0}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding SelectedTransition.EnergyScore, FallbackValue=0}" />
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <Grid ColumnDefinitions="*,Auto">
@@ -617,7 +617,7 @@
                                                      VerticalAlignment="Center" />
                                             <TextBlock Classes="mono" Text="{Binding ScoreText}" />
                                         </StackPanel>
-                                        <ProgressBar Classes="meter" Maximum="100" Value="{Binding Score}" />
+                                        <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding Score}" />
                                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                                             <PathIcon Data="{StaticResource icon_check}" Width="12" Height="12"
                                                       Foreground="{StaticResource BrushAccent}" IsVisible="{Binding HasSavedTransition}" />

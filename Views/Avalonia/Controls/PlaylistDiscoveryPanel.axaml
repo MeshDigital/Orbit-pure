@@ -102,7 +102,7 @@
                                             ToolTip.Tip="How well it fits this playlist">
                                     <TextBlock Classes="mono" Text="{Binding FitPercent, StringFormat='{}{0}%'}"
                                                Foreground="{StaticResource BrushText0}" HorizontalAlignment="Right"/>
-                                    <ProgressBar Classes="meter" Value="{Binding FitPercent}" Maximum="100" Width="44"/>
+                                    <ProgressBar Classes="meter neutral" Value="{Binding FitPercent}" Maximum="100" Width="44"/>
                                 </StackPanel>
 
                                 <!-- Why -->

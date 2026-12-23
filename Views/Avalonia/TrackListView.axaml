@@ -79,10 +79,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}"/>
         </Style>
-        <!-- Harmonic-mixing highlight (keys compatible with the selected track) -->
-        <Style Selector="Border.track-row.harmonic-match:not(.selected)">
-            <Setter Property="Background" Value="{StaticResource BrushAccentSubtle}"/>
-        </Style>
 
         <Style Selector="Border.key-badge">
             <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}"/>
@@ -91,8 +87,12 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
-        <Style Selector="Border.key-badge.harmonic-match">
-            <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>
+        <!-- Key fits the selected track: a dot beside the badge. Tinting the row made it look selected. -->
+        <Style Selector="Ellipse.harmonic-dot">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="Fill" Value="{StaticResource BrushAccent}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style Selector="Border.key-badge.exact-match">
             <Setter Property="BorderBrush" Value="{StaticResource BrushText0}"/>
@@ -543,7 +543,6 @@
             <controls:VirtualGrid.ItemTemplate>
                 <DataTemplate DataType="vm:PlaylistTrackViewModel">
                     <Border Classes="track-row"
-                            Classes.harmonic-match="{Binding IsHarmonicMatch}"
                             Focusable="True">
                         <Grid RowDefinitions="40,Auto">
                         <Grid Grid.Row="0">
@@ -621,8 +620,8 @@
                             <Panel Grid.Column="5" Width="{ReflectionBinding $parent[UserControl].DataContext.EnergyColumnWidth}" IsVisible="{ReflectionBinding $parent[UserControl].DataContext.ShowEnergyColumn}">
                                 <controls:SparklineControl
                                     Points="{Binding EnergyCurvePoints}"
-                                    LineBrush="{StaticResource BrushAccent}"
-                                    FillBrush="{StaticResource BrushAccentSubtle}"
+                                    LineBrush="{StaticResource BrushText2}"
+                                    FillBrush="{StaticResource BrushHover}"
                                     LineThickness="1.2"
                                     Height="20" Margin="8,0"
                                     VerticalAlignment="Center"
@@ -631,7 +630,7 @@
                             </Panel>
 
                             <!-- BPM + Camelot key -->
-                            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0" IsVisible="{Binding HasBpm}">
+                            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,4,0" IsVisible="{Binding HasBpm}">
                                 <!-- Grid needs review (#221): fixed-width marker, not a pill; the tooltip carries the confidence. -->
                                 <Panel Width="12" VerticalAlignment="Center">
                                     <PathIcon Data="{StaticResource icon_alert}" Width="12" Height="12"
@@ -640,15 +639,17 @@
                                               ToolTip.Tip="{Binding GridReviewTip}"/>
                                 </Panel>
                                 <TextBlock Text="{Binding BpmDisplay}" Classes="mono" Width="28" TextAlignment="Right" VerticalAlignment="Center"/>
-                                <Border Classes="key-badge"
-                                        Classes.harmonic-match="{Binding IsHarmonicMatch}"
-                                        Classes.exact-match="{Binding IsExactKeyMatch}"
-                                        Background="{Binding ColorBrush}"
-                                        VerticalAlignment="Center"
-                                        ToolTip.Tip="{Binding KeyDisplay}">
-                                    <TextBlock Text="{Binding CamelotDisplay}" Classes="mono" FontSize="{StaticResource TextSizeCaption}" FontWeight="SemiBold"
-                                               Foreground="{Binding KeyTextBrush}" HorizontalAlignment="Center"/>
-                                </Border>
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Border Classes="key-badge"
+                                            Classes.exact-match="{Binding IsExactKeyMatch}"
+                                            Background="{Binding ColorBrush}"
+                                            VerticalAlignment="Center"
+                                            ToolTip.Tip="{Binding KeyDisplay}">
+                                        <TextBlock Text="{Binding CamelotDisplay}" Classes="mono" FontSize="{StaticResource TextSizeCaption}" FontWeight="SemiBold"
+                                                   Foreground="{Binding KeyTextBrush}" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <Ellipse Classes="harmonic-dot" IsVisible="{Binding IsHarmonicMatch}" ToolTip.Tip="Key mixes well with the selected track"/>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Quality tier badge: format + bitrate -->

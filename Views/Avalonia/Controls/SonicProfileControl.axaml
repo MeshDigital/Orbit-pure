@@ -18,7 +18,7 @@
                 <TextBlock Classes="caption" Text="Energy"/>
                 <TextBlock Grid.Column="1" Classes="mono" Text="{Binding EnergyDisplay, ElementName=Root}"/>
             </Grid>
-            <ProgressBar Classes="meter thick" Maximum="1" Value="{Binding EnergyValue, ElementName=Root}"/>
+            <ProgressBar Classes="meter neutral thick" Maximum="1" Value="{Binding EnergyValue, ElementName=Root}"/>
         </StackPanel>
 
         <!-- Mood / valence -->

@@ -37,8 +37,8 @@ Use brushes (`Brush*`) in views. `Color*` only where a `Color` is required (grad
 **Borders.** `BrushBorder0` hairline divider · `BrushBorder1` default control/card border ·
 `BrushBorder2` hover/emphasis. All three are translucent white, so they work on every surface.
 
-**Text.** `BrushText0` #E8EAED primary · `BrushText1` #A8ADB5 secondary · `BrushText2` #7A808A
-muted/section labels · `BrushText3` #5C626B hints, placeholders, empty-state icons ·
+**Text.** `BrushText0` #E8EAED primary · `BrushText1` #B4B9C1 secondary · `BrushText2` #A0A6AF
+muted/section labels · `BrushText3` #949AA4 hints, placeholders, empty-state icons ·
 `BrushTextDisabled` #6A7079 disabled controls. **Never add `Opacity` to a disabled control:** it is
 already muted, and dimming it twice makes the label unreadable (`ReadabilityTests`).
 

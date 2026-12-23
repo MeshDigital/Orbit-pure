@@ -281,7 +281,7 @@
                     <StackPanel Spacing="2" ToolTip.Tip="Energy score (1–10), Mixed In Key compatible">
                         <TextBlock Classes="section" Text="ENERGY"/>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <ProgressBar Classes="meter" Width="48" Minimum="0" Maximum="10" Value="{Binding TrackEnergyScore}" VerticalAlignment="Center"/>
+                            <ProgressBar Classes="meter neutral" Width="48" Minimum="0" Maximum="10" Value="{Binding TrackEnergyScore}" VerticalAlignment="Center"/>
                             <TextBlock Classes="mono" Text="{Binding TrackEnergyScore}"/>
                         </StackPanel>
                     </StackPanel>
@@ -912,7 +912,7 @@
                                             <TextBlock Grid.Column="2" Classes="mono" Text="{Binding TimestampDisplay}" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="3" Classes="body" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="4" Classes="caption" Text="{Binding Role}" VerticalAlignment="Center"/>
-                                            <ProgressBar Grid.Column="5" Classes="meter" Width="40" HorizontalAlignment="Left" Minimum="0" Maximum="1"
+                                            <ProgressBar Grid.Column="5" Classes="meter neutral" Width="40" HorizontalAlignment="Left" Minimum="0" Maximum="1"
                                                          Value="{Binding Confidence}" IsVisible="{Binding IsAuto}" VerticalAlignment="Center"
                                                          ToolTip.Tip="{Binding WhyHereTooltip}"/>
                                             <TextBlock Grid.Column="5" Classes="caption muted" Text="You" IsVisible="{Binding !IsAuto}" VerticalAlignment="Center"/>
@@ -979,7 +979,7 @@
                                         <TextBlock Classes="mono" Text="{Binding Session.SelectedCuePositionDisplay}"/>
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Classes="caption" Text="{Binding Session.SelectedCueDetail}" VerticalAlignment="Center"/>
-                                            <ProgressBar Classes="meter" Width="48" Minimum="0" Maximum="1" Value="{Binding Session.SelectedCueConfidence}"
+                                            <ProgressBar Classes="meter neutral" Width="48" Minimum="0" Maximum="1" Value="{Binding Session.SelectedCueConfidence}"
                                                          IsVisible="{Binding Session.IsSelectedCueAuto}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </StackPanel>
@@ -1231,7 +1231,7 @@
                     </DockPanel>
                 </Border>
             </Grid>
-            <TabControl x:Name="PreparationTabs" Grid.Row="4" IsVisible="False"/>
+            <TabControl x:Name="PreparationTabs" Classes="tabs-underline" Grid.Row="4" IsVisible="False"/>
         </Grid>
 
         <!-- ═══ Empty state: no track yet ═══ -->

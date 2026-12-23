@@ -390,7 +390,7 @@
                                         ToolTip.Tip="Downloads (Ctrl+4)"
                                         Classes.selected="{Binding IsProjectsOverlayActive}">
                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <PathIcon Data="{StaticResource icon_inbox}"/>
+                                        <PathIcon Data="{StaticResource icon_download}"/>
                                         <TextBlock Text="Downloads" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>

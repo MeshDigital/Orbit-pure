@@ -329,28 +329,28 @@
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.KeyRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.KeyScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.KeyScore}"/>
                             </StackPanel>
 
                             <!-- Tempo -->
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.TempoRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.TempoScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.TempoScore}"/>
                             </StackPanel>
 
                             <!-- Energy -->
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.EnergyRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.EnergyScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.EnergyScore}"/>
                             </StackPanel>
 
                             <!-- Mood / genre -->
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.VibeRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.VibeScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.VibeScore}"/>
                             </StackPanel>
 
                             <Grid ColumnDefinitions="Auto,*">

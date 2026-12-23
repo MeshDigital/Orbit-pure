@@ -14,7 +14,7 @@
             <Grid ColumnDefinitions="88,*,32" Height="20">
                 <TextBlock Grid.Column="0" Classes="body-sm" Text="{Binding Label}" Foreground="{StaticResource BrushText0}"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                <ProgressBar Grid.Column="1" Classes="meter" Value="{Binding Percent}" Maximum="100"
+                <ProgressBar Grid.Column="1" Classes="meter neutral" Value="{Binding Percent}" Maximum="100"
                              Margin="8,0" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="2" Classes="mono" Text="{Binding CountDisplay}"
                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -124,7 +124,7 @@
                                     <TextBlock Grid.Column="0" Classes="caption" Text="Average energy" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="1" Classes="mono" Text="{Binding OverviewAvgEnergyDisplay}"/>
                                 </Grid>
-                                <ProgressBar Classes="meter warning" Value="{Binding OverviewAvgEnergyPercent}" Maximum="100"/>
+                                <ProgressBar Classes="meter neutral" Value="{Binding OverviewAvgEnergyPercent}" Maximum="100"/>
                             </StackPanel>
                         </Border>
 

@@ -454,7 +454,7 @@
                                     <!-- Col 1: match score bar + number, reason in the tooltip -->
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                                                 Background="Transparent" ToolTip.Tip="{Binding MatchTooltip}">
-                                        <ProgressBar Classes="meter" Width="36" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                        <ProgressBar Classes="meter neutral" Width="36" Minimum="0" Maximum="100" VerticalAlignment="Center"
                                                      Value="{Binding MatchConfidence}"/>
                                         <TextBlock Classes="mono" Text="{Binding MatchScoreText}" MinWidth="20" TextAlignment="Right"
                                                    VerticalAlignment="Center"/>
