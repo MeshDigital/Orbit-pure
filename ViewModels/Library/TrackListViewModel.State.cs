@@ -285,14 +285,14 @@ public partial class TrackListViewModel
     public double RatingColumnWidth
     {
         get => _ratingColumnWidth;
-        set => SetColumnWidth(ref _ratingColumnWidth, value, 64, 140);
+        set => SetColumnWidth(ref _ratingColumnWidth, value, TrackListColumnLayout.MinRatingWidth, TrackListColumnLayout.MaxRatingWidth);
     }
 
     private double _preparationColumnWidth = TrackListColumnLayout.PreparationWidth;
     public double PreparationColumnWidth
     {
         get => _preparationColumnWidth;
-        set => SetColumnWidth(ref _preparationColumnWidth, value, 96, 180);
+        set => SetColumnWidth(ref _preparationColumnWidth, value, 120, 204);
     }
 
     private void SetColumnWidth(

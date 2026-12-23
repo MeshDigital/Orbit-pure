@@ -31,9 +31,9 @@ public class CueForgeResponsiveLayoutTests
     }
 
     [Theory]
-    [InlineData(870, 348)]   // 1920x1080: the cue list and side panel get room
-    [InlineData(1400, 400)]  // 4K-ish: capped, the waveform keeps the rest
-    [InlineData(420, 240)]   // laptop: at least 240 (DockHeight still shrinks it if it must)
+    [InlineData(870, 278)]   // 1920x1080: about a third, the waveform gets the rest (UI uplift U5)
+    [InlineData(1400, 400)]  // 4K-ish: capped
+    [InlineData(420, 212)]   // laptop: all pads and the loop rows (DockHeight still shrinks it if it must)
     public void UntouchedDock_SizesItselfToTheWindow(double room, double expected)
     {
         Assert.Equal(expected, CueForgeResponsiveLayout.AutoDockHeight(room));
@@ -48,6 +48,18 @@ public class CueForgeResponsiveLayoutTests
         // It used to close below 700 px, taking the pads and cue list out of sight on a laptop.
         Assert.Equal(CueForgeResponsiveLayout.MinDockHeight, CueForgeResponsiveLayout.DockHeight(room, preferred: 272));
     }
+
+    [Fact]
+    public void TabbedDock_GetsRoomForItsTabStrip() =>
+        Assert.Equal(212 + CueForgeResponsiveLayout.TabStripHeight, CueForgeResponsiveLayout.AutoDockHeight(420, tabs: true));
+
+    [Theory]
+    [InlineData(859, false)]  // the compact toolbar takes over
+    [InlineData(860, true)]
+    [InlineData(1115, true)]  // 1440 px window with the track list open
+    [InlineData(1200, false)]
+    public void TightToolbar_OnlyBetweenCompactAndRoomy(double width, bool expected) =>
+        Assert.Equal(expected, CueForgeResponsiveLayout.UseTightToolbar(width));
 
     [Theory]
     [InlineData(636, true)]

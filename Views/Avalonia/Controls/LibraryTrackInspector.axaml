@@ -95,10 +95,10 @@
         </WrapPanel>
 
         <!-- ── Row 2: actions — every action remains visible; narrow panels wrap to a second row ── -->
-        <WrapPanel x:Name="InspectorActionBar" Grid.Row="2" Orientation="Horizontal" Margin="16,8,16,12">
+        <WrapPanel x:Name="InspectorActionBar" Grid.Row="2" Orientation="Horizontal" Margin="16,8,0,12">
             <WrapPanel.Styles>
                 <Style Selector="WrapPanel#InspectorActionBar > Button">
-                    <Setter Property="Margin" Value="0,0,8,4"/>
+                    <Setter Property="Margin" Value="0,0,4,4"/>
                 </Style>
             </WrapPanel.Styles>
             <Button Classes="primary small" Command="{Binding PlayCommand}"

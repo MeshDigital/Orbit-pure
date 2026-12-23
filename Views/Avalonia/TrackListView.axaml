@@ -674,32 +674,36 @@
                             </Panel>
 
                             <!-- Rating + like -->
-                            <StackPanel Grid.Column="10" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="12,0" Width="{ReflectionBinding $parent[UserControl].DataContext.RatingColumnWidth}"
-                                        IsVisible="{ReflectionBinding $parent[UserControl].DataContext.ShowRatingColumn}">
-                                <controls:StarRatingControl Rating="{Binding Rating, Mode=TwoWay}" StarSize="11"/>
-                                <ToggleButton IsChecked="{Binding IsLiked, Mode=TwoWay}"
-                                              Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                              ToolTip.Tip="Like">
-                                    <Panel>
-                                        <PathIcon Data="{StaticResource icon_heart_outline}" Width="12" Height="12" Foreground="{StaticResource BrushText3}" IsVisible="{Binding !IsLiked}"/>
-                                        <PathIcon Data="{StaticResource icon_heart}" Width="12" Height="12" Foreground="{StaticResource BrushError}" IsVisible="{Binding IsLiked}"/>
-                                    </Panel>
-                                </ToggleButton>
-                            </StackPanel>
+                            <Panel Grid.Column="10" Width="{ReflectionBinding $parent[UserControl].DataContext.RatingColumnWidth}"
+                                   IsVisible="{ReflectionBinding $parent[UserControl].DataContext.ShowRatingColumn}">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <controls:StarRatingControl Rating="{Binding Rating, Mode=TwoWay}" StarSize="11"/>
+                                    <ToggleButton IsChecked="{Binding IsLiked, Mode=TwoWay}"
+                                                  Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
+                                                  ToolTip.Tip="Like">
+                                        <Panel>
+                                            <PathIcon Data="{StaticResource icon_heart_outline}" Width="12" Height="12" Foreground="{StaticResource BrushText3}" IsVisible="{Binding !IsLiked}"/>
+                                            <PathIcon Data="{StaticResource icon_heart}" Width="12" Height="12" Foreground="{StaticResource BrushError}" IsVisible="{Binding IsLiked}"/>
+                                        </Panel>
+                                    </ToggleButton>
+                                </StackPanel>
+                            </Panel>
 
                             <!-- Wide lists: explicit preparation state with a direct repair action.
                                  This optional column folds away before narrow rows can clip. -->
-                            <Panel Grid.Column="11" Width="{ReflectionBinding $parent[UserControl].DataContext.PreparationColumnWidth}" Margin="12,0" VerticalAlignment="Center"
+                            <Panel Grid.Column="11" Width="{ReflectionBinding $parent[UserControl].DataContext.PreparationColumnWidth}" VerticalAlignment="Center"
                                    IsVisible="{ReflectionBinding $parent[UserControl].DataContext.ShowPreparationColumn}">
-                                <Button Classes="secondary small" Content="{Binding PreparationStatus}"
-                                        Command="{Binding PreparationRepairCommand}"
-                                        IsVisible="{Binding HasPreparationRepairAction}"
-                                        ToolTip.Tip="{Binding PreparationTooltip}"/>
-                                <TextBlock Text="{Binding PreparationStatus}" Classes="caption"
-                                           Foreground="{Binding PreparationColor}"
-                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                           IsVisible="{Binding !HasPreparationRepairAction}"
-                                           ToolTip.Tip="{Binding PreparationTooltip}"/>
+                                <Panel Margin="12,0">
+                                    <Button Classes="secondary small" Content="{Binding PreparationStatus}"
+                                            Command="{Binding PreparationRepairCommand}"
+                                            IsVisible="{Binding HasPreparationRepairAction}"
+                                            ToolTip.Tip="{Binding PreparationTooltip}"/>
+                                    <TextBlock Text="{Binding PreparationStatus}" Classes="caption"
+                                               Foreground="{Binding PreparationColor}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               IsVisible="{Binding !HasPreparationRepairAction}"
+                                               ToolTip.Tip="{Binding PreparationTooltip}"/>
+                                </Panel>
                             </Panel>
 
                             <!-- V3 Library quick vocal scan bar (bar, not a pill; #674) -->

@@ -30,7 +30,7 @@ public class LibraryTrackListViewStateTests
         Assert.Equal(TrackSortColumn.Default, state.SortColumn);
         Assert.Equal(320, state.ArtistColumnWidth);
         Assert.Equal(TrackListColumnLayout.EnergyWidth, state.EnergyColumnWidth);
-        Assert.Equal(96, state.PreparationColumnWidth);
+        Assert.Equal(120, state.PreparationColumnWidth);
         Assert.Equal(0, state.ScrollOffset);
         Assert.Equal(new[] { "a" }, state.DuplicateHashes);
     }
@@ -65,7 +65,7 @@ public class LibraryTrackListViewStateTests
             FormatColumnWidth = 122,
             ForensicsColumnWidth = 148,
             DurationColumnWidth = 92,
-            RatingColumnWidth = 90,
+            RatingColumnWidth = 130,
             PreparationColumnWidth = 136,
             ScrollOffset = 840,
         };
@@ -96,7 +96,7 @@ public class LibraryTrackListViewStateTests
         Assert.Equal(122, actual.FormatColumnWidth);
         Assert.Equal(148, actual.ForensicsColumnWidth);
         Assert.Equal(92, actual.DurationColumnWidth);
-        Assert.Equal(90, actual.RatingColumnWidth);
+        Assert.Equal(130, actual.RatingColumnWidth);
         Assert.Equal(136, actual.PreparationColumnWidth);
         Assert.Equal(840, actual.ScrollOffset);
         Assert.Equal(new SLSKDONET.Services.Library.GenreKey(SLSKDONET.Engine.Analysis.GenreBucket.Techno), actual.GetGenreFilter());

@@ -285,30 +285,34 @@
                                                    HorizontalAlignment="Right"/>
                                     </Panel>
 
-                                    <StackPanel Grid.Column="9" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="12,0,0,0" Width="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.RatingColumnWidth}"
-                                                IsVisible="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.ShowRatingColumn}">
-                                        <controls:StarRatingControl Rating="{Binding Rating, Mode=TwoWay}" StarSize="11"/>
-                                        <ToggleButton IsChecked="{Binding IsLiked, Mode=TwoWay}"
-                                                      Background="Transparent" BorderThickness="0" Padding="0"
-                                                      Cursor="Hand" ToolTip.Tip="Like">
-                                            <Panel>
-                                                <PathIcon Data="{StaticResource icon_heart_outline}" Width="12" Height="12" Foreground="{StaticResource BrushText3}" IsVisible="{Binding !IsLiked}"/>
-                                                <PathIcon Data="{StaticResource icon_heart}" Width="12" Height="12" Foreground="{StaticResource BrushError}" IsVisible="{Binding IsLiked}"/>
-                                            </Panel>
-                                        </ToggleButton>
-                                    </StackPanel>
+                                    <Panel Grid.Column="9" Width="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.RatingColumnWidth}"
+                                           IsVisible="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.ShowRatingColumn}">
+                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <controls:StarRatingControl Rating="{Binding Rating, Mode=TwoWay}" StarSize="11"/>
+                                            <ToggleButton IsChecked="{Binding IsLiked, Mode=TwoWay}"
+                                                          Background="Transparent" BorderThickness="0" Padding="0"
+                                                          Cursor="Hand" ToolTip.Tip="Like">
+                                                <Panel>
+                                                    <PathIcon Data="{StaticResource icon_heart_outline}" Width="12" Height="12" Foreground="{StaticResource BrushText3}" IsVisible="{Binding !IsLiked}"/>
+                                                    <PathIcon Data="{StaticResource icon_heart}" Width="12" Height="12" Foreground="{StaticResource BrushError}" IsVisible="{Binding IsLiked}"/>
+                                                </Panel>
+                                            </ToggleButton>
+                                        </StackPanel>
+                                    </Panel>
 
-                                    <Panel Grid.Column="10" Width="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.PreparationColumnWidth}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                    <Panel Grid.Column="10" Width="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.PreparationColumnWidth}" VerticalAlignment="Center"
                                            IsVisible="{Binding $parent[controls:LibraryPlaylistTrackSurface].DataContext.ShowPreparationColumn}">
-                                        <Button Classes="secondary small" Content="{Binding PreparationStatus}"
-                                                Command="{Binding PreparationRepairCommand}"
-                                                IsVisible="{Binding HasPreparationRepairAction}"
-                                                ToolTip.Tip="{Binding PreparationTooltip}"/>
-                                        <TextBlock Text="{Binding PreparationStatus}" Classes="caption"
-                                                   Foreground="{Binding PreparationColor}"
-                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                                   IsVisible="{Binding !HasPreparationRepairAction}"
-                                                   ToolTip.Tip="{Binding PreparationTooltip}"/>
+                                        <Panel Margin="12,0">
+                                            <Button Classes="secondary small" Content="{Binding PreparationStatus}"
+                                                    Command="{Binding PreparationRepairCommand}"
+                                                    IsVisible="{Binding HasPreparationRepairAction}"
+                                                    ToolTip.Tip="{Binding PreparationTooltip}"/>
+                                            <TextBlock Text="{Binding PreparationStatus}" Classes="caption"
+                                                       Foreground="{Binding PreparationColor}"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                       IsVisible="{Binding !HasPreparationRepairAction}"
+                                                       ToolTip.Tip="{Binding PreparationTooltip}"/>
+                                        </Panel>
                                     </Panel>
                                 </Grid>
                             </Border>

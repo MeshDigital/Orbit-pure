@@ -169,7 +169,7 @@ Each step ships on its own and leaves the app consistent.
 | **U3a** (done) | **Live mix model:** `PlayerViewModel.LiveMix` and `LiveMixPositionSeconds`, built from what the audio engine has armed (`IAudioPlayerService.LiveMix`) | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
 | **U3b** (done, old bars still behind the setting) | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
 | **U4** | **Mini player and shade** (#810) | L | #810's own checklist. |
-| **U5** | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |
+| **U5** (done) | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |
 | **U6** | **Motion:** springs, page transitions, reduced-motion setting | S | Off switch works and no animation runs while idle. |
 | **U7** | **Light theme** (#811) | L | #811's own checklist. |
 | **U8** | **Remaining pages:** Home, Get music, People, Settings, Analysis (with #871) | M | Every page photographed at 1400 and 1100 px. |
@@ -234,3 +234,26 @@ The Avalonia 11.3 update (#796) should land before U2 or after U4, not between t
 - Apple: https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
 - Material motion: https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md
 - Avalonia effects: https://docs.avaloniaui.net/docs/graphics-animation/effects
+
+### U5 as built: Library and Cue Forge sizes
+
+Measured at 1440 x 900.
+
+| | Before | Now |
+|---|---|---|
+| Library: tracks, with playlists and details open | 651 px (45%) | 797 px (55%) |
+| Cue Forge: waveform drawing, no player deck | 242 px (27%) | at least 405 px (45%) |
+| Cue Forge: waveform drawing, player deck shown (real app) | not measured | about 278 px (31%) |
+
+- **The 45% target is not met while the player deck is on screen.** The deck takes about 125 px. The Dock button, or
+  dragging the splitter, gives the waveform more.
+- **Library:** the details and playlist panels follow the window until you drag them (details 300-400 px, playlists
+  260-340 px). A width you dragged is kept. A saved 400 px was the old fixed default, so it counts as "never dragged".
+- **Track columns:** Vocals now counts when columns are fitted (it used to run off the right edge), Rating fits its
+  stars and heart, and headings line up with their values again.
+- **Cue Forge:** one header row and one toolbar row at 1440 px, 48 px pads, and the "protected cues" and "AI models"
+  messages sit in the status line. Every control is still there. "Back to..." is only an arrow on narrower windows.
+- **Cue list:** names are readable again on a 1366 px laptop (the column had shrunk to 12 px).
+- **Finding 10 was partly wrong:** the pads were white because the demo data had no cue colours. Pads, markers and list
+  already followed the cue's colour.
+- `WorkspaceSizesHeadlessTests` checks these sizes in the real main window.

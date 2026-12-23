@@ -38,7 +38,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Height" Value="56"/>
+            <Setter Property="Height" Value="48"/>
             <Setter Property="Margin" Value="0,0,4,4"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -125,6 +125,37 @@
         <Style Selector="Border#ToolbarBorder.compact-toolbar TextBlock#BarBeatLabel">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
+        <Style Selector="StackPanel#ViewGroup">
+            <Setter Property="Spacing" Value="8"/>
+        </Style>
+        <!-- Tight: next to the track list on a laptop everything still fits one row, with smaller gaps. -->
+        <Style Selector="Border#ToolbarBorder.tight-toolbar">
+            <Setter Property="Padding" Value="8,4"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar StackPanel#TransportGroup">
+            <Setter Property="Spacing" Value="2"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar StackPanel#PlaceGroup">
+            <Setter Property="Spacing" Value="0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar StackPanel#ViewGroup">
+            <Setter Property="Spacing" Value="2"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar Border#TransportPlaceDivider">
+            <Setter Property="Margin" Value="4,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar Border#PlaceGridDivider">
+            <Setter Property="Margin" Value="4,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar StackPanel#BeatJumpGroup">
+            <Setter Property="Margin" Value="4,0,0,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar StackPanel#PositionGroup">
+            <Setter Property="Margin" Value="4,0,0,0"/>
+        </Style>
+        <Style Selector="Border#ToolbarBorder.tight-toolbar TextBlock#BarBeatLabel">
+            <Setter Property="Margin" Value="4,0,0,0"/>
+        </Style>
         <Style Selector="ToggleButton.drop-bar">
             <Setter Property="Margin" Value="0,0,4,4"/>
         </Style>
@@ -209,7 +240,7 @@
         </Border>
 
         <!-- ═══ Header: track identity + facts + save state ═══ -->
-        <Border Grid.Column="1" Grid.Row="0" Padding="24,12" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
+        <Border Grid.Column="1" x:Name="HeaderBorder" Grid.Row="0" Padding="16,4" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
             <!-- Columns: navigation | track + facts | save. Only the middle column gives way when the
                  page is narrow (side panels open): the facts wrap under the title, and Save is never
                  pushed off screen. -->
@@ -229,22 +260,27 @@
                     </ToggleButton>
                 </StackPanel>
 
-                <WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-                <StackPanel VerticalAlignment="Center" Spacing="2" MaxWidth="420" Margin="0,0,16,0">
-                    <Button Classes="ghost small" Command="{Binding ReturnToOriginCommand}" IsVisible="{Binding HasReturnPoint}"
-                            HorizontalAlignment="Left" Padding="4,0" ToolTip.Tip="{Binding ReturnLabel}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <PathIcon Data="{StaticResource icon_chevron_left}" Width="12" Height="12"/>
-                            <TextBlock Text="{Binding ReturnLabel}" TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </Button>
-                    <TextBlock Classes="h2" Text="{Binding TrackName}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTrackLoaded}"/>
+                <WrapPanel x:Name="HeaderMiddle" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                <Button x:Name="ReturnButton" Classes="ghost small" Command="{Binding ReturnToOriginCommand}" IsVisible="{Binding HasReturnPoint}"
+                        VerticalAlignment="Center" Padding="4,0" Margin="0,0,12,0" ToolTip.Tip="{Binding ReturnLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource icon_chevron_left}" Width="12" Height="12"/>
+                        <TextBlock x:Name="ReturnText" Text="{Binding ReturnLabel}" TextTrimming="CharacterEllipsis" MaxWidth="180"/>
+                    </StackPanel>
+                </Button>
+                <!-- The title gives way (CueForgePage.FitHeader) so the facts stay beside it on one row. -->
+                <StackPanel x:Name="TitleStack" VerticalAlignment="Center" Spacing="2" MaxWidth="420" Margin="0,0,16,0">
+                    <TextBlock Classes="h2" Text="{Binding TrackName}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTrackLoaded}" ToolTip.Tip="{Binding TrackName}"/>
                     <TextBlock Classes="h2" Text="Cue Forge" IsVisible="{Binding HasNoTrack}"/>
-                    <TextBlock Classes="subtitle" Text="{Binding TrackArtist}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTrackLoaded}"/>
+                    <DockPanel IsVisible="{Binding HasTrackLoaded}">
+                        <TextBlock DockPanel.Dock="Right" Classes="caption mono" Text="{Binding TimeTillDropDisplay}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                   IsVisible="{Binding HasTimeTillDrop}" ToolTip.Tip="Time from track start to the first structural drop; bars are approximate 4/4 bars."/>
+                        <TextBlock Classes="subtitle" Text="{Binding TrackArtist}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TrackArtist}"/>
+                    </DockPanel>
                 </StackPanel>
 
                 <!-- Track facts: mono so values never jitter. -->
-                <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center" Margin="0,4,16,4"
+                <StackPanel x:Name="TrackFacts" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center" Margin="0,0,16,0"
                             IsVisible="{Binding HasTrackLoaded}">
                     <StackPanel Spacing="2">
                         <TextBlock Classes="section" Text="BPM"/>
@@ -275,8 +311,6 @@
                     <StackPanel Spacing="2">
                         <TextBlock Classes="section" Text="LENGTH"/>
                         <TextBlock Classes="mono" Text="{Binding TrackDurationDisplay}"/>
-                        <TextBlock Classes="caption mono" Text="{Binding TimeTillDropDisplay}"
-                                   IsVisible="{Binding HasTimeTillDrop}" ToolTip.Tip="Time from track start to the first structural drop; bars are approximate 4/4 bars."/>
                     </StackPanel>
                     <StackPanel Spacing="2" ToolTip.Tip="Energy score (1–10), Mixed In Key compatible">
                         <TextBlock Classes="section" Text="ENERGY"/>
@@ -403,19 +437,19 @@
                 <Border x:Name="PlaceGridDivider" Grid.Column="3" Classes="divider vertical" Height="20"/>
 
                 <!-- Grid + view -->
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel x:Name="ViewGroup" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                     <ToggleButton Classes="chip" IsChecked="{Binding Session.SnapToGrid}" ToolTip.Tip="Quantise: snap new and dragged cues to the beat grid (Q; hold Shift while dragging to place freely)">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <PathIcon Data="{StaticResource cf_magnet}" Width="12" Height="12"/>
                             <TextBlock Text="Snap"/>
                         </StackPanel>
                     </ToggleButton>
-                    <ComboBox Classes="small" Width="84" ItemsSource="{x:Static vm:CueEditorSession.SnapResolutions}"
+                    <ComboBox Classes="small" Width="76" ItemsSource="{x:Static vm:CueEditorSession.SnapResolutions}"
                               SelectedItem="{Binding Session.SnapResolution}" IsEnabled="{Binding Session.SnapToGrid}" ToolTip.Tip="Snap resolution"/>
                     <Button Classes="icon small" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (minus, or mouse wheel on the waveform)">
                         <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
                     </Button>
-                    <Button Classes="ghost small" Command="{Binding ZoomToFitCommand}" ToolTip.Tip="Waveform zoom. Click to show the whole track.">
+                    <Button Classes="ghost small" Padding="4,0" Command="{Binding ZoomToFitCommand}" ToolTip.Tip="Waveform zoom. Click to show the whole track.">
                         <TextBlock Classes="mono" Text="{Binding ZoomDisplay}" Width="40" TextAlignment="Center"/>
                     </Button>
                     <Button Classes="icon small" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (plus, or mouse wheel on the waveform)">
@@ -605,7 +639,7 @@
             </StackPanel>
 
             <!-- Overview: whole track, visible window, playhead. Click/drag to jump. -->
-            <Border Grid.Row="1" Classes="inset" Margin="24,8,24,0" Padding="0" ClipToBounds="True"
+            <Border Grid.Row="1" Classes="inset" Margin="16,8,16,0" Padding="0" ClipToBounds="True"
                     ToolTip.Tip="Overview: click or drag to jump">
                 <ctrl:CueForgeOverviewControl
                     WaveformLow="{Binding WaveformLow}" WaveformMid="{Binding WaveformMid}" WaveformHigh="{Binding WaveformHigh}"
@@ -619,7 +653,7 @@
             </Border>
 
             <!-- Detail waveform -->
-            <Border Grid.Row="2" Classes="inset" Margin="24,8,24,8" Padding="0" ClipToBounds="True" MinHeight="120">
+            <Border x:Name="WaveformBorder" Grid.Row="2" Classes="inset" Margin="16,8,16,4" Padding="0" ClipToBounds="True" MinHeight="120">
                 <Grid RowDefinitions="*,Auto,Auto,Auto">
                     <Panel Grid.Row="0">
                         <ctrl:CueForgeWaveformControl x:Name="Waveform"
@@ -709,7 +743,7 @@
                             TickBrush="{StaticResource BrushBorder1}"/>
                     </Border>
                     <!-- Vocals & lyrics: what's known, and what you can do with it. -->
-                    <Border Grid.Row="3" Padding="8,4" Background="{StaticResource BrushBg1}"
+                    <Border Grid.Row="3" Padding="8,0" Background="{StaticResource BrushBg1}"
                             BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0">
                         <WrapPanel Orientation="Horizontal">
                             <ToggleButton Classes="chip" IsChecked="{Binding ShowVocals}" Margin="0,0,8,0"
@@ -766,7 +800,7 @@
                         </Border>
 
                         <!-- Loops -->
-                        <ItemsControl x:Name="PadGrid" DockPanel.Dock="Top" ItemsSource="{Binding Session.HotCuePads}" Margin="12,8,8,0">
+                        <ItemsControl x:Name="PadGrid" DockPanel.Dock="Top" ItemsSource="{Binding Session.HotCuePads}" Margin="12,4,8,0">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><UniformGrid Columns="4" Rows="2"/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
@@ -778,15 +812,18 @@
                                         <Grid RowDefinitions="4,*">
                                             <Border Grid.Row="0" CornerRadius="6,6,0,0" IsVisible="{Binding IsAssigned}"
                                                     Background="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                                            <Grid Grid.Row="1" Margin="8,4" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
-                                                <TextBlock Grid.Row="0" Classes="h3" Text="{Binding PadLabel}"/>
-                                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="caption mono muted" Text="{Binding KeyHint}"/>
-                                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption" Text="{Binding CueName}"
-                                                           TextTrimming="CharacterEllipsis" IsVisible="{Binding IsAssigned}"/>
-                                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="caption mono" Text="{Binding TimestampDisplay}"
-                                                           IsVisible="{Binding IsAssigned}"/>
-                                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="caption muted" Text="Set"
-                                                           IsVisible="{Binding !IsAssigned}"/>
+                                            <Grid Grid.Row="1" Margin="8,0,8,4" RowDefinitions="*,Auto">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Classes="h3" Text="{Binding PadLabel}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding TimestampDisplay}"
+                                                               VerticalAlignment="Center" IsVisible="{Binding IsAssigned}"/>
+                                                </Grid>
+                                                <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+                                                    <TextBlock Classes="caption" Text="{Binding CueName}"
+                                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding IsAssigned}"/>
+                                                    <TextBlock Classes="caption muted" Text="Set" IsVisible="{Binding !IsAssigned}"/>
+                                                    <TextBlock Grid.Column="1" Classes="caption mono muted" Text="{Binding KeyHint}"/>
+                                                </Grid>
                                             </Grid>
                                         </Grid>
                                     </Button>
@@ -875,9 +912,9 @@
                              the last column takes the rest. Keep in step with the rows below. -->
                         <Grid DockPanel.Dock="Top" Margin="8,4">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="12"/><ColumnDefinition Width="64"/><ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="12"/><ColumnDefinition Width="56"/><ColumnDefinition Width="72"/>
                                 <ColumnDefinition Width="100*" MaxWidth="428"/>
-                                <ColumnDefinition Width="88"/><ColumnDefinition Width="56"/><ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="72"/><ColumnDefinition Width="48"/><ColumnDefinition Width="32"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="1" Classes="caption" Text="Type"/>
@@ -901,9 +938,9 @@
                                         <Grid Background="Transparent"
                                               ContextRequested="OnCueRowContextRequested" DoubleTapped="OnCueRowDoubleTapped">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="12"/><ColumnDefinition Width="64"/><ColumnDefinition Width="80"/>
+                                                <ColumnDefinition Width="12"/><ColumnDefinition Width="56"/><ColumnDefinition Width="72"/>
                                                 <ColumnDefinition Width="100*" MaxWidth="428"/>
-                                                <ColumnDefinition Width="88"/><ColumnDefinition Width="56"/><ColumnDefinition Width="32"/>
+                                                <ColumnDefinition Width="72"/><ColumnDefinition Width="48"/><ColumnDefinition Width="32"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
                                             <Border Grid.Column="0" Width="4" Height="20" CornerRadius="2" HorizontalAlignment="Left"
@@ -1245,50 +1282,57 @@
 
         <!-- ═══ Status line + optional AI models hint ═══ -->
         <StackPanel Grid.Column="1" Grid.Row="3">
-            <Border Classes="callout info" Margin="24,4,24,4"
-                    IsVisible="{Binding Session.IsRegenerationBlocked}">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                    <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
-                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
-                              Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Session.CueSetProtectionText}"
-                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
-                    <Button Grid.Column="2" Classes="secondary small" Content="Unlock cues"
-                            VerticalAlignment="Center"
-                            Command="{Binding Session.UnlockCueSetCommand}"
-                            ToolTip.Tip="Allow editing and generating cues for this track again. The saved transition stays as it is."/>
-                </Grid>
-            </Border>
-            <Border Classes="callout info" Margin="24,4,24,4"
-                    IsVisible="{Binding ShowOptionalModelsHint}">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                    <PathIcon Grid.Column="0" Data="{StaticResource icon_info}"
-                              Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
-                              Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Grid.Column="1" Classes="caption" Text="{Binding OptionalModelsHintText}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
-                    <Button Grid.Column="2" Classes="ghost small" Content="Download in Components…"
-                            VerticalAlignment="Center" Margin="0,0,8,0"
-                            Command="{Binding GetStemModelCommand}"
-                            ToolTip.Tip="Open Settings → Components to download optional AI models"/>
-                    <Button Grid.Column="3" Classes="icon small" VerticalAlignment="Center"
-                            Command="{Binding DismissOptionalModelsHintCommand}"
-                            ToolTip.Tip="Dismiss for this session">
-                        <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
-                    </Button>
-                </Grid>
-            </Border>
-            <Border Padding="24,4" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" MinHeight="28">
-                <Grid ColumnDefinitions="*,Auto,Auto">
+            <Border Padding="16,0" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" MinHeight="28">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                     <TextBlock Classes="caption" Classes.error="{Binding Session.IsStatusError}" Text="{Binding Session.StatusText}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <Button Grid.Column="1" Classes="ghost small" Content="Lock cues" Margin="0,0,8,0"
                             IsVisible="{Binding !Session.IsCueSetProtected}"
                             Command="{Binding Session.LockCueSetCommand}"
                             ToolTip.Tip="Protect the saved cue set from automatic regeneration and edits until you unlock it"/>
-                    <TextBlock Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" IsVisible="{Binding HasTrackLoaded}"
+                    <!-- Why generating is blocked, and the way out: first in line for this spot. -->
+                    <StackPanel x:Name="ProtectedHint" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                                IsVisible="{Binding Session.IsRegenerationBlocked}">
+                        <PathIcon Data="{StaticResource icon_info}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                  Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center"/>
+                        <TextBlock Classes="caption" Text="{Binding Session.CueSetProtectionText}" VerticalAlignment="Center"
+                                   Background="Transparent" MaxWidth="440" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Session.CueSetProtectionText}"/>
+                        <Button Classes="secondary small" Content="Unlock cues" VerticalAlignment="Center"
+                                Command="{Binding Session.UnlockCueSetCommand}"
+                                ToolTip.Tip="Allow editing and generating cues for this track again. The saved transition stays as it is."/>
+                    </StackPanel>
+                    <!-- One line in the status row, not a banner: it used to take 50 px from the waveform. The
+                         mouse help is back once this is dismissed or the models are installed. -->
+                    <StackPanel x:Name="ModelsHint" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <StackPanel.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="ShowOptionalModelsHint"/>
+                                <Binding Path="!Session.IsRegenerationBlocked"/>
+                            </MultiBinding>
+                        </StackPanel.IsVisible>
+                        <PathIcon Data="{StaticResource icon_info}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                  Foreground="{StaticResource BrushInfo}" VerticalAlignment="Center"/>
+                        <TextBlock Classes="caption" Text="Optional AI models improve cues and vocals" VerticalAlignment="Center"
+                                   Background="Transparent" ToolTip.Tip="{Binding OptionalModelsHintText}"/>
+                        <Button Classes="ghost small" Content="Download in Components…" VerticalAlignment="Center"
+                                Command="{Binding GetStemModelCommand}"
+                                ToolTip.Tip="Open Settings → Components to download optional AI models"/>
+                        <Button Classes="icon small" VerticalAlignment="Center"
+                                Command="{Binding DismissOptionalModelsHintCommand}" ToolTip.Tip="Dismiss for this session">
+                            <PathIcon Data="{StaticResource icon_close}" Width="12" Height="12"/>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Classes="caption muted" VerticalAlignment="Center"
                                Text="Ruler: place cursor · waveform: move playhead · marker: play or drag · wheel: zoom · Shift+wheel: scroll"
-                               ToolTip.Tip="Click or drag the bar ruler to place the cursor (pauses). Click the waveform to move the playhead. Click a marker to play from it, drag it to move it. The … menu lists all shortcuts."/>
+                               ToolTip.Tip="Click or drag the bar ruler to place the cursor (pauses). Click the waveform to move the playhead. Click a marker to play from it, drag it to move it. The … menu lists all shortcuts.">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="HasTrackLoaded"/>
+                                <Binding Path="!ShowOptionalModelsHint"/>
+                                <Binding Path="!Session.IsRegenerationBlocked"/>
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
                 </Grid>
             </Border>
         </StackPanel>

@@ -33,6 +33,7 @@ AppBuilder.Configure<SLSKDONET.App>()
 
 int width = 1440, height = 900;
 if (Environment.GetEnvironmentVariable("SNAP_WIDTH") is { } w) width = int.Parse(w);
+if (Environment.GetEnvironmentVariable("SNAP_HEIGHT") is { } h) height = int.Parse(h);
 
 try
 {

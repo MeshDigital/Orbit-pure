@@ -262,12 +262,12 @@ public partial class LibraryViewModel
             _lastExpandedNavPanelWidth = LibraryNavPanelWidth;
         }
 
-        LibraryNavPanelWidth = CollapsedNavPanelWidth;
+        SetNavPanelWidth(CollapsedNavPanelWidth);
     }
 
     private void ExpandNavPanelWidth()
     {
-        LibraryNavPanelWidth = _lastExpandedNavPanelWidth;
+        SetNavPanelWidth(_lastExpandedNavPanelWidth);
     }
 
     private async Task PersistNavigationCollapsedStateAsync()

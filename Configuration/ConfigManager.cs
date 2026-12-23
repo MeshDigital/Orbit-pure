@@ -286,7 +286,8 @@ public class ConfigManager
 
                 // [Discover]
                 DiscoverUseBeatport = !bool.TryParse(config["Discover:UseBeatport"], out var dub) || dub,
-                ContextPanelWidth = int.TryParse(config["Layout:ContextPanelWidth"], out var cpw) ? cpw : 400,
+                // 400 was the fixed default every profile saved, so it means "never dragged" too.
+                ContextPanelWidth = int.TryParse(config["Layout:ContextPanelWidth"], out var cpw) && cpw != 400 ? cpw : 0,
                 NavMenuWidth = int.TryParse(config["Layout:NavMenuWidth"], out var nmw) ? nmw : 72,
                 DiscoverUseDeezer = !bool.TryParse(config["Discover:UseDeezer"], out var dud) || dud,
 

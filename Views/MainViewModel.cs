@@ -567,19 +567,24 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             int width = (int)Math.Round(FitContextPanelWidth(value, _windowWidth));
-            if (width == _config.ContextPanelWidth) return;
+            if (width == (int)Math.Round(ContextPanelWidth)) return;
             _config.ContextPanelWidth = width;
             OnPropertyChanged(nameof(ContextPanelWidth));
         }
     }
 
     public const double MinContextPanelWidth = 300, MaxContextPanelWidth = 800, ContextPanelMaxWindowShare = 0.35;
+    /// <summary>A panel that was never dragged: about a fifth of the window, 300–400 px, so on a laptop the
+    /// Library's tracks keep at least 55% of the window with details open (UI uplift U5).</summary>
+    public const double AutoContextPanelWindowShare = 0.21, MaxAutoContextPanelWidth = 400;
 
-    /// <summary>The width the context panel is shown at: the saved width, but never more than 35% of
-    /// the window (and 300–800 px). A saved ~590 px panel on a ~1400 px window left the Library track
+    /// <summary>The width the context panel is shown at: the saved width (0 = never dragged, follow the
+    /// window), but never more than 35% of the window (and 300–800 px). A saved ~590 px panel on a ~1400 px window left the Library track
     /// list ~320 px, too narrow for a title. The saved width is kept, so a wider window gets it back.</summary>
     public static double FitContextPanelWidth(double savedWidth, double windowWidth)
     {
+        if (savedWidth <= 0)
+            savedWidth = windowWidth > 0 ? Math.Min(MaxAutoContextPanelWidth, windowWidth * AutoContextPanelWindowShare) : MaxAutoContextPanelWidth;
         double max = MaxContextPanelWidth;
         if (windowWidth > 0)
             max = Math.Min(max, Math.Max(MinContextPanelWidth, windowWidth * ContextPanelMaxWindowShare));

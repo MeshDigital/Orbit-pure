@@ -71,27 +71,28 @@
         </Border>
 
         <!-- Tabs -->
-        <Border Grid.Row="2" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1" Padding="8">
+        <Border Grid.Row="2" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1" Padding="4,8">
             <Border Classes="segmented" HorizontalAlignment="Stretch">
-                <UniformGrid Columns="5">
-                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                <!-- Shares follow the label lengths, so all five fit the 300 px minimum panel. -->
+                <Grid ColumnDefinitions="62*,44*,36*,58*,55*">
+                    <ToggleButton Grid.Column="0" Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceOverviewActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="Overview" Content="Overview"/>
-                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Grid.Column="1" Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceSmartInsertActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="SmartInsert" Content="Insert"
                                   ToolTip.Tip="Smart Insert"/>
-                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Grid.Column="2" Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceSuggestNextActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="SuggestNext" Content="Next"
                                   ToolTip.Tip="Suggest next"/>
-                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Grid.Column="3" Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceUpgradeActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="Upgrade" Content="Upgrade"/>
-                    <ToggleButton Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    <ToggleButton Grid.Column="4" Classes="chip" Padding="4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                   IsChecked="{Binding IsLibraryIntelligenceAutomixActive, Mode=OneWay}"
                                   Command="{Binding SetLibraryIntelligenceTabCommand}" CommandParameter="Automix" Content="Automix"/>
-                </UniformGrid>
+                </Grid>
             </Border>
         </Border>
 

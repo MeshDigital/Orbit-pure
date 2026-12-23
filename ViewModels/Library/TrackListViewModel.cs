@@ -983,7 +983,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     // What is actually shown: your column choices, minus the least important columns when the
     // list is too narrow for them (e.g. with the context panel open) — see TrackListColumnLayout.
     private double _listWidth;
-    private TrackListColumns _columns = new(true, true, true, true, true);
+    private TrackListColumns _columns = new(true, true, true, true, true, Vocals: true);
 
     /// <summary>Set by the view whenever the track list is resized.</summary>
     public double ListWidth
@@ -1037,12 +1037,13 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         get => _isVocalsColumnVisible;
         set
         {
-            if (this.RaiseAndSetIfChanged(ref _isVocalsColumnVisible, value) == value)
-                this.RaisePropertyChanged(nameof(ShowVocalsColumn));
+            if (_isVocalsColumnVisible == value) return;
+            this.RaiseAndSetIfChanged(ref _isVocalsColumnVisible, value);
+            RefitColumns();
         }
     }
 
-    public bool ShowVocalsColumn => _isVocalsColumnVisible && _columns.Energy;
+    public bool ShowVocalsColumn => _columns.Vocals;
 
     public bool ShowEnergyColumn => _columns.Energy;
     public bool ShowFormatColumn => _columns.Format;
@@ -1069,7 +1070,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             _forensicsColumnWidth,
             _durationColumnWidth,
             _ratingColumnWidth,
-            _preparationColumnWidth);
+            _preparationColumnWidth,
+            wantVocals: _isVocalsColumnVisible);
         if (fitted == _columns) return;
         _columns = fitted;
         this.RaisePropertyChanged(nameof(ShowEnergyColumn));

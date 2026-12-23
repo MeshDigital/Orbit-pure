@@ -285,8 +285,9 @@ public class AppConfig
     /// <summary>Playlist Discover panel sources (public Beatport pages / Deezer API).</summary>
     public bool DiscoverUseBeatport { get; set; } = true;
 
-    /// <summary>Width of the right-hand context panel (pixels), resizable by dragging its edge.</summary>
-    public int ContextPanelWidth { get; set; } = 400;
+    /// <summary>Width of the right-hand context panel (pixels), resizable by dragging its edge.
+    /// 0 = never dragged: it follows the window (see MainViewModel.FitContextPanelWidth).</summary>
+    public int ContextPanelWidth { get; set; }
 
     /// <summary>Width of the menu on the left (pixels): 72 is the rail, 140 and up the wide menu.</summary>
     public int NavMenuWidth { get; set; } = 72;

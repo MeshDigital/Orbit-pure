@@ -35,6 +35,9 @@ public partial class CueForgePage : UserControl
         Waveform.ScrubbingChanged += (_, scrubbing) => _vm?.SetScrubbing(scrubbing);
         Waveform.ContextRequested += OnWaveformContextRequested;
         WorkspaceGrid.SizeChanged += (_, _) => ApplyResponsiveLayout();
+        HeaderMiddle.SizeChanged += (_, _) => FitHeader();
+        TrackFacts.SizeChanged += (_, _) => FitHeader();
+        ReturnButton.SizeChanged += (_, _) => FitHeader();
         LyricLane.ContextRequested += OnLyricContextRequested;
         LayersButton.Click += (_, _) => PreparationButton.Flyout?.Hide();
         PreparationButton.Click += (_, _) => LayersButton.Flyout?.Hide();
@@ -108,10 +111,13 @@ public partial class CueForgePage : UserControl
     {
         bool compactToolbar = CueForgeResponsiveLayout.UseCompactToolbar(WorkspaceGrid.Bounds.Width);
         ToolbarBorder.Classes.Set("compact-toolbar", compactToolbar);
+        ToolbarBorder.Classes.Set("tight-toolbar", CueForgeResponsiveLayout.UseTightToolbar(WorkspaceGrid.Bounds.Width));
         LayersButton.IsVisible = !compactToolbar;
         PreparationButton.IsVisible = !compactToolbar;
         DockToggleButton.IsVisible = !compactToolbar;
         ToolbarOverflowButton.IsVisible = compactToolbar;
+
+        PreparationColumns.ColumnDefinitions[2].Width = new GridLength(CueForgeResponsiveLayout.InspectorWidth(WorkspaceGrid.Bounds.Width));
 
         bool tabs = CueForgeResponsiveLayout.UseTabs(WorkspaceGrid.Bounds.Width);
         if (tabs != _usingTabs)
@@ -121,6 +127,17 @@ public partial class CueForgePage : UserControl
         }
 
         ApplyDockVisibility();
+    }
+
+    /// <summary>One header row: the title gets what the facts leave (it trims, with the full name as tooltip), and
+    /// "Back to…" is only its arrow when that leaves too little. Narrower than that, the facts wrap below.</summary>
+    private void FitHeader()
+    {
+        double room = HeaderMiddle.Bounds.Width - TrackFacts.DesiredSize.Width;
+        if (room <= 0 || TrackFacts.DesiredSize.Width <= 0) return;
+        ReturnText.IsVisible = room >= CueForgeResponsiveLayout.HeaderRoomForReturnText;
+        double back = ReturnButton.IsVisible ? (ReturnText.IsVisible ? 224 : 40) : 0;
+        TitleStack.MaxWidth = CueForgeResponsiveLayout.TitleWidth(room - back - TitleStack.Margin.Right);
     }
 
     private void ReparentPreparationPanels()
@@ -156,8 +173,8 @@ public partial class CueForgePage : UserControl
             double room = WorkspaceGrid.Bounds.Height
                 - WorkspaceGrid.RowDefinitions[0].ActualHeight
                 - WorkspaceGrid.RowDefinitions[1].ActualHeight
-                - 22; // the waveform's vertical margins + the splitter.
-            if (chosen <= 0) height = CueForgeResponsiveLayout.AutoDockHeight(room);
+                - 18; // the waveform's vertical margins + the splitter.
+            if (chosen <= 0) height = CueForgeResponsiveLayout.AutoDockHeight(room, _usingTabs);
             height = CueForgeResponsiveLayout.DockHeight(room, height);
         }
         PreparationRow.Height = open ? new GridLength(height) : new GridLength(0);

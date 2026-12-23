@@ -362,21 +362,36 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private const double CollapsedNavPanelWidth = 60;
-    private double _lastExpandedNavPanelWidth = 340;
+    private double _lastExpandedNavPanelWidth = NavPanelAutoMaxWidth;
+    private bool _navPanelWidthDragged;
     private double _lastLibraryPageWidth;
     private bool _autoCollapsedNavForNarrowWidth;
     private bool _userExpandedNavAtNarrowWidth;
     private bool _isCompactSelectionBar;
 
     /// <summary>User-drag-resizable width of the playlist navigation panel (All Tracks/Liked Songs/Folders/Projects).</summary>
-    private double _libraryNavPanelWidth = 340;
+    private double _libraryNavPanelWidth = NavPanelAutoMaxWidth;
     public double LibraryNavPanelWidth
     {
         get => _libraryNavPanelWidth;
-        set { SetProperty(ref _libraryNavPanelWidth, value); }
+        set
+        {
+            // The column writes back here only when its splitter is dragged.
+            if (Math.Abs(value - _libraryNavPanelWidth) >= 1) _navPanelWidthDragged = true;
+            SetProperty(ref _libraryNavPanelWidth, value);
+        }
     }
 
+    private void SetNavPanelWidth(double width) => SetProperty(ref _libraryNavPanelWidth, width, nameof(LibraryNavPanelWidth));
+
     public const double NavPanelMinExpandedWidth = 260, NavPanelAbsoluteMaxWidth = 560, NavPanelMaxShare = 0.32;
+    public const double NavPanelAutoShare = 0.24, NavPanelAutoMaxWidth = 340;
+
+    /// <summary>The playlist panel's width until you drag it: a quarter of the page, 260–340 px, so opening
+    /// the details panel takes space from both side panels and not only from the tracks (UI uplift U5).</summary>
+    public static double AutoNavPanelWidth(double pageWidth) =>
+        pageWidth > 0 ? Math.Clamp(Math.Round(pageWidth * NavPanelAutoShare), NavPanelMinExpandedWidth, NavPanelAutoMaxWidth) : NavPanelAutoMaxWidth;
+
     public const double AutoCollapseNavPanelPageWidth = 740, AutoRestoreNavPanelPageWidth = 770;
     public const double CompactSelectionBarWidth = 520;
 
@@ -429,6 +444,11 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         _lastLibraryPageWidth = pageWidth;
         var max = FitNavPanelMaxWidth(pageWidth);
         if (Math.Abs(max - _libraryNavPanelMaxWidth) >= 1) LibraryNavPanelMaxWidth = max;
+        if (!_navPanelWidthDragged && pageWidth > 0)
+        {
+            _lastExpandedNavPanelWidth = AutoNavPanelWidth(pageWidth);
+            if (!IsNavigationCollapsed) SetNavPanelWidth(_lastExpandedNavPanelWidth);
+        }
 
         var (nextCollapsed, nextAuto, nextUserExpanded) = ResolveAutoNavCollapse(
             pageWidth, IsNavigationCollapsed, _autoCollapsedNavForNarrowWidth, _userExpandedNavAtNarrowWidth);
