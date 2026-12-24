@@ -1492,6 +1492,8 @@ public partial class DatabaseService
                     Arousal = trackEntity.Arousal,
                     IsDjTool = trackEntity.IsDjTool,
                     IsLiked = trackEntity.IsLiked,
+                    // Without it a restored track plays without volume matching.
+                    Loudness = SLSKDONET.Services.AudioAnalysis.IntegratedLoudnessMeter.AsLufs(trackEntity.Loudness),
                     // Map other fields as needed...
                 };
                 

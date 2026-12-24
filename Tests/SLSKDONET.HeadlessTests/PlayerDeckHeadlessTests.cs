@@ -113,7 +113,12 @@ public sealed class PlayerDeckHeadlessTests
             var file = Path.GetTempFileName(); // restore skips tracks whose file is gone
             var track = new PlaylistTrackEntity
             {
-                Id = Guid.NewGuid(), TrackUniqueHash = "deck-restored", Artist = "Sub Focus", Title = "Solar System", IsLiked = true, ResolvedFilePath = file,
+                Id = Guid.NewGuid(), TrackUniqueHash = "deck-restored", Artist = "Sub Focus", Title = "Solar System", IsLiked = true, ResolvedFilePath = file, Loudness = -9.4,
+            };
+            // An old, wrong measurement (not negative): must stay "unknown", not become a volume change.
+            var unmeasured = new PlaylistTrackEntity
+            {
+                Id = Guid.NewGuid(), TrackUniqueHash = "deck-restored-2", Artist = "Netsky", Title = "Rio", ResolvedFilePath = file, Loudness = 0.8,
             };
             try
             {
@@ -121,16 +126,18 @@ public sealed class PlayerDeckHeadlessTests
                 s.PumpUi(10);
                 using (var db = new AppDbContext())
                 {
-                    db.PlaylistTracks.Add(track);
+                    db.PlaylistTracks.AddRange(track, unmeasured);
                     db.SaveChanges();
                 }
-                s.WaitFor(s.Provider.GetRequiredService<DatabaseService>().SaveQueueAsync(new() { (track.Id, 0, true) }));
+                s.WaitFor(s.Provider.GetRequiredService<DatabaseService>().SaveQueueAsync(new() { (track.Id, 0, true), (unmeasured.Id, 1, false) }));
                 s.WaitFor((Task)typeof(PlayerViewModel).GetMethod("LoadQueueAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(player, null)!);
                 s.PumpUi(10);
 
                 Assert.Equal("Solar System", player.TrackTitle);
                 Assert.Equal("Sub Focus", player.TrackArtist);
                 Assert.True(player.IsCurrentTrackLiked);
+                Assert.Equal(-9.4, player.CurrentTrack!.Model.Loudness); // what Play hands to the engine
+                Assert.Null(player.Queue[1].Model.Loudness);
                 Assert.False(player.IsTrackOpen);
             }
             finally
@@ -139,7 +146,7 @@ public sealed class PlayerDeckHeadlessTests
                 player.CurrentTrack = null;
                 player.IsCurrentTrackLiked = false;
                 s.PumpUi(10);
-                using (var db = new AppDbContext()) db.PlaylistTracks.Where(t => t.Id == track.Id).ExecuteDelete();
+                using (var db = new AppDbContext()) db.PlaylistTracks.Where(t => t.Id == track.Id || t.Id == unmeasured.Id).ExecuteDelete();
                 File.Delete(file);
                 s.Reset();
             }

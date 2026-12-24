@@ -265,5 +265,6 @@ Measured at 1440 x 900.
 - **About 90 px, two rows, once a track is open,** also while paused. The mix timeline still adds its own 112 px.
 - Every control is still there. `PlayerDeckHeadlessTests` checks both heights and that no button is cut off.
 - The deck now names the remembered track, and its like, instead of "No Track Playing".
-- Found, not changed (audible): the saved queue does not restore a track's loudness, so the first tracks after a restart
-  play without volume matching. The remembered track's cover is also missing until it plays.
+- Fixed 2026-12-24: the saved queue now restores a track's loudness, so tracks play with volume matching after a restart.
+- Found, not changed (audible): the saved queue does not restore BPM and key, which tempo sync and automatic mixes use.
+  The remembered track's cover is also missing until it plays.
