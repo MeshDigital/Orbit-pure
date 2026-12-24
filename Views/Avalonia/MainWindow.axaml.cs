@@ -359,6 +359,8 @@ namespace SLSKDONET.Views.Avalonia
             }
         }
 
+        private bool _placementRestored;
+
         private void OnWindowOpened(object? sender, EventArgs e)
         {
             // Try to get config from app services
@@ -367,8 +369,11 @@ namespace SLSKDONET.Views.Avalonia
                 var config = app.Services.GetService(typeof(AppConfig)) as AppConfig;
                 var configManager = app.Services.GetService(typeof(ConfigManager)) as ConfigManager;
                 
-                if (config != null)
+                // Once: Opened also fires when the window comes back from the tray or the mini player, and then it
+                // must keep the size and place it had.
+                if (config != null && !_placementRestored)
                 {
+                    _placementRestored = true;
                     // Restore window state
                     if (!double.IsNaN(config.WindowWidth) && config.WindowWidth > 0)
                         Width = config.WindowWidth;

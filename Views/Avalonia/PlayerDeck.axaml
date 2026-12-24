@@ -260,6 +260,7 @@
                                         <MenuItem Header="Add to playlist…" Command="{Binding AddCurrentTrackToProjectCommand}"/>
                                         <MenuItem Header="Reveal in Explorer" Command="{Binding RevealCurrentTrackCommand}"/>
                                         <Separator/>
+                                        <MenuItem Header="Mini player" Command="{Binding ToggleMiniPlayerCommand}"/>
                                         <MenuItem Header="Now playing overlay" Command="{Binding ToggleExpandedPlayerCommand}"/>
                                         <MenuItem Header="Theater mode" Command="{Binding ToggleTheaterModeCommand}"/>
                                         <MenuItem Header="Next compact visual style" Command="{Binding CycleVisualStyleCommand}"/>

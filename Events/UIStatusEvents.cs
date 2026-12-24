@@ -34,6 +34,9 @@ public record GlassEnabledChangedEvent(bool Enabled);
 /// <summary>Settings → Appearance → New player deck, or its mix view, was switched.</summary>
 public record PlayerDeckChangedEvent(bool Enabled, bool Lanes);
 
+/// <summary>Swap the main window for the mini player, or back.</summary>
+public record ToggleMiniPlayerEvent();
+
 /// <summary>Published after navigating to the Search page via Ctrl+F/"Focus Search" so
 /// SearchPage's code-behind can actually put keyboard focus in the search box — navigation alone
 /// only makes the page visible, it doesn't focus anything inside it.</summary>

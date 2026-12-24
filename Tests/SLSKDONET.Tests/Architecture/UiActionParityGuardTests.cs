@@ -81,7 +81,7 @@ public class UiActionParityGuardTests
     /// old bar became the next label and that timeline.</summary>
     private static readonly string[] DeckOnlyMembers =
     {
-        "ResumeInterruptedCommand", "Pitch", "ResetPitchCommand", "CrossfadeSeconds", "ResetListeningEqCommand",
+        "ResumeInterruptedCommand", "ToggleMiniPlayerCommand", "Pitch", "ResetPitchCommand", "CrossfadeSeconds", "ResetListeningEqCommand",
         "ListeningEqLowDb", "ListeningEqMidDb", "ListeningEqHighDb",
         "JumpToIntroCommand", "JumpToBuildCommand", "JumpToDropCommand", "JumpToOutroCommand",
         "AnalyzeCurrentTrackCommand", "SeparateCurrentTrackStemsCommand", "OpenCurrentTrackInspectorCommand",

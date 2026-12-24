@@ -614,6 +614,7 @@ public sealed class KeyboardEventRouterHeadlessTests
                 KeyboardAction.NavigateBack,
                 KeyboardAction.NavigateForward,
                 KeyboardAction.TogglePlayer,
+                KeyboardAction.ToggleMiniPlayer,
                 KeyboardAction.ToggleNavigation,
                 KeyboardAction.ToggleTheaterMode,
                 KeyboardAction.ToggleTopBar,

@@ -81,6 +81,7 @@ public class KeyboardProfile
 
             // Window & chrome
             Bind(Key.P, KeyModifiers.Control, 0, KeyboardAction.TogglePlayer),
+            Bind(Key.M, KeyModifiers.Control, 0, KeyboardAction.ToggleMiniPlayer),
             Bind(Key.N, KeyModifiers.Control, 0, KeyboardAction.ToggleNavigation),
             Bind(Key.F10, KeyModifiers.None, 0, KeyboardAction.ToggleTheaterMode),
             Bind(Key.F11, KeyModifiers.None, 0, KeyboardAction.ToggleTopBar),
@@ -92,7 +93,7 @@ public class KeyboardProfile
         return new KeyboardProfile
         {
             Name = "Orbit Default",
-            Version = "2.0",
+            Version = "2.1",
             Description = "Default ORBIT shortcuts: Space=Play/Pause, Left/Right=Seek 10s, Ctrl+F=Focus Search, Ctrl+1–5=Navigation, Alt+Left/Right=Back/Forward, Ctrl+F1=Shortcuts.",
             Bindings = bindings
         };
@@ -105,10 +106,13 @@ public class KeyboardProfile
     /// </summary>
     public static bool MigrateLegacyDefaults(KeyboardProfile profile)
     {
-        if (!string.Equals(profile.Version, "1.0", StringComparison.OrdinalIgnoreCase))
+        bool isV1 = string.Equals(profile.Version, "1.0", StringComparison.OrdinalIgnoreCase);
+        if (!isV1 && !string.Equals(profile.Version, "2.0", StringComparison.OrdinalIgnoreCase))
             return false;
 
-        var defaults = CreateOrbitDefaultPreset().Bindings;
+        // A 2.0 profile already had the rest: a shortcut missing there was removed on purpose.
+        var defaults = CreateOrbitDefaultPreset().Bindings
+            .FindAll(b => isV1 || b.Action == KeyboardAction.ToggleMiniPlayer);
         foreach (var def in defaults)
         {
             bool hasAction = profile.Bindings.Exists(b => b.Action == def.Action);
@@ -127,7 +131,7 @@ public class KeyboardProfile
             });
         }
 
-        profile.Version = "2.0";
+        profile.Version = "2.1";
         return true;
     }
 

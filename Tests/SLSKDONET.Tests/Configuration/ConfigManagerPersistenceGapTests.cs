@@ -50,6 +50,25 @@ public class ConfigManagerPersistenceGapTests
     }
 
     [Fact]
+    public void SaveLoad_RoundTripsTheMiniPlayersPlace_AndHasNoneByDefault()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-mini-{Guid.NewGuid():N}.ini");
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            manager.Save(new AppConfig());
+            Assert.True(double.IsNaN(manager.Load().MiniPlayerX));
+            manager.Save(new AppConfig { MiniPlayerX = -900, MiniPlayerY = 300, MiniPlayerShade = true });
+            var loaded = manager.Load();
+            Assert.Equal((-900d, 300d, true), (loaded.MiniPlayerX, loaded.MiniPlayerY, loaded.MiniPlayerShade));
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
     public void SaveLoad_RoundTripsThePlayerDeck_AndIsOnByDefault()
     {
         var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-deck-{Guid.NewGuid():N}.ini");

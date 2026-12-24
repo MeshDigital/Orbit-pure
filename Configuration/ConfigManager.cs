@@ -250,6 +250,9 @@ public class ConfigManager
                 WindowX = double.TryParse(config["Window:X"], out var wx) ? wx : double.NaN,
                 WindowY = double.TryParse(config["Window:Y"], out var wy) ? wy : double.NaN,
                 WindowMaximized = bool.TryParse(config["Window:Maximized"], out var wm) && wm,
+                MiniPlayerX = double.TryParse(config["Window:MiniPlayerX"], out var miniX) ? miniX : double.NaN,
+                MiniPlayerY = double.TryParse(config["Window:MiniPlayerY"], out var miniY) ? miniY : double.NaN,
+                MiniPlayerShade = bool.TryParse(config["Window:MiniPlayerShade"], out var miniShade) && miniShade,
                 CloseToTray = !bool.TryParse(config["Window:CloseToTray"], out var ctt) || ctt, // Default true
 
                 // [Dashboard]
@@ -536,6 +539,9 @@ public class ConfigManager
         iniContent.AppendLine($"X = {config.WindowX}");
         iniContent.AppendLine($"Y = {config.WindowY}");
         iniContent.AppendLine($"Maximized = {config.WindowMaximized}");
+        iniContent.AppendLine($"MiniPlayerX = {config.MiniPlayerX}");
+        iniContent.AppendLine($"MiniPlayerY = {config.MiniPlayerY}");
+        iniContent.AppendLine($"MiniPlayerShade = {config.MiniPlayerShade}");
         iniContent.AppendLine($"CloseToTray = {config.CloseToTray}");
 
         iniContent.AppendLine();

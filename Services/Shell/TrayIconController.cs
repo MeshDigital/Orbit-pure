@@ -64,6 +64,9 @@ public sealed class TrayIconController : IDisposable
         _logger = logger;
     }
 
+    /// <summary>Opens or closes the mini player, and whether it is open. Set by <see cref="MiniPlayerController"/>.</summary>
+    internal (Action Toggle, Func<bool> IsOpen)? MiniPlayer { get; set; }
+
     /// <summary>True once the tray icon is really in the notification area.</summary>
     public bool IsTrayIconActive { get; private set; }
 
@@ -151,6 +154,7 @@ public sealed class TrayIconController : IDisposable
         menu.Items.Add(_downloadsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_windowItem);
+        menu.Items.Add(Item("Mini player", (_, _) => MiniPlayer?.Toggle()));
         menu.Items.Add(openDownloadsItem);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
@@ -245,6 +249,8 @@ public sealed class TrayIconController : IDisposable
         entries.Add(new(menu.DownloadsLabel, IsEnabled: menu.CanToggleDownloads, OnClick: _monitor.ToggleDownloads));
         entries.Add(TrayMenuEntry.Separator);
         entries.Add(new(menu.WindowLabel, IsEnabled: true, IsBold: true, OnClick: ToggleWindow));
+        if (MiniPlayer is { } mini)
+            entries.Add(new("Mini player", IsEnabled: true, IsChecked: mini.IsOpen(), OnClick: mini.Toggle));
         entries.Add(new("Open Downloads", IsEnabled: true, OnClick: OpenDownloads));
         entries.Add(new("Settings", IsEnabled: true, OnClick: OpenSettings));
         entries.Add(TrayMenuEntry.Separator);

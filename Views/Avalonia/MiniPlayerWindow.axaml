@@ -1,0 +1,216 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+        xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+        mc:Ignorable="d" d:DesignWidth="380"
+        x:Class="SLSKDONET.Views.Avalonia.MiniPlayerWindow"
+        x:DataType="vm:PlayerViewModel"
+        Title="ORBIT mini player"
+        Icon="/app_icon.ico"
+        Width="380" SizeToContent="Height" CanResize="False"
+        SystemDecorations="None" Topmost="True" WindowStartupLocation="Manual"
+        TransparencyLevelHint="Transparent" Background="Transparent"
+        Foreground="{StaticResource BrushText0}">
+
+    <!-- The mini player (DOCS/UI_UPLIFT_PLAN_2026-12-23.md, U4, #810): the same PlayerViewModel as the deck in a
+         small window that stays on top. Compact, or one line ("shade"). MiniPlayerController opens it, hides
+         the main window meanwhile, and brings that back when this one closes. -->
+    <Border Background="{StaticResource BrushBg2}"
+            BorderBrush="{StaticResource BrushBorder1}" BorderThickness="1"
+            CornerRadius="{StaticResource RadiusXl}" ClipToBounds="True">
+        <Panel>
+            <controls:ArtTint OutgoingArt="{Binding CurrentTrack.Artwork.Image}"
+                              IncomingArt="{Binding DeckNextTrack.Artwork.Image}"
+                              OutgoingLevel="{Binding DeckOutgoingLevel}"
+                              IncomingLevel="{Binding DeckIncomingLevel}"/>
+
+            <!-- Compact -->
+            <StackPanel x:Name="CompactView" Margin="12,8" Spacing="4">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                    <Border Width="40" Height="40" Background="{StaticResource BrushBg0}"
+                            CornerRadius="{StaticResource RadiusMd}" ClipToBounds="True">
+                        <Panel>
+                            <PathIcon Data="{StaticResource icon_music}" Foreground="{StaticResource BrushText3}"
+                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                            <Image Source="{Binding CurrentTrack.Artwork.Image}" Stretch="UniformToFill"
+                                   IsVisible="{Binding !IsDeckOnIncomingTrack}"/>
+                            <Image Source="{Binding DeckNextTrack.Artwork.Image}" Stretch="UniformToFill"
+                                   IsVisible="{Binding IsDeckOnIncomingTrack}"/>
+                        </Panel>
+                    </Border>
+                    <Panel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                        <StackPanel IsVisible="{Binding !IsDeckOnIncomingTrack}">
+                            <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding TrackTitle}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Classes="body-sm" Text="{Binding TrackArtist}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding IsDeckOnIncomingTrack}">
+                            <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding DeckNextTrack.Title}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Classes="body-sm" Text="{Binding DeckNextTrack.Artist}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Panel>
+                    <Border Grid.Column="2" Width="48" Height="24" Margin="0,0,8,0" VerticalAlignment="Center"
+                            CornerRadius="{StaticResource RadiusSm}" ClipToBounds="True" IsVisible="{Binding IsPlaying}">
+                        <controls:VibeVisualizer IsPlaying="{Binding IsPlaying}" VuLeft="{Binding VuLeft}" VuRight="{Binding VuRight}"
+                                                 SpectrumData="{Binding SpectrumData}" Energy="{Binding CurrentTrack.Energy}"
+                                                 MoodTag="{Binding CurrentTrack.MoodTag}" VisualStyle="{Binding CurrentVisualStyle}"/>
+                    </Border>
+                    <Button Grid.Column="3" Classes="icon small" Click="OnShadeClick" VerticalAlignment="Top"
+                            ToolTip.Tip="Shrink to one line" AutomationProperties.Name="Shrink to one line">
+                        <PathIcon Data="{StaticResource icon_chevron_up}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                    </Button>
+                    <Button Grid.Column="4" Classes="icon small" Click="OnFullWindowClick" VerticalAlignment="Top"
+                            ToolTip.Tip="Back to the full window (Esc)" AutomationProperties.Name="Back to the full window">
+                        <PathIcon Data="{StaticResource icon_window_maximize}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                    </Button>
+                </Grid>
+
+                <!-- The mix, while there is one -->
+                <Grid x:Name="MiniMix" RowDefinitions="Auto,72" IsVisible="{Binding IsDeckMixOpen}">
+                    <TextBlock Classes="caption mono" Text="{Binding DeckMixStatus}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding DeckMixTitle}"/>
+                    <controls:TransitionOverlayControl Grid.Row="1" AutomationProperties.Name="Mix timeline"
+                                                       Model="{Binding LiveMix}" FollowBars="12" Lanes="{Binding DeckLanes}"
+                                                       OutgoingWaveform="{Binding CurrentTrack.WaveformData}"
+                                                       IncomingWaveform="{Binding DeckNextTrack.WaveformData}"
+                                                       PlayheadSeconds="{Binding LiveMixPositionSeconds}"
+                                                       OutgoingFill="{StaticResource BrushOverlayOutgoing}"
+                                                       IncomingFill="{StaticResource BrushOverlayIncoming}"
+                                                       OutgoingCurveBrush="{StaticResource BrushAccent}"
+                                                       IncomingCurveBrush="{StaticResource BrushInfo}"
+                                                       OverlapFill="{StaticResource BrushOverlayOverlap}"
+                                                       GridBrush="{StaticResource BrushBorder0}"
+                                                       LabelBrush="{StaticResource BrushText2}"
+                                                       MarkerBrush="{StaticResource BrushText1}"
+                                                       PlayheadBrush="{StaticResource BrushText0}"/>
+                </Grid>
+
+                <!-- The whole track -->
+                <Panel Height="32" IsVisible="{Binding IsTrackOpen}">
+                    <controls:WaveformControl WaveformData="{Binding CurrentTrack.WaveformData}"
+                                              AutomationProperties.Name="Playback waveform"
+                                              LowBand="{Binding CurrentTrack.LowData}"
+                                              MidBand="{Binding CurrentTrack.MidData}"
+                                              HighBand="{Binding CurrentTrack.HighData}"
+                                              Progress="{Binding Position}"
+                                              Background="Transparent"
+                                              PlayheadBrush="{StaticResource BrushAccent}"
+                                              SeekCommand="{Binding SeekCommand}"
+                                              UseNeonPalette="{Binding WaveformUseNeonPalette}"
+                                              Gain="{Binding WaveformGain}"
+                                              VerticalAlignment="Stretch"/>
+                    <controls:MixGhost Model="{Binding LiveMix}" Waveform="{Binding DeckNextTrack.WaveformData}"
+                                       Fill="{StaticResource BrushOverlayIncoming}" IsVisible="{Binding !IsDeckMixOpen}"/>
+                </Panel>
+
+                <Grid ColumnDefinitions="*,Auto,*">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsTrackOpen}">
+                        <TextBlock Classes="caption mono" Text="{Binding CurrentTimeStr}"/>
+                        <TextBlock Classes="caption mono" Text="/"/>
+                        <TextBlock Classes="caption mono" Text="{Binding TotalTimeStr}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Classes="icon" Command="{Binding PreviousTrackCommand}" ToolTip.Tip="Previous" AutomationProperties.Name="Previous">
+                            <PathIcon Data="{StaticResource icon_skip_previous}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                        </Button>
+                        <Button x:Name="PlayButton" Classes="primary" Width="32" Height="32" Padding="0" CornerRadius="{StaticResource RadiusFull}"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play / pause" AutomationProperties.Name="Play or pause">
+                            <Panel>
+                                <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" IsVisible="{Binding !IsPlaying}"/>
+                                <PathIcon Data="{StaticResource icon_pause}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" IsVisible="{Binding IsPlaying}"/>
+                            </Panel>
+                        </Button>
+                        <Button Classes="icon" Command="{Binding NextTrackCommand}" ToolTip.Tip="Next" AutomationProperties.Name="Next">
+                            <PathIcon Data="{StaticResource icon_skip_next}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Classes="icon small" Classes.active="{Binding IsCurrentTrackLiked}" Command="{Binding ToggleLikeCommand}"
+                                IsEnabled="{Binding !IsDeckOnIncomingTrack}" ToolTip.Tip="Like" AutomationProperties.Name="Like">
+                            <Panel>
+                                <PathIcon Data="{StaticResource icon_heart}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsCurrentTrackLiked}"/>
+                                <PathIcon Data="{StaticResource icon_heart_outline}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding !IsCurrentTrackLiked}"/>
+                            </Panel>
+                        </Button>
+                        <Button Classes="icon small" ToolTip.Tip="Volume" AutomationProperties.Name="Volume">
+                            <Panel>
+                                <PathIcon Data="{StaticResource icon_volume}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding !IsMuted}"/>
+                                <PathIcon Data="{StaticResource icon_volume_off}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsMuted}"/>
+                            </Panel>
+                            <Button.Flyout>
+                                <Flyout Placement="Top">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="icon" Classes.active="{Binding IsMuted}" Command="{Binding ToggleMuteCommand}"
+                                                ToolTip.Tip="Mute" AutomationProperties.Name="Mute">
+                                            <PathIcon Data="{StaticResource icon_volume_off}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                                        </Button>
+                                        <Slider Width="160" Minimum="0" Maximum="100" Value="{Binding Volume, Mode=TwoWay}" VerticalAlignment="Center"
+                                                ToolTip.Tip="Volume" AutomationProperties.Name="Volume"/>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Classes="icon small" ToolTip.Tip="More" AutomationProperties.Name="More">
+                            <PathIcon Data="{StaticResource icon_more}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="TopEdgeAlignedRight">
+                                    <MenuItem Header="Mix now" Command="{Binding MixNowCommand}" IsVisible="{Binding CanMixNow}"/>
+                                    <MenuItem Header="Mix mode" ToggleType="CheckBox" IsChecked="{Binding IsMixSessionActive, Mode=OneWay}" Command="{Binding ToggleCrossfadeCommand}"/>
+                                    <MenuItem Header="Shuffle" ToggleType="CheckBox" IsChecked="{Binding IsShuffling, Mode=OneWay}" Command="{Binding ToggleShuffleCommand}"/>
+                                    <MenuItem Header="{Binding RepeatMode, StringFormat='Repeat: {0}'}" Command="{Binding ToggleRepeatCommand}"/>
+                                    <MenuItem Header="Next compact visual style" Command="{Binding CycleVisualStyleCommand}"/>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <!-- Shade: one line -->
+            <Panel x:Name="ShadeView" Height="36" IsVisible="False">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,0,4,0">
+                    <Border Width="48" Height="20" Margin="0,0,8,0" VerticalAlignment="Center"
+                            CornerRadius="{StaticResource RadiusSm}" ClipToBounds="True" IsVisible="{Binding IsPlaying}">
+                        <controls:VibeVisualizer IsPlaying="{Binding IsPlaying}" VuLeft="{Binding VuLeft}" VuRight="{Binding VuRight}"
+                                                 SpectrumData="{Binding SpectrumData}" Energy="{Binding CurrentTrack.Energy}"
+                                                 MoodTag="{Binding CurrentTrack.MoodTag}" VisualStyle="{Binding CurrentVisualStyle}"/>
+                    </Border>
+                    <Panel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Classes="body-sm" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsDeckMixOpen}">
+                            <TextBlock.Text>
+                                <MultiBinding StringFormat="{}{0} · {1}">
+                                    <Binding Path="TrackTitle"/>
+                                    <Binding Path="TrackArtist"/>
+                                </MultiBinding>
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <TextBlock Classes="caption mono" Text="{Binding DeckMixStatus}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding DeckMixTitle}" IsVisible="{Binding IsDeckMixOpen}"/>
+                    </Panel>
+                    <TextBlock Grid.Column="2" Classes="caption mono" Text="{Binding CurrentTimeStr}" Margin="8,0,4,0"
+                               VerticalAlignment="Center" IsVisible="{Binding IsTrackOpen}"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="ShadePlayButton" Classes="icon small" Command="{Binding TogglePlayPauseCommand}"
+                                ToolTip.Tip="Play / pause" AutomationProperties.Name="Play or pause">
+                            <Panel>
+                                <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" IsVisible="{Binding !IsPlaying}"/>
+                                <PathIcon Data="{StaticResource icon_pause}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" IsVisible="{Binding IsPlaying}"/>
+                            </Panel>
+                        </Button>
+                        <Button Classes="icon small" Command="{Binding NextTrackCommand}" ToolTip.Tip="Next" AutomationProperties.Name="Next">
+                            <PathIcon Data="{StaticResource icon_skip_next}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                        </Button>
+                        <Button Classes="icon small" Click="OnShadeClick" ToolTip.Tip="Show the full mini player" AutomationProperties.Name="Show the full mini player">
+                            <PathIcon Data="{StaticResource icon_chevron_down}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                        </Button>
+                        <Button Classes="icon small" Click="OnFullWindowClick" ToolTip.Tip="Back to the full window (Esc)" AutomationProperties.Name="Back to the full window">
+                            <PathIcon Data="{StaticResource icon_window_maximize}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Panel>
+        </Panel>
+    </Border>
+</Window>

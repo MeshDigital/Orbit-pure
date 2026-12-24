@@ -235,6 +235,12 @@ public class AppConfig
     public double WindowY { get; set; } = double.NaN;
     public bool WindowMaximized { get; set; } = false;
 
+    /// <summary>The mini player's place in screen pixels; NaN = never opened, so it starts in the bottom right corner.</summary>
+    public double MiniPlayerX { get; set; } = double.NaN;
+    public double MiniPlayerY { get; set; } = double.NaN;
+    /// <summary>The mini player was last used as one line.</summary>
+    public bool MiniPlayerShade { get; set; }
+
     /// <summary>
     /// Close button (X / Alt+F4) hides ORBIT to the tray so downloads keep running; only the tray's
     /// "Quit ORBIT" exits. Off: the close button quits. Stored as [Window] CloseToTray.

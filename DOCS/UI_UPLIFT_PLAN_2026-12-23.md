@@ -168,7 +168,7 @@ Each step ships on its own and leaves the app consistent.
 | **U2** (done) | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
 | **U3a** (done) | **Live mix model:** `PlayerViewModel.LiveMix` and `LiveMixPositionSeconds`, built from what the audio engine has armed (`IAudioPlayerService.LiveMix`) | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
 | **U3b** (done, old bars still behind the setting) | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
-| **U4** | **Mini player and shade** (#810) | L | #810's own checklist. |
+| **U4** (done) | **Mini player and shade** (#810) | L | #810's own checklist. |
 | **U5** (done) | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |
 | **U6** | **Motion:** springs, page transitions, reduced-motion setting | S | Off switch works and no animation runs while idle. |
 | **U7** | **Light theme** (#811) | L | #811's own checklist. |
@@ -268,3 +268,16 @@ Measured at 1440 x 900.
 - Fixed 2026-12-24: the saved queue now restores a track's loudness, so tracks play with volume matching after a restart.
 - Found, not changed (audible): the saved queue does not restore BPM and key, which tempo sync and automatic mixes use.
   The remembered track's cover is also missing until it plays.
+
+### U4 as built: mini player
+
+- `MiniPlayerWindow` (380 px wide, always on top) with two sizes: compact, and one line ("shade"). Both show the mix.
+  `MiniPlayerController` swaps it with the main window, so exactly one of them is on screen.
+- **Open:** the deck's "..." menu, the tray menu, or Ctrl+M (can be changed in Settings). **Back:** its window button,
+  Esc, Ctrl+M, a double-click on an empty part, or the tray icon.
+- It starts in the bottom right corner, remembers its place and size, moves up when a mix makes it taller, and returns
+  to the main screen when its monitor is gone (`MiniPlayerPlacement`).
+- Same `PlayerViewModel`, so playback runs on. In the real app one CPU core went from about 80% to 20-35% while playing.
+- The main window keeps its size when it comes back. Before, also from the tray, it went back to its saved size.
+- Left out: cue marks on the small waveform (optional in #810), and frosted glass, because it shows the windows behind.
+- Not checked: Linux (always on top may not work everywhere), a second monitor in practice, a screen reader.

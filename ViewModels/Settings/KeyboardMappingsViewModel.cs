@@ -109,6 +109,7 @@ public sealed class BindingRowViewModel : INotifyPropertyChanged
             KeyboardAction.NavigateBack      => "Go Back",
             KeyboardAction.NavigateForward   => "Go Forward",
             KeyboardAction.TogglePlayer      => "Toggle Player Panel",
+            KeyboardAction.ToggleMiniPlayer  => "Mini Player",
             KeyboardAction.ToggleNavigation  => "Toggle Sidebar",
             KeyboardAction.ToggleTheaterMode => "Theater Mode",
             KeyboardAction.ToggleTopBar      => "Toggle Top Bar",

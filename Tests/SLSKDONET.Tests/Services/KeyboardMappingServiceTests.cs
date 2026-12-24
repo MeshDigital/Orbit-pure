@@ -362,4 +362,17 @@ public class KeyboardMappingServiceTests
         // Retired actions colliding on Q (Cue vs Sync) must not be flagged as conflicts in Settings.
         Assert.Empty(vm.Conflicts);
     }
+
+    [Fact]
+    public void AnOlderProfile_GetsTheMiniPlayerKey_ButNotAShortcutTheUserRemoved()
+    {
+        var saved = KeyboardProfile.GetBuiltIn(BuiltInPreset.OrbitDefault);
+        saved.Version = "2.0";
+        saved.Bindings.RemoveAll(b => b.Action is KeyboardAction.ToggleMiniPlayer or KeyboardAction.ToggleTopBar);
+
+        Assert.True(KeyboardProfile.MigrateLegacyDefaults(saved));
+        Assert.Single(saved.Bindings, b => b.Action == KeyboardAction.ToggleMiniPlayer && b.Key == global::Avalonia.Input.Key.M);
+        Assert.DoesNotContain(saved.Bindings, b => b.Action == KeyboardAction.ToggleTopBar);
+        Assert.False(KeyboardProfile.MigrateLegacyDefaults(saved)); // once
+    }
 }

@@ -294,6 +294,9 @@ public partial class App
 
         try
         {
+            // First: the tray builds its menu once at the start, with the mini player in it.
+            if (mainVm != null)
+                Services.GetRequiredService<Services.Shell.MiniPlayerController>().Start(mainWindow, mainVm.PlayerViewModel);
             Services.GetRequiredService<Services.Shell.TrayIconController>().Start(mainWindow);
         }
         catch (Exception shellEx)

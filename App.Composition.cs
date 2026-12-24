@@ -361,6 +361,7 @@ public partial class App
         services.AddSingleton<Services.Shell.ShellStateMonitor>();
         services.AddSingleton<Services.Shell.WindowsTaskbarIntegration>();
         services.AddSingleton<Services.Shell.TrayIconController>();
+        services.AddSingleton<Services.Shell.MiniPlayerController>();
         // Single cross-platform shell seam (#452): file reveal/open, OS notifications, taskbar,
         // child-process lifetime, and per-user secrets.
         services.AddSingleton<SLSKDONET.Services.Platform.IPlatformShell>(sp =>

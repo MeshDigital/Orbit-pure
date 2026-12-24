@@ -237,6 +237,9 @@ public sealed class KeyboardEventRouter : IDisposable
             case KeyboardAction.TogglePlayer:
                 return ExecICommand(main.TogglePlayerCommand);
 
+            case KeyboardAction.ToggleMiniPlayer:
+                return ExecICommand(main.PlayerViewModel.ToggleMiniPlayerCommand);
+
             case KeyboardAction.ToggleNavigation:
                 return ExecICommand(main.ToggleNavigationCommand);
 

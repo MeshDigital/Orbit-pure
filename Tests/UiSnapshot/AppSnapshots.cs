@@ -105,7 +105,8 @@ static partial class AppSnapshots
                     : page == "Deck" ? Deck(provider, main, playlist, window) : Playing(provider, main, playlist, window))
                 {
                     open();
-                    Shoot($"{page}-{name}");
+                    if (_mini is { } mini) Shoot($"{page}-{name}", mini);
+                    else Shoot($"{page}-{name}");
                 }
                 continue;
             }
@@ -328,6 +329,9 @@ static partial class AppSnapshots
 
     /// <summary>The new player deck through a mix: coming up, starting, at the bass swap, as lanes, narrow.
     /// The engine is not running, so the numbers it would report are set by hand.</summary>
+    /// <summary>Set while the photo is of the mini player instead of the main window.</summary>
+    private static MiniPlayerWindow? _mini;
+
     private static IEnumerable<(string Name, Action Open)> Deck(IServiceProvider provider, MainViewModel main, Guid playlist, Window window)
     {
         var library = provider.GetRequiredService<LibraryViewModel>();
@@ -369,6 +373,12 @@ static partial class AppSnapshots
         yield return ("starting", () => At(-6));
         yield return ("mixing", () => At(16));
         yield return ("swapped", () => At(30));
+        yield return ("mini-mixing", () => { At(16); _mini = new MiniPlayerWindow { DataContext = player }; _mini.Show(); });
+        yield return ("mini-shade-mixing", () => _mini!.IsShade = true);
+        yield return ("mini-shade", () => At(-40));
+        yield return ("mini", () => _mini!.IsShade = false);
+        _mini?.Close();
+        _mini = null;
         yield return ("lanes", () => { At(16);  events.Publish(new PlayerDeckChangedEvent(true, true)); });
         var width = window.Width;
         yield return ("narrow", () => window.Width = 900);

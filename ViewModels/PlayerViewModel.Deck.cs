@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using SLSKDONET.Models;
 using SLSKDONET.Views;
 
 namespace SLSKDONET.ViewModels
@@ -92,6 +93,11 @@ namespace SLSKDONET.ViewModels
 
         private Guid DeckPlaylistId => CurrentTrack?.Model?.PlaylistId is { } id && id != Guid.Empty
             ? id : DeckNextTrack?.Model?.PlaylistId ?? Guid.Empty;
+
+        private ICommand? _toggleMiniPlayerCommand;
+        /// <summary>To the mini player, and from there back to the full window.</summary>
+        public ICommand ToggleMiniPlayerCommand =>
+            _toggleMiniPlayerCommand ??= new RelayCommand(() => _eventBus.Publish(new ToggleMiniPlayerEvent()));
 
         private ICommand? _editDeckMixCommand;
         public ICommand EditDeckMixCommand => _editDeckMixCommand ??= new RelayCommand(ShowMixPanelForCurrentPair);
