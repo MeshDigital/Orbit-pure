@@ -11,7 +11,8 @@ The contract for every view. If a page needs something not listed here, add a to
 | `Themes/DesignTokens.axaml` | **All colour values.** Brushes, legacy aliases, Fluent resource overrides, scales |
 | `Themes/Icons.axaml` | `icon_*` PathIcon geometries (24x24) |
 | `Themes/Controls.axaml` | The class vocabulary below |
-| `Themes/GlassConsoleStyles.axaml` | Effects: `glass`, `skeleton`, `pulsing`, `scanning`, `stalled` |
+| `Themes/GlassConsoleStyles.axaml` | Effects: `glass` |
+| `Themes/Motion.axaml` | Every animation, and what "Reduce motion" does to it |
 | `src/UI/Tokens/DpiTokens.axaml` | Workstation density tokens (`Ws*`) |
 
 `Themes/AvaloniaTheme.axaml` is only the entry point. **Never `StyleInclude` it from a Window or
@@ -243,6 +244,15 @@ back to an emoji.
   content gives the standard 40px.
 - **An empty list is only good news after the check:** show "None found" once the check has finished
   without problems; until then say "Not checked yet", and name what couldn't be reached.
+
+## Motion
+
+- All animations live in `Themes/Motion.axaml` (`MotionGuardTests`), so "Reduce motion" reaches them. Name each new one
+  under "Reduced motion" at the end of that file.
+- 100 ms for hover, 200 ms for pages and panels, a spring for press.
+- `fade` (add `quick` for small things): any control whose `Opacity` switches between 0 and 1.
+- `pulse_amber`, `pulsing`: something is busy. They stop when the element or any parent is hidden.
+- Never add or remove a style file at run time: Avalonia restyles everything and open tabs jump back to the first.
 
 ## Do / Don't
 

@@ -1534,7 +1534,7 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Appearance player deck mix view overlap lanes glass Mica transparent transparency solid background look theme'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Appearance player deck mix view overlap lanes glass Mica transparent transparency solid background look theme reduce motion animation effects'}">
                             <TextBlock Classes="section" Text="APPEARANCE"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -1545,6 +1545,15 @@
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding GlassEnabled, Mode=TwoWay}"
                                                       AutomationProperties.Name="Glass"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Reduce motion"/>
+                                            <TextBlock Classes="caption" Text="Pages, panels and buttons change at once, without animation. Also happens when animation effects are off in Windows. Waveforms and visualizers keep moving with the music."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReduceMotion, Mode=TwoWay}"
+                                                      AutomationProperties.Name="Reduce motion"/>
                                     </Grid>
                                     <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">

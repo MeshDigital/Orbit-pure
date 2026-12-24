@@ -35,12 +35,6 @@
             <!-- Width is user-drag-resizable via the GridSplitter next to it — bound to
                  NavSidebarWidth on the column, which takes precedence over this style. -->
             <Setter Property="Background" Value="{StaticResource BrushShell}"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Width" Duration="0:0:0.25" Easing="QuarticEaseOut"/>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="Border.nav-sidebar Button.nav">
             <Setter Property="Margin" Value="8,0"/>
@@ -655,7 +649,7 @@
                         </Panel>
                     </Border>
 
-                    <TransitioningContentControl Grid.Row="1" Content="{Binding CurrentPage}">
+                    <TransitioningContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding CurrentPage}">
                     </TransitioningContentControl>
 
                     <Border Grid.Row="1" Background="{StaticResource BrushBg1}"
@@ -717,13 +711,8 @@
 
             <!-- Sheet content mirrors desktop tab behavior -->
             <Grid Grid.Row="1">
-                <Border Opacity="{Binding Sidebar.IsPlayerTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
+                <Border Classes="fade" Opacity="{Binding Sidebar.IsPlayerTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
                         IsHitTestVisible="{Binding Sidebar.IsPlayerTab}">
-                    <Border.Transitions>
-                        <Transitions>
-                            <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
-                        </Transitions>
-                    </Border.Transitions>
                     <views:PlayerControl DataContext="{Binding Sidebar.PlayerVm}"/>
                 </Border>
 
@@ -732,25 +721,15 @@
                      TabControl: notifications previously rendered wherever CurrentContent was
                      pointed instead of having a distinct tab/section, and this bottom sheet had
                      no button to reach it at all. -->
-                <Border Opacity="{Binding Sidebar.IsNotificationsTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
+                <Border Classes="fade" Opacity="{Binding Sidebar.IsNotificationsTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
                         IsHitTestVisible="{Binding Sidebar.IsNotificationsTab}">
-                    <Border.Transitions>
-                        <Transitions>
-                            <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
-                        </Transitions>
-                    </Border.Transitions>
                     <controls:NotificationsPanel DataContext="{Binding Sidebar.NotificationCenter}"/>
                 </Border>
 
-                <ContentControl
+                <ContentControl Classes="fade"
                     Content="{Binding Sidebar.CurrentContent}"
                     Opacity="{Binding Sidebar.IsInspectorTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
                     IsHitTestVisible="{Binding Sidebar.IsInspectorTab}">
-                    <ContentControl.Transitions>
-                        <Transitions>
-                            <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
-                        </Transitions>
-                    </ContentControl.Transitions>
                     <ContentControl.DataTemplates>
                         <DataTemplate DataType="vmCore:PlayerViewModel">
                             <StackPanel Classes="empty-state">
@@ -783,13 +762,8 @@
                     </ContentControl.DataTemplates>
                 </ContentControl>
 
-                <Border Opacity="{Binding Sidebar.IsSimilarityTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
+                <Border Classes="fade" Opacity="{Binding Sidebar.IsSimilarityTab, Converter={StaticResource BoolToOpacityConverter}, ConverterParameter='1;0'}"
                         IsHitTestVisible="{Binding Sidebar.IsSimilarityTab}">
-                    <Border.Transitions>
-                        <Transitions>
-                            <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
-                        </Transitions>
-                    </Border.Transitions>
                     <views:SimilarTracksPanel DataContext="{Binding Sidebar.SimilarTracksVm}"/>
                 </Border>
             </Grid>

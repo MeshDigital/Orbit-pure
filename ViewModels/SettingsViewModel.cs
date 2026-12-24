@@ -482,6 +482,20 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>No animations, in every window. Applies at once.</summary>
+    public bool ReduceMotion
+    {
+        get => _config.ReduceMotion;
+        set
+        {
+            if (_config.ReduceMotion == value) return;
+            _config.ReduceMotion = value;
+            OnPropertyChanged();
+            SaveSettings();
+            _eventBus.Publish(new ReduceMotionChangedEvent(value));
+        }
+    }
+
     /// <summary>The new player deck instead of the top transport and the bottom bar. Applies at once.</summary>
     public bool PlayerDeckEnabled
     {

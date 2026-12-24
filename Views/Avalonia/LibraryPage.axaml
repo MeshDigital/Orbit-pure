@@ -45,13 +45,6 @@
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem:selected">
             <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>
         </Style>
-        <Style Selector="TreeView#PlaylistTreeView TreeViewItem">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.14"/>
-                </Transitions>
-            </Setter>
-        </Style>
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem.drag-source">
             <Setter Property="Opacity" Value="0.45"/>
         </Style>
@@ -65,11 +58,6 @@
             <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
             <Setter Property="Opacity" Value="0"/>
             <Setter Property="IsHitTestVisible" Value="False"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.1"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem.drop-before Border.playlist-insertion-indicator.before">
             <Setter Property="Opacity" Value="1"/>

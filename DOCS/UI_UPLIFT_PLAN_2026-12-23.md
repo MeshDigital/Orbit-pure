@@ -297,3 +297,13 @@ Measured at 1440 x 900.
 - #871: in the photos the Library title is no longer cut off, rows keep one height and Cue Forge labels don't overlap.
 - Not changed: Sets and Edit Lab.
 
+### U6 as built: motion
+
+- **One file:** all animations moved to `Themes/Motion.axaml`; a guard test keeps them there.
+- **Pages** fade in while rising 8 px in 200 ms. The old page goes at once, so two pages are never drawn together.
+- **Buttons** dip when pressed and spring back; hover colours now really fade (the old transition sat on the wrong element).
+- **Reduce motion** (Settings, Advanced, Appearance) turns it all off at once in every window. Also off when Windows'
+  animation effects are off. Waveforms and visualizers keep moving with the music.
+- **Idle:** "busy" pulses kept running inside hidden panels. They now stop. Idle CPU on the demo profile, same steps and
+  timing: 52-59% of one core before, 7-13% after (debug build).
+- Not animated: rows in long lists, and the splash screen's own fade is not covered by the setting.

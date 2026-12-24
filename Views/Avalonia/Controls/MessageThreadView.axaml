@@ -53,11 +53,6 @@
         <!-- Hover-revealed message actions -->
         <Style Selector="StackPanel.msg-actions">
             <Setter Property="Opacity" Value="0"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="Border.bubble:pointerover StackPanel.msg-actions">
             <Setter Property="Opacity" Value="1"/>

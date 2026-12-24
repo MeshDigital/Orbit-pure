@@ -372,11 +372,6 @@
       <BoxShadows x:Key="ShadowMd">0 4 12 0 #50000000</BoxShadows>
       <BoxShadows x:Key="ShadowLg">0 12 32 0 #66000000</BoxShadows>
 
-      <!-- Motion (seconds) -->
-      <x:Double x:Key="DurationFast">0.1</x:Double>
-      <x:Double x:Key="DurationNormal">0.2</x:Double>
-      <x:Double x:Key="DurationSlow">0.35</x:Double>
-
       <!-- Icon sizes -->
       <x:Double x:Key="IconSizeXs">12</x:Double>
       <x:Double x:Key="IconSizeSm">14</x:Double>

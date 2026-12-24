@@ -98,10 +98,12 @@ public class ConfigManagerPersistenceGapTests
         try
         {
             var manager = new ConfigManager(tempPath);
-            manager.Save(new AppConfig { GlassEnabled = false });
+            manager.Save(new AppConfig { GlassEnabled = false, ReduceMotion = true });
             Assert.False(manager.Load().GlassEnabled);
+            Assert.True(manager.Load().ReduceMotion);
             manager.Save(new AppConfig());
             Assert.True(manager.Load().GlassEnabled);
+            Assert.False(manager.Load().ReduceMotion);
             Assert.True(new ConfigManager(tempPath + ".none").Load().GlassEnabled);
         }
         finally

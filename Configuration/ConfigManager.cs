@@ -316,6 +316,7 @@ public class ConfigManager
 
                 // [Appearance]
                 GlassEnabled = !bool.TryParse(config["Appearance:Glass"], out var glass) || glass, // Default true
+                ReduceMotion = bool.TryParse(config["Appearance:ReduceMotion"], out var reduceMotion) && reduceMotion, // Default false
                 PlayerDeckEnabled = !bool.TryParse(config["Appearance:PlayerDeck"], out var playerDeck) || playerDeck, // Default true
                 PlayerDeckLanes = bool.TryParse(config["Appearance:PlayerDeckLanes"], out var deckLanes) && deckLanes,
 
@@ -622,6 +623,7 @@ public class ConfigManager
         iniContent.AppendLine();
         iniContent.AppendLine("[Appearance]");
         iniContent.AppendLine($"Glass = {config.GlassEnabled}");
+        iniContent.AppendLine($"ReduceMotion = {config.ReduceMotion}");
         iniContent.AppendLine($"PlayerDeck = {config.PlayerDeckEnabled}");
         iniContent.AppendLine($"PlayerDeckLanes = {config.PlayerDeckLanes}");
 

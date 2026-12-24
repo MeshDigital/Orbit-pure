@@ -59,12 +59,7 @@
                                       Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       Foreground="{StaticResource BrushText3}"
                                       IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNull}}"/>
-                            <Border Name="ArtOverlay" Background="{StaticResource BrushScrim}">
-                                <Border.Transitions>
-                                    <Transitions>
-                                        <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
-                                    </Transitions>
-                                </Border.Transitions>
+                            <Border Name="ArtOverlay" Classes="fade quick" Background="{StaticResource BrushScrim}">
                                 <PathIcon Data="{StaticResource icon_expand}" Foreground="{StaticResource BrushText0}"/>
                             </Border>
                         </Panel>

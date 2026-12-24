@@ -1,0 +1,171 @@
+<!--
+  All of ORBIT's movement, in one file. Motion.IsOn (Views/Avalonia/Motion.cs) is False in every window when
+  Settings → Advanced → Appearance → "Reduce motion" is on, or Windows' animation effects are off. So:
+    - put animations and transitions here, not in a view (MotionGuardTests checks this);
+    - whatever moves here must be named under "Reduced motion" at the end.
+  The styles stay loaded: taking them out would restyle the whole app, which loses state such as the open tab.
+  Timing: 100 ms for hover, 200 ms for pages and panels, a spring for press.
+  Endless animations only on things that mean "busy", and only while they are visible.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:SLSKDONET.Views.Avalonia">
+
+  <!-- ── Hover: colours fade. Buttons paint their states on the inner presenter, chips on themselves. ── -->
+  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.1"/>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.1"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- ── Press: a small dip that springs back. The spring settles within its duration. ── -->
+  <Style Selector="Button">
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.25">
+          <TransformOperationsTransition.Easing>
+            <SpringEasing Mass="1" Stiffness="100" Damping="12"/>
+          </TransformOperationsTransition.Easing>
+        </TransformOperationsTransition>
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.98)"/>
+  </Style>
+  <Style Selector="Button.icon:pressed, Button.nav:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.92)"/>
+  </Style>
+  <Style Selector="ToggleButton.chip, RadioButton.chip">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.12"/>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- ── Pages and panels ── -->
+  <Style Selector="TransitioningContentControl#PageHost">
+    <Setter Property="PageTransition">
+      <v:PageEnterTransition/>
+    </Setter>
+  </Style>
+  <Style Selector="Border.nav-sidebar">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Width" Duration="0:0:0.25" Easing="QuarticEaseOut"/>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- fade: something whose Opacity is switched between 0 and 1 -->
+  <Style Selector=":is(Control).fade">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- fade.quick: the same for small things under the pointer -->
+  <Style Selector=":is(Control).fade.quick, StackPanel.msg-actions, Border.playlist-insertion-indicator, TreeView#PlaylistTreeView TreeViewItem">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- Full-screen player: the controls drift away when the mouse rests -->
+  <Style Selector="Panel.fadeable">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.6"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- The deck opens for a mix -->
+  <Style Selector="Border.mix-stage">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Height" Duration="0:0:0.25" Easing="CubicEaseOut"/>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.25"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- "Insert here" between two tracks -->
+  <Style Selector="Border.gap-shell">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.12"/>
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.gap-button">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.14"/>
+        <ThicknessTransition Property="Margin" Duration="0:0:0.14"/>
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- ── Busy ── -->
+  <!-- An animation also runs on inside a hidden panel; IsShown follows the parents, so these don't. -->
+  <Style Selector=":is(Control).pulse_amber, TextBlock.pulsing">
+    <Setter Property="v:Motion.WatchShown" Value="True"/>
+  </Style>
+  <Style Selector=":is(Control)[(v|Motion.IsShown)=True].pulse_amber[(v|Motion.IsOn)=True]">
+    <Style.Animations>
+      <Animation Duration="0:0:1.5" IterationCount="Infinite">
+        <KeyFrame KeyTime="0:0:0"><Setter Property="Opacity" Value="1"/></KeyFrame>
+        <KeyFrame KeyTime="0:0:0.75"><Setter Property="Opacity" Value="0.3"/></KeyFrame>
+        <KeyFrame KeyTime="0:0:1.5"><Setter Property="Opacity" Value="1"/></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+  <Style Selector="TextBlock[(v|Motion.IsShown)=True].pulsing[(v|Motion.IsOn)=True]">
+    <Style.Animations>
+      <Animation Duration="0:0:1" IterationCount="Infinite" PlaybackDirection="Alternate">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.3"/></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- ── Reduced motion ── -->
+  <Style Selector=":is(TopLevel)">
+    <Setter Property="v:Motion.IsOn" Value="{Binding IsOn, Source={x:Static v:Motion.State}, x:DataType=v:MotionState}"/>
+  </Style>
+  <Style Selector="Button[(v|Motion.IsOn)=False], ToggleButton[(v|Motion.IsOn)=False], RepeatButton[(v|Motion.IsOn)=False], RadioButton[(v|Motion.IsOn)=False], TextBox[(v|Motion.IsOn)=False]">
+    <Setter Property="Transitions" Value="{x:Null}"/>
+  </Style>
+  <Style Selector="Button[(v|Motion.IsOn)=False] /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions" Value="{x:Null}"/>
+  </Style>
+  <Style Selector="Button[(v|Motion.IsOn)=False]:pressed, ToggleButton[(v|Motion.IsOn)=False]:pressed, RepeatButton[(v|Motion.IsOn)=False]:pressed">
+    <Setter Property="RenderTransform" Value="none"/>
+  </Style>
+  <Style Selector="TransitioningContentControl[(v|Motion.IsOn)=False]">
+    <Setter Property="PageTransition" Value="{x:Null}"/>
+  </Style>
+  <Style Selector="Border.nav-sidebar[(v|Motion.IsOn)=False], :is(Control).fade[(v|Motion.IsOn)=False], StackPanel.msg-actions[(v|Motion.IsOn)=False], Border.playlist-insertion-indicator[(v|Motion.IsOn)=False], TreeView#PlaylistTreeView TreeViewItem[(v|Motion.IsOn)=False], Panel.fadeable[(v|Motion.IsOn)=False], Border.mix-stage[(v|Motion.IsOn)=False], Border.gap-shell[(v|Motion.IsOn)=False], Button.gap-button[(v|Motion.IsOn)=False]">
+    <Setter Property="Transitions" Value="{x:Null}"/>
+  </Style>
+  <Style Selector="SplitView[(v|Motion.IsOn)=False] /template/ Panel#PART_PaneRoot">
+    <Setter Property="Transitions" Value="{x:Null}"/>
+  </Style>
+  <Style Selector="ToggleSwitch[(v|Motion.IsOn)=False]">
+    <Setter Property="KnobTransitions" Value="{x:Null}"/>
+  </Style>
+</Styles>

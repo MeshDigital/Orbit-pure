@@ -31,6 +31,9 @@ public record LabsEnabledChangedEvent(bool Enabled);
 /// <summary>Settings → Appearance → Glass was switched.</summary>
 public record GlassEnabledChangedEvent(bool Enabled);
 
+/// <summary>Settings → Appearance → Reduce motion was switched.</summary>
+public record ReduceMotionChangedEvent(bool Reduce);
+
 /// <summary>Settings → Appearance → New player deck, or its mix view, was switched.</summary>
 public record PlayerDeckChangedEvent(bool Enabled, bool Lanes);
 

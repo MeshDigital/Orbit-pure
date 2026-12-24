@@ -16,11 +16,6 @@
     <UserControl.Styles>
         <!-- Chrome fades out when the mouse is idle while playing (code-behind toggles "idle"). -->
         <Style Selector="Panel.fadeable">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.6"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="Panel.fadeable.idle">
             <Setter Property="Opacity" Value="0"/>

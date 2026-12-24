@@ -461,6 +461,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _isGlassEnabled = _config.GlassEnabled;
         _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => IsGlassEnabled = evt.Enabled)));
+        _isMotionReduced = _config.ReduceMotion;
+        _disposables.Add(_eventBus.GetEvent<ReduceMotionChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => IsMotionReduced = evt.Reduce)));
         _isCreativeVisible = _config.LabsEnabled;
         _disposables.Add(_eventBus.GetEvent<LabsEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() =>
@@ -1232,6 +1235,14 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
         OnPropertyChanged(nameof(ShowPlayerDeck));
         OnPropertyChanged(nameof(ShowClassicPlayerBar));
+    }
+
+    private bool _isMotionReduced;
+    /// <summary>The "Reduce motion" setting. MainWindow applies it, together with Windows' own switch.</summary>
+    public bool IsMotionReduced
+    {
+        get => _isMotionReduced;
+        private set => SetProperty(ref _isMotionReduced, value);
     }
 
     private bool _isGlassEnabled = true;

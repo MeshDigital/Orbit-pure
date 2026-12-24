@@ -108,6 +108,9 @@ namespace SLSKDONET.Views.Avalonia
             AddHandler(global::Avalonia.Input.InputElement.PointerPressedEvent, (_, _) => ReportUserActivity(), global::Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
             AddHandler(global::Avalonia.Input.InputElement.KeyDownEvent, (_, _) => ReportUserActivity(), global::Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
 
+            // Coming back from Windows' settings: its animation switch may have changed.
+            Activated += (_, _) => { if (DataContext is MainViewModel vm) Motion.Apply(vm.IsMotionReduced); };
+
             // Mouse back / forward thumb buttons step through page history, like a browser.
             AddHandler(global::Avalonia.Input.InputElement.PointerPressedEvent, OnHistoryMouseButton, global::Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
@@ -118,6 +121,7 @@ namespace SLSKDONET.Views.Avalonia
                     vm.PropertyChanged -= OnMainViewModelPropertyChanged; // avoid double-subscribing if DataContext is reassigned
                     vm.PropertyChanged += OnMainViewModelPropertyChanged;
                     ApplyGlass(vm.IsGlassEnabled);
+                    Motion.Apply(vm.IsMotionReduced);
                     ApplyPlayerDeck(vm);
                     UpdateTitleBar();
                 }
@@ -197,6 +201,9 @@ namespace SLSKDONET.Views.Avalonia
 
             if (e.PropertyName == nameof(MainViewModel.IsGlassEnabled) && sender is MainViewModel glassVm)
                 ApplyGlass(glassVm.IsGlassEnabled);
+
+            if (e.PropertyName == nameof(MainViewModel.IsMotionReduced) && sender is MainViewModel motionVm)
+                Motion.Apply(motionVm.IsMotionReduced);
 
             if (e.PropertyName == nameof(MainViewModel.IsPlayerDeckEnabled) && sender is MainViewModel deckVm)
                 ApplyPlayerDeck(deckVm);

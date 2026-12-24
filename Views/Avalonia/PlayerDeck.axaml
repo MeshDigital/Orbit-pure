@@ -272,13 +272,7 @@
                 </Grid>
 
                 <!-- The mix, while there is one -->
-                <Border x:Name="MixStage" Classes.open="{Binding IsDeckMixOpen}" ClipToBounds="True">
-                    <Border.Transitions>
-                        <Transitions>
-                            <DoubleTransition Property="Height" Duration="0:0:0.25" Easing="CubicEaseOut"/>
-                            <DoubleTransition Property="Opacity" Duration="0:0:0.25"/>
-                        </Transitions>
-                    </Border.Transitions>
+                <Border x:Name="MixStage" Classes="mix-stage" Classes.open="{Binding IsDeckMixOpen}" ClipToBounds="True">
                     <!-- Disabled while closed: its buttons must not take keyboard focus at zero height. -->
                     <Grid RowDefinitions="Auto,*" IsEnabled="{Binding IsDeckMixOpen}">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" Height="28">
