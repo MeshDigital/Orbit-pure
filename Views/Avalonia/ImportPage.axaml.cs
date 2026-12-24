@@ -23,6 +23,12 @@ public partial class ImportPage : UserControl
         }
     }
 
+    /// <summary>Below this width the two source columns go under each other.</summary>
+    private const double NarrowSourcesWidth = 900;
+
+    private void OnSourcesSizeChanged(object? sender, SizeChangedEventArgs e)
+        => (sender as Control)?.Classes.Set("narrow", e.NewSize.Width < NarrowSourcesWidth);
+
     protected override void OnAttachedToVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);

@@ -281,3 +281,19 @@ Measured at 1440 x 900.
 - The main window keeps its size when it comes back. Before, also from the tray, it went back to its saved size.
 - Left out: cue marks on the small waveform (optional in #810), and frosted glass, because it shows the windows behind.
 - Not checked: Linux (always on top may not work everywhere), a second monitor in practice, a screen reader.
+
+### U8 as built: remaining pages
+
+- **Tabbed pages** (Get music, Settings, Backup) no longer repeat their name under the tab. Search and its results start
+  54 px higher; recent searches and "..." moved into the search row.
+- **Home:** music first (Discover), then what needs you and what is running, then the library figures, then the galaxy.
+- **Import:** two columns (Spotify and files, tracklist and YouTube); one column when the page is under 900 px.
+- **Settings:** the seven categories are a list down the left (`tabs-side`); back on top under 800 px.
+- **Analysis:** coverage sits right under the figures, so all eight engines show at 1100 x 900 (#871). Refresh and Force
+  re-analyse for the selection are in its "..." menu.
+- **Users:** list and chat are two panes, and an empty chat says so once it has loaded.
+- **No functions lost:** each page was compared with its old version: every binding, tooltip, field, shortcut and event is
+  still there. Only repeated titles and Search's subtitle went.
+- #871: in the photos the Library title is no longer cut off, rows keep one height and Cue Forge labels don't overlap.
+- Not changed: Sets and Edit Lab.
+

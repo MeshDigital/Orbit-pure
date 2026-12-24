@@ -15,5 +15,11 @@ namespace SLSKDONET.Views.Avalonia
             DataContext = viewModel;
             viewModel.EnsureInitialized();
         }
+
+        /// <summary>Below this width the categories move from the side to the top.</summary>
+        private const double NarrowTabsWidth = 800;
+
+        private void OnTabsSizeChanged(object? sender, SizeChangedEventArgs e)
+            => (sender as Control)?.Classes.Set("narrow", e.NewSize.Width < NarrowTabsWidth);
     }
 }

@@ -103,168 +103,170 @@
         <!-- ═══ Contacts ═════════════════════════════════════════════════════════════════ -->
         <Grid Grid.Row="1" ColumnDefinitions="320,*" Margin="24,0,24,16" IsVisible="{Binding !IsRoomsPaneActive}">
 
-            <DockPanel Grid.Column="0" Margin="0,0,16,0">
-                <!-- Start a chat with any username -->
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
-                    <TextBox Grid.Column="0" Classes="small" Text="{Binding NewChatUsername, Mode=TwoWay}"
-                             Watermark="Start a chat with a username">
-                        <TextBox.KeyBindings>
-                            <KeyBinding Gesture="Enter" Command="{Binding StartNewChatCommand}"/>
-                        </TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Grid.Column="1" Classes="icon" Margin="4,0,0,0" Command="{Binding StartNewChatCommand}"
-                            ToolTip.Tip="Open a chat with this username">
-                        <PathIcon Data="{StaticResource icon_chat}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
-                    </Button>
-                </Grid>
+            <Border Grid.Column="0" Classes="card" Margin="0,0,16,0">
+                <DockPanel>
+                    <!-- Start a chat with any username -->
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                        <TextBox Grid.Column="0" Classes="small" Text="{Binding NewChatUsername, Mode=TwoWay}"
+                                 Watermark="Start a chat with a username">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding StartNewChatCommand}"/>
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Classes="icon" Margin="4,0,0,0" Command="{Binding StartNewChatCommand}"
+                                ToolTip.Tip="Open a chat with this username">
+                            <PathIcon Data="{StaticResource icon_chat}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                        </Button>
+                    </Grid>
 
-                <!-- Recent conversations -->
-                <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,16"
-                            IsVisible="{Binding Conversations.Count, Converter={x:Static conv:NumericConverters.IsNotZero}}">
-                    <TextBlock Classes="section" Text="CONVERSATIONS"/>
-                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Conversations}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ConversationRowViewModel">
-                                    <Button Classes="list-row"
-                                            Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
-                                            CommandParameter="{Binding Username}"
-                                            ToolTip.Tip="{Binding Username, StringFormat='Open conversation with {0}'}">
-                                        <Grid ColumnDefinitions="16,*,Auto">
-                                            <Ellipse Grid.Column="0" Classes="presence"
-                                                     Fill="{Binding Presence, Converter={StaticResource PresenceToDotBrushConverter}}"/>
-                                            <StackPanel Grid.Column="1">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
-                                                    <Ellipse Classes="status-dot accent" IsVisible="{Binding IsUnread}" VerticalAlignment="Center"
-                                                             ToolTip.Tip="Unread"/>
+                    <!-- Recent conversations -->
+                    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,16"
+                                IsVisible="{Binding Conversations.Count, Converter={x:Static conv:NumericConverters.IsNotZero}}">
+                        <TextBlock Classes="section" Text="CONVERSATIONS"/>
+                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Conversations}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ConversationRowViewModel">
+                                        <Button Classes="list-row"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
+                                                CommandParameter="{Binding Username}"
+                                                ToolTip.Tip="{Binding Username, StringFormat='Open conversation with {0}'}">
+                                            <Grid ColumnDefinitions="16,*,Auto">
+                                                <Ellipse Grid.Column="0" Classes="presence"
+                                                         Fill="{Binding Presence, Converter={StaticResource PresenceToDotBrushConverter}}"/>
+                                                <StackPanel Grid.Column="1">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
+                                                        <Ellipse Classes="status-dot accent" IsVisible="{Binding IsUnread}" VerticalAlignment="Center"
+                                                                 ToolTip.Tip="Unread"/>
+                                                    </StackPanel>
+                                                    <TextBlock Classes="caption" Text="{Binding LastMessage}" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
-                                                <TextBlock Classes="caption" Text="{Binding LastMessage}" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="2" Classes="num" Text="{Binding LastMessageDisplay}"
-                                                       VerticalAlignment="Top" Margin="8,2,0,0"/>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </StackPanel>
-
-                <!-- People: who you download from, and who downloads from you -->
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <Border Classes="segmented">
-                            <StackPanel Orientation="Horizontal" Spacing="2">
-                                <RadioButton Classes="chip" GroupName="peopleList" Content="Downloads"
-                                             ToolTip.Tip="People you download from"
-                                             IsChecked="{Binding !IsUploadersListActive, Mode=OneWay}"/>
-                                <RadioButton Classes="chip" GroupName="peopleList" Content="Uploads"
-                                             ToolTip.Tip="People who download from you, and what they got"
-                                             IsChecked="{Binding IsUploadersListActive, Mode=TwoWay}"/>
-                            </StackPanel>
-                        </Border>
-                        <TextBlock Classes="num" Text="{Binding Rows.Count}" IsVisible="{Binding !IsUploadersListActive}"/>
-                        <TextBlock Classes="num" Text="{Binding Uploaders.Count}" IsVisible="{Binding IsUploadersListActive}"/>
-                    </StackPanel>
-                    <Button Grid.Column="1" Classes="icon small" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload contacts">
-                        <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
-                    </Button>
-                </Grid>
-                <TextBox DockPanel.Dock="Top" Classes="search small" Margin="0,0,0,8"
-                         Text="{Binding FilterText, Mode=TwoWay}" Watermark="Filter users"/>
-                <ProgressBar DockPanel.Dock="Top" Classes="meter" IsIndeterminate="True" Margin="0,0,0,8"
-                             IsVisible="{Binding IsLoading}"/>
-
-                <Panel>
-                    <StackPanel Classes="empty-state" IsVisible="{Binding HasLoadError}">
-                        <PathIcon Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushError}"/>
-                        <TextBlock Classes="h3" Text="Couldn't load contacts"/>
-                        <TextBlock Classes="caption" Text="{Binding LoadErrorMessage}" TextWrapping="Wrap"/>
-                        <Button Classes="secondary" Content="Retry" Command="{Binding RefreshCommand}"/>
+                                                <TextBlock Grid.Column="2" Classes="num" Text="{Binding LastMessageDisplay}"
+                                                           VerticalAlignment="Top" Margin="8,2,0,0"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
 
-                    <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoContacts}">
-                        <PathIcon Data="{StaticResource icon_users}"/>
-                        <TextBlock Classes="h3" Text="No contacts yet"/>
-                        <TextBlock Classes="caption" Text="People you download from show up here. You can also start a chat with any username above."/>
-                    </StackPanel>
+                    <!-- People: who you download from, and who downloads from you -->
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Border Classes="segmented">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <RadioButton Classes="chip" GroupName="peopleList" Content="Downloads"
+                                                 ToolTip.Tip="People you download from"
+                                                 IsChecked="{Binding !IsUploadersListActive, Mode=OneWay}"/>
+                                    <RadioButton Classes="chip" GroupName="peopleList" Content="Uploads"
+                                                 ToolTip.Tip="People who download from you, and what they got"
+                                                 IsChecked="{Binding IsUploadersListActive, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Classes="num" Text="{Binding Rows.Count}" IsVisible="{Binding !IsUploadersListActive}"/>
+                            <TextBlock Classes="num" Text="{Binding Uploaders.Count}" IsVisible="{Binding IsUploadersListActive}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="icon small" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload contacts">
+                            <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                        </Button>
+                    </Grid>
+                    <TextBox DockPanel.Dock="Top" Classes="search small" Margin="0,0,0,8"
+                             Text="{Binding FilterText, Mode=TwoWay}" Watermark="Filter users"/>
+                    <ProgressBar DockPanel.Dock="Top" Classes="meter" IsIndeterminate="True" Margin="0,0,0,8"
+                                 IsVisible="{Binding IsLoading}"/>
 
-                    <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoUploaders}">
-                        <PathIcon Data="{StaticResource icon_users}"/>
-                        <TextBlock Classes="h3" Text="No uploads yet"/>
-                        <TextBlock Classes="caption" Text="{Binding NoUploadersText}" TextWrapping="Wrap"/>
-                    </StackPanel>
+                    <Panel>
+                        <StackPanel Classes="empty-state" IsVisible="{Binding HasLoadError}">
+                            <PathIcon Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushError}"/>
+                            <TextBlock Classes="h3" Text="Couldn't load contacts"/>
+                            <TextBlock Classes="caption" Text="{Binding LoadErrorMessage}" TextWrapping="Wrap"/>
+                            <Button Classes="secondary" Content="Retry" Command="{Binding RefreshCommand}"/>
+                        </StackPanel>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsUploadersListActive}">
-                        <ItemsControl ItemsSource="{Binding Uploaders}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:UploaderRowViewModel">
-                                    <Button Classes="list-row"
-                                            Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
-                                            CommandParameter="{Binding Username}">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Classes="caption" FontFamily="{StaticResource FontMono}" Text="{Binding SentText}"
-                                                           IsVisible="{Binding !IsActive}"/>
-                                                <TextBlock Classes="caption accent" Text="{Binding LiveText}"
-                                                           TextTrimming="CharacterEllipsis" IsVisible="{Binding IsActive}"/>
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="1" Classes="num" Text="{Binding LastText}" Margin="8,0,0,0"
-                                                       VerticalAlignment="Center"/>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                        <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoContacts}">
+                            <PathIcon Data="{StaticResource icon_users}"/>
+                            <TextBlock Classes="h3" Text="No contacts yet"/>
+                            <TextBlock Classes="caption" Text="People you download from show up here. You can also start a chat with any username above."/>
+                        </StackPanel>
 
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsUploadersListActive}">
-                        <ItemsControl ItemsSource="{Binding Rows}">
-                            <!-- Every peer ever downloaded from: can run into the thousands, so virtualise. -->
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:UserRowViewModel">
-                                    <Button Classes="list-row"
-                                            Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
-                                            CommandParameter="{Binding Username}">
-                                        <Grid ColumnDefinitions="16,*,Auto">
-                                            <Ellipse Grid.Column="0" Classes="presence"
-                                                     Fill="{Binding Presence, Converter={StaticResource PresenceToDotBrushConverter}}"
-                                                     ToolTip.Tip="{Binding Presence}"/>
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Classes="caption">
-                                                    <Run Text="{Binding TotalDownloads}" FontFamily="{StaticResource FontMono}"/>
-                                                    <Run Text="downloads"/>
-                                                </TextBlock>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <PathIcon Data="{StaticResource icon_heart}" Foreground="{StaticResource BrushText2}"
-                                                          Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
-                                                          IsVisible="{Binding IsFriend}" ToolTip.Tip="Friend"/>
-                                                <PathIcon Data="{StaticResource icon_pin}" Foreground="{StaticResource BrushText2}"
-                                                          Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
-                                                          IsVisible="{Binding IsPinned}" ToolTip.Tip="Pinned source"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Panel>
-            </DockPanel>
+                        <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoUploaders}">
+                            <PathIcon Data="{StaticResource icon_users}"/>
+                            <TextBlock Classes="h3" Text="No uploads yet"/>
+                            <TextBlock Classes="caption" Text="{Binding NoUploadersText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsUploadersListActive}">
+                            <ItemsControl ItemsSource="{Binding Uploaders}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:UploaderRowViewModel">
+                                        <Button Classes="list-row"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
+                                                CommandParameter="{Binding Username}">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Classes="caption" FontFamily="{StaticResource FontMono}" Text="{Binding SentText}"
+                                                               IsVisible="{Binding !IsActive}"/>
+                                                    <TextBlock Classes="caption accent" Text="{Binding LiveText}"
+                                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding IsActive}"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Classes="num" Text="{Binding LastText}" Margin="8,0,0,0"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsUploadersListActive}">
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                                <!-- Every peer ever downloaded from: can run into the thousands, so virtualise. -->
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:UserRowViewModel">
+                                        <Button Classes="list-row"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.OpenProfileCommand}"
+                                                CommandParameter="{Binding Username}">
+                                            <Grid ColumnDefinitions="16,*,Auto">
+                                                <Ellipse Grid.Column="0" Classes="presence"
+                                                         Fill="{Binding Presence, Converter={StaticResource PresenceToDotBrushConverter}}"
+                                                         ToolTip.Tip="{Binding Presence}"/>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Classes="body" Text="{Binding Username}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Classes="caption">
+                                                        <Run Text="{Binding TotalDownloads}" FontFamily="{StaticResource FontMono}"/>
+                                                        <Run Text="downloads"/>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <PathIcon Data="{StaticResource icon_heart}" Foreground="{StaticResource BrushText2}"
+                                                              Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
+                                                              IsVisible="{Binding IsFriend}" ToolTip.Tip="Friend"/>
+                                                    <PathIcon Data="{StaticResource icon_pin}" Foreground="{StaticResource BrushText2}"
+                                                              Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
+                                                              IsVisible="{Binding IsPinned}" ToolTip.Tip="Pinned source"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Panel>
+                </DockPanel>
+            </Border>
 
             <!-- Chat surface; profile details live in an opt-in drawer -->
             <Border Grid.Column="1" Classes="card" Padding="0">
@@ -483,7 +485,8 @@
                                 <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Classes="h2" Text="{Binding SelectedProfile.Username}" TextTrimming="CharacterEllipsis"/>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Ellipse Classes="presence" Fill="{Binding SelectedProfile.Presence, Converter={StaticResource PresenceToDotBrushConverter}}"/>
+                                        <Ellipse Classes="presence" Fill="{Binding SelectedProfile.Presence, Converter={StaticResource PresenceToDotBrushConverter}}"
+                                                 IsVisible="{Binding SelectedProfile.Presence, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static svc:UserPresenceState.Unknown}}"/>
                                         <TextBlock Classes="caption" Text="{Binding SelectedProfile.Presence}"/>
                                         <TextBlock Classes="num" Text="{Binding SelectedProfile.ReliabilityScoreDisplay}"
                                                    VerticalAlignment="Center" IsVisible="{Binding SelectedProfile.HasReliabilityScore}"
@@ -522,6 +525,15 @@
                                                         HasMoreHistory="{Binding SelectedProfile.HasMoreHistory}"
                                                         DeleteMessageCommand="{Binding SelectedProfile.DeleteMessageCommand}"/>
 
+                            <Panel Grid.Row="2" IsVisible="{Binding SelectedProfile.IsConversationLoaded}" IsHitTestVisible="False">
+                                <StackPanel Classes="empty-state"
+                                            IsVisible="{Binding SelectedProfile.Messages.Count, Converter={x:Static conv:NumericConverters.IsZero}}">
+                                    <PathIcon Data="{StaticResource icon_chat}"/>
+                                    <TextBlock Classes="h3" Text="No messages yet"/>
+                                    <TextBlock Classes="caption" Text="Write the first one below. Messages are kept on this computer."/>
+                                </StackPanel>
+                            </Panel>
+
                             <StackPanel Grid.Row="3" Spacing="4" Margin="0,8,0,0">
                                 <TextBlock Classes="caption error" Text="{Binding SelectedProfile.ImageSendError}" TextWrapping="Wrap"
                                            IsVisible="{Binding SelectedProfile.ImageSendError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -555,104 +567,106 @@
         <!-- ═══ Rooms ════════════════════════════════════════════════════════════════════ -->
         <Grid Grid.Row="1" ColumnDefinitions="320,*" Margin="24,0,24,16" IsVisible="{Binding IsRoomsPaneActive}">
 
-            <DockPanel Grid.Column="0" Margin="0,0,16,0">
-                <!-- Join or create -->
-                <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,16">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBox Grid.Column="0" Classes="small" Text="{Binding Rooms.NewRoomName, Mode=TwoWay}"
-                                 Watermark="Join or create a room">
-                            <TextBox.KeyBindings>
-                                <KeyBinding Gesture="Enter" Command="{Binding Rooms.CreateOrJoinRoomCommand}"/>
-                            </TextBox.KeyBindings>
-                        </TextBox>
-                        <Button Grid.Column="1" Classes="secondary small" Content="Join" Margin="8,0,0,0"
-                                Command="{Binding Rooms.CreateOrJoinRoomCommand}"
-                                ToolTip.Tip="A room that doesn't exist yet is created the moment you join it"/>
-                    </Grid>
-                    <CheckBox Content="Create as a private room" IsChecked="{Binding Rooms.CreateNewRoomAsPrivate, Mode=TwoWay}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Rooms.IsJoining}">
-                        <ProgressBar Classes="meter" IsIndeterminate="True" Width="48" VerticalAlignment="Center"/>
-                        <TextBlock Classes="caption" Text="Joining…"/>
+            <Border Grid.Column="0" Classes="card" Margin="0,0,16,0">
+                <DockPanel>
+                    <!-- Join or create -->
+                    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,16">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Grid.Column="0" Classes="small" Text="{Binding Rooms.NewRoomName, Mode=TwoWay}"
+                                     Watermark="Join or create a room">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding Rooms.CreateOrJoinRoomCommand}"/>
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <Button Grid.Column="1" Classes="secondary small" Content="Join" Margin="8,0,0,0"
+                                    Command="{Binding Rooms.CreateOrJoinRoomCommand}"
+                                    ToolTip.Tip="A room that doesn't exist yet is created the moment you join it"/>
+                        </Grid>
+                        <CheckBox Content="Create as a private room" IsChecked="{Binding Rooms.CreateNewRoomAsPrivate, Mode=TwoWay}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Rooms.IsJoining}">
+                            <ProgressBar Classes="meter" IsIndeterminate="True" Width="48" VerticalAlignment="Center"/>
+                            <TextBlock Classes="caption" Text="Joining…"/>
+                        </StackPanel>
+                        <TextBlock Classes="caption error" Text="{Binding Rooms.JoinStatusMessage}" TextWrapping="Wrap"
+                                   IsVisible="{Binding Rooms.HasJoinStatusMessage}"/>
                     </StackPanel>
-                    <TextBlock Classes="caption error" Text="{Binding Rooms.JoinStatusMessage}" TextWrapping="Wrap"
-                               IsVisible="{Binding Rooms.HasJoinStatusMessage}"/>
-                </StackPanel>
 
-                <!-- Joined rooms -->
-                <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,16">
-                    <TextBlock Classes="section" Text="JOINED"/>
-                    <TextBlock Classes="caption muted" Text="You haven't joined any rooms yet."
-                               IsVisible="{Binding Rooms.JoinedRooms.Count, Converter={x:Static conv:NumericConverters.IsZero}}"/>
-                    <ItemsControl ItemsSource="{Binding Rooms.JoinedRooms}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:RoomViewModel">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Button Grid.Column="0" Classes="list-row"
-                                            Command="{ReflectionBinding $parent[UserControl].DataContext.Rooms.JoinRoomCommand}"
-                                            CommandParameter="{Binding RoomName}"
-                                            ToolTip.Tip="{Binding RoomName, StringFormat='Open {0}'}">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Classes="body" Text="{Binding RoomName}" TextTrimming="CharacterEllipsis"/>
-                                            <Ellipse Classes="status-dot accent" IsVisible="{Binding HasUnread}" VerticalAlignment="Center"
-                                                     ToolTip.Tip="Unread messages"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Grid.Column="1" Classes="icon small" Margin="4,0,0,0"
-                                            Command="{ReflectionBinding $parent[UserControl].DataContext.Rooms.LeaveRoomCommand}"
-                                            CommandParameter="{Binding}"
-                                            ToolTip.Tip="Leave room">
-                                        <PathIcon Data="{StaticResource icon_close}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
-                                    </Button>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-
-                <!-- Available rooms -->
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <TextBlock Classes="section" Text="AVAILABLE"/>
-                        <TextBlock Classes="num" Text="{Binding Rooms.AvailableRooms.Count}"/>
-                    </StackPanel>
-                    <Button Grid.Column="1" Classes="icon small" Command="{Binding Rooms.RefreshRoomListCommand}"
-                            ToolTip.Tip="Refresh the room list">
-                        <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
-                    </Button>
-                </Grid>
-                <TextBox DockPanel.Dock="Top" Classes="search small" Margin="0,0,0,8"
-                         Text="{Binding Rooms.RoomFilterText, Mode=TwoWay}" Watermark="Filter rooms"/>
-                <ProgressBar DockPanel.Dock="Top" Classes="meter" IsIndeterminate="True" Margin="0,0,0,8"
-                             IsVisible="{Binding Rooms.IsLoading}"/>
-                <TextBlock DockPanel.Dock="Top" Classes="caption error" Text="{Binding Rooms.RoomListErrorMessage}"
-                           TextWrapping="Wrap" Margin="0,0,0,8" IsVisible="{Binding Rooms.HasRoomListError}"/>
-
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Rooms.AvailableRooms}">
-                        <!-- The server's full room list can run into the hundreds. -->
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="svc:RoomSummary">
-                                <Button Classes="list-row" MinHeight="32"
-                                        Command="{ReflectionBinding $parent[UserControl].DataContext.Rooms.JoinRoomCommand}"
-                                        CommandParameter="{Binding Name}"
-                                        ToolTip.Tip="{Binding Name, StringFormat='Join {0}'}">
+                    <!-- Joined rooms -->
+                    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,16">
+                        <TextBlock Classes="section" Text="JOINED"/>
+                        <TextBlock Classes="caption muted" Text="You haven't joined any rooms yet."
+                                   IsVisible="{Binding Rooms.JoinedRooms.Count, Converter={x:Static conv:NumericConverters.IsZero}}"/>
+                        <ItemsControl ItemsSource="{Binding Rooms.JoinedRooms}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RoomViewModel">
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Classes="body-sm" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" Classes="num" Text="{Binding UserCount}" Margin="8,0,0,0"
-                                                   ToolTip.Tip="Members"/>
+                                        <Button Grid.Column="0" Classes="list-row"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.Rooms.JoinRoomCommand}"
+                                                CommandParameter="{Binding RoomName}"
+                                                ToolTip.Tip="{Binding RoomName, StringFormat='Open {0}'}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Classes="body" Text="{Binding RoomName}" TextTrimming="CharacterEllipsis"/>
+                                                <Ellipse Classes="status-dot accent" IsVisible="{Binding HasUnread}" VerticalAlignment="Center"
+                                                         ToolTip.Tip="Unread messages"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="1" Classes="icon small" Margin="4,0,0,0"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.Rooms.LeaveRoomCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Leave room">
+                                            <PathIcon Data="{StaticResource icon_close}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                                        </Button>
                                     </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-            </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- Available rooms -->
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Classes="section" Text="AVAILABLE"/>
+                            <TextBlock Classes="num" Text="{Binding Rooms.AvailableRooms.Count}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="icon small" Command="{Binding Rooms.RefreshRoomListCommand}"
+                                ToolTip.Tip="Refresh the room list">
+                            <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                        </Button>
+                    </Grid>
+                    <TextBox DockPanel.Dock="Top" Classes="search small" Margin="0,0,0,8"
+                             Text="{Binding Rooms.RoomFilterText, Mode=TwoWay}" Watermark="Filter rooms"/>
+                    <ProgressBar DockPanel.Dock="Top" Classes="meter" IsIndeterminate="True" Margin="0,0,0,8"
+                                 IsVisible="{Binding Rooms.IsLoading}"/>
+                    <TextBlock DockPanel.Dock="Top" Classes="caption error" Text="{Binding Rooms.RoomListErrorMessage}"
+                               TextWrapping="Wrap" Margin="0,0,0,8" IsVisible="{Binding Rooms.HasRoomListError}"/>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Rooms.AvailableRooms}">
+                            <!-- The server's full room list can run into the hundreds. -->
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="svc:RoomSummary">
+                                    <Button Classes="list-row" MinHeight="32"
+                                            Command="{ReflectionBinding $parent[UserControl].DataContext.Rooms.JoinRoomCommand}"
+                                            CommandParameter="{Binding Name}"
+                                            ToolTip.Tip="{Binding Name, StringFormat='Join {0}'}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Classes="body-sm" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Classes="num" Text="{Binding UserCount}" Margin="8,0,0,0"
+                                                       ToolTip.Tip="Members"/>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
 
             <Border Grid.Column="1" Classes="card" Padding="16">
                 <Grid>

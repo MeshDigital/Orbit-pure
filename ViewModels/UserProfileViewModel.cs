@@ -142,6 +142,14 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _isInfoPanelOpen, value);
     }
 
+    private bool _isConversationLoaded;
+    /// <summary>The stored conversation was read, so an empty thread really is empty (not still loading, not failed).</summary>
+    public bool IsConversationLoaded
+    {
+        get => _isConversationLoaded;
+        private set => this.RaiseAndSetIfChanged(ref _isConversationLoaded, value);
+    }
+
     private bool _isLoadingOlderMessages;
     public bool IsLoadingOlderMessages
     {
@@ -286,6 +294,7 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
             ChatGroupingHelper.Apply(Messages);
             ApplySearchFilter();
             HasMoreHistory = conversation.Count >= MessagePageSize;
+            IsConversationLoaded = true;
         }
         catch (Exception ex)
         {

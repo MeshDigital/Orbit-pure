@@ -222,6 +222,9 @@ back to an emoji.
 - **Page header:** the left side holds the title (`h1`) with a `subtitle` under it. The right side
   holds the primary actions: at most one `primary` and the rest `secondary`/`ghost`/`icon`.
   Header height is about 56px.
+  Under page tabs (Get music, Settings, Backup) the tab is the title: don't repeat it as an `h1`.
+- **Categories of a long form:** `TabControl.tabs-underline.tabs-side`, a list down the left. Put it back on top with the
+  `narrow` class when the page gets too narrow (`SettingsPage.axaml`).
 - **One toolbar row max**, below the header: `Border.toolbar`. Search on the left (`TextBox.search`),
   filter chips next to it, view toggles (`segmented`) on the right. If it doesn't fit, move the
   rarely used items into a "More" `DropDownButton`. Don't add a second row. Put the items in

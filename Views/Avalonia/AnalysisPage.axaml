@@ -210,6 +210,107 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Playlist analysis coverage: what this set has, what it lacks, and the run
+                         that fills only the gaps. Per-engine rows so each engine is visible and
+                         callable on its own instead of hiding behind one "Start analysis" button. -->
+                    <Border Classes="card" IsVisible="{Binding HasCoverageData}">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                                    <TextBlock Classes="section" Text="ANALYSIS COVERAGE"/>
+                                    <TextBlock Classes="body" Text="{Binding CoverageHeadline}"/>
+                                    <TextBlock Classes="caption" Text="{Binding CoverageSummary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                            VerticalAlignment="Top">
+                                    <ComboBox Classes="small" MinWidth="200" MaxWidth="280"
+                                              ItemsSource="{Binding CoveragePlaylists}"
+                                              SelectedItem="{Binding SelectedCoveragePlaylist, Mode=TwoWay}"
+                                              ToolTip.Tip="Choose the playlist this coverage report describes. Only tracks that are downloaded and on disk are counted.">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PlaylistChoice">
+                                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <Button Classes="primary small" Content="Fill missing"
+                                            Command="{Binding RunMissingForPlaylistCommand}"
+                                            IsEnabled="{Binding CanRunMissingForPlaylist}"
+                                            ToolTip.Tip="Queue only the engines that are missing anywhere in this playlist — tracks that already have an engine's output are not re-analysed for it."/>
+                                    <Button Classes="icon small" ToolTip.Tip="More for this selection">
+                                        <PathIcon Data="{StaticResource icon_more}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="Refresh" Command="{Binding RefreshCoverageCommand}"
+                                                          IsEnabled="{Binding !IsCoverageLoading}"
+                                                          ToolTip.Tip="Re-read stored analysis output and on-disk availability for this selection."/>
+                                                <MenuItem Header="Force re-analyse" Command="{Binding ReanalyzePlaylistCommand}"
+                                                          IsEnabled="{Binding !IsCoverageLoading}"
+                                                          ToolTip.Tip="Queue every track in this playlist for a full re-analysis, even tracks that already look complete. Use when existing analysis looks stale or wrong."/>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption error"
+                                           Text="{Binding CoverageError}" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasCoverageError}"/>
+                            </Grid>
+
+                            <StackPanel IsVisible="{Binding IsCoverageLoading}" Spacing="4">
+                                <ProgressBar Classes="meter" IsIndeterminate="True"/>
+                                <TextBlock Classes="caption" Text="Measuring analysis coverage…"/>
+                            </StackPanel>
+
+                            <ItemsControl ItemsSource="{Binding CoverageRows}" Grid.IsSharedSizeScope="True">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:EngineCoverageRow">
+                                        <!-- Column 2 is Auto, not a fixed 64: at 12px mono a four-digit
+                                             count ("4163 / 4177") is ~75px and was being clipped to
+                                             "4163 / 417", which made the coverage numbers untrustworthy. -->
+                                        <!-- Column 3 is 96 so "4177 outdated" fits without clipping. -->
+                                        <Grid MinHeight="30">
+                                            <!-- The count column has one width for all rows, so every bar ends at the same point. -->
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="CoverageCount"/>
+                                                <ColumnDefinition Width="96"/>
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="CoverageRun"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Classes="body-sm" Text="{Binding Name}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="0,0,16,0">
+                                                <TextBlock Classes="caption" Text="{Binding Purpose}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Produces}"/>
+                                                <ProgressBar Classes="meter" Value="{Binding Complete}" Maximum="{Binding Total}"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Classes="num" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                       Text="{Binding CompleteOfTotal}" ToolTip.Tip="Tracks with current output / tracks measured (outdated output is not counted)"/>
+                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                <TextBlock Classes="caption" HorizontalAlignment="Right"
+                                                           Classes.success="{Binding IsComplete}"
+                                                           Classes.warning="{Binding !IsComplete}"
+                                                           Text="{Binding MissingLabel}"
+                                                           ToolTip.Tip="{Binding StatusToolTip}"/>
+                                                <TextBlock Classes="caption warning" HorizontalAlignment="Right"
+                                                           IsVisible="{Binding ShowOutdatedLine}"
+                                                           Text="{Binding OutdatedLabel}"
+                                                           ToolTip.Tip="{Binding OutdatedToolTip}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="4" Classes="secondary small" Margin="12,0,0,0"
+                                                    Content="Run"
+                                                    IsVisible="{Binding !IsComplete}"
+                                                    Command="{ReflectionBinding $parent[UserControl].DataContext.RunEngineForPlaylistCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="{Binding ToolTip}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
                     <!-- File health: what the integrity scan and analysis found wrong, per file. -->
                     <Border Classes="card">
                         <StackPanel Spacing="12">
@@ -335,94 +436,6 @@
                                         </ItemsControl>
                                 </ScrollViewer>
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Playlist analysis coverage: what this set has, what it lacks, and the run
-                         that fills only the gaps. Per-engine rows so each engine is visible and
-                         callable on its own instead of hiding behind one "Start analysis" button. -->
-                    <Border Classes="card" IsVisible="{Binding HasCoverageData}">
-                        <StackPanel Spacing="10">
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                                    <TextBlock Classes="section" Text="ANALYSIS COVERAGE"/>
-                                    <TextBlock Classes="body" Text="{Binding CoverageHeadline}"/>
-                                    <TextBlock Classes="caption" Text="{Binding CoverageSummary}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                            VerticalAlignment="Top">
-                                    <ComboBox MinWidth="200" MaxWidth="280"
-                                              ItemsSource="{Binding CoveragePlaylists}"
-                                              SelectedItem="{Binding SelectedCoveragePlaylist, Mode=TwoWay}"
-                                              ToolTip.Tip="Choose the playlist this coverage report describes. Only tracks that are downloaded and on disk are counted.">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:PlaylistChoice">
-                                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
-                                    <Button Classes="secondary small" Content="Refresh"
-                                            Command="{Binding RefreshCoverageCommand}"
-                                            IsEnabled="{Binding !IsCoverageLoading}"
-                                            ToolTip.Tip="Re-read stored analysis output and on-disk availability for this selection."/>
-                                    <Button Classes="primary small" Content="Fill missing"
-                                            Command="{Binding RunMissingForPlaylistCommand}"
-                                            IsEnabled="{Binding CanRunMissingForPlaylist}"
-                                            ToolTip.Tip="Queue only the engines that are missing anywhere in this playlist — tracks that already have an engine's output are not re-analysed for it."/>
-                                    <Button Classes="secondary small" Content="Force re-analyse"
-                                            Command="{Binding ReanalyzePlaylistCommand}"
-                                            IsEnabled="{Binding !IsCoverageLoading}"
-                                            ToolTip.Tip="Queue every track in this playlist for a full re-analysis, even tracks that already look complete. Use when existing analysis looks stale or wrong."/>
-                                </StackPanel>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption error"
-                                           Text="{Binding CoverageError}" TextWrapping="Wrap"
-                                           IsVisible="{Binding HasCoverageError}"/>
-                            </Grid>
-
-                            <StackPanel IsVisible="{Binding IsCoverageLoading}" Spacing="4">
-                                <ProgressBar Classes="meter" IsIndeterminate="True"/>
-                                <TextBlock Classes="caption" Text="Measuring analysis coverage…"/>
-                            </StackPanel>
-
-                            <ItemsControl ItemsSource="{Binding CoverageRows}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:EngineCoverageRow">
-                                        <!-- Column 2 is Auto, not a fixed 64: at 12px mono a four-digit
-                                             count ("4163 / 4177") is ~75px and was being clipped to
-                                             "4163 / 417", which made the coverage numbers untrustworthy. -->
-                                        <!-- Column 3 is 96 so "4177 outdated" fits without clipping. -->
-                                        <Grid ColumnDefinitions="150,*,Auto,96,Auto" MinHeight="30">
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                <TextBlock Classes="body-sm" Text="{Binding Name}"/>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="0,0,16,0">
-                                                <TextBlock Classes="caption" Text="{Binding Purpose}"
-                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Produces}"/>
-                                                <ProgressBar Classes="meter" Value="{Binding Complete}" Maximum="{Binding Total}"/>
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="2" Classes="num" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                       Text="{Binding CompleteOfTotal}" ToolTip.Tip="Tracks with current output / tracks measured (outdated output is not counted)"/>
-                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                                <TextBlock Classes="caption" HorizontalAlignment="Right"
-                                                           Classes.success="{Binding IsComplete}"
-                                                           Classes.warning="{Binding !IsComplete}"
-                                                           Text="{Binding MissingLabel}"
-                                                           ToolTip.Tip="{Binding StatusToolTip}"/>
-                                                <TextBlock Classes="caption warning" HorizontalAlignment="Right"
-                                                           IsVisible="{Binding ShowOutdatedLine}"
-                                                           Text="{Binding OutdatedLabel}"
-                                                           ToolTip.Tip="{Binding OutdatedToolTip}"/>
-                                            </StackPanel>
-                                            <Button Grid.Column="4" Classes="secondary small" Margin="12,0,0,0"
-                                                    Content="Run"
-                                                    IsVisible="{Binding !IsComplete}"
-                                                    Command="{ReflectionBinding $parent[UserControl].DataContext.RunEngineForPlaylistCommand}"
-                                                    CommandParameter="{Binding}"
-                                                    ToolTip.Tip="{Binding ToolTip}"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
                         </StackPanel>
                     </Border>
 

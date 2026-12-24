@@ -108,49 +108,8 @@
     <Grid>
         <DockPanel>
 
-            <!-- ── Header: title + context, overflow for import actions ───────────── -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="24,16,24,12">
-                <StackPanel Spacing="2">
-                    <TextBlock Classes="h1" Text="Search"/>
-                    <TextBlock Classes="subtitle" Text="Find files on the Soulseek network and queue them for download."/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button Classes="icon" ToolTip.Tip="Recent searches" IsEnabled="{Binding HasRecentSearches}">
-                        <PathIcon Data="{StaticResource SearchIconHistory}" Width="16" Height="16"/>
-                        <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight">
-                                <StackPanel Spacing="4" MinWidth="240">
-                                    <TextBlock Classes="section" Text="RECENT SEARCHES" Margin="8,4"/>
-                                    <ItemsControl ItemsSource="{Binding RecentSearches}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="x:String">
-                                                <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                        Content="{Binding}"
-                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RunRecentSearchCommand}"
-                                                        CommandParameter="{Binding}"/>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Border Classes="divider"/>
-                                    <Button Classes="ghost small" Content="Clear recent searches" Command="{Binding ClearRecentSearchesCommand}"/>
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
-                    <Button Classes="icon" ToolTip.Tip="More: import a CSV or paste a tracklist">
-                        <PathIcon Data="{StaticResource SearchIconMore}" Width="16" Height="16"/>
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuItem Header="Import CSV file…" Command="{Binding BrowseCsvCommand}"/>
-                                <MenuItem Header="Paste tracklist from clipboard" Command="{Binding PasteTracklistCommand}"/>
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-                </StackPanel>
-            </Grid>
-
-            <!-- ── Search row: scope · query · peer · album · Search/Stop ─────────── -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="24,0,24,12">
+            <!-- ── Search row: scope · query · peer · album · Search/Stop · recent and more ─────────── -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="24,16,24,12">
                 <Border Grid.Column="0" Classes="segmented" VerticalAlignment="Center" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" Spacing="2">
                         <RadioButton Classes="chip" GroupName="SearchScope" Content="Network"
@@ -203,6 +162,40 @@
                         </StackPanel>
                     </Button>
                 </Panel>
+
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <Button Classes="icon" ToolTip.Tip="Recent searches" IsEnabled="{Binding HasRecentSearches}">
+                        <PathIcon Data="{StaticResource SearchIconHistory}" Width="16" Height="16"/>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Spacing="4" MinWidth="240">
+                                    <TextBlock Classes="section" Text="RECENT SEARCHES" Margin="8,4"/>
+                                    <ItemsControl ItemsSource="{Binding RecentSearches}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Button Classes="ghost small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Content="{Binding}"
+                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RunRecentSearchCommand}"
+                                                        CommandParameter="{Binding}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border Classes="divider"/>
+                                    <Button Classes="ghost small" Content="Clear recent searches" Command="{Binding ClearRecentSearchesCommand}"/>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Classes="icon" ToolTip.Tip="More: import a CSV or paste a tracklist">
+                        <PathIcon Data="{StaticResource SearchIconMore}" Width="16" Height="16"/>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Import CSV file…" Command="{Binding BrowseCsvCommand}"/>
+                                <MenuItem Header="Paste tracklist from clipboard" Command="{Binding PasteTracklistCommand}"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
             </Grid>
 
             <!-- ── Filter strip: one row, chips, conditional Clear, ranking on the right ── -->

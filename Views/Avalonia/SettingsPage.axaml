@@ -27,10 +27,20 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
+        <!-- Categories down the left; back on top when the page is too narrow for both -->
+        <Style Selector="TabControl.tabs-side">
+            <Setter Property="TabStripPlacement" Value="Left"/>
+        </Style>
+        <Style Selector="TabControl.tabs-side.narrow">
+            <Setter Property="TabStripPlacement" Value="Top"/>
+        </Style>
         <Style Selector="StackPanel.tab-body">
             <Setter Property="Spacing" Value="{StaticResource SpaceXl}"/>
-            <Setter Property="MaxWidth" Value="760"/>
+            <Setter Property="MaxWidth" Value="784"/>
             <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="24,0,24,24"/>
+        </Style>
+        <Style Selector="TabControl.narrow StackPanel.tab-body">
             <Setter Property="Margin" Value="0,16,24,24"/>
         </Style>
         <Style Selector="StackPanel.settings-section">
@@ -91,10 +101,7 @@
 
         <!-- ── Header ─────────────────────────────────────────────────────── -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,24,0">
-            <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Classes="h1" Text="Settings"/>
-                <TextBlock Classes="subtitle" Text="Changes are saved automatically."/>
-            </StackPanel>
+            <TextBlock Classes="subtitle" Text="Changes are saved automatically." VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <TextBox Classes="search" Width="260"
                          Text="{Binding SettingsSearchText, Mode=TwoWay}"
@@ -112,7 +119,7 @@
             </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1" Classes="tabs-underline" Margin="16,8,0,0" Padding="0">
+        <TabControl Grid.Row="1" Classes="tabs-underline tabs-side" Margin="24,16,0,0" Padding="0" SizeChanged="OnTabsSizeChanged">
 
             <!-- ═══════════════ CONNECTION ═══════════════ -->
             <TabItem Header="Connection">

@@ -835,6 +835,22 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
   </Style>
 
+  <!-- Side tabs (TabControl.tabs-underline.tabs-side with TabStripPlacement="Left"): the categories of a
+       long form as a list down the left. Placed on top (a narrow window) they are plain underline tabs. -->
+  <Style Selector="TabControl.tabs-side[TabStripPlacement=Left] > TabItem">
+    <Setter Property="Width" Value="168"/>
+    <Setter Property="Margin" Value="0,0,0,4"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
+  </Style>
+  <Style Selector="TabControl.tabs-side[TabStripPlacement=Left] > TabItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource BrushHover}"/>
+  </Style>
+  <Style Selector="TabControl.tabs-side[TabStripPlacement=Left] > TabItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource BrushAccentSubtle}"/>
+  </Style>
+
   <!-- ================================================================
        MOTION HELPERS
        ================================================================ -->
