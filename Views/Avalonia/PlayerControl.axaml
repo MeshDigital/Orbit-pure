@@ -222,7 +222,7 @@
                                 Background="{StaticResource BrushAccent}"
                                 Height="{Binding VuLeft, Converter={StaticResource VuHeightConverter}, ConverterParameter=220}"/>
 
-                        <Border x:Name="PlayNowZone"
+                        <Border views:DarkScope.IsOn="True" x:Name="PlayNowZone"
                                 Grid.Column="1"
                                 Width="220" Height="220" Margin="4,0"
                                 Classes="inset"
@@ -399,7 +399,7 @@
 
                     <!-- Waveform -->
                     <StackPanel Spacing="{StaticResource SpaceSm}">
-                        <Border Classes="inset" Padding="1">
+                        <Border views:DarkScope.IsOn="True" Classes="inset" Padding="1">
                             <Panel Height="64">
                                 <controls:WaveformControl WaveformData="{Binding CurrentTrack.WaveformData}"
                                                            AutomationProperties.Name="Playback waveform"

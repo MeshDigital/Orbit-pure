@@ -8,10 +8,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Styles.Resources>
-        <SolidColorBrush x:Key="GlassBackgroundBrush" Color="#E617181B"/>
-        <SolidColorBrush x:Key="GlassBorderBrush" Color="#1FFFFFFF"/>
-        <SolidColorBrush x:Key="GlassAccentBrush" Color="#4EC9B0"/>
-        <SolidColorBrush x:Key="GlassGlowBrush" Color="#304EC9B0"/>
         <BoxShadows x:Key="GlassConsoleShadow">0 12 32 0 #66000000</BoxShadows>
     </Styles.Resources>
 

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
@@ -467,7 +468,7 @@
                         </Border>
                     </Grid>
 
-                    <Border Classes="card" Height="200" ClipToBounds="True">
+                    <Border views:DarkScope.IsOn="True" Classes="card" Height="200" ClipToBounds="True">
                         <Grid>
                             <controls:GenreGalaxyCanvas Genres="{Binding TopGenres}"
                                                         SelectGenreCommand="{Binding SelectGenreCommand}"

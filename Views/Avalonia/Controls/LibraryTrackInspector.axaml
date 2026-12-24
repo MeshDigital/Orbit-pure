@@ -5,6 +5,7 @@
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:models="clr-namespace:SLSKDONET.Models"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="900"
              x:Class="SLSKDONET.Views.Avalonia.Controls.LibraryTrackInspector"
              x:DataType="vm:PlaylistTrackViewModel">
@@ -36,7 +37,7 @@
                     Background="{Binding FallbackArtBrush}" VerticalAlignment="Top">
                 <Panel>
                     <TextBlock Classes="h2" Text="{Binding FallbackArtLetter}"
-                               Foreground="{StaticResource BrushText0}"
+                               Foreground="{StaticResource BrushOnCover}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     <Image Source="{Binding Artwork.Image}" Stretch="UniformToFill"
                            IsVisible="{Binding Artwork.Image, Converter={x:Static ObjectConverters.IsNotNull}}"/>
@@ -143,7 +144,7 @@
 
         <!-- ── Row 3: waveform + structure ───────────────────────────────────── -->
         <StackPanel Grid.Row="3" Margin="16,0,16,12" Spacing="4" IsVisible="{Binding !IsGhost}">
-            <Border Classes="inset" Padding="0" ClipToBounds="True" IsVisible="{Binding HasWaveformData}">
+            <Border views:DarkScope.IsOn="True" Classes="inset" Padding="0" ClipToBounds="True" IsVisible="{Binding HasWaveformData}">
                 <controls:WaveformControl WaveformData="{Binding WaveformData}" Cues="{Binding Cues}"
                                           controls:LivePlayhead.TrackHash="{Binding GlobalId}"
                                           Height="48" IsEditing="False"/>

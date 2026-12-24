@@ -639,7 +639,7 @@
             </StackPanel>
 
             <!-- Overview: whole track, visible window, playhead. Click/drag to jump. -->
-            <Border Grid.Row="1" Classes="inset" Margin="16,8,16,0" Padding="0" ClipToBounds="True"
+            <Border views:DarkScope.IsOn="True" Grid.Row="1" Classes="inset" Margin="16,8,16,0" Padding="0" ClipToBounds="True"
                     ToolTip.Tip="Overview: click or drag to jump">
                 <ctrl:CueForgeOverviewControl
                     WaveformLow="{Binding WaveformLow}" WaveformMid="{Binding WaveformMid}" WaveformHigh="{Binding WaveformHigh}"
@@ -653,7 +653,7 @@
             </Border>
 
             <!-- Detail waveform -->
-            <Border x:Name="WaveformBorder" Grid.Row="2" Classes="inset" Margin="16,8,16,4" Padding="0" ClipToBounds="True" MinHeight="120">
+            <Border views:DarkScope.IsOn="True" x:Name="WaveformBorder" Grid.Row="2" Classes="inset" Margin="16,8,16,4" Padding="0" ClipToBounds="True" MinHeight="120">
                 <Grid RowDefinitions="*,Auto,Auto,Auto">
                     <Panel Grid.Row="0">
                         <ctrl:CueForgeWaveformControl x:Name="Waveform"

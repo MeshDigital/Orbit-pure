@@ -380,7 +380,7 @@
     <Setter Property="Padding" Value="10,3"/>
   </Style>
   <Style Selector="Border.segmented ToggleButton.chip:checked, Border.segmented RadioButton.chip:checked">
-    <Setter Property="Background" Value="{DynamicResource BrushBg4}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushSegment}"/>
     <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
   </Style>
 
@@ -671,8 +671,14 @@
   <!-- ================================================================
        INPUTS
        ================================================================ -->
+  <!-- Fluent fades the placeholder to half; its colour (ColorPlaceholder) already is as faint as it should be.
+       :empty matters: without a state, the 0.5 inside the template wins. -->
+  <Style Selector="TextBox:empty /template/ TextBlock#PART_Watermark">
+    <Setter Property="Opacity" Value="1"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushPlaceholder}"/>
+  </Style>
   <Style Selector="TextBox">
-    <Setter Property="Background" Value="{DynamicResource BrushBg0}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushField}"/>
     <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder1}"/>
     <Setter Property="BorderThickness" Value="1"/>
@@ -759,16 +765,16 @@
     <Setter Property="MinHeight" Value="8"/>
   </Style>
   <Style Selector="ScrollBar /template/ Thumb">
-    <Setter Property="Background" Value="#33FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource BrushScrollThumb}"/>
     <Setter Property="CornerRadius" Value="4"/>
     <Setter Property="MinHeight" Value="20"/>
     <Setter Property="MinWidth" Value="20"/>
   </Style>
   <Style Selector="ScrollBar /template/ Thumb:pointerover">
-    <Setter Property="Background" Value="#55FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource BrushScrollThumbHover}"/>
   </Style>
   <Style Selector="ScrollBar /template/ Thumb:pressed">
-    <Setter Property="Background" Value="#77FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource BrushScrollThumbPressed}"/>
   </Style>
   <Style Selector="ScrollBar /template/ RepeatButton">
     <Setter Property="IsVisible" Value="False"/>

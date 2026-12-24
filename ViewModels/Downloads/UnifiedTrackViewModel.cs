@@ -675,15 +675,15 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     // Fix: Added StatusColor property for UI binding
     public Avalonia.Media.IBrush StatusColor => State switch
     {
-        PlaylistTrackState.Completed => Avalonia.Media.Brushes.LimeGreen,
-        PlaylistTrackState.Failed => Avalonia.Media.Brushes.OrangeRed,
-        PlaylistTrackState.Cancelled => Avalonia.Media.Brushes.Gray,
-        PlaylistTrackState.Downloading => Avalonia.Media.Brushes.Cyan,
-        PlaylistTrackState.Queued => Avalonia.Media.Brushes.CornflowerBlue,
-        PlaylistTrackState.Searching => Avalonia.Media.Brushes.Yellow,
-        PlaylistTrackState.Stalled => Avalonia.Media.Brushes.Orange,
-        PlaylistTrackState.WaitingForConnection => Avalonia.Media.Brushes.DarkGray,
-        _ => Avalonia.Media.Brushes.LightGray
+        PlaylistTrackState.Completed => Utils.ThemedBrush.Of(Avalonia.Media.Colors.LimeGreen),
+        PlaylistTrackState.Failed => Utils.ThemedBrush.Of(Avalonia.Media.Colors.OrangeRed),
+        PlaylistTrackState.Cancelled => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Gray),
+        PlaylistTrackState.Downloading => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Cyan),
+        PlaylistTrackState.Queued => Utils.ThemedBrush.Of(Avalonia.Media.Colors.CornflowerBlue),
+        PlaylistTrackState.Searching => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Yellow),
+        PlaylistTrackState.Stalled => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Orange),
+        PlaylistTrackState.WaitingForConnection => Utils.ThemedBrush.Of(Avalonia.Media.Colors.DarkGray),
+        _ => Utils.ThemedBrush.Of(Avalonia.Media.Colors.LightGray)
     };
 
     // Fix: Detailed tooltip text
@@ -1311,7 +1311,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     }
 
     public string PreparationStatus => IsPrepared ? "Prepared" : "Raw";
-    public Avalonia.Media.IBrush PreparationColor => IsPrepared ? Avalonia.Media.Brushes.DodgerBlue : Avalonia.Media.Brushes.Gray;
+    public Avalonia.Media.IBrush PreparationColor => IsPrepared ? Utils.ThemedBrush.Of(Avalonia.Media.Colors.DodgerBlue) : Utils.ThemedBrush.Of(Avalonia.Media.Colors.Gray);
 
     public WaveformAnalysisData WaveformData => new WaveformAnalysisData
     {

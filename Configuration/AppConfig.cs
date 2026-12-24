@@ -58,6 +58,8 @@ public class AppConfig
     public bool EnableNetworkActivityMonitor { get; set; } = true;
     /// <summary>Windows Mica behind the top bar and navigation (Settings → Advanced → Appearance).</summary>
     public bool GlassEnabled { get; set; } = true;
+    /// <summary>Light, dark or as Windows (Settings → Advanced → Appearance).</summary>
+    public AppThemeChoice Theme { get; set; } = AppThemeChoice.Dark;
     /// <summary>No animations (Settings → Advanced → Appearance). Off still follows Windows' own switch.</summary>
     public bool ReduceMotion { get; set; }
     /// <summary>The player deck; off brings back the top transport and bottom bar (Settings → Advanced → Appearance).</summary>
@@ -493,4 +495,12 @@ public class AppConfig
     public static string FallbackDownloadDirectory =>
         System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "Downloads", "SLSKDONET");
 
+}
+
+/// <summary>The app's colours. The numbers are the order of the choices in Settings.</summary>
+public enum AppThemeChoice
+{
+    System = 0,
+    Dark = 1,
+    Light = 2,
 }

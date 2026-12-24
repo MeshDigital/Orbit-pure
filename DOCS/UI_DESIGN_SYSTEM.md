@@ -8,7 +8,8 @@ The contract for every view. If a page needs something not listed here, add a to
 | File | Holds |
 |---|---|
 | `FluentTheme` (App.axaml) | Base templates, re-accented to mint-teal (`ColorPaletteResources Accent`) |
-| `Themes/DesignTokens.axaml` | **All colour values.** Brushes, legacy aliases, Fluent resource overrides, scales |
+| `Themes/DesignTokens.axaml` | **All colour values,** once for Dark and once for Light, and the scales |
+| `Themes/Brushes.axaml` | The shared brushes. They name a colour, never a hex, and follow the theme |
 | `Themes/Icons.axaml` | `icon_*` PathIcon geometries (24x24) |
 | `Themes/Controls.axaml` | The class vocabulary below |
 | `Themes/GlassConsoleStyles.axaml` | Effects: `glass` |
@@ -244,6 +245,16 @@ back to an emoji.
   content gives the standard 40px.
 - **An empty list is only good news after the check:** show "None found" once the check has finished
   without problems; until then say "Not checked yet", and name what couldn't be reached.
+
+## Dark and light
+
+- A new colour goes into **both** sets in `DesignTokens.axaml` under the same name, with a brush in `Brushes.axaml`. Tests check
+  the names and that text reaches 4.5:1. Colours that identify something (cues, tags) are the same in both.
+- Views use the brushes as before (`StaticResource BrushText1`); they follow the theme by themselves.
+- A colour named in code and shown as text or icon: `ThemedBrush.Of(color)`, not `new SolidColorBrush(color)`.
+- Waveform editors, visualizers and anything over artwork stay dark: put `views:DarkScope.IsOn="True"` as the first attribute on
+  the element around them. A separate view file inside needs it on its own root too.
+- Photograph both: `SNAP_THEME=Light` with the UiSnapshot tool.
 
 ## Motion
 

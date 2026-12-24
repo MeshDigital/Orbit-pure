@@ -48,6 +48,7 @@ public partial class App
             var config = configDispatcher.GetCurrent() ?? new AppConfig();
             string profile = config.RankingProfile ?? "Balanced";
             ResultSorter.SetConfig(config);
+            Views.Avalonia.AppTheme.Apply(config.Theme); // before the first window, so nothing flashes
             Serilog.Log.Information("Loaded ranking strategy: {Profile}", profile);
 
             var splashScreen = new SLSKDONET.Views.Avalonia.SplashScreen();

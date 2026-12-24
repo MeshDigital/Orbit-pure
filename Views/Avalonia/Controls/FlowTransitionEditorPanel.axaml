@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:tr="clr-namespace:SLSKDONET.Services.Transitions"
              xmlns:models="clr-namespace:SLSKDONET.Models"
@@ -161,7 +162,7 @@
                             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="mono muted"
                                        Text="{Binding OverlaySummary}" TextTrimming="CharacterEllipsis"/>
                         </Grid>
-                        <Border Classes="inset" Height="96" Padding="0" ClipToBounds="True"
+                        <Border views:DarkScope.IsOn="True" Classes="inset" Height="96" Padding="0" ClipToBounds="True"
                                 ToolTip.Tip="A and B as they will overlap, tempo-matched. Drag to shift where B comes in: it snaps to cues (B's cue on the mix point, or B's cue landing on one of A's), otherwise to B's bars; hold Shift for beats, Alt for free movement. Drag the round handle (B full level), the square (A starts fading) or the dashed bass-swap grip: they snap to bars and Ctrl+Z undoes. Lines: each track's gain; dashed: EQ swap.">
                             <controls:TransitionOverlayControl Model="{Binding Overlay}"
                                                                OutgoingWaveform="{Binding WaveformDataA}"
@@ -258,7 +259,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <Border Classes="inset" Height="120" Padding="0" ClipToBounds="True"
+                        <Border views:DarkScope.IsOn="True" Classes="inset" Height="120" Padding="0" ClipToBounds="True"
                                 ToolTip.Tip="Drag the amber marker to move the mix-out (snaps to a cue, otherwise to the beat). Click a cue to mix out there and hear it. Right-click for more. Drag the background to scroll, Ctrl+wheel to zoom.">
                             <Panel>
                                 <controls:TimeRegionOverlay DurationSeconds="{Binding OutgoingDurationSeconds}"
@@ -434,7 +435,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <Border Classes="inset" Height="120" Padding="0" ClipToBounds="True"
+                        <Border views:DarkScope.IsOn="True" Classes="inset" Height="120" Padding="0" ClipToBounds="True"
                                 ToolTip.Tip="Drag the amber marker to move the mix-in (snaps to a cue, otherwise to the beat). Click a cue to mix in there and hear it. Right-click for more. Drag the background to scroll, Ctrl+wheel to zoom.">
                             <Panel>
                                 <controls:TimeRegionOverlay DurationSeconds="{Binding IncomingDurationSeconds}"

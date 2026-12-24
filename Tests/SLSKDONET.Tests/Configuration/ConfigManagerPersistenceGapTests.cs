@@ -92,6 +92,26 @@ public class ConfigManagerPersistenceGapTests
     }
 
     [Fact]
+    public void SaveLoad_RoundTripsTheme_AndIsDarkByDefault()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-theme-{Guid.NewGuid():N}.ini");
+        try
+        {
+            var manager = new ConfigManager(tempPath);
+            Assert.Equal(AppThemeChoice.Dark, manager.Load().Theme);
+            foreach (var theme in new[] { AppThemeChoice.Light, AppThemeChoice.System, AppThemeChoice.Dark })
+            {
+                manager.Save(new AppConfig { Theme = theme });
+                Assert.Equal(theme, manager.Load().Theme);
+            }
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
     public void SaveLoad_RoundTripsGlass_AndIsOnByDefault()
     {
         var tempPath = Path.Combine(Path.GetTempPath(), $"orbit-config-glass-{Guid.NewGuid():N}.ini");

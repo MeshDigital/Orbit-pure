@@ -27,6 +27,7 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        Views.Avalonia.AppTheme.RedrawOnChange(this);
         // Invariant numbers in every NumericUpDown; a typed decimal comma is entered as '.'.
         Views.Avalonia.NumericInputLocale.Install();
     }

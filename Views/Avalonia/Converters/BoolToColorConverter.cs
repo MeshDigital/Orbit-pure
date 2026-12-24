@@ -13,8 +13,8 @@ namespace SLSKDONET.Views.Avalonia.Converters
     {
         // Mirrors Themes/DesignTokens.axaml ColorSuccess / ColorText3 (was Brushes.Green #008000,
         // which read as near-black on the dark shell).
-        private static readonly IBrush OnBrush = new ImmutableSolidColorBrush(Color.Parse("#4CC38A"));
-        private static readonly IBrush OffBrush = new ImmutableSolidColorBrush(Color.Parse("#949AA4"));
+        private static IBrush OnBrush => Utils.ThemedBrush.Of(Color.Parse("#4CC38A"));
+        private static IBrush OffBrush => Utils.ThemedBrush.Of(Color.Parse("#949AA4"));
 
         public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {

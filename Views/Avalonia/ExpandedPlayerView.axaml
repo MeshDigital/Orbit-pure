@@ -2,10 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              x:Class="SLSKDONET.Views.Avalonia.ExpandedPlayerView"
              x:Name="Root"
+             views:DarkScope.IsOn="True"
              Focusable="True"
-             Background="Transparent">
+             Background="{DynamicResource BrushScrimStrong}">
 
     <Design.DataContext>
         <vm:PlayerViewModel />
@@ -121,7 +123,7 @@
             <Border.Background>
                 <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="75%" RadiusY="75%">
                     <GradientStop Color="Transparent" Offset="0.45"/>
-                    <GradientStop Color="{StaticResource ColorBase0}" Offset="1"/>
+                    <GradientStop Color="{DynamicResource ColorBase0}" Offset="1"/>
                 </RadialGradientBrush>
             </Border.Background>
         </Border>

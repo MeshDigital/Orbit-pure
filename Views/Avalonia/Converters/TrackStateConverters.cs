@@ -14,18 +14,18 @@ public class TrackStateToColorConverter : IValueConverter
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (value is not PlaylistTrackState state)
-            return new SolidColorBrush(Color.Parse("#666666")); // Default gray
+            return Utils.ThemedBrush.Of(Color.Parse("#666666")); // Default gray
 
         return state switch
         {
-            PlaylistTrackState.Completed => new SolidColorBrush(Color.Parse("#238636")), // Muted Green
-            PlaylistTrackState.Downloading => new SolidColorBrush(Color.Parse("#388BFD")), // Muted Blue
-            PlaylistTrackState.Searching => new SolidColorBrush(Color.Parse("#A371F7")), // Muted Purple
-            PlaylistTrackState.Queued => new SolidColorBrush(Color.Parse("#9E6A03")), // Muted Bronze/Orange
-            PlaylistTrackState.Failed => new SolidColorBrush(Color.Parse("#DA3633")), // Muted Red
-            PlaylistTrackState.Pending => new SolidColorBrush(Color.Parse("#8B949E")), // Muted Gray
-            PlaylistTrackState.Cancelled => new SolidColorBrush(Color.Parse("#484F58")), // Dark Gray
-            _ => new SolidColorBrush(Color.Parse("#484F58"))
+            PlaylistTrackState.Completed => Utils.ThemedBrush.Of(Color.Parse("#238636")), // Muted Green
+            PlaylistTrackState.Downloading => Utils.ThemedBrush.Of(Color.Parse("#388BFD")), // Muted Blue
+            PlaylistTrackState.Searching => Utils.ThemedBrush.Of(Color.Parse("#A371F7")), // Muted Purple
+            PlaylistTrackState.Queued => Utils.ThemedBrush.Of(Color.Parse("#9E6A03")), // Muted Bronze/Orange
+            PlaylistTrackState.Failed => Utils.ThemedBrush.Of(Color.Parse("#DA3633")), // Muted Red
+            PlaylistTrackState.Pending => Utils.ThemedBrush.Of(Color.Parse("#8B949E")), // Muted Gray
+            PlaylistTrackState.Cancelled => Utils.ThemedBrush.Of(Color.Parse("#484F58")), // Dark Gray
+            _ => Utils.ThemedBrush.Of(Color.Parse("#484F58"))
         };
     }
 

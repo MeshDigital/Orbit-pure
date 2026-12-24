@@ -461,6 +461,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _isGlassEnabled = _config.GlassEnabled;
         _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => IsGlassEnabled = evt.Enabled)));
+        _disposables.Add(_eventBus.GetEvent<ThemeChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => Avalonia.AppTheme.Apply(evt.Theme))));
         _isMotionReduced = _config.ReduceMotion;
         _disposables.Add(_eventBus.GetEvent<ReduceMotionChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() => IsMotionReduced = evt.Reduce)));

@@ -436,7 +436,6 @@ namespace SLSKDONET.Views.Avalonia.Controls
         private const double CueHitThreshold = 10.0;
         private const double HandleWidth = 8.0;
 
-        private static readonly Pen PhraseGridPen = new Pen(new SolidColorBrush(Color.FromArgb(48, 255, 255, 255)), 1);
         private static readonly IBrush IntroPhraseBrush = new SolidColorBrush(Color.Parse("#1E3A5F"), 0.18);
         private static readonly IBrush BuildPhraseBrush = new SolidColorBrush(Color.Parse("#FFB347"), 0.18);
         private static readonly IBrush DropPhraseBrush = new SolidColorBrush(Color.Parse("#DC143C"), 0.18);
@@ -1202,7 +1201,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
             // Draw hover seek cursor (semi-transparent white line, only when not dragging)
             if (_hoverX >= 0 && !_isDraggingProgress && !_isDraggingCue)
             {
-                context.DrawLine(RenderResourceCache.Pen(HoverColor, 0.35, 1), new Point(_hoverX, 0), new Point(_hoverX, height));
+                context.DrawLine(RenderResourceCache.Pen(OnTheme(HoverColor), 0.35, 1), new Point(_hoverX, 0), new Point(_hoverX, height));
 
                 // Time tooltip: show estimated position as % or mm:ss if duration known
                 if (WaveformData != null && WaveformData.DurationSeconds > 0)
@@ -1213,7 +1212,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
                     int ss = (int)(hoverSecs % 60);
                     string timeLabel = $"{mm}:{ss:D2}";
 
-                    var tf = _labels.Get(timeLabel, 10, FontWeight.Normal, HoverColor, 0.75);
+                    var tf = _labels.Get(timeLabel, 10, FontWeight.Normal, OnTheme(HoverColor), 0.75);
 
                     double labelX = (_hoverX + 4 + tf.Width > width) ? _hoverX - tf.Width - 4 : _hoverX + 4;
                     context.DrawText(tf, new Point(labelX, 4));
@@ -1238,9 +1237,9 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 double triggerX = FractionToX(shownTrigger.Value / data.DurationSeconds, width);
                 if (triggerX >= -1 && triggerX <= width + 1)
                 {
-                    context.DrawLine(RenderResourceCache.Pen(TriggerColor, 1, 2), new Point(triggerX, 0), new Point(triggerX, height));
+                    context.DrawLine(RenderResourceCache.Pen(OnTheme(TriggerColor), 1, 2), new Point(triggerX, 0), new Point(triggerX, height));
                     using (context.PushTransform(Matrix.CreateTranslation(triggerX, 0)))
-                        context.DrawGeometry(RenderResourceCache.Brush(TriggerColor), null, TriggerFlag);
+                        context.DrawGeometry(RenderResourceCache.Brush(OnTheme(TriggerColor)), null, TriggerFlag);
                 }
             }
 
@@ -1580,6 +1579,9 @@ namespace SLSKDONET.Views.Avalonia.Controls
         private List<PhraseSegment>? _sortedPhraseSegmentsCache;
 
         // ── Per-frame drawing resources (#318): nothing below is allocated inside a frame ──────
+        /// <summary>Lines made for a dark background, darkened where the waveform lies on a light one.</summary>
+        private Color OnTheme(Color color) => ActualThemeVariant == global::Avalonia.Styling.ThemeVariant.Light ? Utils.ThemedBrush.ReadableOnLight(color) : color;
+
         private static readonly Color HoverColor = Colors.White;
         private static readonly Color TriggerColor = Color.FromRgb(0xFF, 0xD7, 0x00); // amber — distinct from the white playhead
         private static readonly Color SnapColor = Color.FromRgb(0, 207, 255);
@@ -1649,7 +1651,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
                     for (double t = 0; t < data.DurationSeconds; t += phraseSeconds)
                     {
                         double gridX = (t / data.DurationSeconds) * width;
-                        context.DrawLine(PhraseGridPen, new Point(gridX, 0), new Point(gridX, height));
+                        context.DrawLine(RenderResourceCache.Pen(OnTheme(Colors.White), 48 / 255.0, 1), new Point(gridX, 0), new Point(gridX, height));
                     }
                 }
             }
@@ -1725,7 +1727,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
             // Draw Energy Curve (Yellow glow)
             if (energy != null && ShowEnergyCurve)
             {
-                RenderCurve(context, energy, width, height, EnergyCurveColor, 0.6f);
+                RenderCurve(context, energy, width, height, OnTheme(EnergyCurveColor), 0.6f);
             }
 
             // Draw Vocal Curve (Purple glow) — same toggle as the vocal ghost pulse layer, one
@@ -1813,6 +1815,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 regular.Add((x, cue, color));
             }
 
+            var onLight = ActualThemeVariant == global::Avalonia.Styling.ThemeVariant.Light;
             const double tierHeight = 13.0;
             const int maxTiers = 3;
             const double labelGap = 4.0;
@@ -1851,7 +1854,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
                         new Point(x, y + ft.Height), new Point(labelX, y + ft.Height));
                 }
 
-                context.DrawRectangle(RenderResourceCache.Brush(suggested ? SuggestedLabelBackground : Colors.Black, suggested ? 0.85 : 0.6), null, new Rect(labelX, y, ft.Width + 4, ft.Height));
+                context.DrawRectangle(RenderResourceCache.Brush(suggested ? SuggestedLabelBackground : Colors.Black, suggested || onLight ? 0.85 : 0.6), null, new Rect(labelX, y, ft.Width + 4, ft.Height));
                 context.DrawText(ft, new Point(labelX + 2, y));
 
                 tierRightEdge[tier] = labelX + ft.Width + 4;

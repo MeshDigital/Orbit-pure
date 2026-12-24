@@ -33,7 +33,8 @@ using SLSKDONET.Views.Avalonia.Dialogs;
 /// ORBIT's real main window, services and navigation on a throwaway profile with a library of 72
 /// made-up tracks, opening each page the way the sidebar does. Nothing is played or sent online, and
 /// the background services the app starts after its window are left alone.
-/// Prints warnings and binding errors per page. Opt-in: SNAP_ONLY=app (SNAP_PAGES=Library,Home to pick).
+/// Prints warnings and binding errors per page. Opt-in: SNAP_ONLY=app (SNAP_PAGES=Library,Home to pick,
+/// SNAP_THEME=Light for the light theme).
 /// </summary>
 static partial class AppSnapshots
 {
@@ -60,6 +61,8 @@ static partial class AppSnapshots
 
         var config = provider.GetRequiredService<AppConfig>();
         config.LabsEnabled = true;
+        if (Enum.TryParse<AppThemeChoice>(Environment.GetEnvironmentVariable("SNAP_THEME"), out var theme)) config.Theme = theme;
+        SLSKDONET.Views.Avalonia.AppTheme.Apply(config.Theme);
         (config.WindowWidth, config.WindowHeight) = (width, height); // the window restores these after it opens
         var main = provider.GetRequiredService<MainViewModel>();
         var window = new MainWindow { DataContext = main, Width = width, Height = height };

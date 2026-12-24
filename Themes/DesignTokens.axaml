@@ -6,10 +6,8 @@
     FluentTheme → DesignTokens (this file) → Icons → Controls → GlassConsoleStyles
 
   Sections
-    1. Primitive colours        Color*            (never bind these directly in views unless a Color is required)
-    2. Semantic brushes         Brush*            (what views use)
-    3. Legacy aliases           old key names kept because Views reference them — values now map to §1
-    4. Fluent overrides         Fluent control-template resource keys re-pointed at our palette
+    1. Colours                  Color*            (Dark and Light; never bind these directly in views unless a Color is required)
+    2.–4. Brushes               Brushes.axaml     (what views use)
     5. Typography / spacing / radius / shadow / motion / icon-size scales
 
   Rules: never rename/remove a key that is referenced anywhere (grep first); add new keys to §1/§2.
@@ -22,59 +20,200 @@
     <ResourceDictionary>
 
       <!-- ================================================================
-           1. PRIMITIVE COLOURS
-           Neutral, very slightly cool greys. Each level is visibly lighter than the last
-           (UiVisualContractGuardTests), so depth does not rest on hairlines alone.
+           1. COLOURS, one set per theme with the same names. Dark is the design; Light is its
+           counterpart (cards white on a pale page, colours deep enough to read as text).
+           The brushes in Brushes.axaml follow the theme, so views never choose a colour set.
+           Surfaces: each level is visibly different from the last (UiVisualContractGuardTests),
+           so depth does not rest on hairlines alone.
            ================================================================ -->
+      <ResourceDictionary.ThemeDictionaries>
+          <ResourceDictionary x:Key="Dark">
+            <!-- Surfaces (darkest → lightest) -->
+            <Color x:Key="ColorBase0">#0D0E10</Color>   <!-- solid shell base, sunken wells -->
+            <Color x:Key="ColorBase1">#17181B</Color>   <!-- page background -->
+            <Color x:Key="ColorBase2">#212327</Color>   <!-- panels, cards, side panes -->
+            <Color x:Key="ColorBase3">#2C2F34</Color>   <!-- controls: buttons, inputs, raised rows -->
+            <Color x:Key="ColorBase4">#373A40</Color>   <!-- hover surface, selected row (opaque) -->
+            <Color x:Key="ColorBase5">#454950</Color>   <!-- strongest surface, pressed, scrollbar thumb -->
 
-      <!-- Surfaces (darkest → lightest) -->
-      <Color x:Key="ColorBase0">#0D0E10</Color>   <!-- solid shell base, sunken wells -->
-      <Color x:Key="ColorBase1">#17181B</Color>   <!-- page background -->
-      <Color x:Key="ColorBase2">#212327</Color>   <!-- panels, cards, side panes -->
-      <Color x:Key="ColorBase3">#2C2F34</Color>   <!-- controls: buttons, inputs, raised rows -->
-      <Color x:Key="ColorBase4">#373A40</Color>   <!-- hover surface, selected row (opaque) -->
-      <Color x:Key="ColorBase5">#454950</Color>   <!-- strongest surface, pressed, scrollbar thumb -->
+            <!-- Interaction overlays (translucent — work on any surface) -->
+            <Color x:Key="ColorHover">#12FFFFFF</Color>
+            <Color x:Key="ColorPressed">#1FFFFFFF</Color>
+            <Color x:Key="ColorSelected">#1F4EC9B0</Color>
 
-      <!-- Interaction overlays (translucent — work on any surface) -->
-      <Color x:Key="ColorHover">#12FFFFFF</Color>
-      <Color x:Key="ColorPressed">#1FFFFFFF</Color>
-      <Color x:Key="ColorSelected">#1F4EC9B0</Color>
+            <!-- Borders / dividers (translucent white) -->
+            <Color x:Key="ColorBorder0">#12FFFFFF</Color>  <!-- hairline divider -->
+            <Color x:Key="ColorBorder1">#1FFFFFFF</Color>  <!-- default control / card border -->
+            <Color x:Key="ColorBorder2">#2EFFFFFF</Color>  <!-- hover / emphasised border -->
 
-      <!-- Borders / dividers (translucent white) -->
-      <Color x:Key="ColorBorder0">#12FFFFFF</Color>  <!-- hairline divider -->
-      <Color x:Key="ColorBorder1">#1FFFFFFF</Color>  <!-- default control / card border -->
-      <Color x:Key="ColorBorder2">#2EFFFFFF</Color>  <!-- hover / emphasised border -->
+            <!-- Accent: mint-teal (identity colour — the ONLY accent) -->
+            <Color x:Key="ColorAccent">#4EC9B0</Color>
+            <Color x:Key="ColorAccentHover">#63D3BC</Color>
+            <Color x:Key="ColorAccentPressed">#3BB39B</Color>
+            <Color x:Key="ColorAccentDim">#2D8A74</Color>
+            <Color x:Key="ColorAccentGlow">#304EC9B0</Color>
+            <Color x:Key="ColorAccentSubtle">#174EC9B0</Color>   <!-- tinted background -->
+            <Color x:Key="ColorAccentBorder">#664EC9B0</Color>   <!-- tinted border -->
+            <Color x:Key="ColorOnAccent">#0B1513</Color>         <!-- text/icons on solid accent -->
 
-      <!-- Accent: mint-teal (identity colour — the ONLY accent) -->
-      <Color x:Key="ColorAccent">#4EC9B0</Color>
-      <Color x:Key="ColorAccentHover">#63D3BC</Color>
-      <Color x:Key="ColorAccentPressed">#3BB39B</Color>
-      <Color x:Key="ColorAccentDim">#2D8A74</Color>
-      <Color x:Key="ColorAccentGlow">#304EC9B0</Color>
-      <Color x:Key="ColorAccentSubtle">#174EC9B0</Color>   <!-- tinted background -->
-      <Color x:Key="ColorAccentBorder">#664EC9B0</Color>   <!-- tinted border -->
-      <Color x:Key="ColorOnAccent">#0B1513</Color>         <!-- text/icons on solid accent -->
+            <!-- Semantic (desaturated, used sparingly: status only, never decoration) -->
+            <Color x:Key="ColorSuccess">#4CC38A</Color>
+            <Color x:Key="ColorWarning">#E5A645</Color>
+            <Color x:Key="ColorError">#E5605A</Color>
+            <Color x:Key="ColorInfo">#5AA7E8</Color>
+            <Color x:Key="ColorSuccessSubtle">#1A4CC38A</Color>
+            <Color x:Key="ColorWarningSubtle">#1AE5A645</Color>
+            <Color x:Key="ColorErrorSubtle">#1AE5605A</Color>
+            <Color x:Key="ColorInfoSubtle">#1A5AA7E8</Color>
+            <Color x:Key="ColorSuccessBorder">#594CC38A</Color>
+            <Color x:Key="ColorWarningBorder">#59E5A645</Color>
+            <Color x:Key="ColorErrorBorder">#59E5605A</Color>
+            <Color x:Key="ColorInfoBorder">#595AA7E8</Color>
 
-      <!-- Semantic (desaturated, used sparingly: status only, never decoration) -->
-      <Color x:Key="ColorSuccess">#4CC38A</Color>
-      <Color x:Key="ColorWarning">#E5A645</Color>
-      <Color x:Key="ColorError">#E5605A</Color>
-      <Color x:Key="ColorInfo">#5AA7E8</Color>
-      <Color x:Key="ColorSuccessSubtle">#1A4CC38A</Color>
-      <Color x:Key="ColorWarningSubtle">#1AE5A645</Color>
-      <Color x:Key="ColorErrorSubtle">#1AE5605A</Color>
-      <Color x:Key="ColorInfoSubtle">#1A5AA7E8</Color>
-      <Color x:Key="ColorSuccessBorder">#594CC38A</Color>
-      <Color x:Key="ColorWarningBorder">#59E5A645</Color>
-      <Color x:Key="ColorErrorBorder">#59E5605A</Color>
-      <Color x:Key="ColorInfoBorder">#595AA7E8</Color>
+            <!-- Domain colours: stems (data identity, not UI chrome) -->
+            <Color x:Key="ColorStemVocals">#00CFFF</Color>
+            <Color x:Key="ColorStemDrums">#FF8C00</Color>
+            <Color x:Key="ColorStemBass">#44FF88</Color>
+            <Color x:Key="ColorStemOther">#BB88FF</Color>
 
-      <!-- Domain colours: stems (data identity, not UI chrome) -->
-      <Color x:Key="ColorStemVocals">#00CFFF</Color>
-      <Color x:Key="ColorStemDrums">#FF8C00</Color>
-      <Color x:Key="ColorStemBass">#44FF88</Color>
-      <Color x:Key="ColorStemOther">#BB88FF</Color>
+            <!-- Text -->
+            <Color x:Key="ColorText0">#E8EAED</Color>   <!-- primary -->
+            <Color x:Key="ColorText1">#B4B9C1</Color>   <!-- secondary -->
+            <Color x:Key="ColorText2">#A0A6AF</Color>   <!-- tertiary / muted / section labels -->
+            <Color x:Key="ColorText3">#949AA4</Color>   <!-- hint / placeholder / empty-state icon -->
+            <Color x:Key="ColorTextDisabled">#7A808A</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
 
+            <!-- Translucent layers and tints with one use each -->
+            <Color x:Key="ColorShell">#800D0E10</Color>
+            <Color x:Key="ColorGlassThin">#08FFFFFF</Color>
+            <Color x:Key="ColorGlass">#12FFFFFF</Color>
+            <Color x:Key="ColorGlassHeavy">#1FFFFFFF</Color>
+            <Color x:Key="ColorScrim">#CC000000</Color>   <!-- modal overlay backdrop -->
+            <Color x:Key="ColorScrimStrong">#F20D0E10</Color>   <!-- full-screen takeover (expanded player) -->
+            <Color x:Key="ColorSectionIntroFill">#145AA7E8</Color>   <!-- intro region tint -->
+            <Color x:Key="ColorSectionIntroEdge">#805AA7E8</Color>   <!-- intro region edge -->
+            <Color x:Key="ColorSectionOutroFill">#14B48EF0</Color>   <!-- outro region tint -->
+            <Color x:Key="ColorSectionOutroEdge">#80B48EF0</Color>   <!-- outro region edge -->
+            <Color x:Key="ColorOverlayOutgoing">#734EC9B0</Color>   <!-- A waveform, translucent accent -->
+            <Color x:Key="ColorOverlayIncoming">#735AA7E8</Color>   <!-- B waveform, translucent info -->
+            <Color x:Key="ColorOverlayOverlap">#0FFFFFFF</Color>   <!-- the blend window -->
+            <Color x:Key="ColorWsTextPrimaryReadable">#E4EDF6</Color>
+            <Color x:Key="ColorWsTextSecondaryReadable">#C3D2DE</Color>
+            <Color x:Key="ColorWsTextMutedReadable">#A8BCCF</Color>
+            <Color x:Key="ColorWsTextHintReadable">#92A8BC</Color>
+            <Color x:Key="ColorButtonBackgroundDisabled">#08FFFFFF</Color>
+            <Color x:Key="ColorToggleButtonBackgroundChecked">#264EC9B0</Color>
+            <Color x:Key="ColorToggleButtonBackgroundCheckedPointerOver">#334EC9B0</Color>
+            <Color x:Key="ColorToggleButtonBackgroundCheckedPressed">#404EC9B0</Color>
+            <Color x:Key="ColorTextControlSelectionHighlightColor">#664EC9B0</Color>
+            <Color x:Key="ColorScrollThumb">#33FFFFFF</Color>
+            <Color x:Key="ColorScrollThumbHover">#55FFFFFF</Color>
+            <Color x:Key="ColorScrollThumbPressed">#77FFFFFF</Color>
+            <Color x:Key="ColorGlassPanel">#E617181B</Color>
+            <Color x:Key="ColorSegment">#373A40</Color>   <!-- the chosen part of a segmented control -->
+            <Color x:Key="ColorField">#0D0E10</Color>     <!-- text fields -->
+            <Color x:Key="ColorPlaceholder">#80E8EAED</Color>
+          </ResourceDictionary>
+          <ResourceDictionary x:Key="Light">
+            <!-- Surfaces  -->
+            <Color x:Key="ColorBase0">#E4E6EA</Color>   <!-- solid shell base, sunken wells -->
+            <Color x:Key="ColorBase1">#F3F4F6</Color>   <!-- page background -->
+            <Color x:Key="ColorBase2">#FFFFFF</Color>   <!-- panels, cards, side panes -->
+            <Color x:Key="ColorBase3">#ECEEF1</Color>   <!-- controls: buttons, inputs, raised rows -->
+            <Color x:Key="ColorBase4">#DFE2E7</Color>   <!-- hover surface, selected row (opaque) -->
+            <Color x:Key="ColorBase5">#CDD2D9</Color>   <!-- strongest surface, pressed, scrollbar thumb -->
+
+            <!-- Interaction overlays (translucent — work on any surface) -->
+            <Color x:Key="ColorHover">#0F000000</Color>
+            <Color x:Key="ColorPressed">#1C000000</Color>
+            <Color x:Key="ColorSelected">#240B6E5C</Color>
+
+            <!-- Borders / dividers (translucent black) -->
+            <Color x:Key="ColorBorder0">#17000000</Color>  <!-- hairline divider -->
+            <Color x:Key="ColorBorder1">#29000000</Color>  <!-- default control / card border -->
+            <Color x:Key="ColorBorder2">#47000000</Color>  <!-- hover / emphasised border -->
+
+            <!-- Accent: deep teal, dark enough to be text (identity colour — the ONLY accent) -->
+            <Color x:Key="ColorAccent">#0B6E5C</Color>
+            <Color x:Key="ColorAccentHover">#095F4F</Color>
+            <Color x:Key="ColorAccentPressed">#074F42</Color>
+            <Color x:Key="ColorAccentDim">#8FCDBE</Color>
+            <Color x:Key="ColorAccentGlow">#300B6E5C</Color>
+            <Color x:Key="ColorAccentSubtle">#1A0B6E5C</Color>   <!-- tinted background -->
+            <Color x:Key="ColorAccentBorder">#800B6E5C</Color>   <!-- tinted border -->
+            <Color x:Key="ColorOnAccent">#FFFFFF</Color>         <!-- text/icons on solid accent -->
+
+            <!-- Semantic (desaturated, used sparingly: status only, never decoration) -->
+            <Color x:Key="ColorSuccess">#177046</Color>
+            <Color x:Key="ColorWarning">#8A5A00</Color>
+            <Color x:Key="ColorError">#B3261E</Color>
+            <Color x:Key="ColorInfo">#1A62A8</Color>
+            <Color x:Key="ColorSuccessSubtle">#1F177046</Color>
+            <Color x:Key="ColorWarningSubtle">#1F8A5A00</Color>
+            <Color x:Key="ColorErrorSubtle">#1FB3261E</Color>
+            <Color x:Key="ColorInfoSubtle">#1F1A62A8</Color>
+            <Color x:Key="ColorSuccessBorder">#73177046</Color>
+            <Color x:Key="ColorWarningBorder">#738A5A00</Color>
+            <Color x:Key="ColorErrorBorder">#73B3261E</Color>
+            <Color x:Key="ColorInfoBorder">#731A62A8</Color>
+
+            <!-- Domain colours: stems (data identity, not UI chrome) -->
+            <Color x:Key="ColorStemVocals">#007A99</Color>
+            <Color x:Key="ColorStemDrums">#B35C00</Color>
+            <Color x:Key="ColorStemBass">#17803D</Color>
+            <Color x:Key="ColorStemOther">#7A45D6</Color>
+
+            <!-- Text -->
+            <Color x:Key="ColorText0">#1A1C20</Color>   <!-- primary -->
+            <Color x:Key="ColorText1">#434851</Color>   <!-- secondary -->
+            <Color x:Key="ColorText2">#525861</Color>   <!-- tertiary / muted / section labels -->
+            <Color x:Key="ColorText3">#5B616B</Color>   <!-- hint / placeholder / empty-state icon -->
+            <Color x:Key="ColorTextDisabled">#777D87</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
+
+            <!-- Translucent layers and tints with one use each -->
+            <Color x:Key="ColorShell">#80E4E6EA</Color>
+            <Color x:Key="ColorGlassThin">#08000000</Color>
+            <Color x:Key="ColorGlass">#12000000</Color>
+            <Color x:Key="ColorGlassHeavy">#1F000000</Color>
+            <Color x:Key="ColorScrim">#80000000</Color>   <!-- modal overlay backdrop -->
+            <Color x:Key="ColorScrimStrong">#F2E4E6EA</Color>   <!-- full-screen takeover (expanded player) -->
+            <Color x:Key="ColorSectionIntroFill">#1F1A62A8</Color>   <!-- intro region tint -->
+            <Color x:Key="ColorSectionIntroEdge">#991A62A8</Color>   <!-- intro region edge -->
+            <Color x:Key="ColorSectionOutroFill">#1F7A45D6</Color>   <!-- outro region tint -->
+            <Color x:Key="ColorSectionOutroEdge">#997A45D6</Color>   <!-- outro region edge -->
+            <Color x:Key="ColorOverlayOutgoing">#990B6E5C</Color>   <!-- A waveform, translucent accent -->
+            <Color x:Key="ColorOverlayIncoming">#991A62A8</Color>   <!-- B waveform, translucent info -->
+            <Color x:Key="ColorOverlayOverlap">#12000000</Color>   <!-- the blend window -->
+            <Color x:Key="ColorWsTextPrimaryReadable">#1B2733</Color>
+            <Color x:Key="ColorWsTextSecondaryReadable">#334554</Color>
+            <Color x:Key="ColorWsTextMutedReadable">#43576A</Color>
+            <Color x:Key="ColorWsTextHintReadable">#4E6275</Color>
+            <Color x:Key="ColorButtonBackgroundDisabled">#0A000000</Color>
+            <Color x:Key="ColorToggleButtonBackgroundChecked">#260B6E5C</Color>
+            <Color x:Key="ColorToggleButtonBackgroundCheckedPointerOver">#330B6E5C</Color>
+            <Color x:Key="ColorToggleButtonBackgroundCheckedPressed">#400B6E5C</Color>
+            <Color x:Key="ColorTextControlSelectionHighlightColor">#4D0B6E5C</Color>
+            <Color x:Key="ColorScrollThumb">#40000000</Color>
+            <Color x:Key="ColorScrollThumbHover">#66000000</Color>
+            <Color x:Key="ColorScrollThumbPressed">#80000000</Color>
+            <Color x:Key="ColorGlassPanel">#E6FFFFFF</Color>
+            <Color x:Key="ColorSegment">#FFFFFF</Color>   <!-- the chosen part of a segmented control -->
+            <Color x:Key="ColorField">#FFFFFF</Color>     <!-- text fields -->
+            <Color x:Key="ColorPlaceholder">#5B616B</Color>
+
+            <!-- Fluent's own light greys for disabled parts are darker than ours -->
+            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="#0A000000"/>
+            <SolidColorBrush x:Key="RepeatButtonBackgroundDisabled" Color="#0A000000"/>
+            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#0A000000"/>
+          </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <!-- 2.–4. Brushes: semantic names, legacy aliases, Fluent overrides -->
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://ORBIT/Themes/Brushes.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- Data identity: the same in both themes -->
       <!-- Domain colours: CDJ hot-cue pads A–H (data identity, matches the pad slot, not UI chrome) -->
       <Color x:Key="ColorHotCue1">#E91E63</Color>
       <Color x:Key="ColorHotCue2">#FF9800</Color>
@@ -85,115 +224,10 @@
       <Color x:Key="ColorHotCue7">#9C27B0</Color>
       <Color x:Key="ColorHotCue8">#9E9E9E</Color>
 
-      <!-- Text -->
-      <Color x:Key="ColorText0">#E8EAED</Color>   <!-- primary -->
-      <Color x:Key="ColorText1">#B4B9C1</Color>   <!-- secondary -->
-      <Color x:Key="ColorText2">#A0A6AF</Color>   <!-- tertiary / muted / section labels -->
-      <Color x:Key="ColorText3">#949AA4</Color>   <!-- hint / placeholder / empty-state icon -->
-      <Color x:Key="ColorTextDisabled">#7A808A</Color>   <!-- disabled controls: muted but readable; never add opacity on top -->
-
-      <!-- ================================================================
-           2. SEMANTIC BRUSHES (use these in views)
-           ================================================================ -->
-
-      <!-- Surfaces -->
-      <SolidColorBrush x:Key="BrushBg0"          Color="{StaticResource ColorBase0}"/>
-      <SolidColorBrush x:Key="BrushBg1"          Color="{StaticResource ColorBase1}"/>
-      <SolidColorBrush x:Key="BrushBg2"          Color="{StaticResource ColorBase2}"/>
-      <SolidColorBrush x:Key="BrushBg3"          Color="{StaticResource ColorBase3}"/>
-      <SolidColorBrush x:Key="BrushBg4"          Color="{StaticResource ColorBase4}"/>
-      <SolidColorBrush x:Key="BrushBg5"          Color="{StaticResource ColorBase5}"/>
-
-      <!-- Shell chrome (top bar, nav). Translucent: it sits on Mica, or on solid Bg0 when Glass is off or
-           Windows has no Mica (MainWindow.ApplyGlass). Only the main window's shell may use it. -->
-      <SolidColorBrush x:Key="BrushShell"        Color="#800D0E10"/>
-
-      <SolidColorBrush x:Key="BrushHover"        Color="{StaticResource ColorHover}"/>
-      <SolidColorBrush x:Key="BrushPressed"      Color="{StaticResource ColorPressed}"/>
-      <SolidColorBrush x:Key="BrushSelected"     Color="{StaticResource ColorSelected}"/>
-
-      <!-- Accent -->
-      <SolidColorBrush x:Key="BrushAccent"        Color="{StaticResource ColorAccent}"/>
-      <SolidColorBrush x:Key="BrushAccentHover"   Color="{StaticResource ColorAccentHover}"/>
-      <SolidColorBrush x:Key="BrushAccentPressed" Color="{StaticResource ColorAccentPressed}"/>
-      <SolidColorBrush x:Key="BrushAccentDim"     Color="{StaticResource ColorAccentDim}"/>
-      <SolidColorBrush x:Key="BrushAccentGlow"    Color="{StaticResource ColorAccentGlow}"/>
-      <SolidColorBrush x:Key="BrushAccentSubtle"  Color="{StaticResource ColorAccentSubtle}"/>
-      <SolidColorBrush x:Key="BrushAccentBorder"  Color="{StaticResource ColorAccentBorder}"/>
-      <SolidColorBrush x:Key="BrushOnAccent"      Color="{StaticResource ColorOnAccent}"/>
-
-      <!-- Semantic -->
-      <SolidColorBrush x:Key="BrushSuccess"       Color="{StaticResource ColorSuccess}"/>
-      <SolidColorBrush x:Key="BrushWarning"       Color="{StaticResource ColorWarning}"/>
-      <SolidColorBrush x:Key="BrushError"         Color="{StaticResource ColorError}"/>
-      <SolidColorBrush x:Key="BrushInfo"          Color="{StaticResource ColorInfo}"/>
-      <SolidColorBrush x:Key="BrushSuccessSubtle" Color="{StaticResource ColorSuccessSubtle}"/>
-      <SolidColorBrush x:Key="BrushWarningSubtle" Color="{StaticResource ColorWarningSubtle}"/>
-      <SolidColorBrush x:Key="BrushErrorSubtle"   Color="{StaticResource ColorErrorSubtle}"/>
-      <SolidColorBrush x:Key="BrushInfoSubtle"    Color="{StaticResource ColorInfoSubtle}"/>
-      <SolidColorBrush x:Key="BrushSuccessBorder" Color="{StaticResource ColorSuccessBorder}"/>
-      <SolidColorBrush x:Key="BrushWarningBorder" Color="{StaticResource ColorWarningBorder}"/>
-      <SolidColorBrush x:Key="BrushErrorBorder"   Color="{StaticResource ColorErrorBorder}"/>
-      <SolidColorBrush x:Key="BrushInfoBorder"    Color="{StaticResource ColorInfoBorder}"/>
-
-      <!-- Text -->
-      <SolidColorBrush x:Key="BrushText0"         Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="BrushText1"         Color="{StaticResource ColorText1}"/>
-      <SolidColorBrush x:Key="BrushText2"         Color="{StaticResource ColorText2}"/>
-      <SolidColorBrush x:Key="BrushText3"         Color="{StaticResource ColorText3}"/>
-      <SolidColorBrush x:Key="BrushTextDisabled"  Color="{StaticResource ColorTextDisabled}"/>
-
-      <!-- Borders / dividers -->
-      <SolidColorBrush x:Key="BrushBorder0"       Color="{StaticResource ColorBorder0}"/>
-      <SolidColorBrush x:Key="BrushBorder1"       Color="{StaticResource ColorBorder1}"/>
-      <SolidColorBrush x:Key="BrushBorder2"       Color="{StaticResource ColorBorder2}"/>
-
-      <!-- Glass / translucent layers (over artwork or the expanded player only) -->
-      <SolidColorBrush x:Key="BrushGlassThin"     Color="#08FFFFFF"/>
-      <SolidColorBrush x:Key="BrushGlass"         Color="#12FFFFFF"/>
-      <SolidColorBrush x:Key="BrushGlassHeavy"    Color="#1FFFFFFF"/>
-      <SolidColorBrush x:Key="BrushScrim"         Color="#CC000000"/>   <!-- modal overlay backdrop -->
-      <SolidColorBrush x:Key="BrushScrimStrong"   Color="#F20D0E10"/>   <!-- full-screen takeover (expanded player) -->
-
-      <!-- Stems -->
-      <SolidColorBrush x:Key="BrushStemVocals"    Color="{StaticResource ColorStemVocals}"/>
-      <SolidColorBrush x:Key="BrushStemDrums"     Color="{StaticResource ColorStemDrums}"/>
-      <SolidColorBrush x:Key="BrushStemBass"      Color="{StaticResource ColorStemBass}"/>
-      <SolidColorBrush x:Key="BrushStemOther"     Color="{StaticResource ColorStemOther}"/>
-
-      <!-- Set slot roles (Sets page). Aliases of existing colours: data identity, not UI chrome.
-           Resolved by name ("BrushRole" + SetSlotRole) in SetSlotRoleBrushConverter. -->
-      <SolidColorBrush x:Key="BrushRoleOpening"    Color="{StaticResource ColorSuccess}"/>
-      <SolidColorBrush x:Key="BrushRoleBuilder"    Color="{StaticResource ColorText2}"/>
-      <SolidColorBrush x:Key="BrushRoleAtmosphere" Color="{StaticResource ColorStemOther}"/>
-      <SolidColorBrush x:Key="BrushRolePeak"       Color="{StaticResource ColorWarning}"/>
-      <SolidColorBrush x:Key="BrushRoleReset"      Color="{StaticResource ColorInfo}"/>
-      <SolidColorBrush x:Key="BrushRoleCloser"     Color="{StaticResource ColorAccent}"/>
-      <SolidColorBrush x:Key="BrushRoleWildcard"   Color="{StaticResource ColorText3}"/>
-
-      <!-- Hot-cue pads (Workstation inspector, CDJ slot colours) -->
-      <SolidColorBrush x:Key="BrushHotCue1"       Color="{StaticResource ColorHotCue1}"/>
-      <SolidColorBrush x:Key="BrushHotCue2"       Color="{StaticResource ColorHotCue2}"/>
-      <SolidColorBrush x:Key="BrushHotCue3"       Color="{StaticResource ColorHotCue3}"/>
-      <SolidColorBrush x:Key="BrushHotCue4"       Color="{StaticResource ColorHotCue4}"/>
-      <SolidColorBrush x:Key="BrushHotCue5"       Color="{StaticResource ColorHotCue5}"/>
-      <SolidColorBrush x:Key="BrushHotCue6"       Color="{StaticResource ColorHotCue6}"/>
-      <SolidColorBrush x:Key="BrushHotCue7"       Color="{StaticResource ColorHotCue7}"/>
-      <SolidColorBrush x:Key="BrushHotCue8"       Color="{StaticResource ColorHotCue8}"/>
+      <!-- The letter on a generated cover; those colours are the same in both themes. -->
+      <SolidColorBrush x:Key="BrushOnCover" Color="#E8EAED"/>
       <SolidColorBrush x:Key="BrushOnHotCue"      Color="#FFFFFF"/>   <!-- pad label on a saturated pad -->
       <SolidColorBrush x:Key="BrushOnHotCueLight" Color="#111111"/>   <!-- pad label on the light (lime) pad -->
-
-      <!-- Track sections (Cue Forge + transition decks): intro / outro regions bounded by the
-           IntroEnd / OutroStart section markers. Subtle fills so cues and the waveform stay readable. -->
-      <SolidColorBrush x:Key="BrushSectionIntroFill"  Color="#145AA7E8"/>   <!-- intro region tint -->
-      <SolidColorBrush x:Key="BrushSectionIntroEdge"  Color="#805AA7E8"/>   <!-- intro region edge -->
-      <SolidColorBrush x:Key="BrushSectionOutroFill"  Color="#14B48EF0"/>   <!-- outro region tint -->
-      <SolidColorBrush x:Key="BrushSectionOutroEdge"  Color="#80B48EF0"/>   <!-- outro region edge -->
-
-      <!-- Transition overlay (Flow Builder): outgoing A and incoming B drawn on one timeline. -->
-      <SolidColorBrush x:Key="BrushOverlayOutgoing"   Color="#734EC9B0"/>   <!-- A waveform, translucent accent -->
-      <SolidColorBrush x:Key="BrushOverlayIncoming"   Color="#735AA7E8"/>   <!-- B waveform, translucent info -->
-      <SolidColorBrush x:Key="BrushOverlayOverlap"    Color="#0FFFFFFF"/>   <!-- the blend window -->
 
       <!-- Track colour tags: the Rekordbox palette. TagHex* is the tag DATA written to the track
            (SetColorTagCommand parameter); BrushTag* is its swatch. Data identity, not UI chrome. -->
@@ -213,99 +247,6 @@
       <SolidColorBrush x:Key="BrushTagAqua" Color="#25FDE9"/>
       <SolidColorBrush x:Key="BrushTagBlue" Color="#0000FF"/>
       <SolidColorBrush x:Key="BrushTagPurple" Color="#660099"/>
-
-      <!-- ================================================================
-           3. LEGACY ALIASES — referenced by existing Views. Do not use in new
-              code; prefer the §2 name in the trailing comment.
-           ================================================================ -->
-      <SolidColorBrush x:Key="AccentBrush"              Color="{StaticResource ColorAccent}"/>      <!-- BrushAccent -->
-      <SolidColorBrush x:Key="BackgroundBrush"          Color="{StaticResource ColorBase2}"/>       <!-- BrushBg2 -->
-      <SolidColorBrush x:Key="TextBrush"                Color="{StaticResource ColorText0}"/>       <!-- BrushText0 -->
-      <SolidColorBrush x:Key="BorderBrush"              Color="{StaticResource ColorBorder1}"/>     <!-- BrushBorder1 -->
-      <!-- Workstation readability tiers (A10 contract) — kept as-is, Workstation-only -->
-      <SolidColorBrush x:Key="WsTextPrimaryReadable"    Color="#E4EDF6"/>
-      <SolidColorBrush x:Key="WsTextSecondaryReadable"  Color="#C3D2DE"/>
-      <SolidColorBrush x:Key="WsTextMutedReadable"      Color="#A8BCCF"/>
-      <SolidColorBrush x:Key="WsTextHintReadable"       Color="#92A8BC"/>
-      <!-- Fluent default control corner radius override -->
-      <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>                                    <!-- RadiusMd -->
-
-      <!-- ================================================================
-           4. FLUENT OVERRIDES — re-point FluentTheme's template resources so
-              every un-classed control (Button, ToggleButton, TextBox, ComboBox,
-              CheckBox) gets our hover/pressed/checked/focus states for free.
-           ================================================================ -->
-      <SolidColorBrush x:Key="ButtonBackgroundPointerOver"     Color="{StaticResource ColorBase4}"/>
-      <SolidColorBrush x:Key="ButtonBackgroundPressed"         Color="{StaticResource ColorBase5}"/>
-      <SolidColorBrush x:Key="ButtonBackgroundDisabled"        Color="#08FFFFFF"/>
-      <SolidColorBrush x:Key="ButtonForegroundPointerOver"     Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ButtonForegroundPressed"         Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ButtonForegroundDisabled"        Color="{StaticResource ColorTextDisabled}"/>
-      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver"    Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="ButtonBorderBrushPressed"        Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="ButtonBorderBrushDisabled"       Color="{StaticResource ColorBorder0}"/>
-
-      <SolidColorBrush x:Key="ToggleButtonForegroundDisabled"           Color="{StaticResource ColorTextDisabled}"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver"        Color="{StaticResource ColorBase4}"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundPressed"            Color="{StaticResource ColorBase5}"/>
-      <SolidColorBrush x:Key="ToggleButtonForegroundPointerOver"        Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ToggleButtonForegroundPressed"            Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundChecked"            Color="#264EC9B0"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#334EC9B0"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed"     Color="#404EC9B0"/>
-      <SolidColorBrush x:Key="ToggleButtonForegroundChecked"            Color="{StaticResource ColorAccentHover}"/>
-      <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{StaticResource ColorAccentHover}"/>
-      <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed"     Color="{StaticResource ColorAccentHover}"/>
-      <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked"           Color="{StaticResource ColorAccentBorder}"/>
-      <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="{StaticResource ColorAccent}"/>
-      <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed"    Color="{StaticResource ColorAccent}"/>
-
-      <!-- Expander: a quiet row on the card it sits in (Fluent's default is near-black) -->
-      <SolidColorBrush x:Key="ExpanderHeaderBackground"             Color="{StaticResource ColorBase3}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver"  Color="{StaticResource ColorBase4}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed"      Color="{StaticResource ColorBase5}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderForeground"             Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderForegroundPointerOver"  Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderForegroundPressed"      Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderBorderBrush"            Color="{StaticResource ColorBorder1}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed"     Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="ExpanderChevronForeground"            Color="{StaticResource ColorText1}"/>
-      <SolidColorBrush x:Key="ExpanderContentBackground"            Color="{StaticResource ColorBase1}"/>
-      <SolidColorBrush x:Key="ExpanderContentBorderBrush"           Color="{StaticResource ColorBorder1}"/>
-      <x:Double x:Key="ExpanderMinHeight">36</x:Double>
-      <Thickness x:Key="ExpanderHeaderPadding">12,0,0,0</Thickness>
-      <Thickness x:Key="ExpanderContentPadding">12</Thickness>
-
-      <SolidColorBrush x:Key="AccentButtonForeground"            Color="{StaticResource ColorOnAccent}"/>
-      <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{StaticResource ColorOnAccent}"/>
-      <SolidColorBrush x:Key="AccentButtonForegroundPressed"     Color="{StaticResource ColorOnAccent}"/>
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked"            Color="{StaticResource ColorOnAccent}"/>
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="{StaticResource ColorOnAccent}"/>
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed"     Color="{StaticResource ColorOnAccent}"/>
-
-      <SolidColorBrush x:Key="TextControlBackground"             Color="{StaticResource ColorBase0}"/>
-      <SolidColorBrush x:Key="TextControlBackgroundPointerOver"  Color="{StaticResource ColorBase0}"/>
-      <SolidColorBrush x:Key="TextControlBackgroundFocused"      Color="{StaticResource ColorBase0}"/>
-      <SolidColorBrush x:Key="TextControlBorderBrush"            Color="{StaticResource ColorBorder1}"/>
-      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="TextControlBorderBrushFocused"     Color="{StaticResource ColorAccent}"/>
-      <SolidColorBrush x:Key="TextControlForeground"             Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="TextControlForegroundPointerOver"  Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="TextControlForegroundFocused"      Color="{StaticResource ColorText0}"/>
-      <SolidColorBrush x:Key="TextControlPlaceholderForeground"            Color="{StaticResource ColorText3}"/>
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="{StaticResource ColorText3}"/>
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused"     Color="{StaticResource ColorText3}"/>
-      <SolidColorBrush x:Key="TextControlSelectionHighlightColor"          Color="#664EC9B0"/>
-
-      <SolidColorBrush x:Key="ComboBoxBackground"                Color="{StaticResource ColorBase3}"/>
-      <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver"     Color="{StaticResource ColorBase4}"/>
-      <SolidColorBrush x:Key="ComboBoxBackgroundPressed"         Color="{StaticResource ColorBase5}"/>
-      <SolidColorBrush x:Key="ComboBoxBorderBrush"               Color="{StaticResource ColorBorder1}"/>
-      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver"    Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="ComboBoxBorderBrushPressed"        Color="{StaticResource ColorBorder2}"/>
-      <SolidColorBrush x:Key="ComboBoxDropDownBackground"        Color="{StaticResource ColorBase3}"/>
-      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush"       Color="{StaticResource ColorBorder1}"/>
 
       <!-- ================================================================
            5. SCALES

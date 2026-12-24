@@ -96,6 +96,7 @@
         <FluentTheme>
             <FluentTheme.Palettes>
                 <ColorPaletteResources x:Key="Dark" Accent="#FF4EC9B0" RegionColor="#FF17181B"/>
+                <ColorPaletteResources x:Key="Light" Accent="#FF0B6E5C" RegionColor="#FFF3F4F6"/>
             </FluentTheme.Palettes>
         </FluentTheme>
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>

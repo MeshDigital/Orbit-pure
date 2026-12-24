@@ -482,6 +482,21 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>0 as Windows, 1 dark, 2 light. Applies at once.</summary>
+    public int ThemeIndex
+    {
+        get => (int)_config.Theme;
+        set
+        {
+            // -1: the list is being rebuilt, not a choice.
+            if (value < 0 || value == ThemeIndex) return;
+            _config.Theme = (AppThemeChoice)value;
+            OnPropertyChanged();
+            SaveSettings();
+            _eventBus.Publish(new ThemeChangedEvent(_config.Theme));
+        }
+    }
+
     /// <summary>No animations, in every window. Applies at once.</summary>
     public bool ReduceMotion
     {

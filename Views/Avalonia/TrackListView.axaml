@@ -570,7 +570,7 @@
                                         <!-- No art: colour + letter tile so missing-art rows stay distinguishable. -->
                                         <Border Background="{Binding FallbackArtBrush}" IsVisible="{Binding Artwork.Image, Converter={x:Static ObjectConverters.IsNull}}">
                                             <TextBlock Text="{Binding FallbackArtLetter}" FontSize="{StaticResource TextSizeBodySm}" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource BrushText0}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                       Foreground="{StaticResource BrushOnCover}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                     </Panel>
                                 </Border>

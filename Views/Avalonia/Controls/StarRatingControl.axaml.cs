@@ -48,6 +48,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
 
         public StarRatingControl()
         {
+            SetCurrentValue(StarColorProperty, Utils.ThemedBrush.Of(Colors.Gold)); // gold is too pale on the light theme
             InitializeComponent();
             
             // Subscribe to property changes

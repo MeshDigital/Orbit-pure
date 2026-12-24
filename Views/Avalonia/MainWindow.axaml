@@ -859,7 +859,6 @@
                         IsEnabled="{Binding !Import.IsOpen, FallbackValue=True}"/>
 
         <Grid Grid.RowSpan="4"
-              Background="{StaticResource BrushScrimStrong}"
               IsVisible="{Binding PlayerViewModel.IsExpandedPlayerOpen}"
               ZIndex="950">
             <views:ExpandedPlayerView DataContext="{Binding PlayerViewModel}"/>

@@ -307,3 +307,18 @@ Measured at 1440 x 900.
 - **Idle:** "busy" pulses kept running inside hidden panels. They now stop. Idle CPU on the demo profile, same steps and
   timing: 52-59% of one core before, 7-13% after (debug build).
 - Not animated: rows in long lists, and the splash screen's own fade is not covered by the setting.
+
+### U7 as built: light theme (#811)
+
+- **Setting:** Settings, Advanced, Appearance, Theme: System, Dark (default) or Light. Changes at once, no restart, and
+  the open tab stays open.
+- **One set of names:** `DesignTokens.axaml` has a Dark and a Light colour set with the same names. The shared brushes are
+  in the new `Themes/Brushes.axaml` and follow the theme, so the views did not have to change.
+- **Stays dark:** the full-screen player, Cue Forge's waveforms, the Auto-Mix editor's waveforms, the Library inspector's
+  waveform, the visualizer and the genre galaxy (`DarkScope.IsOn`). Cue, key and frequency colours were made for dark.
+- **Colours named in code** (track status, log levels, stars) are darkened in light until they reach 4.5:1 (`ThemedBrush`).
+- **Dark is unchanged:** 104 photos compared pixel by pixel with the version before. What differs also differs between two
+  runs of the old version (random demo waveforms, moving galaxy, times and folder names), plus the new Theme row.
+- **Contrast:** tests hold text and status colours to 4.5:1 in both sets, and check the texts really shown on Home,
+  Library, Search and Settings in light. Exempt: disabled text (3:1) and the letter on a cover without artwork.
+- Not covered: Linux and macOS, Windows changing its own theme while ORBIT runs, and the retired Workstation page.

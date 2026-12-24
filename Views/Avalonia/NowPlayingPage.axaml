@@ -123,7 +123,7 @@
                 </StackPanel>
 
                 <!-- Visualizer + artwork -->
-                <Border Grid.Row="1" Classes="inset" Padding="0" CornerRadius="{StaticResource RadiusLg}" ClipToBounds="True"
+                <Border views:DarkScope.IsOn="True" Grid.Row="1" Classes="inset" Padding="0" CornerRadius="{StaticResource RadiusLg}" ClipToBounds="True"
                         IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <Grid>
                         <controls:OrbitVisualizerCanvas

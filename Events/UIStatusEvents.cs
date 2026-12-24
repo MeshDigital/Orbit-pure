@@ -31,6 +31,9 @@ public record LabsEnabledChangedEvent(bool Enabled);
 /// <summary>Settings → Appearance → Glass was switched.</summary>
 public record GlassEnabledChangedEvent(bool Enabled);
 
+/// <summary>Settings → Appearance → Theme was changed.</summary>
+public record ThemeChangedEvent(Configuration.AppThemeChoice Theme);
+
 /// <summary>Settings → Appearance → Reduce motion was switched.</summary>
 public record ReduceMotionChangedEvent(bool Reduce);
 
