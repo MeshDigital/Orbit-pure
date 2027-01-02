@@ -87,12 +87,13 @@ public readonly record struct ClipMatch(
     /// <summary>Stretch in percent (+4.2 = 4.2 % faster).</summary>
     public double StretchPercent => (Speed - 1.0) * 100.0;
 
-    /// <summary>True beyond ±<see cref="EditMatching.StretchWarningPercent"/>, where the SMB
-    /// time-stretch starts to smear transients audibly.</summary>
+    /// <summary>True beyond ±<see cref="EditMatching.StretchWarningPercent"/>, where a
+    /// stretch starts to be heard in held notes.</summary>
     public bool StretchWarning => Math.Abs(StretchPercent) > EditMatching.StretchWarningPercent;
 
-    /// <summary>Total pitch factor for the shifter: undo the speed's pitch change (key-lock), then shift.</summary>
-    public double PitchFactor => Math.Pow(2.0, Semitones / 12.0) / (KeyLock ? Speed : 1.0);
+    /// <summary>Total pitch factor for the shifter: undo the speed's pitch change (key-lock), then shift.
+    /// A speed within 0.1 % changes the pitch by less than 2 cents; that is left alone, and the audio stays untouched.</summary>
+    public double PitchFactor => Math.Pow(2.0, Semitones / 12.0) / (KeyLock && Math.Abs(Speed - 1.0) > 0.001 ? Speed : 1.0);
 }
 
 /// <summary>Tempo/key matching and bar ↔ seconds maths for the Edit Lab.</summary>

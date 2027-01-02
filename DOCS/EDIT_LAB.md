@@ -98,7 +98,7 @@ Services/EditLab/
   EditProjectEditor.cs               every mutation; snapshot undo/redo (200), drag gestures, coalescing
   EditTemplates.cs                   presets → ordinary clips
   EditRenderPlan.cs                  project → frame-exact ClipPlans (+ problems: missing stems/files)
-  EditTimelineRenderer.cs            pull renderer: ClipVoice per clip (seek, resample/stretch, SMB, envelope)
+  EditTimelineRenderer.cs            pull renderer: ClipVoice per clip (seek, resample, TimeStretcher, envelope)
   EditPreviewEngine.cs               background producer → chunk queue → preview device (live)
   EditOfflineRenderer.cs             24-bit WAV, or FLAC / AIFF / MP3 (ffmpeg)
   EditLabSourceService.cs            library search/load, stem cache + Demucs, playable files
@@ -119,8 +119,10 @@ Views/Avalonia/EditLabPage.axaml     page; Controls/EditArrangerControl.cs draws
   2. Converted to stereo.
   3. A 4-point Hermite variable-rate resampler does sample-rate conversion and tempo in one step,
      with zero latency.
-  4. NAudio's `SmbPitchShiftingSampleProvider` does key-lock and the semitone shift. Its
-     3072-frame latency is discarded and it starts 4096 frames early, so shifted clips stay on the grid.
+  4. Key-lock and the semitone shift: step 3 also moves the pitch, and `TimeStretcher` brings the length back. It
+     copies the audio and crossfades to a look-alike spot when needed, always so that the next hit lands within 3 ms of
+     its place. It has no latency. NAudio's SMB vocoder was dropped: it ran 1024 frames later than assumed and moved hits
+     by 25 ms at 2 %. Within 0.1 % tempo difference nothing is stretched at all.
   5. Gain and linear fades.
 - **Playable files.** WAV and AIFF are read directly. FLAC, M4A, Opus and similar formats are
   decoded once by ffmpeg, and MP3 by the player's own decoder, into the existing `PlayableAudio` cache, so every clip seek is instant and
@@ -136,9 +138,8 @@ Views/Avalonia/EditLabPage.axaml     page; Controls/EditArrangerControl.cs draws
 
 ## Known limits (v1)
 
-- **Time-stretch and pitch quality.** The SMB phase vocoder (FFT 4096) smears transients and
-  softens drums beyond about ±8 %, which is where the UI warns. A ±1–2 semitone shift on vocals
-  sounds fine; larger shifts sound phasey. Clips at native tempo with no shift bypass it and are
+- **Time-stretch and pitch quality.** Hits stay whole, but held notes get rougher the further a clip is
+  stretched or shifted; the UI warns beyond ±8 %. Judged by measurement on test signals, not yet by ear. Clips at native tempo with no shift bypass it and are
   bit-exact.
 - **Resampling.** The Hermite resampler has no anti-alias filter, so speeding up or downsampling
   (for example 48 → 44.1 kHz) can alias faintly above about 18 kHz.

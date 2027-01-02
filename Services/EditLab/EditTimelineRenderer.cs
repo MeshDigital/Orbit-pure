@@ -115,19 +115,11 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
 
 /// <summary>
 /// One playing clip: file → exact seek to the in-point → stereo → speed/sample-rate conversion
-/// (4-point Hermite, zero latency) → optional key-lock / semitone shift (NAudio's SMB phase
-/// vocoder, latency-compensated) → optional bass/rest split → gain and fades.
+/// (4-point Hermite, zero latency) → optional key-lock / semitone shift
+/// (<see cref="TimeStretcher"/>, zero latency) → optional bass/rest split → gain and fades.
 /// </summary>
 internal sealed class ClipVoice : IDisposable
 {
-    /// <summary>Output delay of <see cref="SmbPitchShiftingSampleProvider"/> (FFT 4096, osamp 4:
-    /// fftFrameSize − stepSize). Discarded at voice start so shifted clips stay on the grid.</summary>
-    internal const int SmbLatencyFrames = 3072;
-
-    /// <summary>Audio fed to the shifter before the in-point: its first window fades up from nothing,
-    /// which was audible as a dip at the start of every shifted clip.</summary>
-    internal const int SmbPreRollFrames = 4096;
-
     private readonly AudioFileReader _reader;
     private readonly ISampleProvider _chain;
     private readonly int _outRate;
@@ -149,10 +141,10 @@ internal sealed class ClipVoice : IDisposable
         try
         {
             int srcRate = _reader.WaveFormat.SampleRate;
-            double step = srcRate * plan.Speed / outRate;
             bool shifted = Math.Abs(plan.PitchFactor - 1.0) > 1e-6;
             bool split = plan.Band != EditBand.Full;
-            int preRoll = (shifted ? SmbPreRollFrames : 0) + (split ? BandSplitFilter.DelayFrames : 0);
+            double step = srcRate * plan.Speed / outRate;
+            int preRoll = split ? BandSplitFilter.DelayFrames : 0;
             double srcFrame = plan.SourceInSeconds * srcRate + (_clipFrame - preRoll) * step;
             double nearest = Math.Round(srcFrame);
             if (Math.Abs(srcFrame - nearest) < 1e-6) srcFrame = nearest; // keep whole-frame starts bit-exact
@@ -172,14 +164,11 @@ internal sealed class ClipVoice : IDisposable
 
             ISampleProvider chain = ToStereo(_reader);
             if (leadFrames > 0) chain = new LeadingSilence(chain, leadFrames * 2);
-            chain = new StereoRateResampler(chain, outRate, step, frac);
+            // A shifted clip is resampled to its new pitch first and then stretched back to its length.
+            chain = new StereoRateResampler(chain, outRate, shifted ? step * plan.PitchFactor : step, frac);
 
             _discardFrames = preRoll;
-            if (shifted)
-            {
-                chain = new SmbPitchShiftingSampleProvider(chain) { PitchFactor = (float)plan.PitchFactor };
-                _discardFrames += SmbLatencyFrames;
-            }
+            if (shifted) chain = new TimeStretcher(chain, plan.PitchFactor);
             if (split)
             {
                 chain = new BandSplitFilter(chain, plan.Band);

@@ -79,6 +79,7 @@ public class EditLabSourceService
         var phraseRows = _library == null ? null : await _library.GetPhrasesByHashAsync(trackHash).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
 
+        double toHits = features == null ? 0 : Services.AudioAnalysis.GridWriteRules.SecondsToHits(features); // a blend must put the drums together
         var source = new EditSource
         {
             TrackHash = trackHash,
@@ -89,11 +90,11 @@ public class EditLabSourceService
                 : features?.Bpm > 0 ? features.Bpm
                 : entry?.TagBPM ?? entry?.BPM ?? 0,
             Key = EditKeyMath.Normalize(entry?.ManualKey) ?? EditKeyMath.Normalize(features?.CamelotKey) ?? EditKeyMath.Normalize(entry?.MusicalKey),
-            DownbeatSeconds = features?.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0,
+            DownbeatSeconds = Math.Max(0, Math.Max(0, features?.DownbeatOffsetSeconds ?? 0) + toHits),
             LoudnessLufs = Services.AudioAnalysis.IntegratedLoudnessMeter.AsLufs(features?.LoudnessLUFS),
             DurationSeconds = features?.TrackDuration > 0 ? features.TrackDuration : entry?.DurationSeconds ?? 0,
             Phrases = Engine.Analysis.PhraseSourceResolver.Resolve(phraseRows, features?.TrackDuration ?? 0)
-                .Select(s => new EditPhrase { Label = s.Label, StartSeconds = s.Start, DurationSeconds = s.Duration, Bars = s.Bars })
+                .Select(s => new EditPhrase { Label = s.Label, StartSeconds = Math.Max(0, s.Start + toHits), DurationSeconds = s.Duration, Bars = s.Bars })
                 .ToList(),
         };
 
