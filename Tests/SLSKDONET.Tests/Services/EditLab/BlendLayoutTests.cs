@@ -13,13 +13,18 @@ using Xunit;
 namespace SLSKDONET.Tests.Services.EditLab;
 
 /// <summary>Track blends: what gets laid out, and what comes out of the renderer.</summary>
+[Collection(Audio.PlayableAudioCacheCollection.Name)]
 public sealed class BlendLayoutTests : IDisposable
 {
     private const int Rate = 44100;
     private static readonly EditStem[] Stems = { EditStem.Vocals, EditStem.Drums, EditStem.Bass, EditStem.Other };
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "orbit-editlab-blend", Guid.NewGuid().ToString("N"));
 
-    public BlendLayoutTests() => Directory.CreateDirectory(_dir);
+    public BlendLayoutTests()
+    {
+        Directory.CreateDirectory(_dir);
+        SLSKDONET.Services.Audio.PlayableAudio.CacheDirectory = Path.Combine(_dir, "cache");
+    }
 
     public void Dispose()
     {
@@ -309,6 +314,15 @@ public sealed class BlendLayoutTests : IDisposable
         return 0.4 * Math.Exp(-t * 60) * Math.Sin(2 * Math.PI * 400 * t);
     }
 
+    private static double PlayerDelaySeconds(string path)
+    {
+        using var reader = SLSKDONET.Services.Audio.PlayableAudio.Open(path, out _);
+        var heard = new float[Rate * 2];
+        reader.Read(heard, 0, heard.Length);
+        return SLSKDONET.Services.Audio.DecoderOffsetEstimator.EstimateOffsetMs(Enumerable.Range(0, Rate).Select(i => (float)Kick(i)).ToArray(),
+            Enumerable.Range(0, Rate).Select(i => heard[i * 2]).ToArray(), Rate) / 1000;
+    }
+
     [Theory]
     [InlineData("a.mp3", "-c:a libmp3lame -b:a 320k", "b.flac", "-c:a flac")]
     [InlineData("a.flac", "-c:a flac", "b.aiff", "-c:a pcm_s24be")]
@@ -316,8 +330,10 @@ public sealed class BlendLayoutTests : IDisposable
     public async Task Mp3FlacAndAiff_LineUpToTheMillisecond(string nameA, string argsA, string nameB, string argsB)
     {
         var wav = Wav("kicks", 24, Kick);
-        var a = Source("a", 120, 24, Encode(wav, nameA, argsA));
-        var b = Source("b", 120, 24, Encode(wav, nameB, argsB));
+        // The analysis puts the grid where the player plays the first kick: on Windows an MP3 comes later.
+        EditSource Analysed(string hash, string path) => Source(hash, 120, 24, path, Math.Max(0, PlayerDelaySeconds(path)));
+        var a = Analysed("a", Encode(wav, nameA, argsA));
+        var b = Analysed("b", Encode(wav, nameB, argsB));
         var p = Blend(a, b, outBar: 4, inBar: 0, bars: 4, stems: false, BlendRecipe.BuiltIn[1]);
 
         var plan = await new EditLabSourceService(null, null, null).CompilePlanAsync(p);
@@ -338,23 +354,6 @@ public sealed class BlendLayoutTests : IDisposable
             double offset = SLSKDONET.Services.Audio.DecoderOffsetEstimator.EstimateOffsetMs(Enumerable.Range(0, Rate).Select(i => (float)Kick(i)).ToArray(), heard, Rate);
             Assert.InRange(offset, -1, 1);
         }
-    }
-
-    [Fact]
-    public void StemsCutFromAPaddedMp3Decode_AreMovedBackOntoTheTrack()
-    {
-        // 1105 samples: what an MP3 encoder puts in front, and ffmpeg takes off again.
-        var random = new Random(1);
-        var noise = Enumerable.Range(0, 12 * Rate).Select(_ => random.NextDouble() * 0.4 - 0.2).ToArray();
-        var mp3 = Encode(Wav("noise", 12, f => noise[f]), "track.mp3", "-c:a libmp3lame -b:a 320k");
-        var source = Source("a", 120, 12, mp3);
-        foreach (var stem in Stems) source.StemPaths[stem] = Wav("late" + stem, 12, f => f < 1105 ? 0 : 0.25 * noise[f - 1105]);
-
-        var service = new EditLabSourceService(null, null, null);
-        Assert.InRange(service.StemDelaySeconds(source) * Rate, 1104, 1106);
-
-        source.FilePath = Path.ChangeExtension(mp3, ".flac"); // lossless files have no padding: not even opened
-        Assert.Equal(0, service.StemDelaySeconds(source));
     }
 
     [Theory]

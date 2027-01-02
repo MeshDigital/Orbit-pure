@@ -70,9 +70,8 @@ Around both hand-overs the two copies overlap for 1/16 bar (`FadeCurve.Seam`).
   below that passes through bit-exact.
 - *Match level* uses the measured LUFS of both tracks. Without a measurement nothing is changed.
 - *Keep pitch* off plays B like a turntable: the pitch follows the tempo and nothing is smeared.
-- MP3s are read from an ffmpeg decode, like analysis does, because NAudio keeps the encoder's start
-  padding (about 25 ms). Stems that were cut from a padded decode are measured against the track and
-  moved back (`EditLabSourceService.StemDelaySeconds`).
+- MP3s are read from a copy of what the player plays (`PlayableAudio.EnsurePlayerCopy`), not from an ffmpeg
+  decode: on Windows those differ by 14-39 ms, and grids, cues and stems are in the player's time.
 
 ## Matching
 
@@ -123,8 +122,8 @@ Views/Avalonia/EditLabPage.axaml     page; Controls/EditArrangerControl.cs draws
   4. NAudio's `SmbPitchShiftingSampleProvider` does key-lock and the semitone shift. Its
      3072-frame latency is discarded and it starts 4096 frames early, so shifted clips stay on the grid.
   5. Gain and linear fades.
-- **Playable files.** WAV and AIFF are read directly. MP3, FLAC, M4A, Opus and similar formats are
-  decoded once by ffmpeg into the existing `PlayableAudio` cache, so every clip seek is instant and
+- **Playable files.** WAV and AIFF are read directly. FLAC, M4A, Opus and similar formats are
+  decoded once by ffmpeg, and MP3 by the player's own decoder, into the existing `PlayableAudio` cache, so every clip seek is instant and
   exact.
 - **Provenance.**
   - The library entry's `SourceProvenance` is

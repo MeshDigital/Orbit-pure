@@ -42,15 +42,33 @@ public static class PlayableAudio
         return AudioDecoder.Current.OpenForPlayback(path, out playablePath);
     }
 
-    /// <summary>Returns the cached WAV for <paramref name="path"/>, creating it with ffmpeg if needed.
-    /// With <paramref name="remember"/>, <see cref="Open"/> uses that copy for this file from now on.</summary>
-    public static string EnsureDecodedCopy(string path) => EnsureDecodedCopy(path, remember: true);
+    /// <summary>Returns the cached WAV for <paramref name="path"/>, creating it with ffmpeg if needed.</summary>
+    public static string EnsureDecodedCopy(string path)
+    {
+        // Lossy sources gain nothing from more than 16 bits; FLAC/AIFF-C/APE may be 24-bit.
+        var codec = AudioFormats.IsLossless(Path.GetExtension(path)) ? "pcm_s24le" : "pcm_s16le";
+        var wav = EnsureCopy(path, "", temp => RunFfmpeg($"-v error -y -i \"{path}\" -vn -map 0:a:0 -c:a {codec} \"{temp}\""));
+        Resolved[path] = wav;
+        return wav;
+    }
 
-    public static string EnsureDecodedCopy(string path, bool remember)
+    /// <summary>
+    /// A cached WAV of what <see cref="Open"/> plays for a lossy file, for callers that jump around in it. On Windows an
+    /// MP3 plays 14-39 ms later than ffmpeg decodes it, and grids, cues and stems are all in the player's time (see
+    /// <see cref="AudioAnalysis.AudioIngestionPipeline.PlayerDecodesItself"/>), so an ffmpeg copy would sit beside the beats.
+    /// </summary>
+    public static string EnsurePlayerCopy(string path)
+    {
+        using var reader = Open(path, out var playable);
+        if (!string.Equals(playable, path, StringComparison.OrdinalIgnoreCase)) return playable; // plays from a copy already
+        return EnsureCopy(path, "-player", temp => WaveFileWriter.CreateWaveFile16(temp, reader));
+    }
+
+    private static string EnsureCopy(string path, string suffix, Action<string> decode)
     {
         var info = new FileInfo(path);
         var key = Hash($"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}");
-        var wav = Path.Combine(CacheDirectory, key + ".wav");
+        var wav = Path.Combine(CacheDirectory, key + suffix + ".wav");
 
         lock (ConvertLock)
         {
@@ -58,10 +76,8 @@ public static class PlayableAudio
             {
                 Directory.CreateDirectory(CacheDirectory);
                 var temp = wav + ".tmp.wav";
-                // Lossy sources gain nothing from more than 16 bits; FLAC/AIFF-C/APE may be 24-bit.
-                var codec = AudioFormats.IsLossless(info.Extension) ? "pcm_s24le" : "pcm_s16le";
                 var sw = Stopwatch.StartNew();
-                RunFfmpeg($"-v error -y -i \"{path}\" -vn -map 0:a:0 -c:a {codec} \"{temp}\"");
+                decode(temp);
                 UnwrapExtensibleFormat(temp);
                 File.Move(temp, wav, overwrite: true);
                 Serilog.Log.Information("[PlayableAudio] Decoded {File} in {Ms} ms ({Mb:0.0} MB cached)",
@@ -75,7 +91,6 @@ public static class PlayableAudio
             }
         }
 
-        if (remember) Resolved[path] = wav;
         return wav;
     }
 

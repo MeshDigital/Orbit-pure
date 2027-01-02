@@ -77,10 +77,8 @@ public sealed class EditRenderPlan
     }
 
     /// <summary>Compiles <paramref name="project"/> at <paramref name="sampleRate"/>.
-    /// <paramref name="resolveAudio"/> maps a source + single stem to a playable file (null = unavailable).
-    /// <paramref name="stemDelay"/> gives the seconds a source's stem files run behind its full mix.</summary>
-    public static EditRenderPlan Compile(EditProject project, int sampleRate, Func<EditSource, EditStem, string?>? resolveAudio = null,
-        Func<EditSource, double>? stemDelay = null)
+    /// <paramref name="resolveAudio"/> maps a source + single stem to a playable file (null = unavailable).</summary>
+    public static EditRenderPlan Compile(EditProject project, int sampleRate, Func<EditSource, EditStem, string?>? resolveAudio = null)
     {
         resolveAudio ??= DefaultAudioPath;
         double spb = EditMatching.SecondsPerBar(project);
@@ -125,8 +123,7 @@ public sealed class EditRenderPlan
                         : $"\"{source.Title}\": {stem.ToString().ToLowerInvariant()} stem isn't separated yet.");
                     continue;
                 }
-                double delay = stem == EditStem.FullMix ? 0 : stemDelay?.Invoke(source) ?? 0;
-                clips.Add(new ClipPlan(clip.Id, path, start, length, sourceIn + delay, match.Speed,
+                clips.Add(new ClipPlan(clip.Id, path, start, length, sourceIn, match.Speed,
                     match.PitchFactor, gain, fadeIn, fadeOut, clip.Band, EqualPower(clip.FadeInCurve), EqualPower(clip.FadeOutCurve)));
             }
         }

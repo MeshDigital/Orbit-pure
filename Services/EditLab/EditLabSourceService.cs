@@ -169,9 +169,8 @@ public class EditLabSourceService
     }
 
     /// <summary>
-    /// The file a clip should actually read. WAV and AIFF are read directly. MP3 is decoded by ffmpeg,
-    /// as analysis does: NAudio keeps the encoder's start padding (about 25 ms), which would put the
-    /// audio behind its own beat grid and next to, not on, another track's beats. FLAC, M4A, Opus…
+    /// The file a clip should actually read. WAV and AIFF are read directly. MP3 goes
+    /// through a copy of what the player plays, which is the time its beat grid is in. FLAC, M4A, Opus…
     /// are decoded once by ffmpeg into the playback cache (see <see cref="PlayableAudio"/>) so every
     /// clip seek is exact and instant. Blocking — call off the UI thread.
     /// </summary>
@@ -179,60 +178,8 @@ public class EditLabSourceService
     {
         var path = EditRenderPlan.DefaultAudioPath(source, stem);
         if (path == null) return null;
-        if (!ExactSeek.NeedsDecodeForward(path) && !IsMp3(path)) return path;
-        // remember: false for MP3, so the main player keeps playing it exactly as before.
-        return PlayableAudio.EnsureDecodedCopy(path, remember: !IsMp3(path));
-    }
-
-    private static bool IsMp3(string path) => string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase);
-
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> _stemDelays = new();
-
-    /// <summary>
-    /// How far the stems run behind the decoded full mix, in seconds. Stems of a compressed track may
-    /// have been separated from a decode that still had the encoder's start padding, so this is
-    /// measured on the audio itself; lossless files have no padding. Blocking, remembered per stem file.
-    /// </summary>
-    public virtual double StemDelaySeconds(EditSource source)
-    {
-        if (AudioFormats.IsLossless(Path.GetExtension(source.FilePath)) || !HasAllStems(source)) return 0;
-        var vocals = source.StemPaths[EditStem.Vocals];
-        string key = $"{source.FilePath}|{vocals}|{File.GetLastWriteTimeUtc(vocals).Ticks}";
-        if (_stemDelays.TryGetValue(key, out var known)) return known;
-        if (ResolvePlayablePath(source, EditStem.FullMix) is not { } mixPath) return 0;
-        double delay = MeasureStemDelay(mixPath, new[] { EditStem.Vocals, EditStem.Drums, EditStem.Bass, EditStem.Other }.Select(s => source.StemPaths[s]));
-        if (Math.Abs(delay) > 0.0001)
-            _logger?.LogInformation("Edit Lab: the stems of {File} run {Ms:0.0} ms behind the track; corrected", Path.GetFileName(source.FilePath), delay * 1000);
-        return _stemDelays[key] = delay;
-    }
-
-    internal static double MeasureStemDelay(string mixPath, IEnumerable<string> stemPaths)
-    {
-        const int rate = 44100, seconds = 4;
-        float[] Window(string path, double at)
-        {
-            using var reader = PlayableAudio.Open(path, out _);
-            ISampleProvider stereo = reader.WaveFormat.Channels == 1 ? new NAudio.Wave.SampleProviders.MonoToStereoSampleProvider(reader) : reader;
-            reader.Position = Math.Min(reader.Length, (long)(at * reader.WaveFormat.SampleRate) * reader.WaveFormat.BlockAlign);
-            var resampled = new StereoRateResampler(stereo, rate, reader.WaveFormat.SampleRate / (double)rate, 0);
-            var buffer = new float[rate * seconds * 2];
-            resampled.Read(buffer, 0, buffer.Length);
-            var mono = new float[rate * seconds];
-            for (int i = 0; i < mono.Length; i++) mono[i] = (buffer[i * 2] + buffer[i * 2 + 1]) / 2;
-            return mono;
-        }
-
-        double length;
-        using (var reader = PlayableAudio.Open(mixPath, out _)) length = reader.TotalTime.TotalSeconds;
-        double at = Math.Floor(Math.Max(0, length - seconds) * 0.4); // whole seconds: whole frames at any rate
-        var mix = Window(mixPath, at);
-        var sum = new float[mix.Length];
-        foreach (var path in stemPaths)
-        {
-            var stem = Window(path, at);
-            for (int i = 0; i < sum.Length; i++) sum[i] += stem[i];
-        }
-        return Audio.DecoderOffsetEstimator.EstimateOffsetMs(mix, sum, rate, maxSearchMs: 80, windowSamples: mix.Length) / 1000;
+        if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase)) return PlayableAudio.EnsurePlayerCopy(path);
+        return ExactSeek.NeedsDecodeForward(path) ? PlayableAudio.EnsureDecodedCopy(path) : path;
     }
 
     /// <summary>Compiles a plan off the UI thread with playable files resolved.</summary>
@@ -247,23 +194,11 @@ public class EditLabSourceService
             {
                 return ResolvePlayablePath(source, stem);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or System.Runtime.InteropServices.ExternalException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
             {
                 _logger?.LogWarning(ex, "Edit Lab: couldn't prepare {File}", source.FilePath);
                 failures.Add($"\"{source.Title}\": {ex.Message}");
                 return null;
-            }
-        }, source =>
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                return StemDelaySeconds(source);
-            }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException or FormatException)
-            {
-                _logger?.LogWarning(ex, "Edit Lab: couldn't compare the stems of {File} with the track", source.FilePath);
-                return 0;
             }
         });
         return failures.Count == 0 ? plan : new EditRenderPlan(plan.SampleRate, plan.Clips, plan.SecondsPerBar, plan.Problems.Concat(failures).Distinct().ToList(), limiter: plan.Limiter);
