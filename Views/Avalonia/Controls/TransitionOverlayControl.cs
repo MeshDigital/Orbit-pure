@@ -329,12 +329,15 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
         // EQ swap points.
         if (_markerPen != null)
         {
+            _markerNames.Clear();
             foreach (var m in model.Markers)
             {
                 double mx = TimeToX(m.Seconds, model, w);
                 ctx.DrawLine(_markerPen, new Point(mx, top), new Point(mx, h));
-                var label = Label(m.Label);
-                if (label != null) ctx.DrawText(label, new Point(Math.Min(mx + 4, w - label.Width - 2), h - label.Height - 2 - markerLift));
+                if (Label(m.Label) is not { } label) continue;
+                double lx = Math.Min(mx + 4, w - label.Width - 2), bottom = h - 2 - markerLift;
+                int row = FreeRow(_markerNames, lx, label.Width, (int)((bottom - top) / label.Height));
+                if (row >= 0) ctx.DrawText(label, new Point(lx, bottom - (row + 1) * label.Height));
             }
         }
 
@@ -379,6 +382,24 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
                 ctx.DrawLine(pen, new Point(x, 0), new Point(x, h));
             }
         }
+    }
+
+    private readonly List<(double Left, double Right, int Row)> _markerNames = new();
+
+    /// <summary>The lowest row in which a name doesn't run into one already placed (a bass swap and a double drop
+    /// share the same beat), and remembers it there. -1 when no row is free: the name is left out, its line stays.</summary>
+    internal static int FreeRow(List<(double Left, double Right, int Row)> placed, double left, double width, int rows)
+    {
+        for (int row = 0; row < Math.Max(1, rows); row++)
+        {
+            bool free = true;
+            foreach (var other in placed)
+                if (other.Row == row && left < other.Right + 4 && other.Left < left + width + 4) { free = false; break; }
+            if (!free) continue;
+            placed.Add((left, left + width, row));
+            return row;
+        }
+        return -1;
     }
 
     private IBrush? _loopFill;
