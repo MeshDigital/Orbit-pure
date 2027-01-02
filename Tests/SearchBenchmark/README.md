@@ -2,7 +2,7 @@
 
 Measures how many tracks from a list ORBIT would find, and whether it picks the right file. It uses
 ORBIT's own filter, ranking and matcher, so run it before and after a change to any of them. It
-belongs to `DOCS/SEARCH_AND_ACQUIRE_OVERHAUL_PLAN.md`, step S0.
+belongs to `DOCS/archive/plans/SEARCH_AND_ACQUIRE_OVERHAUL_PLAN.md`, step S0.
 
 It isn't part of the app build or the unit tests.
 
