@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
-# Creates all OrbitMusicIntelligence roadmap issues on MeshDigital/Orbit-pure
+# Creates all OrbitMusicIntelligence roadmap issues on MeshDigital/ORBIT
 param(
-    [string]$Repo = "MeshDigital/Orbit-pure"
+    [string]$Repo = "MeshDigital/ORBIT"
 )
 
 function New-Issue {

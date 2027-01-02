@@ -14,7 +14,7 @@
 
 #define MyAppName "ORBIT"
 #define MyAppPublisher "MeshDigital"
-#define MyAppURL "https://github.com/MeshDigital/Orbit-pure"
+#define MyAppURL "https://github.com/MeshDigital/ORBIT"
 #define MyAppExeName "ORBIT.exe"
 
 ; Fixed AppId so repeat installs upgrade in place instead of side-by-side. Generated once for

@@ -12,8 +12,8 @@ For repository rules, hard stops, and validation requirements, read [AGENTS.md](
 ## Build & Run
 
 ```bash
-git clone https://github.com/MeshDigital/Orbit-pure.git
-cd Orbit-pure
+git clone https://github.com/MeshDigital/ORBIT.git
+cd ORBIT
 git config core.hooksPath Tools/githooks
 dotnet restore SLSKDONET.sln
 dotnet build SLSKDONET.sln -c Debug

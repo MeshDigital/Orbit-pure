@@ -36,8 +36,8 @@ This project follows a code of conduct to ensure a welcoming environment for all
 ### Quick Setup
 ```bash
 # Clone the repository
-git clone https://github.com/MeshDigital/Orbit-pure.git
-cd Orbit-pure
+git clone https://github.com/MeshDigital/ORBIT.git
+cd ORBIT
 
 # Restore dependencies
 dotnet restore
