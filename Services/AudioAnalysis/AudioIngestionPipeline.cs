@@ -102,6 +102,9 @@ public sealed class AudioIngestionPipeline
                 $"FFmpeg produced an empty output file for '{source.FilePath}'.");
         }
 
+        // FFmpeg writes 32-bit float WAVs with a header that NAudio can't read without Windows' codecs.
+        Audio.PlayableAudio.UnwrapExtensibleFormat(tempFile);
+
         _logger.LogDebug("[AudioIngestion] Decode complete → {Tmp}", tempFile);
         return tempFile;
     }

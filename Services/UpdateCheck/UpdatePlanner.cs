@@ -26,7 +26,7 @@ internal sealed record UpdateNotice(
 internal static class UpdatePlanner
 {
     /// <summary>Landing page used when the newest early build is not newer than this build.</summary>
-    internal const string ReleasesPageUrl = "https://github.com/MeshDigital/Orbit-pure/releases";
+    internal const string ReleasesPageUrl = "https://github.com/MeshDigital/ORBIT/releases";
 
     public static UpdateNotice? Plan(string? currentVersionText, IReadOnlyList<UpdateRelease> releases)
     {

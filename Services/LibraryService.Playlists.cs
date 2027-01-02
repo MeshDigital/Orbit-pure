@@ -79,7 +79,7 @@ public partial class LibraryService
         try 
         {
             var entities = await _databaseService.LoadAllPlaylistJobsAsync().ConfigureAwait(false);
-            return entities.Where(j => j.SourceType != PlaylistJob.DividerSourceType).Select(EntityToPlaylistJob).OrderByDescending(j => j.CreatedAt).ToList();
+            return entities.Where(HasOwnTracks).Select(EntityToPlaylistJob).OrderByDescending(j => j.CreatedAt).ToList();
         }
         catch (Exception ex)
         {

@@ -39,8 +39,8 @@ public interface IUpdateCheckService
 /// </summary>
 public sealed class UpdateCheckService : IUpdateCheckService
 {
-    internal const string ReleasesApiUrl = "https://api.github.com/repos/MeshDigital/Orbit-pure/releases?per_page=100";
-    private const string UserAgent = "ORBIT-App/1.0.0 ( https://github.com/MeshDigital/Orbit-pure )";
+    internal const string ReleasesApiUrl = "https://api.github.com/repos/MeshDigital/ORBIT/releases?per_page=100";
+    private const string UserAgent = "ORBIT-App/1.0.0 ( https://github.com/MeshDigital/ORBIT )";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(12);
 
     private readonly AppConfig _config;
