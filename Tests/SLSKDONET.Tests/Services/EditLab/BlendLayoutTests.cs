@@ -329,6 +329,7 @@ public sealed class BlendLayoutTests : IDisposable
     [InlineData("a.aiff", "-c:a pcm_s16be", "b.mp3", "-c:a libmp3lame -q:a 0")]
     public async Task Mp3FlacAndAiff_LineUpToTheMillisecond(string nameA, string argsA, string nameB, string argsB)
     {
+        if (!AudioIngestionPipeline.IsFfmpegAvailable()) return; // no ffmpeg on the CI machines
         var wav = Wav("kicks", 24, Kick);
         // The analysis puts the grid where the player plays the first kick: on Windows an MP3 comes later.
         EditSource Analysed(string hash, string path) => Source(hash, 120, 24, path, Math.Max(0, PlayerDelaySeconds(path)));
@@ -363,6 +364,7 @@ public sealed class BlendLayoutTests : IDisposable
     [InlineData(EditRenderFormat.Mp3)]
     public async Task EveryExportFormat_WritesAPlayableFile(EditRenderFormat format)
     {
+        if (format != EditRenderFormat.Wav && !AudioIngestionPipeline.IsFfmpegAvailable()) return; // no ffmpeg on the CI machines
         var wav = Wav("kicks", 24, Kick);
         var p = Blend(Source("a", 120, 24, wav), Source("b", 120, 24, wav), 4, 0, 4, stems: false);
         var plan = EditRenderPlan.Compile(p, Rate);
