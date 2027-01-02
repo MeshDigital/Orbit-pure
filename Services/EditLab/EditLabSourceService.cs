@@ -79,6 +79,7 @@ public class EditLabSourceService
         var phraseRows = _library == null ? null : await _library.GetPhrasesByHashAsync(trackHash).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
 
+        double toHits = features == null ? 0 : Services.AudioAnalysis.GridWriteRules.SecondsToHits(features); // a blend must put the drums together
         var source = new EditSource
         {
             TrackHash = trackHash,
@@ -89,10 +90,11 @@ public class EditLabSourceService
                 : features?.Bpm > 0 ? features.Bpm
                 : entry?.TagBPM ?? entry?.BPM ?? 0,
             Key = EditKeyMath.Normalize(entry?.ManualKey) ?? EditKeyMath.Normalize(features?.CamelotKey) ?? EditKeyMath.Normalize(entry?.MusicalKey),
-            DownbeatSeconds = features?.DownbeatOffsetSeconds > 0 ? features.DownbeatOffsetSeconds : 0,
+            DownbeatSeconds = Math.Max(0, Math.Max(0, features?.DownbeatOffsetSeconds ?? 0) + toHits),
+            LoudnessLufs = Services.AudioAnalysis.IntegratedLoudnessMeter.AsLufs(features?.LoudnessLUFS),
             DurationSeconds = features?.TrackDuration > 0 ? features.TrackDuration : entry?.DurationSeconds ?? 0,
             Phrases = Engine.Analysis.PhraseSourceResolver.Resolve(phraseRows, features?.TrackDuration ?? 0)
-                .Select(s => new EditPhrase { Label = s.Label, StartSeconds = s.Start, DurationSeconds = s.Duration, Bars = s.Bars })
+                .Select(s => new EditPhrase { Label = s.Label, StartSeconds = Math.Max(0, s.Start + toHits), DurationSeconds = s.Duration, Bars = s.Bars })
                 .ToList(),
         };
 
@@ -168,7 +170,8 @@ public class EditLabSourceService
     }
 
     /// <summary>
-    /// The file a clip should actually read. WAV/AIFF/MP3 are read directly; FLAC, M4A, Opus…
+    /// The file a clip should actually read. WAV and AIFF are read directly. MP3 goes
+    /// through a copy of what the player plays, which is the time its beat grid is in. FLAC, M4A, Opus…
     /// are decoded once by ffmpeg into the playback cache (see <see cref="PlayableAudio"/>) so every
     /// clip seek is exact and instant. Blocking — call off the UI thread.
     /// </summary>
@@ -176,8 +179,8 @@ public class EditLabSourceService
     {
         var path = EditRenderPlan.DefaultAudioPath(source, stem);
         if (path == null) return null;
-        if (!ExactSeek.NeedsDecodeForward(path)) return path;
-        return PlayableAudio.EnsureDecodedCopy(path);
+        if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase)) return PlayableAudio.EnsurePlayerCopy(path);
+        return ExactSeek.NeedsDecodeForward(path) ? PlayableAudio.EnsureDecodedCopy(path) : path;
     }
 
     /// <summary>Compiles a plan off the UI thread with playable files resolved.</summary>
@@ -192,14 +195,14 @@ public class EditLabSourceService
             {
                 return ResolvePlayablePath(source, stem);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or System.Runtime.InteropServices.ExternalException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
             {
                 _logger?.LogWarning(ex, "Edit Lab: couldn't prepare {File}", source.FilePath);
                 failures.Add($"\"{source.Title}\": {ex.Message}");
                 return null;
             }
         });
-        return failures.Count == 0 ? plan : new EditRenderPlan(plan.SampleRate, plan.Clips, plan.SecondsPerBar, plan.Problems.Concat(failures).Distinct().ToList());
+        return failures.Count == 0 ? plan : new EditRenderPlan(plan.SampleRate, plan.Clips, plan.SecondsPerBar, plan.Problems.Concat(failures).Distinct().ToList(), limiter: plan.Limiter);
     }, ct);
 
     private static string FirstNonEmpty(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? string.Empty;

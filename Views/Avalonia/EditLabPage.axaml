@@ -28,7 +28,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
 
         <!-- ═══ Header: project + tempo/key + matching + preview ═══ -->
         <Border Grid.Row="0" Padding="24,12" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
@@ -132,6 +132,8 @@
                                             <StackPanel Orientation="Horizontal" Spacing="2">
                                                 <RadioButton Classes="chip" GroupName="renderFormat" Content="WAV 24-bit" IsChecked="{Binding RenderAsWav}"/>
                                                 <RadioButton Classes="chip" GroupName="renderFormat" Content="FLAC" IsChecked="{Binding RenderAsFlac}"/>
+                                                <RadioButton Classes="chip" GroupName="renderFormat" Content="AIFF" IsChecked="{Binding RenderAsAiff}"/>
+                                                <RadioButton Classes="chip" GroupName="renderFormat" Content="MP3 320" IsChecked="{Binding RenderAsMp3}"/>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
@@ -162,7 +164,7 @@
 
         <!-- ═══ Toolbar ═══ -->
         <Border Grid.Row="1" Classes="toolbar" Padding="24,0" IsVisible="{Binding HasProject}">
-            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button Classes="icon" Command="{Binding StopCommand}" ToolTip.Tip="Stop and return to the start (or the loop start)">
                         <PathIcon Data="{StaticResource icon_skip_previous}" Width="16" Height="16"/>
@@ -225,7 +227,14 @@
                 </StackPanel>
 
                 <!-- Templates: starting points that create ordinary, editable clips -->
-                <Button Grid.Column="6" Classes="secondary small" VerticalAlignment="Center" ToolTip.Tip="Start from a template (custom intro, acapella, instrumental, bassline swap, extended intro)">
+                <ToggleButton x:Name="BlendToggle" Grid.Column="6" Classes="chip" Margin="0,0,8,0" VerticalAlignment="Center" IsChecked="{Binding ShowBlend}"
+                              ToolTip.Tip="Prepare a blend from one track into another, stem by stem">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource icon_mix}" Width="14" Height="14"/>
+                        <TextBlock Text="Blend"/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button Grid.Column="7" Classes="secondary small" VerticalAlignment="Center" ToolTip.Tip="Start from a template (custom intro, acapella, instrumental, bassline swap, extended intro)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource icon_wand}" Width="14" Height="14"/>
                         <TextBlock Text="Templates"/>
@@ -296,7 +305,7 @@
             <PathIcon Data="{StaticResource icon_mix}"/>
             <TextBlock Classes="h3" Text="No edit open"/>
             <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
-                       Text="Build a custom intro, an acapella, a bassline swap or an extended intro from your library tracks and their stems. Or right-click a track in the Library and choose Open in Edit Lab."/>
+                       Text="Blend two tracks stem by stem, or build a custom intro, an acapella, a bassline swap or an extended intro from your library tracks and their stems. Or right-click a track in the Library and choose Open in Edit Lab."/>
             <Button Classes="primary" Content="New edit" Command="{Binding NewProjectCommand}"/>
         </StackPanel>
 
@@ -584,8 +593,13 @@
             </Border>
         </Grid>
 
+        <!-- ═══ Blend: track A into track B, one layer at a time ═══ -->
+        <Panel Grid.Row="4" IsVisible="{Binding HasProject}">
+            <ctrl:BlendPanel IsVisible="{Binding ShowBlend}"/>
+        </Panel>
+
         <!-- ═══ Status ═══ -->
-        <Border Grid.Row="4" Padding="24,6" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" IsVisible="{Binding HasProject}">
+        <Border Grid.Row="5" Padding="24,6" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0" IsVisible="{Binding HasProject}">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Classes="caption" Text="{Binding Status}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Classes="mono muted" Text="{Binding LengthDisplay}" VerticalAlignment="Center" ToolTip.Tip="Length of the edit"/>

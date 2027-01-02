@@ -139,6 +139,10 @@ public static class GridWriteRules
     public static bool IsUserOwned(AudioFeaturesEntity features) =>
         string.Equals(features.GridSource, SourceUser, StringComparison.Ordinal) || features.GridVerified;
 
+    /// <summary>Seconds from the grid's beats to the drum hits. Rekordbox's grid stays as Rekordbox made it (in an MP3 it is
+    /// often 11-16 ms beside the hits), but a mix must put the hits together. A grid the user set is taken at its word.</summary>
+    public static double SecondsToHits(AudioFeaturesEntity features) => IsUserOwned(features) ? 0 : (features.GridHitMs ?? 0) / 1000;
+
     /// <summary>A not-applied grid kept in <see cref="AudioFeaturesEntity.AnalysedGridJson"/>.</summary>
     public sealed record GridSuggestion(double Bpm, double Downbeat, double[] Beats, string Source);
 

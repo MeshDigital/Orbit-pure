@@ -21,9 +21,22 @@ public sealed partial class EditLabViewModel
 
     public bool CanRenderAtAll => _renderService != null;
 
-    private bool _renderAsFlac;
-    public bool RenderAsFlac { get => _renderAsFlac; set { this.RaiseAndSetIfChanged(ref _renderAsFlac, value); this.RaisePropertyChanged(nameof(RenderAsWav)); } }
-    public bool RenderAsWav { get => !_renderAsFlac; set => RenderAsFlac = !value; }
+    private EditRenderFormat _renderFormat = EditRenderFormat.Wav;
+    public EditRenderFormat RenderFormat
+    {
+        get => _renderFormat;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _renderFormat, value);
+            foreach (var name in new[] { nameof(RenderAsWav), nameof(RenderAsFlac), nameof(RenderAsAiff), nameof(RenderAsMp3) }) this.RaisePropertyChanged(name);
+        }
+    }
+
+    // Radio chips: only the one being checked sets the format.
+    public bool RenderAsWav { get => RenderFormat == EditRenderFormat.Wav; set { if (value) RenderFormat = EditRenderFormat.Wav; } }
+    public bool RenderAsFlac { get => RenderFormat == EditRenderFormat.Flac; set { if (value) RenderFormat = EditRenderFormat.Flac; } }
+    public bool RenderAsAiff { get => RenderFormat == EditRenderFormat.Aiff; set { if (value) RenderFormat = EditRenderFormat.Aiff; } }
+    public bool RenderAsMp3 { get => RenderFormat == EditRenderFormat.Mp3; set { if (value) RenderFormat = EditRenderFormat.Mp3; } }
 
     private bool _renderLoopOnly;
     public bool RenderLoopOnly { get => _renderLoopOnly; set => this.RaiseAndSetIfChanged(ref _renderLoopOnly, value); }
@@ -46,7 +59,7 @@ public sealed partial class EditLabViewModel
 
     public string RenderSummary =>
         Editor.Project.BaseSource is { } b
-            ? NumFormat.Ui($"\"{b.Title} (ORBIT Edit)\" by {(string.IsNullOrWhiteSpace(b.Artist) ? "ORBIT Edit Lab" : b.Artist)}, {Editor.Project.Bpm:0.##} BPM{(Editor.Project.Key is { } k ? ", " + k : "")}")
+            ? NumFormat.Ui($"\"{EditLabRenderService.BaseTitle(Editor.Project)} ({(EditLabRenderService.BlendTitle(Editor.Project) == null ? "ORBIT Edit" : "ORBIT Blend")})\" by {(string.IsNullOrWhiteSpace(b.Artist) ? "ORBIT Edit Lab" : b.Artist)}, {Editor.Project.Bpm:0.##} BPM{(Editor.Project.Key is { } k ? ", " + k : "")}")
             : "Add a base track first.";
 
     public ReactiveCommand<Unit, Unit> RenderCommand { get; private set; } = null!;
@@ -83,7 +96,7 @@ public sealed partial class EditLabViewModel
         try
         {
             var progress = new Progress<double>(p => RenderProgress = p);
-            var request = new EditRenderRequest(project, RenderAsFlac ? EditRenderFormat.Flac : EditRenderFormat.Wav, RenderLoopOnly, RenderWriteCues);
+            var request = new EditRenderRequest(project, RenderFormat, RenderLoopOnly, RenderWriteCues);
             var outcome = await Task.Run(() => _renderService.RenderToLibraryAsync(request, progress, cts.Token), cts.Token);
 
             await _ui(() =>

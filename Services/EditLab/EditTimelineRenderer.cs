@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using SLSKDONET.Models.EditLab;
 using SLSKDONET.Services.Audio;
 
 namespace SLSKDONET.Services.EditLab;
@@ -20,6 +21,8 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
     private readonly bool _throwOnVoiceError;
     private float[] _scratch = Array.Empty<float>();
     private int _nextClip;
+    private long _mixPosition;
+    private readonly PeakLimiter? _limiter;
 
     /// <summary>Next frame to be produced.</summary>
     public long Position { get; private set; }
@@ -34,7 +37,8 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
         _plan = plan;
         _throwOnVoiceError = throwOnVoiceError;
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(plan.SampleRate, 2);
-        Position = Math.Max(0, startFrame);
+        Position = _mixPosition = Math.Max(0, startFrame);
+        if (plan.Limiter) _limiter = new PeakLimiter(Mix, plan.SampleRate);
 
         var clips = plan.Clips;
         while (_nextClip < clips.Count && clips[_nextClip].StartFrame <= Position)
@@ -63,8 +67,17 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
     public int Read(float[] buffer, int offset, int count)
     {
         int frames = count / 2;
+        if (_limiter != null) _limiter.Read(buffer, offset, frames);
+        else Mix(buffer, offset, frames);
+        Position += frames;
+        return frames * 2;
+    }
+
+    /// <summary>Mixes the next <paramref name="frames"/> frames of every clip (the limiter reads a little ahead of <see cref="Position"/>).</summary>
+    private void Mix(float[] buffer, int offset, int frames)
+    {
         Array.Clear(buffer, offset, frames * 2);
-        long blockEnd = Position + frames;
+        long blockEnd = _mixPosition + frames;
 
         var clips = _plan.Clips;
         while (_nextClip < clips.Count && clips[_nextClip].StartFrame < blockEnd)
@@ -75,7 +88,7 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
         for (int v = _active.Count - 1; v >= 0; v--)
         {
             var voice = _active[v];
-            int writeStart = (int)Math.Max(0, voice.Plan.StartFrame - Position);
+            int writeStart = (int)Math.Max(0, voice.Plan.StartFrame - _mixPosition);
             int want = frames - writeStart;
             if (want > 0)
             {
@@ -90,8 +103,7 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
             }
         }
 
-        Position = blockEnd;
-        return frames * 2;
+        _mixPosition = blockEnd;
     }
 
     public void Dispose()
@@ -103,15 +115,11 @@ public sealed class EditTimelineRenderer : ISampleProvider, IDisposable
 
 /// <summary>
 /// One playing clip: file → exact seek to the in-point → stereo → speed/sample-rate conversion
-/// (4-point Hermite, zero latency) → optional key-lock / semitone shift (NAudio's SMB phase
-/// vocoder, latency-compensated) → gain and linear fades.
+/// (4-point Hermite, zero latency) → optional key-lock / semitone shift
+/// (<see cref="TimeStretcher"/>, zero latency) → optional bass/rest split → gain and fades.
 /// </summary>
 internal sealed class ClipVoice : IDisposable
 {
-    /// <summary>Output delay of <see cref="SmbPitchShiftingSampleProvider"/> (FFT 4096, osamp 4:
-    /// fftFrameSize − stepSize). Discarded at voice start so shifted clips stay on the grid.</summary>
-    internal const int SmbLatencyFrames = 3072;
-
     private readonly AudioFileReader _reader;
     private readonly ISampleProvider _chain;
     private readonly int _outRate;
@@ -133,8 +141,11 @@ internal sealed class ClipVoice : IDisposable
         try
         {
             int srcRate = _reader.WaveFormat.SampleRate;
+            bool shifted = Math.Abs(plan.PitchFactor - 1.0) > 1e-6;
+            bool split = plan.Band != EditBand.Full;
             double step = srcRate * plan.Speed / outRate;
-            double srcFrame = plan.SourceInSeconds * srcRate + _clipFrame * step;
+            int preRoll = split ? BandSplitFilter.DelayFrames : 0;
+            double srcFrame = plan.SourceInSeconds * srcRate + (_clipFrame - preRoll) * step;
             double nearest = Math.Round(srcFrame);
             if (Math.Abs(srcFrame - nearest) < 1e-6) srcFrame = nearest; // keep whole-frame starts bit-exact
 
@@ -152,13 +163,16 @@ internal sealed class ClipVoice : IDisposable
             }
 
             ISampleProvider chain = ToStereo(_reader);
-            if (leadFrames > 0) chain = new OffsetSampleProvider(chain) { DelayBySamples = (int)Math.Min(int.MaxValue, leadFrames * 2) };
-            chain = new StereoRateResampler(chain, outRate, step, frac);
+            if (leadFrames > 0) chain = new LeadingSilence(chain, leadFrames * 2);
+            // A shifted clip is resampled to its new pitch first and then stretched back to its length.
+            chain = new StereoRateResampler(chain, outRate, shifted ? step * plan.PitchFactor : step, frac);
 
-            if (Math.Abs(plan.PitchFactor - 1.0) > 1e-6)
+            _discardFrames = preRoll;
+            if (shifted) chain = new TimeStretcher(chain, plan.PitchFactor);
+            if (split)
             {
-                chain = new SmbPitchShiftingSampleProvider(chain) { PitchFactor = (float)plan.PitchFactor };
-                _discardFrames = SmbLatencyFrames;
+                chain = new BandSplitFilter(chain, plan.Band);
+                _discardFrames += BandSplitFilter.DelayFrames;
             }
             _chain = chain;
         }
@@ -233,15 +247,36 @@ internal sealed class ClipVoice : IDisposable
         {
             long f = _clipFrame + i;
             float g = gain;
-            if (fadeIn > 0 && f < fadeIn) g *= f / (float)fadeIn;
+            if (fadeIn > 0 && f < fadeIn) g *= Shape(f / (float)fadeIn, Plan.FadeInEqualPower);
             long fromEnd = len - f;
-            if (fadeOut > 0 && fromEnd <= fadeOut) g *= (fromEnd - 1) / (float)fadeOut;
+            if (fadeOut > 0 && fromEnd <= fadeOut) g *= Shape((fromEnd - 1) / (float)fadeOut, Plan.FadeOutEqualPower);
             buffer[i * 2] *= g;
             buffer[i * 2 + 1] *= g;
         }
     }
 
+    private static float Shape(float level, bool equalPower) => equalPower ? MathF.Sin(level * MathF.PI / 2) : level;
+
     public void Dispose() => _reader.Dispose();
+}
+
+/// <summary>Silence, then the source. (NAudio's OffsetSampleProvider writes past the buffer when the silence ends inside a read.)</summary>
+internal sealed class LeadingSilence : ISampleProvider
+{
+    private readonly ISampleProvider _source;
+    private long _left;
+
+    public LeadingSilence(ISampleProvider source, long samples) => (_source, _left) = (source, samples);
+
+    public WaveFormat WaveFormat => _source.WaveFormat;
+
+    public int Read(float[] buffer, int offset, int count)
+    {
+        int silent = (int)Math.Min(count, _left);
+        Array.Clear(buffer, offset, silent);
+        _left -= silent;
+        return silent == count ? count : silent + _source.Read(buffer, offset + silent, count - silent);
+    }
 }
 
 /// <summary>Keeps channels 0 and 1 of a multichannel source.</summary>

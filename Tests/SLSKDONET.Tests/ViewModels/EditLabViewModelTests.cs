@@ -283,6 +283,111 @@ public sealed class EditLabViewModelTests : IDisposable
 
     // ── fakes ───────────────────────────────────────────────────────────────
 
+    // ── Blend ────────────────────────────────────────────────────────────────
+
+    private async Task<(EditSourceItemViewModel A, EditSourceItemViewModel B)> TwoTracks()
+    {
+        var a = await ProjectWithTrack("a", 120);
+        _sources.Bpm["b"] = 124;
+        await _vm.AddTrackAsync("b", "Track b", "Artist", null);
+        return (a, _vm.Sources.Single(s => s.Hash == "b"));
+    }
+
+    [Fact]
+    public async Task Blend_IsCreatedFromTheFirstTwoTracks_AndChangesAreLaidOutLive()
+    {
+        await ProjectWithTrack("a", 120);
+        Assert.False(_vm.CanCreateBlend);
+        Assert.NotEqual("", _vm.BlendBlocker);
+        _sources.Bpm["b"] = 124;
+        await _vm.AddTrackAsync("b", "Track b", "Artist", null);
+        Assert.Equal(("a", "b"), (_vm.BlendTrackA!.Hash, _vm.BlendTrackB!.Hash));
+
+        await _vm.CreateBlendCommand.Execute();
+        Assert.True(_vm.HasBlend);
+        Assert.False(_vm.BlendUseStems);
+        Assert.Equal("Bass swap", _vm.SelectedRecipe!.Name);
+        Assert.False(_vm.BlendIsStale);
+
+        _vm.SetBlendMove(BlendLayer.Bass, new BlendMove(0.25, 0.25, 0.25, 0.25));
+        Assert.Null(_vm.SelectedRecipe); // no longer the built-in one
+        var bass = _vm.Project!.Lanes.Single(l => l.Name == "A bass").Clips.Single();
+        Assert.Equal(BlendLayout.StartBar(_vm.Project, _vm.Blend!) + _vm.BlendLength * 0.25, bass.EndBar, 6);
+
+        await _vm.UndoCommand.Execute();
+        Assert.Equal("Bass swap", _vm.SelectedRecipe!.Name);
+        await _vm.UndoCommand.Execute();
+        Assert.True(_vm.HasNoBlend);
+        Assert.Empty(_vm.Project!.Lanes);
+    }
+
+    [Fact]
+    public async Task Blend_NeverReplacesHandEditsUnasked()
+    {
+        await TwoTracks();
+        await _vm.CreateBlendCommand.Execute();
+        var clip = _vm.Project!.Lanes[1].Clips[0];
+        _vm.Editor.SetClip(clip.Id, c => c.GainDb = -4);
+        Assert.True(_vm.BlendIsStale);
+
+        _vm.BlendNudgeMs = 5;
+        Assert.Equal(-4, _vm.Project!.Lanes[1].Clips[0].GainDb);
+        Assert.Contains("Lay out again", _vm.Status);
+
+        await _vm.RebuildBlendCommand.Execute();
+        Assert.False(_vm.BlendIsStale);
+        Assert.Equal(0, _vm.Project!.Lanes[1].Clips[0].GainDb);
+        Assert.Equal(5, _vm.Blend!.NudgeMs);
+    }
+
+    [Fact]
+    public async Task Blend_SeparatesBothTracks_ThenUsesTheStems()
+    {
+        await TwoTracks();
+        await _vm.CreateBlendCommand.Execute();
+        await _vm.SeparateBlendStemsCommand.Execute();
+        Assert.True(_vm.BlendUseStems);
+        Assert.False(_vm.CanSeparateBlendStems);
+        Assert.False(_vm.HasProblems);
+        Assert.Equal(10, _vm.Lanes.Count); // A, four stems each, B
+    }
+
+    [Fact]
+    public async Task Blend_SwapsTracks_AndForgetsATrackThatIsRemoved()
+    {
+        var (a, b) = await TwoTracks();
+        await _vm.CreateBlendCommand.Execute();
+        await _vm.SwapBlendTracksCommand.Execute();
+        Assert.Equal(("b", "a"), (_vm.Blend!.TrackA, _vm.Blend.TrackB));
+        Assert.Equal("124.0", _vm.BpmText);
+        _vm.RemoveSource(a);
+        Assert.True(_vm.HasNoBlend);
+        Assert.False(_vm.CanCreateBlend);
+        Assert.Equal(b.Hash, _vm.Sources.Single().Hash);
+    }
+
+    [Fact]
+    public async Task OwnBlend_IsSaved_AndUsedOnOtherTracks()
+    {
+        await TwoTracks();
+        await _vm.CreateBlendCommand.Execute();
+        var move = new BlendMove(0.125, 0.5, 0.25, 0.75);
+        _vm.SetBlendMove(BlendLayer.Rest, move);
+        _vm.RecipeNameText = "My blend";
+        await _vm.SaveRecipeCommand.Execute();
+        Assert.Equal("My blend", _vm.SelectedRecipe!.Name);
+        Assert.True(_vm.CanDeleteRecipe);
+
+        _vm.SelectedRecipe = _vm.Recipes[1];
+        Assert.NotEqual(move, _vm.Blend!.Moves[BlendLayer.Rest]);
+        _vm.SelectedRecipe = _vm.Recipes.Single(r => r.Name == "My blend");
+        Assert.Equal(move, _vm.Blend!.Moves[BlendLayer.Rest]);
+
+        await _vm.DeleteRecipeCommand.Execute();
+        Assert.DoesNotContain(_vm.Recipes, r => r.Name == "My blend");
+        Assert.Equal(move, _vm.Blend!.Moves[BlendLayer.Rest]);
+    }
+
     private sealed class FakeRender : EditLabRenderService
     {
         public EditRenderRequest? LastRequest;

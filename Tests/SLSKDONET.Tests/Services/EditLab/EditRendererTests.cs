@@ -136,7 +136,7 @@ public sealed class EditRendererTests : IDisposable
     public async Task KeyLockedStretch_StaysAlignedAfterLatencyCompensation()
     {
         // A 440 Hz burst starting at source 2.0 s; clip stretched 120 → 126 BPM (key-locked through
-        // the SMB shifter). The burst must start at 2.0 / 1.05 s in the output.
+        // the stretcher). The burst must start at 2.0 / 1.05 s in the output.
         var src = WriteWav("burst", 44100, 8, f => f >= 88200 && f < 88200 + 22050 ? 0.5f * (float)Math.Sin(2 * Math.PI * 440 * f / 44100) : 0f);
         var project = Project(126, src, 120, out var clip);
         clip.LengthBars = 3;
@@ -144,7 +144,7 @@ public sealed class EditRendererTests : IDisposable
 
         int onset = Enumerable.Range(0, mono.Length).First(i => Math.Abs(mono[i]) > 0.15f);
         double expected = 2.0 / 1.05 * 44100;
-        Assert.InRange(onset, expected - 0.012 * 44100, expected + 0.012 * 44100);
+        Assert.InRange(onset, expected - 0.004 * 44100, expected + 0.004 * 44100);
     }
 
     // ── levels ───────────────────────────────────────────────────────────────

@@ -36,6 +36,27 @@ public enum ClipKeyMode
     Manual,
 }
 
+/// <summary>Which frequencies of its audio a clip plays. Low + High add up to exactly the original.</summary>
+public enum EditBand
+{
+    Full,
+    /// <summary>Only the bass (see <c>BandSplitFilter.CrossoverHz</c>).</summary>
+    Low,
+    /// <summary>Everything except the bass.</summary>
+    High,
+}
+
+/// <summary>The shape of a clip's fade.</summary>
+public enum FadeCurve
+{
+    Linear,
+    /// <summary>Constant power: two different tracks crossfade without a dip in the middle.</summary>
+    EqualPower,
+    /// <summary>A hand-over between two copies of the same audio (the full mix and its own stems):
+    /// linear when they are sample-identical, equal power when either is pitch-shifted.</summary>
+    Seam,
+}
+
 /// <summary>
 /// An Edit Lab project: a bar grid at one tempo/key, lanes of clips cut from library tracks
 /// (whole mix or a separated stem), rendered live for preview or offline to a new library track.
@@ -75,6 +96,12 @@ public sealed class EditProject
     public List<EditLane> Lanes { get; set; } = new();
     public List<EditRenderRecord> Renders { get; set; } = new();
 
+    /// <summary>The track blend the arrangement was laid out from, or null (see <c>BlendLayout</c>).</summary>
+    public BlendSettings? Blend { get; set; }
+
+    /// <summary>Catch peaks above full scale with a look-ahead limiter instead of clipping them.</summary>
+    public bool Limiter { get; set; }
+
     public EditSource? FindSource(string? hash) =>
         hash == null ? null : Sources.FirstOrDefault(s => string.Equals(s.TrackHash, hash, StringComparison.Ordinal));
 
@@ -106,6 +133,8 @@ public sealed class EditSource
     public double DownbeatSeconds { get; set; }
     public double DurationSeconds { get; set; }
     public int SampleRate { get; set; }
+    /// <summary>Measured integrated loudness, or null when the track hasn't been measured.</summary>
+    public double? LoudnessLufs { get; set; }
     public List<EditPhrase> Phrases { get; set; } = new();
 
     /// <summary>Separated stem files (cache paths) by stem, when separation has run.</summary>
@@ -138,6 +167,7 @@ public sealed class EditClip
     public Guid Id { get; set; } = Guid.NewGuid();
     public string SourceHash { get; set; } = string.Empty;
     public EditStem Stem { get; set; } = EditStem.FullMix;
+    public EditBand Band { get; set; } = EditBand.Full;
 
     /// <summary>Where in the source the clip starts playing (seconds of the source file).</summary>
     public double SourceInSeconds { get; set; }
@@ -148,12 +178,17 @@ public sealed class EditClip
     public double GainDb { get; set; }
     public double FadeInBars { get; set; }
     public double FadeOutBars { get; set; }
+    public FadeCurve FadeInCurve { get; set; } = FadeCurve.Linear;
+    public FadeCurve FadeOutCurve { get; set; } = FadeCurve.Linear;
     public bool Muted { get; set; }
     public bool Solo { get; set; }
 
     public ClipTempoMode TempoMode { get; set; } = ClipTempoMode.Project;
     public ClipKeyMode KeyMode { get; set; } = ClipKeyMode.Auto;
     public int ManualSemitones { get; set; }
+    /// <summary>True: matching the tempo leaves the pitch alone. False: the pitch moves with the tempo,
+    /// like a turntable, and nothing is smeared.</summary>
+    public bool KeyLock { get; set; } = true;
 
     public double EndBar => StartBar + LengthBars;
 

@@ -81,17 +81,19 @@ public readonly record struct ClipMatch(
     int Semitones,
     int? SuggestedSemitones,
     string? SourceKey,
-    string? ResultKey)
+    string? ResultKey,
+    bool KeyLock = true)
 {
     /// <summary>Stretch in percent (+4.2 = 4.2 % faster).</summary>
     public double StretchPercent => (Speed - 1.0) * 100.0;
 
-    /// <summary>True beyond ±<see cref="EditMatching.StretchWarningPercent"/>, where the SMB
-    /// time-stretch starts to smear transients audibly.</summary>
+    /// <summary>True beyond ±<see cref="EditMatching.StretchWarningPercent"/>, where a
+    /// stretch starts to be heard in held notes.</summary>
     public bool StretchWarning => Math.Abs(StretchPercent) > EditMatching.StretchWarningPercent;
 
-    /// <summary>Total pitch factor for the shifter: undo the speed's pitch change (key-lock), then shift.</summary>
-    public double PitchFactor => Math.Pow(2.0, Semitones / 12.0) / Speed;
+    /// <summary>Total pitch factor for the shifter: undo the speed's pitch change (key-lock), then shift.
+    /// A speed within 0.1 % changes the pitch by less than 2 cents; that is left alone, and the audio stays untouched.</summary>
+    public double PitchFactor => Math.Pow(2.0, Semitones / 12.0) / (KeyLock && Math.Abs(Speed - 1.0) > 0.001 ? Speed : 1.0);
 }
 
 /// <summary>Tempo/key matching and bar ↔ seconds maths for the Edit Lab.</summary>
@@ -157,7 +159,7 @@ public static class EditMatching
             ? Math.Clamp(clip.ManualSemitones, -12, 12)
             : project.AutoMatchKey ? suggested ?? 0 : 0;
         string? resultKey = sourceKey == null ? null : EditKeyMath.Transpose(sourceKey, semitones);
-        return new ClipMatch(speed, effective, follows, semitones, suggested, sourceKey, resultKey);
+        return new ClipMatch(speed, effective, follows, semitones, suggested, sourceKey, resultKey, clip.KeyLock);
     }
 
     /// <summary>How many source seconds a clip consumes.</summary>
