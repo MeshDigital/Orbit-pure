@@ -40,11 +40,10 @@ public class AppConfig
     // Sustained rate = 1 search per refill interval (capacity=1, no bursting).
     // Was 3500/4000/5000ms (~68/4min at baseline) — well above Soulseek's observed
     // ~25-30 searches per 4-minute-window ban threshold. Widened to keep the sustained
-    // rate inside that safe band even under Normal pressure, escalating further as
-    // pressure rises.
+    // rate inside that safe band.
     public int SearchTokenBucketRefillMs { get; set; } = 9000;
-    public int ElevatedSearchTokenBucketRefillMs { get; set; } = 10000;
-    public int CriticalSearchTokenBucketRefillMs { get; set; } = 12000;
+    /// <summary>The pace while Soulseek seems to hold our searches back (see SearchLoadSheddingPolicy.PaceMs).</summary>
+    public int ThrottledSearchTokenBucketRefillMs { get; set; } = 12000;
     // Outgoing private/room chat messages had no rate limiting at all (unlike search above),
     // despite Soulseek's own ban notice explicitly naming "flood chat rooms or private chat with
     // many messages" as a ban trigger. Capacity allows a small natural burst (e.g. the gate-bot

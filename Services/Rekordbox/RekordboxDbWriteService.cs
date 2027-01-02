@@ -31,10 +31,26 @@ public enum RekordboxWriteMode
 public sealed record RekordboxPlannedCue(int Kind, long InMsec, long OutMsec, int ColorTableIndex, string? Comment);
 
 /// <summary>One file and the cues ORBIT would give it in Rekordbox.</summary>
-public sealed record RekordboxPlannedTrack(string Path, string Label, IReadOnlyList<RekordboxPlannedCue> Cues);
+public sealed record RekordboxPlannedTrack(string Path, string Label, IReadOnlyList<RekordboxPlannedCue> Cues)
+{
+    /// <summary>Set to add the file to Rekordbox's collection when it isn't there yet.</summary>
+    public RekordboxNewTrack? New { get; init; }
+}
+
+/// <summary>The details of a file ORBIT adds to Rekordbox's collection. Rekordbox makes its waveform and beat
+/// grid when it analyses the track.</summary>
+public sealed record RekordboxNewTrack(
+    string Title, string? Artist, string? Album, string? Genre, string? Label, string? Key, string? Comment,
+    int Rating, int Year, int TrackNo, int LengthSeconds, long FileSize, int FileType, string FileId, string DateCreated);
 
 /// <summary>Optional playlist to create or top up with missing tracks in Rekordbox's library.</summary>
-public sealed record RekordboxPlannedPlaylist(string Name, IReadOnlyList<string> TrackPaths);
+/// <param name="Exact">Also take over the order and repeats; false only adds what is missing.</param>
+/// <param name="KeepOthers">With Exact: tracks that are only in Rekordbox's playlist stay, at the end.</param>
+/// <param name="Folder">The folder it is in in ORBIT: tells playlists of the same name apart.</param>
+public sealed record RekordboxPlannedPlaylist(string Name, IReadOnlyList<string> TrackPaths, bool Exact = false, bool KeepOthers = true, string? Folder = null);
+
+/// <summary>A whole folder to bring in line with ORBIT's, in the same order.</summary>
+public sealed record RekordboxPlannedFolder(RekordboxListNode Folder, bool KeepOthers = true);
 
 /// <summary>One ORBIT-made copy of Rekordbox's library, taken before a write.</summary>
 public sealed record RekordboxBackup(string Folder, DateTime CreatedLocal, string? SourcePath, long Bytes);
@@ -61,6 +77,13 @@ public sealed record RekordboxWriteReport(
     long PlaylistUpdatedAtMs = 0,
     bool MasterPlaylistsXmlUpdated = false)
 {
+    public IReadOnlyList<string> AddedToCollection { get; init; } = Array.Empty<string>();
+    public int PlaylistTracksMoved { get; init; }
+    public int PlaylistTracksRemoved { get; init; }
+    /// <summary>With a folder: what happened to it and everything in it.</summary>
+    public IReadOnlyList<RekordboxListChange> FolderChanges { get; init; } = Array.Empty<RekordboxListChange>();
+    public bool PlaylistChanged => PlaylistCreated || PlaylistTracksAdded > 0 || PlaylistTracksMoved > 0 || PlaylistTracksRemoved > 0;
+
     public static RekordboxWriteReport Fail(string message, bool dryRun, string? backupFolder = null) =>
         new(false, message, dryRun, 0, 0, 0, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
             Array.Empty<string>(), backupFolder, 0, Array.Empty<string>());
@@ -145,6 +168,9 @@ public sealed class RekordboxDbWriteService
 
     public bool IsAvailable => _library.IsAvailable;
 
+    /// <summary>The user's setting: hot cues also as memory cues.</summary>
+    public bool CopiesPadsToMemory => _config.RekordboxDuplicateHotCuesAsMemory;
+
     public string? DatabasePath => _library.DatabasePath;
 
     // ─── Plan ────────────────────────────────────────────────────────────────
@@ -183,7 +209,7 @@ public sealed class RekordboxDbWriteService
             string label = $"{track.Artist} - {track.Title}";
             var dbCues = cuesByHash.TryGetValue(track.TrackUniqueHash ?? "", out var list) ? list : new List<CuePointEntity>();
             var all = RekordboxCueLayout.MergeCueSources(dbCues, track.CuePointsJson, label, _logger);
-            var planned = ToPlannedCues(RekordboxCueLayout.Build(all, track.BPM ?? 0, _config.RekordboxDuplicateHotCuesAsMemory));
+            var planned = ToPlannedCues(RekordboxCueLayout.Build(all, track.BPM ?? 0, CopiesPadsToMemory));
             if (planned.Count > 0)
                 plan.Add(new RekordboxPlannedTrack(track.ResolvedFilePath, label, planned));
         }
@@ -227,15 +253,15 @@ public sealed class RekordboxDbWriteService
     // ─── Preview / write ─────────────────────────────────────────────────────
 
     /// <summary>What a write would do, without changing anything (the bridge opens the file read-only).</summary>
-    public Task<RekordboxWriteReport> PreviewAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, CancellationToken ct = default, RekordboxPlannedPlaylist? playlist = null) =>
-        RunAsync(plan, mode, dryRun: true, backupFolder: null, ct, playlist);
+    public Task<RekordboxWriteReport> PreviewAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, CancellationToken ct = default, RekordboxPlannedPlaylist? playlist = null, RekordboxPlannedFolder? folder = null) =>
+        RunAsync(plan, mode, dryRun: true, backupFolder: null, ct, playlist, folder);
 
     /// <summary>Backs Rekordbox's library up, writes the plan (and optional playlist sync), and verifies it by reading it back.</summary>
-    public async Task<RekordboxWriteReport> WriteAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, CancellationToken ct = default, RekordboxPlannedPlaylist? playlist = null)
+    public async Task<RekordboxWriteReport> WriteAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, CancellationToken ct = default, RekordboxPlannedPlaylist? playlist = null, RekordboxPlannedFolder? folder = null)
     {
         if (!IsEnabled)
             return RekordboxWriteReport.Fail("Writing to Rekordbox's library is turned off. Turn it on in Settings → Advanced first.", dryRun: false);
-        if (plan.Count == 0 && playlist == null)
+        if (plan.Count == 0 && playlist == null && folder == null)
             return RekordboxWriteReport.Fail("None of these tracks have ORBIT cues to write.", dryRun: false);
 
         var blockers = RunningBlockers();
@@ -256,7 +282,11 @@ public sealed class RekordboxDbWriteService
             return RekordboxWriteReport.Fail($"Couldn't back up Rekordbox's library, so nothing was written: {ex.Message}", dryRun: false);
         }
 
-        var report = await RunAsync(plan, mode, dryRun: false, backup, ct, playlist).ConfigureAwait(false);
+        // The backup takes a moment; Rekordbox may have been opened in the meantime.
+        if (RunningBlockers() is { Count: > 0 } opened)
+            return RekordboxWriteReport.Fail($"Rekordbox was opened while ORBIT made the backup ({string.Join(", ", opened)}). Nothing was written.", dryRun: false);
+
+        var report = await RunAsync(plan, mode, dryRun: false, backup, ct, playlist, folder).ConfigureAwait(false);
         if (!report.Success) return report;
 
         // Sync Rekordbox's companion masterPlaylists6.xml after master.db commits cleanly.
@@ -264,7 +294,7 @@ public sealed class RekordboxDbWriteService
         string xmlNote = "";
         bool xmlUpdated = false;
         if (!string.IsNullOrWhiteSpace(report.PlaylistName)
-            && (report.PlaylistCreated || report.PlaylistTracksAdded > 0)
+            && report.PlaylistChanged
             && !string.IsNullOrWhiteSpace(report.PlaylistId))
         {
             string xmlPath = RekordboxMasterPlaylistsXml.GetXmlPathForDatabase(db);
@@ -279,6 +309,20 @@ public sealed class RekordboxDbWriteService
                         ? " Added playlist entry to masterPlaylists6.xml."
                         : " Updated masterPlaylists6.xml.";
                 }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException
+                                       or InvalidOperationException or FormatException)
+            {
+                _logger.LogWarning(ex, "Rekordbox master.db was updated, but syncing masterPlaylists6.xml failed. Backup: {Backup}", backup);
+                xmlError = $"master.db was updated, but masterPlaylists6.xml could not be synced ({ex.Message}). Restore the backup in {backup} (Settings → Advanced) if playlists look out of sync in Rekordbox.";
+            }
+        }
+
+        if (report.FolderChanges.Where(c => c.Any).ToList() is { Count: > 0 } changes)
+        {
+            try
+            {
+                xmlUpdated |= RekordboxMasterPlaylistsXml.SyncNodes(RekordboxMasterPlaylistsXml.GetXmlPathForDatabase(db), changes, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException
                                        or InvalidOperationException or FormatException)
@@ -465,7 +509,7 @@ public sealed class RekordboxDbWriteService
         return new RekordboxRepointReport(true, msg, dryRun, repointed, missing, ambiguous, invalid, backupFolder);
     }
 
-    private async Task<RekordboxWriteReport> RunAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, bool dryRun, string? backupFolder, CancellationToken ct, RekordboxPlannedPlaylist? playlist = null)
+    private async Task<RekordboxWriteReport> RunAsync(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, bool dryRun, string? backupFolder, CancellationToken ct, RekordboxPlannedPlaylist? playlist = null, RekordboxPlannedFolder? folder = null)
     {
         var db = DatabasePath;
         if (db == null) return RekordboxWriteReport.Fail("No Rekordbox 6/7 library found on this computer.", dryRun, backupFolder);
@@ -474,7 +518,7 @@ public sealed class RekordboxDbWriteService
         string planFile = Path.Combine(Path.GetTempPath(), $"orbit-rekordbox-plan-{Guid.NewGuid():N}.json");
         try
         {
-            await File.WriteAllTextAsync(planFile, SerializePlan(plan, mode, playlist), ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(planFile, SerializePlan(plan, mode, playlist, folder), ct).ConfigureAwait(false);
             var args = new List<string> { "write-cues", "--db", db, "--plan", planFile };
             if (dryRun) args.Add("--dry-run");
 
@@ -487,7 +531,7 @@ public sealed class RekordboxDbWriteService
                 {
                     3 => "Couldn't unlock Rekordbox's library. This Rekordbox version may use a different key.",
                     5 => $"{reason} Nothing was written.",
-                    6 => $"{reason} Nothing was written.",
+                    6 or 7 => $"{reason} Nothing was written.",
                     _ => $"Rekordbox's library wasn't changed: {reason}",
                 };
                 return RekordboxWriteReport.Fail(message, dryRun, backupFolder);
@@ -507,21 +551,66 @@ public sealed class RekordboxDbWriteService
         }
     }
 
-    internal static string SerializePlan(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, RekordboxPlannedPlaylist? playlist = null) =>
+    internal static string SerializePlan(IReadOnlyList<RekordboxPlannedTrack> plan, RekordboxWriteMode mode, RekordboxPlannedPlaylist? playlist = null, RekordboxPlannedFolder? folder = null) =>
         JsonSerializer.Serialize(new
         {
             mode = mode == RekordboxWriteMode.Replace ? "replace" : "fillEmpty",
             tracks = plan.Select(t => new
             {
                 path = t.Path,
+                @new = t.New,
                 cues = t.Cues.Select(c => new { kind = c.Kind, inMsec = c.InMsec, outMsec = c.OutMsec, colorTableIndex = c.ColorTableIndex, comment = c.Comment }),
             }),
             playlist = playlist == null ? null : new
             {
                 name = playlist.Name,
                 trackPaths = playlist.TrackPaths,
+                exact = playlist.Exact,
+                keepOthers = playlist.KeepOthers,
+                folder = playlist.Folder,
             },
+            folder = folder == null ? null : Node(folder.Folder),
+            keepOthersInFolder = folder?.KeepOthers ?? true,
         });
+
+    private static object Node(RekordboxListNode n) => new
+    {
+        kind = n.Kind.ToString().ToLowerInvariant(),
+        name = n.Name,
+        paths = n.Tracks.Select(t => t.ResolvedFilePath).ToList(),
+        nodes = n.Nodes.Select(Node).ToList(),
+    };
+
+    private static List<RekordboxListChange> ParseFolder(JsonElement report)
+    {
+        if (!report.TryGetProperty("folderNodes", out var nodes)) return new List<RekordboxListChange>();
+        return nodes.EnumerateArray().Select(n =>
+        {
+            string Text(string name) => n.GetProperty(name).GetString() ?? "";
+            bool Is(string name) => n.GetProperty(name).GetBoolean();
+            int Number(string name) => n.GetProperty(name).GetInt32();
+            return new RekordboxListChange(Enum.TryParse<RekordboxListKind>(Text("kind"), ignoreCase: true, out var kind) ? kind : null, Text("name"), Text("id"), Text("parentId"),
+                Is("isFolder"), Is("created"), Is("moved"), Is("renamed"), Is("deleted"), Is("touched"),
+                Number("tracksAdded"), Number("tracksMoved"), Number("tracksRemoved"),
+                n.GetProperty("others").EnumerateArray().Select(o => o.GetString() ?? "").ToList());
+        }).ToList();
+    }
+
+    /// <summary>"folder 'Sets': 3 playlists created, 1 updated".</summary>
+    private static string FolderNote(IReadOnlyList<RekordboxListChange> changes, bool dryRun)
+    {
+        if (changes.FirstOrDefault(c => c.Kind == RekordboxListKind.Folder) is not { } top) return "";
+        var parts = new List<string>();
+        void Add(int count, string one, string many, string done, string would)
+        {
+            if (count > 0) parts.Add($"{SLSKDONET.Utils.CountFormat.Of(count, one, many)} {(dryRun ? would : done)}");
+        }
+        var lists = changes.Where(c => c.Kind == RekordboxListKind.Playlist).ToList();
+        Add(lists.Count(c => c.Created), "playlist", "playlists", "created", "to create");
+        Add(lists.Count(c => !c.Created && (c.TracksChanged || c.Touched)), "playlist", "playlists", "updated", "to update");
+        Add(changes.Count(c => c.Kind == RekordboxListKind.Divider && (c.Touched || c.Deleted)), "divider", "dividers", "updated", "to update");
+        return $"; folder '{top.Name}': {(parts.Count > 0 ? string.Join(", ", parts) : top.Created ? dryRun ? "to create" : "created" : "already the same")}";
+    }
 
     internal static RekordboxWriteReport ParseReport(string json, bool dryRun, string? backupFolder, string? databasePath = null)
     {
@@ -535,6 +624,7 @@ public sealed class RekordboxDbWriteService
         var skipped = Strings(r, "skippedHasCues");
         var missing = Strings(r, "notInRekordbox");
         var invalid = Strings(r, "invalid");
+        var added = r.TryGetProperty("addedToCollection", out _) ? Strings(r, "addedToCollection") : new List<string>();
         string? playlistName = r.TryGetProperty("playlistName", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() : null;
         string? playlistId = r.TryGetProperty("playlistId", out var pid) && pid.ValueKind == JsonValueKind.String ? pid.GetString() : null;
         string? playlistParentId = r.TryGetProperty("playlistParentId", out var ppid) && ppid.ValueKind == JsonValueKind.String ? ppid.GetString() : null;
@@ -559,8 +649,12 @@ public sealed class RekordboxDbWriteService
                 playlistNote = dryRun
                     ? $"; would add {SLSKDONET.Utils.CountFormat.Of(playlistAdded, "missing track", "missing tracks")} to playlist '{playlistName}'"
                     : $"; added {SLSKDONET.Utils.CountFormat.Of(playlistAdded, "missing track", "missing tracks")} to playlist '{playlistName}'";
-            else
+            else if (Number("playlistTracksMoved") + Number("playlistTracksRemoved") == 0)
                 playlistNote = $"; playlist '{playlistName}' is already up to date";
+            if (Number("playlistTracksMoved") > 0)
+                playlistNote += $"; {(dryRun ? "would put" : "put")} playlist '{playlistName}' in ORBIT's order";
+            if (Number("playlistTracksRemoved") > 0)
+                playlistNote += $"; {(dryRun ? "would remove" : "removed")} {SLSKDONET.Utils.CountFormat.Of(Number("playlistTracksRemoved"), "track")} from playlist '{playlistName}'";
 
             if (dryRun && (playlistCreated || playlistAdded > 0) && !string.IsNullOrWhiteSpace(databasePath))
             {
@@ -573,16 +667,26 @@ public sealed class RekordboxDbWriteService
                 }
             }
         }
+        var folder = ParseFolder(r);
         string message = $"{verb} {SLSKDONET.Utils.CountFormat.Of(cues, "cue")} to {SLSKDONET.Utils.CountFormat.Of(written.Count, "track")}"
             + (removed > 0 ? $", replacing {SLSKDONET.Utils.CountFormat.Of(removed, "Rekordbox cue", "Rekordbox cues")}" : "")
+            + (added.Count > 0 ? $"; {(dryRun ? "would add" : "added")} {SLSKDONET.Utils.CountFormat.Of(added.Count, "new track")} to the collection" : "")
             + playlistNote
+            + FolderNote(folder, dryRun)
             + (skipped.Count > 0 ? $"; {SLSKDONET.Utils.CountFormat.Of(skipped.Count, "track")} skipped ({(skipped.Count == 1 ? "it already has" : "they already have")} cues in Rekordbox)" : "")
             + (missing.Count > 0 ? $"; {SLSKDONET.Utils.CountFormat.Of(missing.Count, "track")} {(missing.Count == 1 ? "isn't" : "aren't")} in your Rekordbox collection" : "")
             + (invalid.Count > 0 ? $"; {SLSKDONET.Utils.CountFormat.Of(invalid.Count, "track")} had cues Rekordbox can't take" : "")
             + ".";
         return new RekordboxWriteReport(true, message, dryRun, written.Count, cues, removed, written, skipped, missing, invalid,
             backupFolder, 0, Array.Empty<string>(), playlistName, playlistCreated, playlistAdded,
-            playlistId, playlistParentId, playlistUpdatedAtMs);
+            playlistId, playlistParentId, playlistUpdatedAtMs)
+        {
+            AddedToCollection = added,
+            PlaylistTracksMoved = Number("playlistTracksMoved"),
+            PlaylistTracksRemoved = Number("playlistTracksRemoved"),
+            FolderChanges = folder,
+        };
+        int Number(string name) => r.TryGetProperty(name, out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32() : 0;
     }
 
     // ─── Backups ─────────────────────────────────────────────────────────────

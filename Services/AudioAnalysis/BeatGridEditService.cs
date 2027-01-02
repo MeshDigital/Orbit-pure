@@ -85,7 +85,11 @@ public interface IBeatGridEditService
 /// <summary>A track's complete grid state (issue #222 undo).</summary>
 public sealed record GridSnapshot(
     double Bpm, double[] Beats, double Downbeat,
-    string? Source, bool Verified, float? Confidence, string? AnalysedGridJson, bool IsVariableTempo);
+    string? Source, bool Verified, float? Confidence, string? AnalysedGridJson, bool IsVariableTempo)
+{
+    /// <summary>How far the drums' hits were from this grid (<see cref="AudioFeaturesEntity.GridHitMs"/>).</summary>
+    public double? HitMs { get; init; }
+}
 
 public sealed class BeatGridEditService : IBeatGridEditService
 {
@@ -290,7 +294,7 @@ public sealed class BeatGridEditService : IBeatGridEditService
         var f = await _database.GetAudioFeaturesByHashAsync(hash).ConfigureAwait(false);
         return f is null ? null : new GridSnapshot(
             f.Bpm, BeatGridFitter.ParseTicks(f.BeatGridJson), f.DownbeatOffsetSeconds,
-            f.GridSource, f.GridVerified, f.GridConfidence, f.AnalysedGridJson, f.IsVariableTempo);
+            f.GridSource, f.GridVerified, f.GridConfidence, f.AnalysedGridJson, f.IsVariableTempo) { HitMs = f.GridHitMs };
     }
 
     public async Task<GridEditResult> RestoreSnapshotAsync(string hash, GridSnapshot snapshot, CancellationToken ct)
@@ -425,6 +429,7 @@ public sealed class BeatGridEditService : IBeatGridEditService
         features.Bpm = (float)Math.Round(bpm, 2);
         features.BeatGridJson = JsonSerializer.Serialize(beats);
         features.DownbeatOffsetSeconds = Math.Round(downbeat, 4);
+        features.GridHitMs = restore?.HitMs; // measured for the grid as it was
         if (restore is not null)
         {
             // Undo/redo: put the provenance back exactly as it was.

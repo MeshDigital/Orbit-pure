@@ -148,6 +148,69 @@ public sealed class UploadQueueTests
     }
 
     [Fact]
+    public void StopAll_NeverStartsAWaitingFile_WhenTheRunningOneEndsAtOnce()
+    {
+        var queue = Queue(slots: 1);
+        var running = Ask(queue, "ann", "a1");
+        var waiting = Ask(queue, "bob", "b1");
+        // The upload ends while StopAll is still going through the rest.
+        using var ends = running.Token.Register(() => queue.Finish(running));
+
+        queue.StopAll();
+
+        Assert.True(waiting.WaitForTurnAsync().IsCanceled);
+        Assert.Equal(0, queue.RunningCount);
+        Assert.Equal(0, queue.WaitingCount);
+        Assert.Empty(queue.People());
+
+        // The stopped upload still reports back; that must not count twice or block the next request.
+        queue.Finish(waiting);
+        Assert.Equal(0, queue.WaitingCount);
+        Assert.True(Ask(queue, "bob", "b1").WaitForTurnAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public void StopPerson_GivesTheirSlotToSomeoneElse_NotToTheirOwnNextFile()
+    {
+        var held = new HashSet<string>();
+        var queue = new UploadQueue(() => new UploadLimits(1, 100), held.Contains);
+        var running = Ask(queue, "ann", "a1");
+        var annsNext = Ask(queue, "ann", "a2");
+        var bob = Ask(queue, "bob", "b1");
+        // The slot is offered twice while Ann is being stopped: first with Bob held, then without.
+        held.Add("bob");
+        using var ends = running.Token.Register(() =>
+        {
+            queue.Finish(running);
+            held.Clear();
+            queue.LimitsChanged();
+        });
+
+        queue.StopPerson("ann");
+
+        Assert.True(annsNext.WaitForTurnAsync().IsCanceled);
+        Assert.True(bob.WaitForTurnAsync().IsCompletedSuccessfully);
+        Assert.False(bob.Token.IsCancellationRequested);
+        Assert.Equal(1, queue.RunningCount);
+        Assert.Equal(0, queue.WaitingCount);
+    }
+
+    [Fact]
+    public void AStoppedWait_EndsAfterItsTokenIsCancelled_SoItCountsAsStoppedAndNotFailed()
+    {
+        var queue = Queue(slots: 1);
+        Ask(queue, "ann", "a1");
+        var waiting = Ask(queue, "bob", "b1");
+        bool? waitEndedFirst = null;
+        using var _ = waiting.Token.Register(() => waitEndedFirst = waiting.WaitForTurnAsync().IsCompleted);
+
+        queue.StopAll();
+
+        Assert.False(waitEndedFirst);
+        Assert.True(waiting.WaitForTurnAsync().IsCanceled);
+    }
+
+    [Fact]
     public void StopPerson_StopsOnlyThatPerson()
     {
         var queue = Queue(slots: 2);

@@ -311,12 +311,15 @@ public partial class App
         var downloadManager = services.GetRequiredService<DownloadManager>();
         _ = downloadManager.StartAsync();
 
+        services.GetRequiredService<DurationBackfillService>().StartUnitRepair();
+
         // One-time analysis/migration backfill services (each is a no-op once completed).
         services.GetRequiredService<Services.AudioAnalysis.BeatGridRecomputeService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.CueLayoutRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.PhraseBarMigrationService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.PhraseSourceRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.HalfBeatGridRepairService>().StartIfPending();
+        services.GetRequiredService<Services.AudioAnalysis.GridHitRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.MusicStartBackfillService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.BpmSplitRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.GridConfidenceBackfillService>().StartIfPending();

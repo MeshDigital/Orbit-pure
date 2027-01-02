@@ -390,8 +390,16 @@
                     </StackPanel>
                     <Rectangle Classes="sep"/>
                     <Button Classes="icon" Command="{Binding SendFeedbackCommand}"
-                            ToolTip.Tip="Send feedback: screenshot + recent log as a zip (Ctrl+Shift+F)">
-                        <PathIcon Data="{StaticResource icon_feedback}"/>
+                            ToolTip.Tip="Send feedback, or report an error (Ctrl+Shift+F)">
+                        <Panel>
+                            <PathIcon Data="{StaticResource icon_feedback}"/>
+                            <Border Classes="badge" x:Name="UnseenErrorsBadge"
+                                    IsVisible="{Binding ErrorLog.Unseen}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Margin="0,-8,-10,0">
+                                <TextBlock Text="{Binding ErrorLog.Unseen}"/>
+                            </Border>
+                        </Panel>
                     </Button>
                     <Button Classes="icon" Command="{Binding Sidebar.OpenNotificationsCommand}"
                             ToolTip.Tip="Notifications — downloads, messages, room replies">
@@ -808,10 +816,13 @@
                       ItemsSource="{Binding Toasts}"
                       HorizontalAlignment="Right"
                       VerticalAlignment="Top"
-                      Margin="0,56,16,0"
+                      Classes="toasts" Classes.below-tools="{Binding IsCueForgeOverlayActive}"
                       IsHitTestVisible="True"
                       ZIndex="2000">
             <ItemsControl.Styles>
+                <Style Selector="ItemsControl.toasts"><Setter Property="Margin" Value="0,56,16,0"/></Style>
+                <!-- Cue Forge's buttons run across the page: there a message appears over the waveform below them. -->
+                <Style Selector="ItemsControl.toasts.below-tools"><Setter Property="Margin" Value="0,216,16,0"/></Style>
                 <Style Selector="Border.clickable"><Setter Property="Cursor" Value="Hand"/></Style>
             </ItemsControl.Styles>
             <ItemsControl.ItemsPanel>

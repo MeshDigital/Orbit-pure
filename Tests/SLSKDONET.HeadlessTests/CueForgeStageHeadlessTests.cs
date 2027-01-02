@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -333,21 +334,150 @@ public sealed class CueForgeStageHeadlessTests
         m.S.PumpUi(3);
         var stage = m.Page.FindControl<FoldingStage>("MixStage")!;
         var lanes = stage.Children;
-        bool swung = false;
         m.Stage.Open();
-        for (int i = 0; i < 300 && stage.Fold < 1; i++)
+        m.S.PumpUi(1);
+        Assert.True(stage.IsMoving);
+        stage.HoldAt(0.5);
+        m.S.PumpUi(3);
+        Assert.Equal(0.5, stage.Parting, 6);
+        Assert.True(lanes[0].RenderTransform != null && lanes[1].RenderTransform != null && lanes[2].IsVisible);
+        // The movement itself, there and back, however few frames the computer draws.
+        stage.HoldAt(1);
+        foreach (bool open in new[] { false, true })
         {
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            m.S.PumpUi(1);
-            System.Threading.Thread.Sleep(10);
-            swung |= stage.Fold is > 0.1 and < 0.9 && lanes[0].RenderTransform != null && lanes[1].RenderTransform != null && lanes[2].IsVisible;
+            m.Stage.IsOpen = open;
+            Assert.True(stage.IsMoving);
+            m.Until(() => { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); return !stage.IsMoving; });
         }
-        Assert.True(swung);
-        Assert.Equal(1, stage.Fold, 6);
+        Assert.Equal(1, stage.Parting, 6);
         Assert.Null(lanes[0].RenderTransform);
         Assert.Null(lanes[1].RenderTransform);
         Assert.False(lanes[2].IsVisible);
         Assert.True(lanes[0].IsHitTestVisible && lanes[1].IsHitTestVisible);
+    });
+
+    private static readonly (string Name, Action<CueForgeStageViewModel> Show)[] Views =
+    {
+        ("first", s => s.ShowsOutgoingOnly = true), ("overlap", s => s.ShowsOverlap = true),
+        ("both", s => s.ShowsBoth = true), ("second", s => s.ShowsIncomingOnly = true),
+    };
+
+    /// <summary>From any view to any other: never a jump, and the way back is the way there. The movement is stopped at
+    /// fixed points, so a slow computer sees the same.</summary>
+    [Fact]
+    public void EveryViewGoesToEveryOther_InOneEvenMovement() => InStage(m =>
+    {
+        var stage = m.Page.FindControl<FoldingStage>("MixStage")!;
+        Motion.State.IsOn = true;
+        m.S.PumpUi(3);
+        // One time and one easing, the same as the player's waveforms.
+        var overlay = new TransitionOverlayControl();
+        overlay.Classes.Add("splits-on-hover");
+        var other = new Window { Content = overlay };
+        other.Show();
+        m.S.PumpUi(3);
+        var step = stage.Transitions!.OfType<DoubleTransition>().Single(t => t.Property == FoldingStage.StepProperty);
+        var split = overlay.Transitions!.OfType<DoubleTransition>().Single(t => t.Property == TransitionOverlayControl.SplitProperty);
+        other.Close();
+        Assert.Equal((step.Duration, step.Easing.GetType()), (split.Duration, split.Easing.GetType()));
+        foreach (double p in new[] { 0.1, 0.25, 0.5 }) Assert.Equal(1 - step.Easing.Ease(1 - p), step.Easing.Ease(p), 6);
+
+        // A movement that takes an hour stands still; each point is set by hand.
+        stage.Transitions = new Transitions { new DoubleTransition { Property = FoldingStage.StepProperty, Duration = TimeSpan.FromHours(1) } };
+        try
+        {
+            double[] points = { 0.1, 0.3, 0.5, 0.7, 0.9 };
+            var paths = new Dictionary<string, List<(double Upper, double Lower, double Overlap)>>();
+            foreach (var from in Views)
+                foreach (var to in Views.Where(v => v.Name != from.Name))
+                {
+                    string name = $"{from.Name} to {to.Name}";
+                    from.Show(m.Stage);
+                    Arrive(from.Name);
+
+                    double zoom = m.Own.ZoomLevel;
+                    string track = m.Vm.TrackHash!;
+                    var zooms = new List<double>();
+                    var path = paths[name] = new();
+                    to.Show(m.Stage);
+                    m.Until(() => stage.IsMoving);
+                    foreach (double p in points)
+                    {
+                        stage.HoldAt(p);
+                        m.S.PumpUi(3);
+                        Assert.True(stage.IsMoving, $"{name} stopped at {p}");
+                        var (upper, lower) = m.Stage.IsBefore ? (stage.Children[1], stage.Children[0]) : (stage.Children[0], stage.Children[1]);
+                        path.Add((upper.Opacity, lower.Opacity, stage.Children[2].Opacity));
+                        zooms.Add(m.Own.ZoomLevel);
+                    }
+                    Arrive(to.Name);
+                    Assert.All(stage.Children, c => Assert.Null(c.RenderTransform));
+                    Assert.Null(stage.Clip);
+                    // The zoom is as far along as everything else.
+                    double whole = Math.Log(m.Own.ZoomLevel / zoom);
+                    if (m.Vm.TrackHash == track)
+                        for (int i = 0; i < points.Length; i++) Assert.Equal(whole * points[i], Math.Log(zooms[i] / zoom), 0.01);
+                }
+
+            foreach (var a in Views)
+                foreach (var b in Views.Where(v => v.Name != a.Name))
+                {
+                    var there = paths[$"{a.Name} to {b.Name}"];
+                    var back = paths[$"{b.Name} to {a.Name}"];
+                    for (int i = 0; i < points.Length; i++)
+                    {
+                        var (p, q) = (there[i], back[points.Length - 1 - i]);
+                        Assert.True(Math.Abs(p.Upper - q.Upper) < 1e-6 && Math.Abs(p.Lower - q.Lower) < 1e-6 && Math.Abs(p.Overlap - q.Overlap) < 1e-6, $"{a.Name} and {b.Name} differ at {points[i]}: {p}, {q}");
+                    }
+                }
+        }
+        finally { stage.ClearValue(Animatable.TransitionsProperty); }
+
+        void Arrive(string view)
+        {
+            m.Until(() =>
+            {
+                if (stage.IsMoving) stage.HoldAt(1);
+                return !stage.IsMoving && Shown() == view && !m.Vm.IsWaveformLoading && !m.Stage.IsShowingOther;
+            });
+            m.S.PumpUi(3); // the last frame
+        }
+        string Shown() => m.Stage.ShowsOutgoingOnly ? "first" : m.Stage.ShowsIncomingOnly ? "second" : m.Stage.ShowsBoth ? "both" : m.Stage.ShowsOverlap ? "overlap" : "";
+    });
+
+    /// <summary>The next view's button is where you saw it: what a view shows or hides never moves the bar.</summary>
+    [Theory]
+    [InlineData(1440, 900)]
+    [InlineData(1180, 760)]
+    public void TheViewButtons_StayWhereTheyAre_InEveryView(double width, double height) => InStage(m =>
+    {
+        (m.S.Window.Width, m.S.Window.Height) = (width, height);
+        string[] names = { "FirstOnlyButton", "OverlapButton", "BothButton", "SecondOnlyButton", "TestMixButton", "StageMoreButton", "MixBeforeButton", "MixAfterButton" };
+        Dictionary<string, Rect>? first = null;
+        // As many messages as ORBIT shows at once.
+        var toasts = Enumerable.Range(1, 4).Select(i => new ToastNotificationViewModel($"Saved {i}", "A message of a line or two, as you get after most actions.", SLSKDONET.Views.NotificationType.Information)).ToList();
+        toasts.ForEach(m.S.MainVm.Toasts.Add);
+        try
+        {
+            foreach (var view in Views.Concat(Views.Reverse()))
+            {
+                view.Show(m.Stage);
+                m.Until(() => !m.Stage.IsShowingOther && !m.Vm.IsWaveformLoading && m.Stage.HasPair);
+                m.S.PumpUi(10);
+                // A message never lies over a button you may want next.
+                foreach (var n in names.Append(m.Stage.OffersEdit ? "EditCuesButton" : "SaveMixButton"))
+                {
+                    var b = m.Named(n);
+                    if (!b.IsEffectivelyEnabled) continue; // the first track has no mix before it
+                    m.Reach(b, $"{view.Name}: {n}");
+                }
+                Assert.Equal(view.Name == "overlap", m.Page.FindControl<Border>("ToolbarBorder")!.Opacity == 0);
+                var now = names.ToDictionary(n => n, n => new Rect(m.Named(n).TranslatePoint(default, m.Page)!.Value, m.Named(n).Bounds.Size));
+                first ??= now;
+                foreach (var n in names) Assert.True(first[n] == now[n], $"{view.Name}: {n} went from {first[n]} to {now[n]}");
+            }
+        }
+        finally { toasts.ForEach(t => m.S.MainVm.Toasts.Remove(t)); }
     });
 
     // ── One waveform, every tool in sight ─────────────────────────────────
@@ -751,10 +881,25 @@ public sealed class CueForgeStageHeadlessTests
         {
             var button = Page.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
             Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled, name);
-            var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), S.Window)!.Value;
+            var at = Reach(button, name);
             S.Window.MouseDown(at, MouseButton.Left);
             S.Window.MouseUp(at, MouseButton.Left);
             S.PumpUi(5);
+        }
+        /// <summary>The middle of a button, once the pointer finds the button there. The pointer only knows what has been
+        /// drawn, and a busy computer draws late; what really lies over it stays there.</summary>
+        public Point Reach(Control button, string name)
+        {
+            for (var i = 0; ; i++)
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                S.PumpUi(2);
+                var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), S.Window)!.Value;
+                var over = (S.Window.InputHitTest(at) as Visual)?.GetSelfAndVisualAncestors().ToList();
+                if (over?.Contains(button) == true) return at;
+                Assert.True(i < 150, $"{name} at {at} lies under {string.Join(" < ", over?.Take(8).Select(v => $"{v.GetType().Name} {(v as Control)?.Name}") ?? [])}");
+                System.Threading.Thread.Sleep(20);
+            }
         }
         /// <summary>The meeting line, and a moment 10 s after it, are at the same x in both lanes.</summary>
         public void AssertLinked()
@@ -768,7 +913,7 @@ public sealed class CueForgeStageHeadlessTests
         public void Settle(bool open)
         {
             var stage = Page.FindControl<FoldingStage>("MixStage")!;
-            Until(() => Math.Abs(stage.Fold - (open ? 1 : 0)) < 1e-6);
+            Until(() => !stage.IsMoving && stage.IsOpen == open);
             S.PumpUi(5);
         }
         public void Until(Func<bool> done)

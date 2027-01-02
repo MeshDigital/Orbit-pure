@@ -124,6 +124,8 @@ public class PlaylistExportService
     /// Return true to replace those values, or false to keep Rekordbox's values and only fill empty
     /// fields. Without a callback the safe preserve behavior is always used.
     /// </param>
+    /// <param name="importFile">Set by "Send to Rekordbox": the file holds only this send (never merged with an older one)
+    /// and carries Rekordbox's own details and grids along, so importing it changes only what was agreed.</param>
     /// <remarks>
     /// An existing Rekordbox XML file is merged, never wholesale replaced. Existing non-empty track
     /// data wins by default; new tracks and empty fields can still be written. An unrecognized or
@@ -135,7 +137,8 @@ public class PlaylistExportService
         string targetPath,
         IReadOnlyDictionary<string, string>? pathMap = null,
         Guid? folderId = null,
-        Func<RekordboxExportConflictReport, Task<bool>>? confirmOverwrite = null)
+        Func<RekordboxExportConflictReport, Task<bool>>? confirmOverwrite = null,
+        RekordboxImportFile? importFile = null)
     {
         try
         {
@@ -226,7 +229,8 @@ public class PlaylistExportService
                     Genre = track.Genres ?? "",
                     Kind = ResolveKind(effectivePath),
                     Size = fileInfo.Length,
-                    TotalTime = Math.Max(0, track.CanonicalDuration.GetValueOrDefault() / 1000),
+                    TotalTime = (int)RekordboxExportIntegrity.GetDurationSeconds(
+                        track, beatDataByHash.GetValueOrDefault(track.TrackUniqueHash ?? string.Empty)),
                     DateAdded = track.AddedAt.ToString("yyyy-MM-dd"),
                     BitRate = track.Bitrate ?? 0,
                     SampleRate = track.SpectralSampleRateHz.GetValueOrDefault() > 0 ? track.SpectralSampleRateHz!.Value : 44100,
@@ -250,7 +254,11 @@ public class PlaylistExportService
             var playlistTrackIds = sourceTracks.Select(track => trackIdsByIdentity[GetTrackIdentityKey(track)]).ToList();
 
             var folderChainLeafToRoot = await ResolveFolderChainNamesAsync(folderId, playlistName, db);
-            var playlistsElement = BuildPlaylistsElement(playlistName, playlistTrackIds, folderChainLeafToRoot);
+            var playlistsElement = importFile?.Folder is { } sentFolder
+                ? RekordboxImportFile.FolderPlaylists(sentFolder, track => trackIdsByIdentity[GetTrackIdentityKey(track)])
+                : BuildPlaylistsElement(playlistName, playlistTrackIds, folderChainLeafToRoot);
+            if (importFile != null)
+                importFile.AddUpdateList(playlistsElement, playlistName, rbSources.Select((s, i) => ((string?)s.ResolvedFilePath, rbTracks[i].TrackID)));
 
             var doc = new XDocument(
                 new XDeclaration("1.0", "UTF-8", null),
@@ -270,7 +278,9 @@ public class PlaylistExportService
                             var beatData = beatDataByHash.TryGetValue(hash, out var features) ? features : null;
                             var bpm = t.AverageBpm;
 
-                            return BuildTrackElement(t, cues, srcTrack, bpm, beatData);
+                            var element = BuildTrackElement(t, cues, srcTrack, bpm, beatData, importFile?.CopyPadsToMemory == true);
+                            importFile?.Adjust(element, srcTrack.ResolvedFilePath);
+                            return element;
                         })
                     ),
                     playlistsElement
@@ -278,7 +288,7 @@ public class PlaylistExportService
             );
 
             var finalDoc = doc;
-            if (File.Exists(targetPath))
+            if (importFile == null && File.Exists(targetPath))
             {
                 try
                 {
@@ -340,7 +350,8 @@ public class PlaylistExportService
 
             // A snapshot means "these cues are known to be on disk". Never update that baseline
             // until the atomic write and XML verification have both succeeded.
-            await PersistCueSyncSnapshotsAsync(db, normalizedTargetPath, finalDoc, rbTracks, rbSources);
+            if (importFile == null)
+                await PersistCueSyncSnapshotsAsync(db, normalizedTargetPath, finalDoc, rbTracks, rbSources);
             _logger.LogInformation("Rekordbox XML export completed successfully.");
         }
         catch (Exception ex)
@@ -555,7 +566,7 @@ public class PlaylistExportService
     // XML node builders
     // ──────────────────────────────────────────────────────────────────────
 
-    private XElement BuildTrackElement(RekordboxTrack t, List<CuePointEntity> dbCues, PlaylistTrack? src, double bpm, AudioFeaturesEntity? beatData)
+    private XElement BuildTrackElement(RekordboxTrack t, List<CuePointEntity> dbCues, PlaylistTrack? src, double bpm, AudioFeaturesEntity? beatData, bool copyPadsToMemory = false)
     {
         var trackElem = new XElement("TRACK",
             new XAttribute("TrackID", t.TrackID),
@@ -639,7 +650,12 @@ public class PlaylistExportService
 
         // Same cue layout as the opt-in direct Rekordbox database write (RekordboxCueLayout).
         var allCues = RekordboxCueLayout.MergeCueSources(dbCues, src?.CuePointsJson, t.Name, _logger);
-        foreach (var mark in RekordboxCueLayout.Build(allCues, bpm))
+        if (src != null)
+        {
+            var fileSeconds = RekordboxExportIntegrity.GetDurationSeconds(src, beatData);
+            allCues.RemoveAll(c => RekordboxExportIntegrity.IsPastEnd(c.Timestamp, c.IsLoop, c.LoopEndSeconds, fileSeconds));
+        }
+        foreach (var mark in RekordboxCueLayout.Build(allCues, bpm, copyPadsToMemory))
         {
             var (r, g, b) = HexToRgb(mark.ColorHex, t.Name);
             var start = mark.StartSeconds.ToString("F3", CultureInfo.InvariantCulture);

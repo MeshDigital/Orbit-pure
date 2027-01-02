@@ -1,3 +1,4 @@
+using System.Linq;
 using SLSKDONET.Services;
 using Xunit;
 
@@ -142,5 +143,28 @@ public class SearchResultPathParsingTests
         Assert.DoesNotContain("@@", parsed.Artist);
         Assert.DoesNotContain("@@", parsed.Album);
         Assert.Equal("in the city", parsed.Title);
+    }
+
+    // Stands in for a busy computer: names this long take longer than the 100 ms match timeout the
+    // patterns used to have. The throw lost every file of that peer's reply, and a whole browse.
+    [Fact]
+    public void SlowMatching_InTheFilename_NeverThrows()
+    {
+        var longText = string.Concat(Enumerable.Repeat("a (b ", 1_000_000));
+
+        var parsed = SoulseekAdapter.ParsePathMetadata(@"@@u\dnb\Netsky - Rio " + longText + "[FLAC].flac");
+
+        Assert.Equal("Netsky", parsed.Artist);
+        Assert.Equal("Rio " + longText.Trim(), parsed.Title);
+    }
+
+    [Fact]
+    public void SlowMatching_InAFolder_NeverThrows()
+    {
+        var folder = "Rio " + new string('[', 1_000_000);
+
+        var parsed = SoulseekAdapter.ParsePathMetadata(@"@@u\Netsky\" + folder + @"\01 Rio.flac");
+
+        Assert.Equal(("Netsky", "Rio", folder), (parsed.Artist, parsed.Title, parsed.Album));
     }
 }

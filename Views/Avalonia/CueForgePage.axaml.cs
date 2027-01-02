@@ -50,6 +50,7 @@ public partial class CueForgePage : UserControl
         // Which of the two tracks the keys act on: the one touched last.
         WaveformBorder.AddHandler(PointerPressedEvent, (_, _) => SetPartnerActive(false), RoutingStrategies.Tunnel);
         PartnerLane.AddHandler(PointerPressedEvent, (_, _) => SetPartnerActive(true), RoutingStrategies.Tunnel);
+        MixStage.Moved += progress => _vm?.Stage?.GlideTo(progress);
         LayersButton.Click += (_, _) => PreparationButton.Flyout?.Hide();
         PreparationButton.Click += (_, _) => LayersButton.Flyout?.Hide();
         // The height you drag to is remembered (also across restarts); a short window then shrinks
@@ -87,6 +88,7 @@ public partial class CueForgePage : UserControl
         _stageSubscription?.Dispose();
         if (_vm != null)
         {
+            if (_vm.Stage is { } stage) (stage.IsMoving, stage.Arrived) = (() => MixStage.IsMoving, MixStage.Arrived);
             _stageSubscription = _vm.Stage?.WhenAnyValue(x => x.IsEnabled, x => x.Tool, x => x.ShowsWorkbench, x => x.OffersClose).Subscribe(_ => OnToolChosen());
             _trackSubscription = _vm.WhenAnyValue(x => x.TrackHash)
                 .Skip(1)
@@ -118,6 +120,7 @@ public partial class CueForgePage : UserControl
         _dockSubscription = null;
         _stageSubscription?.Dispose();
         _stageSubscription = null;
+        if (_vm?.Stage is { } stage) (stage.IsMoving, stage.Arrived) = (null, null);
         // Leaving Cue Forge: stop loop audition, momentary preview, and hand the shared player back.
         _vm?.EndMomentaryCuePreview();
         _vm?.OnViewDeactivated();

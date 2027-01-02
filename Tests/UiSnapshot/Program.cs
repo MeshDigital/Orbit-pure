@@ -404,7 +404,7 @@ sealed class NoInspector : IIntakeFileInspector
 
 sealed class NoWriter : IIntakeLibraryWriter
 {
-    public string LibraryRoot => Path.GetTempPath();
+    public string LibraryRoot => @"D:\Music";
     public string TargetPathFor(IntakeItemEntity item) => throw new NotSupportedException();
     public Task<IntakeImportReport> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct) => throw new NotSupportedException();
     public Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct) => throw new NotSupportedException();

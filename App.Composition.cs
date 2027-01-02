@@ -281,6 +281,7 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.PhraseBarMigrationService>();
         services.AddSingleton<Services.AudioAnalysis.PhraseSourceRepairService>();
         services.AddSingleton<Services.AudioAnalysis.HalfBeatGridRepairService>();
+        services.AddSingleton<Services.AudioAnalysis.GridHitRepairService>();
         services.AddSingleton<Services.AudioAnalysis.MusicStartBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.GridConfidenceBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.BpmSplitRepairService>();
@@ -305,6 +306,7 @@ public partial class App
                 SLSKDONET.Services.Update.GitHubUpdateService.GetCurrentAppVersion()));
         services.AddSingleton<SLSKDONET.ViewModels.UpdateViewModel>();
         services.AddSingleton<Services.Rekordbox.RekordboxDbWriteService>(); // opt-in cue write into master.db (backed up first)
+        services.AddSingleton<Services.Rekordbox.RekordboxSendService>(); // "Send to Rekordbox": compare, choose grids, write or make the import file
         services.AddSingleton<Services.Rekordbox.RekordboxLibraryService>(); // reads Rekordbox's master.db via RekordboxBridge // automatic FFmpeg install (startup + setup wizard)
         services.AddSingleton<Services.Telemetry.FlowBuilderSuggestionTelemetryService>();
         // FlowBuilderView resolves this from DI at construction — without this registration the

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SLSKDONET.Data;
+using SLSKDONET.Models;
 using SLSKDONET.Services.Audio;
 using SLSKDONET.Services.Library;
 using SLSKDONET.Utils;
@@ -49,7 +50,7 @@ public class LibraryStatisticsService
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var withCues = (await db.CuePoints.AsNoTracking().Select(c => c.TrackUniqueHash).Distinct().ToListAsync().ConfigureAwait(false))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var playlists = await db.Projects.AsNoTracking().CountAsync().ConfigureAwait(false);
+        var playlists = await db.Projects.AsNoTracking().CountAsync(p => p.SourceType != PlaylistJob.DividerSourceType).ConfigureAwait(false);
 
         double seconds = 0, bytes = 0;
         var bpms = new List<double>();

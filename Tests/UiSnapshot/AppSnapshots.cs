@@ -21,6 +21,7 @@ using SLSKDONET.Models.Musical;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Diagnostics;
 using SLSKDONET.Services.AudioAnalysis;
+using SLSKDONET.Services.Rekordbox;
 using SLSKDONET.ViewModels;
 using SLSKDONET.Views;
 using SLSKDONET.ViewModels.Diagnostics;
@@ -120,7 +121,9 @@ static partial class AppSnapshots
             {
                 foreach (var (name, dialog) in Dialogs(provider, playlist))
                 {
+                    if (steps != null && !steps.Contains(name)) continue;
                     dialog.Show();
+                    if (dialog.DataContext is RekordboxSendViewModel send) ShowDemoPlan(send);
                     Shoot($"Dialog-{name}", dialog);
                     dialog.Close();
                 }
@@ -182,6 +185,10 @@ static partial class AppSnapshots
         {
             case "Library":
                 yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
+                yield return ("dividers", () =>
+                {
+                    foreach (var item in window.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.DataContext is PlaylistTreeFolderNodeViewModel).ToList()) item.IsExpanded = true;
+                });
                 yield return ("track", () => Select(1));
                 yield return ("tracks", () => Select(3));
                 yield return ("mix", () => library.Tracks.IsMixModeEnabled = true);
@@ -319,7 +326,24 @@ static partial class AppSnapshots
                 yield return ("v2-back", () => { forge.Stage!.ShowsOutgoingOnly = true; WorkstationSnapshots.Settle(() => Dispatcher.UIThread.RunJobs(), 1500); forge.Stage.ShowsBoth = true; });
                 yield return ("v2-before", () => { forge.Stage!.Tool = CueForgeTool.Mix; forge.Stage.MixBeforeCommand.Execute().Subscribe(); });
                 yield return ("v2-details", () => forge.Stage!.ShowsCueDetails = true);
-                yield return ("v2-halfway", () => { forge.Stage!.IsOpen = false; window.GetVisualDescendants().OfType<FoldingStage>().Single().Transitions = null; window.GetVisualDescendants().OfType<FoldingStage>().Single().Fold = 0.45; });
+                // Each movement between the views, held a third of the way and two thirds.
+                foreach (var (name, from, to) in new (string, Action<CueForgeStageViewModel>, Action<CueForgeStageViewModel>)[]
+                {
+                    ("open", s => s.ShowsOverlap = true, s => s.ShowsBoth = true), ("close", s => s.ShowsBoth = true, s => s.ShowsOverlap = true),
+                    ("first", s => s.ShowsBoth = true, s => s.ShowsOutgoingOnly = true), ("second", s => s.ShowsOutgoingOnly = true, s => s.ShowsIncomingOnly = true),
+                })
+                    foreach (int percent in new[] { 33, 67 })
+                        yield return ($"v2-move-{name}-{percent}", () =>
+                        {
+                            var stage = window.GetVisualDescendants().OfType<FoldingStage>().Single();
+                            stage.Transitions = null;
+                            from(forge.Stage!);
+                            WorkstationSnapshots.Settle(() => Dispatcher.UIThread.RunJobs(), 1500);
+                            // A transition that takes an hour stands still; the held step is set by hand.
+                            stage.Transitions = new Avalonia.Animation.Transitions { new Avalonia.Animation.DoubleTransition { Property = FoldingStage.StepProperty, Duration = TimeSpan.FromHours(1) } };
+                            to(forge.Stage!);
+                            stage.HoldAt(percent / 100.0);
+                        });
                 break;
             case "Analysis":
                 var analysis = provider.GetRequiredService<AnalysisPageViewModel>();
@@ -493,7 +517,7 @@ static partial class AppSnapshots
         {
             At(-40);
             provider.GetRequiredService<AppConfig>().LyricsEnabled = true;
-            string[] words = { "City lights are rolling by", "Every window holds a spark", "A longer line that has to wrap onto a second row", "", "Take me where the night begins", "Hold on" };
+            string[] words = { "City lights are rolling by", "Every window holds a spark", "Take the long way home until the morning comes around", "", "Take me where the night begins", "Hold on" };
             var show = typeof(LyricsViewModel).GetMethod("Show", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             lyrics.IsOpen = false;
             typeof(LyricsViewModel).GetField("_shownHash", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(lyrics, player.CurrentTrack!.Model.TrackUniqueHash);
@@ -547,9 +571,53 @@ static partial class AppSnapshots
         yield return ("export", new ExportPlaylistChoiceDialog("Friday DnB warm-up", tracks));
         yield return ("smart-playlist", new CreateSmartPlaylistDialog { DataContext = new CreateSmartPlaylistViewModel() });
         yield return ("smart-crate", new SmartCrateEditorDialog { DataContext = ActivatorUtilities.CreateInstance<SmartCrateEditorViewModel>(provider) });
-        yield return ("feedback", new FeedbackDialog(new FeedbackDialogViewModel(provider.GetRequiredService<FeedbackReportService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null)));
+        yield return ("feedback", new FeedbackDialog(new FeedbackDialogViewModel(provider.GetRequiredService<FeedbackReportService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null, DemoErrors())));
         yield return ("export-mix", new SLSKDONET.Views.Avalonia.Workstation.ExportDialog { DataContext = ActivatorUtilities.CreateInstance<SLSKDONET.ViewModels.Workstation.ExportDialogViewModel>(provider) });
-        yield return ("errors", new ErrorStreamWindow());
+        provider.GetRequiredService<RekordboxLibraryService>().DatabasePathOverride = Path.Combine(AppContext.BaseDirectory, "no-rekordbox", "master.db"); // never this computer's own
+        yield return ("rekordbox-send", new RekordboxSendDialog { DataContext = new RekordboxSendViewModel(provider.GetRequiredService<RekordboxSendService>(), "Friday DnB warm-up", tracks, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance) });
+        yield return ("rekordbox-send-folder", new RekordboxSendDialog { DataContext = new RekordboxSendViewModel(provider.GetRequiredService<RekordboxSendService>(), DemoFolder(tracks), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance) });
+        yield return ("errors", new ErrorStreamWindow(DemoErrors()));
+        yield return ("errors-none", new ErrorStreamWindow(new ErrorLog()));
+    }
+
+    private static ErrorLog DemoErrors()
+    {
+        var log = new ErrorLog();
+        void Add(Exception ex) { try { throw ex; } catch (Exception thrown) { log.Add(new AggregateException(thrown), "Unobserved Task Exception", out _); } }
+        Add(new InvalidCastException("Specified cast is not valid."));
+        for (int i = 0; i < 3; i++) Add(new System.Net.Sockets.SocketException(10055));
+        return log;
+    }
+
+    private static RekordboxListNode DemoFolder(IReadOnlyList<PlaylistTrack> tracks) => RekordboxListNode.Folder("Summer sets", new[]
+    {
+        RekordboxListNode.Divider("House"), RekordboxListNode.Playlist("Sunset terrace", tracks.Take(5).ToList()), RekordboxListNode.Playlist("Late night", tracks.Skip(3).ToList()),
+        RekordboxListNode.Divider(null), RekordboxListNode.Playlist("Closing", tracks.Take(2).ToList()),
+    });
+
+    /// <summary>The comparison as it looks with a Rekordbox library that already has some of the tracks (made up; nothing is read).</summary>
+    private static void ShowDemoPlan(RekordboxSendViewModel send)
+    {
+        for (var i = 0; i < 500 && send.IsBusy; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        var cues = Enumerable.Range(1, 8).Select(n => new RekordboxPlannedCue(n, n * 20_000, 0, 0, null)).ToList();
+        var theirs = cues.Take(3).Select(c => new RekordboxDbCue(c.Kind, c.InMsec + 900, 0, 0, null)).ToList();
+        var known = new RekordboxCollectionTrack("1", "", null, null, null, null, null, null, null, null, null, null, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var items = Music.Take(8).Select((m, i) => new RekordboxSendItem
+        {
+            Track = new PlaylistTrack { Artist = m.Artist, Title = m.Title, TrackUniqueHash = $"t{i}", ResolvedFilePath = $"{i:00}.flac" },
+            Label = $"{m.Artist} – {m.Title}", Known = i is 1 or 4 ? null : known, OurCues = cues,
+            TheirCues = i == 5 ? cues.Select(c => new RekordboxDbCue(c.Kind, c.InMsec, 0, 0, null)).ToList() : i is 1 or 4 ? Array.Empty<RekordboxDbCue>() : theirs,
+            Verdict = i == 0 ? GridVerdict.Orbit : i == 2 ? GridVerdict.Rekordbox : GridVerdict.Same,
+            Grid = i == 0 ? RekordboxGridChoice.Orbit : i == 2 ? RekordboxGridChoice.Rekordbox : RekordboxGridChoice.Nothing,
+        }).ToList();
+        var hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(RekordboxSendViewModel).GetField("_plan", hidden)!.SetValue(send, new RekordboxSendPlan("Friday DnB warm-up", items.Select(i => i.Track).ToList(), items) { PlaylistExists = true, PlaylistDiffers = true, Folder = send.Heading.Contains("folder") ? DemoFolder(items.Select(i => i.Track).ToList()) : null,
+            FolderChanges = new[] { ("Summer sets", RekordboxListKind.Folder, true), ("Sunset terrace", RekordboxListKind.Playlist, false), ("Late night", RekordboxListKind.Playlist, true), ("Closing", RekordboxListKind.Playlist, true) }
+                .Select(c => new RekordboxListChange(c.Item2, c.Item1, "1", "root", c.Item2 == RekordboxListKind.Folder, c.Item3, !c.Item3, false, false, true, 0, 0, 0, Array.Empty<string>())).ToList() });
+        var refresh = typeof(RekordboxSendViewModel).GetMethod("Refresh", hidden)!;
+        send.Rows.Clear();
+        foreach (var row in items.Select(i => new RekordboxSendRow(i, () => refresh.Invoke(send, null), () => send.ReplaceOwnCues)).OrderBy(r => r.Order)) send.Rows.Add(row);
+        refresh.Invoke(send, null);
     }
 
     private static void Wait(Task task, Action pump)
@@ -585,6 +653,12 @@ static partial class AppSnapshots
         db.LibraryFolders.Add(new LibraryFolderEntity { FolderPath = folder });
         var lists = new[] { ("Friday DnB warm-up", 18), ("Summer Set 2026", 32), ("Late night", 9), ("Wishlist", 24) }
             .Select(l => new PlaylistJobEntity { Id = Guid.NewGuid(), SourceTitle = l.Item1, SourceType = "Manual", TotalTracks = l.Item2, CreatedAt = DateTime.UtcNow.AddDays(-9), AlbumArtUrl = null }).ToList();
+        // A folder with lines between its playlists, as the sidebar and "Send to Rekordbox" show them.
+        var sets = new PlaylistFolderEntity { Id = Guid.NewGuid(), Name = "Summer sets", CreatedAt = DateTime.UtcNow };
+        db.Add(sets);
+        var inFolder = new[] { ("House", PlaylistJob.DividerSourceType, 0), ("Sunset terrace", "Manual", 21), ("Late night", "Manual", 14), ("", PlaylistJob.DividerSourceType, 0), ("Closing", "Manual", 12) }
+            .Select((l, i) => new PlaylistJobEntity { Id = Guid.NewGuid(), SourceTitle = l.Item1, SourceType = l.Item2, TotalTracks = l.Item3, FolderId = sets.Id, ManualSortOrder = i, CreatedAt = DateTime.UtcNow.AddDays(-12) }).ToList();
+        db.Projects.AddRange(inFolder);
         db.Projects.AddRange(lists);
         db.Projects.Add(new PlaylistJobEntity
         {
@@ -610,7 +684,7 @@ static partial class AppSnapshots
                 AvailabilityState = analysed ? TrackAvailabilityState.Ready : TrackAvailabilityState.LocalUnanalyzed, AnalysisStatus = analysed ? AnalysisStatus.Completed : AnalysisStatus.None,
                 IsPrepared = analysed, Rating = i % 6, IsLiked = i % 7 == 0, PlayCount = i % 5 * 3, LastPlayedAt = i % 5 == 0 ? null : DateTime.UtcNow.AddDays(-i),
                 AddedAt = DateTime.UtcNow.AddHours(-i * 11), Integrity = i % 13 == 4 ? IntegrityLevel.Suspicious : flac ? IntegrityLevel.Gold : IntegrityLevel.Verified,
-                CuePointCount = analysed ? 4 : 0, ReleaseDate = new DateTime(2012 + i % 14, 5, 1),
+                CuePointCount = analysed ? 5 : 0, ReleaseDate = new DateTime(2012 + i % 14, 5, 1),
             });
             // What earlier integrity scans found: two damaged files and three with glitches.
             if (i is 5 or 23 or 11 or 30 or 47)
@@ -623,13 +697,13 @@ static partial class AppSnapshots
             if (!analysed) continue;
             db.AudioFeatures.Add(Features($"t{i}", bpm, key, genre, energy));
             var bar = 4 * 60 / bpm;
-            foreach (var (bars, type, label, slot) in new[] { (0, CuePointType.Intro, "Intro", 0), (32, CuePointType.Build, "Build", 1), (48, CuePointType.Drop, "Drop 1", 2), (112, CuePointType.Outro, "Outro", 3) })
+            foreach (var (bars, type, label, slot) in new[] { (0, CuePointType.Intro, "Intro", 0), (32, CuePointType.Build, "Build", 1), (48, CuePointType.Drop, "Drop 1", 2), (96, CuePointType.Drop, "Drop 2", 3), (112, CuePointType.Outro, "Outro", 4) })
                 if (bars * bar < Duration) db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"t{i}", TimestampInSeconds = bars * bar, Type = type, Label = label, SlotIndex = slot, IsAutoGenerated = true,
                     Color = SLSKDONET.Services.Rekordbox.RekordboxCueColors.HexForRole(Enum.Parse<CueRole>(type.ToString())) }); // coloured, as Generate does
         }
 
         var offset = 0;
-        foreach (var list in lists)
+        foreach (var list in lists.Concat(inFolder.Where(l => l.TotalTracks > 0)))
         {
             for (int i = 0; i < list.TotalTracks; i++)
             {

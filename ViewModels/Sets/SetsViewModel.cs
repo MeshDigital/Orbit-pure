@@ -313,7 +313,7 @@ public sealed partial class SetsViewModel : ReactiveObject, IDisposable
             var missing = result.MissingFiles > 0 ? $" {CountFormat.Of(result.MissingFiles, "track")} left out (file not on disk)." : string.Empty;
             _notifications?.Show("Set exported",
                 $"\"{result.SetName}\": {CountFormat.Of(result.TrackCount, "track")} → {result.Destination}.{missing} " +
-                "In Rekordbox: Preferences → Advanced → rekordbox xml, then pick this file.",
+                SLSKDONET.Services.Export.RekordboxImportHelp.Short,
                 result.MissingFiles > 0 ? NotificationType.Warning : NotificationType.Success, TimeSpan.FromSeconds(12));
         }
         catch (Exception ex)

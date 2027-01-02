@@ -63,8 +63,9 @@ public sealed class UploadTicket
 
     internal void Stop()
     {
-        _turn.TrySetCanceled(_stop.Token);
+        // The token first: whoever waits looks at it to tell a stop from a failure.
         _stop.Cancel();
+        _turn.TrySetCanceled(_stop.Token);
     }
 }
 
@@ -285,13 +286,23 @@ public sealed class UploadQueue
 
     private void StopWhere(Func<string, bool> match)
     {
-        List<UploadTicket> toStop;
+        var toStop = new List<UploadTicket>();
         lock (_lock)
         {
-            toStop = _people
-                .Where(kv => match(kv.Key))
-                .SelectMany(kv => kv.Value.All())
-                .ToList();
+            foreach (var person in _people.Values.Where(p => match(p.Name)).ToList())
+            {
+                if (person.Running != null)
+                    toStop.Add(person.Running); // keeps its slot until it has really ended (Finish)
+
+                // Out of the queue now, or a running upload that ends during the loop below would
+                // hand its slot to a file that is about to be stopped.
+                toStop.AddRange(person.Waiting);
+                _waiting -= person.Waiting.Count;
+                person.Waiting.Clear();
+
+                if (person.Count == 0)
+                    _people.Remove(person.Name);
+            }
         }
 
         // Outside the lock: a cancel runs callbacks, and the uploads call Finish when they end.
@@ -353,8 +364,5 @@ public sealed class UploadQueue
         public bool Holds(string filename)
             => (Running != null && SameFile(Running.Filename, filename))
                || Waiting.Any(t => SameFile(t.Filename, filename));
-
-        public IEnumerable<UploadTicket> All()
-            => Running != null ? Waiting.Prepend(Running).ToList() : Waiting.ToList();
     }
 }

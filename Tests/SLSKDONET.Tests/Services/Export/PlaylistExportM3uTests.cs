@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -196,6 +197,27 @@ public class PlaylistExportM3uTests : IDisposable
 
         Assert.Contains("Missing USB track", error.Message);
         Assert.False(Directory.Exists(destination));
+    }
+
+    [Fact]
+    public async Task RekordboxExport_LeavesOutATrackWithoutAFile_AndExportsTheRestInOrder()
+    {
+        var exportService = new PlaylistExportService(
+            NullLogger<PlaylistExportService>.Instance, CreateInMemoryFactory(), new FakeFileWriteService());
+        var orchestrator = new UsbExportOrchestrator(
+            exportService, new FakeFileWriteService(), NullLogger<UsbExportOrchestrator>.Instance);
+        PlaylistTrack T(string title, string? path) => new()
+            { Id = Guid.NewGuid(), Artist = "Artist", Title = title, TrackUniqueHash = title, ResolvedFilePath = path ?? string.Empty };
+        var tracks = new[] { T("Second song", CreateAudioFile("b.wav")), T("Not downloaded", null), T("First song", CreateAudioFile("a.wav")) };
+        var xml = Path.Combine(_tempDir, "out.xml");
+
+        var leftOut = await orchestrator.ExportAsync("Set", tracks, xml, ExportMode.XmlOnly);
+
+        Assert.Contains("Not downloaded", Assert.Single(leftOut));
+        var doc = System.Xml.Linq.XDocument.Load(xml);
+        var names = doc.Descendants("COLLECTION").Elements("TRACK").ToDictionary(t => t.Attribute("TrackID")!.Value, t => t.Attribute("Name")!.Value);
+        var playlist = doc.Descendants("NODE").Single(n => n.Attribute("Type")?.Value == "1");
+        Assert.Equal(new[] { "Second song", "First song" }, playlist.Elements("TRACK").Select(t => names[t.Attribute("Key")!.Value]));
     }
 
     [Fact]

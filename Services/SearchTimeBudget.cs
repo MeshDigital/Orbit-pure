@@ -6,7 +6,7 @@ namespace SLSKDONET.Services;
 
 /// <summary>
 /// A time limit that only runs while a search is on the network. Outgoing searches are rationed to one
-/// every 9–12 s, so with several tracks queued a search waits far longer for its turn than it takes to run.
+/// every 9 s or more, so with several tracks queued a search waits far longer for its turn than it takes to run.
 /// A plain <c>CancelAfter</c> counted that wait: 9 in 10 automatic searches gave up before they were
 /// sent and were reported as "no results" (measured in three runs, 2026-12-08).
 /// </summary>

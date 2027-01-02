@@ -1,8 +1,15 @@
 # Search and acquire engine: overhaul plan (2026-12-21)
 
-**Status:** Phase 1 (S0–S3, Release A) is merged (#932), and so is Phase 2 (S4–S8, Release B, #933). Phase 3
-(S9–S12, Release C) is built on `feat/queue-waiting`. Each built step ends with what was built and, where the replay
-bench applies, what it measured. None of it has been tried in the app on the live network. Code references are to `origin/master` at `7b2696b4`.
+**Archived 2027-01-02: done.** All four phases are merged (#932, #933, #934, #935) and shipped in 0.6.0. Checked against
+the 0.7.1 code. Each step ends with what was built. Code references are to `origin/master` at `7b2696b4`.
+
+**Deliberately not built, or left over:**
+
+- S10: joining two queues at once, and the 10,000 rule.
+- S13: an export of the raw replies for one track.
+- S14: removing `AutoSearchService` strict mode, which is wired into many places.
+- S15: pace changes. They were only for if the pace turned out to be the limit, and it did not.
+- This plan records no before/after measurement on the live network. Its results come from replayed replies.
 
 **Goal:** get the right lossless file for more tracks, with fewer searches, and always say honestly why a
 track is still missing.

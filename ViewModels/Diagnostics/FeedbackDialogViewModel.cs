@@ -2,7 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -24,10 +24,13 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
     private readonly FeedbackReportService _reports;
     private readonly ILogger _logger;
     private readonly byte[]? _screenshotPng;
+    private readonly ErrorLog _errors;
     private readonly AsyncRelayCommand _createReportCommand;
 
-    public FeedbackDialogViewModel(FeedbackReportService reports, ILogger logger, byte[]? screenshotPng)
+    public FeedbackDialogViewModel(FeedbackReportService reports, ILogger logger, byte[]? screenshotPng, ErrorLog? errors = null)
     {
+        _errors = errors ?? ErrorLog.Current;
+        _errors.MarkSeen(); // the window says how many there are
         _reports = reports;
         _logger = logger;
         _screenshotPng = screenshotPng is { Length: > 0 } ? screenshotPng : null;
@@ -50,6 +53,8 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
         CreateReportCommand = _createReportCommand;
         ShareWhatsAppCommand = new AsyncRelayCommand(ShareViaWhatsAppAsync, () => IsReportReady);
         ShareEmailCommand = new AsyncRelayCommand(ShareViaEmailAsync, () => IsReportReady);
+        ShareGitHubCommand = new AsyncRelayCommand(ShareViaGitHubAsync, () => IsReportReady);
+        ShowErrorsCommand = new RelayCommand(() => ShowErrors());
         ShowInFolderCommand = new RelayCommand(ShowInFolder, () => IsReportReady);
         CloseCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
     }
@@ -68,7 +73,13 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
     public ICommand CreateReportCommand { get; }
     public ICommand ShareWhatsAppCommand { get; }
     public ICommand ShareEmailCommand { get; }
+    public ICommand ShareGitHubCommand { get; }
+    public ICommand ShowErrorsCommand { get; }
     public ICommand ShowInFolderCommand { get; }
+
+    internal Action ShowErrors { get; set; } = () => SLSKDONET.Views.Avalonia.ErrorStreamWindow.ShowOne(fromReport: true);
+    public bool HasErrors => _errors.Count > 0;
+    public string ErrorsText => $"{CountFormat.Of(_errors.Count, "error")} since ORBIT started. {(_errors.Count == 1 ? "It goes" : "They go")} in the report.";
     public ICommand CloseCommand { get; }
 
     public Bitmap? ScreenshotPreview { get; }
@@ -104,6 +115,7 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
             _createReportCommand.RaiseCanExecuteChanged();
             (ShareWhatsAppCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (ShareEmailCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+            (ShareGitHubCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (ShowInFolderCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
     }
@@ -134,7 +146,8 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
         SetStatus(null);
         try
         {
-            var request = new FeedbackReportRequest(Note, IncludeScreenshot ? _screenshotPng : null);
+            var request = new FeedbackReportRequest(Note, IncludeScreenshot ? _screenshotPng : null,
+                _errors.Errors.Select(e => e.LastSeen).ToList());
             Report = await _reports.CreateReportAsync(request);
         }
         catch (Exception ex)
@@ -180,6 +193,23 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
         ReportShareOutcome(copied, "mail");
     }
 
+    /// <summary>A new issue in the browser, filled in. The user posts it, or not, on GitHub itself.</summary>
+    internal async Task ShareViaGitHubAsync()
+    {
+        var copied = await CopyReportAsync();
+        var first = Note.Trim().Split('\n')[0].Trim();
+        var title = first.Length == 0 ? $"Problem in ORBIT {AppVersion}" : first.Length <= 80 ? first : first[..80] + "…";
+        var body = (ShortNote(1000) is { Length: > 0 } note ? note : "(what were you doing, and what went wrong?)") + $"\n\nORBIT {AppVersion}\n\n(add {ReportFileName} here)\n";
+        if (!OpenUri($"https://github.com/MeshDigital/ORBIT/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}"))
+        {
+            SetStatus("Couldn't open your browser. Send the zip from the folder instead.", isError: true);
+            ShowInFolder();
+            return;
+        }
+        ReportShareOutcome(copied, "issue");
+        SetStatus(StatusText + " Everyone can see issues on GitHub, and the files in them.");
+    }
+
     private void ReportShareOutcome(bool copied, string target)
     {
         if (copied)
@@ -219,9 +249,7 @@ public sealed class FeedbackDialogViewModel : INotifyPropertyChanged, IDisposabl
         return note.Length <= max ? note : note[..max] + "…";
     }
 
-    private static string AppVersion =>
-        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0]
-        ?? "unknown version";
+    private static string AppVersion => FeedbackReportService.AppVersion;
 
     private void SetStatus(string? text, bool isError = false)
     {

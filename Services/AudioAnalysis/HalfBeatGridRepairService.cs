@@ -62,10 +62,14 @@ public sealed class HalfBeatGridRepairService
     private string MarkerPath => Path.Combine(DataDirectory, $"{PassName}.done");
     private string ProgressPath => Path.Combine(DataDirectory, $"{PassName}.progress");
 
+    /// <summary>Started this session and not finished: passes that build on these grids wait for it.</summary>
+    public bool IsRunning { get; private set; }
+
     /// <summary>Starts the pass in the background if it hasn't finished yet. Never throws.</summary>
     public void StartIfPending(CancellationToken ct = default)
     {
         if (File.Exists(MarkerPath)) return;
+        IsRunning = true;
         _ = Task.Run(async () =>
         {
             try
@@ -80,6 +84,10 @@ public sealed class HalfBeatGridRepairService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[HalfBeatRepair] Pass failed; it will go on at the next launch.");
+            }
+            finally
+            {
+                IsRunning = false;
             }
         }, ct);
     }
@@ -179,7 +187,7 @@ public sealed class HalfBeatGridRepairService
         _logger.LogInformation("[HalfBeatRepair] Backup before the first change: {Backup}", target);
     }
 
-    private static async Task<(float[] Mono, int SampleRate)> DecodeAsync(AudioIngestionPipeline ingestion, string path, CancellationToken ct)
+    internal static async Task<(float[] Mono, int SampleRate)> DecodeAsync(AudioIngestionPipeline ingestion, string path, CancellationToken ct)
     {
         var mono = new List<float>(AudioIngestionPipeline.TargetSampleRate * 300);
         float sum = 0;

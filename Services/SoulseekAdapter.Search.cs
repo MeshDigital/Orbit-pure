@@ -44,7 +44,7 @@ public partial class SoulseekAdapter
         // Correctness-first: serialize outbound searches until per-query callback isolation exists.
         // Every exit must release the slot: leaving early when the client wasn't ready used to keep it,
         // which blocked all later searches.
-        await _outboundSearchSlot.WaitAsync(executionProfile?.Interactive == true, ct);
+        await WaitForSearchTurnAsync(executionProfile?.Interactive == true, ct);
         try
         {
             return await SearchInSlotAsync(query, formatFilter, bitrateFilter, mode, onTracksFound,
@@ -96,6 +96,7 @@ public partial class SoulseekAdapter
         // are ahead of us at the peer we kept.
         var seenThisSearch = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var searchSent = false;
+        var sentAt = 0L;
 
         // Every way out of a sent search reports what peers answered, exactly once.
         void ReportReplies()
@@ -116,6 +117,14 @@ public partial class SoulseekAdapter
                     tally.Rejected(reason), reason, query, string.Join(" | ", tally.Samples(reason)));
             }
             executionProfile?.Replied?.Invoke(replies);
+
+            // One peer being away, or a search ended before anyone could answer, says nothing about Soulseek.
+            var hadTime = Stopwatch.GetElapsedTime(sentAt) >= TimeSpan.FromSeconds(4);
+            if (executionProfile?.IsSilenceCheck != true && scope?.Type != Soulseek.SearchScopeType.User
+                && (replies.PeersAnswered > 0 || hadTime))
+            {
+                OnSearchAnswered(query, replies.PeersAnswered);
+            }
         }
 
         try
@@ -126,9 +135,8 @@ public partial class SoulseekAdapter
             // Golden Rule: Rate Limiting (configurable global delay, default 200ms)
             while (true)
             {
-                var extraDelay = Math.Max(0, executionProfile?.AdditionalThrottleDelayMs ?? 0);
-                var tokenCapacity = Math.Max(1, executionProfile?.TokenBucketCapacity ?? _config.SearchTokenBucketCapacity);
-                var tokenRefillMs = Math.Max(500, executionProfile?.TokenRefillIntervalMs ?? _config.SearchTokenBucketRefillMs);
+                var tokenCapacity = Math.Max(1, _config.SearchTokenBucketCapacity);
+                var tokenRefillMs = SearchLoadSheddingPolicy.PaceMs(_config, SearchSilence.Status);
                 var waitMs = 0;
 
                 await _rateLimitLock.WaitAsync(effectiveCt);
@@ -141,7 +149,7 @@ public partial class SoulseekAdapter
                         break;
                     }
 
-                    waitMs = MillisecondsUntilNextToken(tokenRefillMs) + extraDelay;
+                    waitMs = MillisecondsUntilNextToken(tokenRefillMs);
                     _logger.LogDebug(
                         "Search token bucket empty. Waiting {WaitMs}ms before dispatch (capacity={Capacity}, refill={RefillMs}ms).",
                         waitMs,
@@ -229,6 +237,7 @@ public partial class SoulseekAdapter
             }
 
             searchSent = true;
+            sentAt = Stopwatch.GetTimestamp();
             // Every reply restarts the library's idle timer, so a popular query could run for a minute
             // (#870: a 43 s first search). The right file arrived within 2.5 s for every track found in
             // the 2026-12-21 test, so automatic searches end at LongestAutomaticSearch. A search the
@@ -387,6 +396,9 @@ public partial class SoulseekAdapter
                      query, LongestAutomaticSearch.TotalSeconds, Volatile.Read(ref resultCount));
              else
                  _logger.LogInformation("Search cancelled for query {SearchQuery}", query);
+             // The caller found what it needed: that is a success, and only the failures used to be counted.
+             if (Volatile.Read(ref resultCount) > 0)
+                 _healthService.RecordSearch(query, Volatile.Read(ref totalFilesReceived), Volatile.Read(ref resultCount), true);
              return Volatile.Read(ref resultCount); // Return whatever we found before cancellation
         }
         catch (Exception ex)
@@ -721,7 +733,7 @@ public partial class SoulseekAdapter
         }
 
         // Only split on an explicit artist-title delimiter.
-        var filenameParts = Regex.Split(titleSource, @"\s[-–—]\s", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        var filenameParts = ArtistTitleDelimiter.Split(titleSource);
         if (filenameParts.Length >= 2)
         {
             var filenameArtist = CleanTrackToken(filenameParts[0]);
@@ -747,14 +759,27 @@ public partial class SoulseekAdapter
         return (artist, title, album);
     }
 
+    // A match timeout measures wall-clock time, so on a busy computer it fires on ordinary file names,
+    // and an exception here loses every file of that peer's reply (or a whole browse) without a word
+    // in the log. NonBacktracking is linear: no timeout needed.
+    private const RegexOptions PathPatternOptions = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
+
+    private static readonly Regex ArtistTitleDelimiter = new(@"\s[-–—]\s", PathPatternOptions, Regex.InfiniteMatchTimeout);
+
+    private static readonly Regex LeadingTrackNumber = new(@"^(?:\d{1,3}|0\d{3})[\s\-_.]+", PathPatternOptions, Regex.InfiniteMatchTimeout);
+
+    private static readonly Regex BracketGroup = new(@"\[[^\]]*\]|\([^\)]*\)", PathPatternOptions, Regex.InfiniteMatchTimeout);
+
+    private static readonly Regex RepeatedWhitespace = new(@"\s{2,}", PathPatternOptions, Regex.InfiniteMatchTimeout);
+
     // Track number, artist, title, then the release group's short tag ("tt", "sour", "DNBC").
     private static readonly Regex SceneFields = new(
         @"^\d{2,3}-(?<artist>[^-\s]+)-(?<title>[^-\s]+)-[A-Za-z0-9]{2,8}$",
-        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        PathPatternOptions, Regex.InfiniteMatchTimeout);
 
     private static readonly Regex UnderscoreFields = new(
         @"^(?<artist>[^_]+)_(?<album>[^_]+)_\d{1,3}_(?<title>[^_]+)$",
-        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        PathPatternOptions, Regex.InfiniteMatchTimeout);
 
     // Bracket groups that say nothing about which version a track is: format, bitrate, bit depth,
     // sample rate, year, or a website. "(Extended Mix)", "(VIP)", "(feat. X)" don't match.
@@ -762,7 +787,7 @@ public partial class SoulseekAdapter
         @"\s*[\[(]\s*(?:flac|mp3|wav|aiff?|alac|m4a|aac|ogg|opus|wma|lossless|hi-?res|hq|web|vinyl|cdq?|digital(?:\s+media)?|free(?:\s+download)?|"
         + @"\d{1,4}\s*(?:k|kbps|kbit)?|\d{2}\s*-?\s*bits?(?:\s*[/ ,-]?\s*\d{2,3}(?:[.,]\d)?\s*k?hz)?|\d{2,3}(?:[.,]\d)?\s*k?hz|"
         + @"(?:www\.)?[\w-]+\.(?:com|net|org|ru|info|to|cc|me|co\.uk))\s*[\])]",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        PathPatternOptions | RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout);
 
     /// <summary>Like <see cref="CleanTrackToken"/>, but keeps version text in brackets.</summary>
     private static string CleanTitleToken(string value)
@@ -770,9 +795,9 @@ public partial class SoulseekAdapter
         if (string.IsNullOrWhiteSpace(value))
             return string.Empty;
 
-        var cleaned = Regex.Replace(value, @"^(?:\d{1,3}|0\d{3})[\s\-_.]+", string.Empty, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        var cleaned = LeadingTrackNumber.Replace(value, string.Empty);
         cleaned = NoiseBracketGroup.Replace(cleaned, " ");
-        cleaned = Regex.Replace(cleaned, @"\s{2,}", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        cleaned = RepeatedWhitespace.Replace(cleaned, " ");
         return cleaned.Trim();
     }
 
@@ -781,9 +806,9 @@ public partial class SoulseekAdapter
         if (string.IsNullOrWhiteSpace(value))
             return string.Empty;
 
-        var cleaned = Regex.Replace(value, @"^(?:\d{1,3}|0\d{3})[\s\-_.]+", string.Empty, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-        cleaned = Regex.Replace(cleaned, @"\[[^\]]*\]|\([^\)]*\)", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-        cleaned = Regex.Replace(cleaned, @"\s{2,}", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        var cleaned = LeadingTrackNumber.Replace(value, string.Empty);
+        cleaned = BracketGroup.Replace(cleaned, " ");
+        cleaned = RepeatedWhitespace.Replace(cleaned, " ");
         return cleaned.Trim();
     }
 

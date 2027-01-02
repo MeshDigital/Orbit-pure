@@ -22,13 +22,10 @@
         <Style Selector="StackPanel.narrow ctrl|MixViewPicture"><Setter Property="IsVisible" Value="False"/></Style>
     </UserControl.Styles>
 
-    <!-- Cue Forge V2, above the waveform, in one row: the mix with the track before, which view, hear, undo and save, the
-         mix with the track after. With both tracks in view, a line says where they meet. -->
-    <StackPanel x:Name="Bar" Margin="16,4,16,0" Spacing="4">
-        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" IsVisible="{Binding Stage.IsLinked}">
-            <TextBlock x:Name="MeetingSentence" Classes="body-sm" Text="{Binding Stage.MeetingText}" ToolTip.Tip="{Binding Stage.MeetingText}" VerticalAlignment="Center"/>
-            <TextBlock x:Name="StageState" Classes="caption" Text="{Binding Stage.StateText}" VerticalAlignment="Center"/>
-        </StackPanel>
+    <!-- Cue Forge V2, under the toolbar, in one row: the mix with the track before, which view, hear, undo and save, the
+         mix with the track after. It has the same place and the same widths in every view, so the button for the next
+         view is where you saw it: what comes and goes with a view belongs below it. -->
+    <StackPanel x:Name="Bar" Margin="16,4,16,0">
         <Grid ColumnDefinitions="Auto,*,Auto">
             <Button x:Name="MixBeforeButton" Classes="secondary small" Classes.shown="{Binding Stage.IsBefore}" Command="{Binding Stage.MixBeforeCommand}"
                     HorizontalContentAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="The mix from the track before into this one">
@@ -84,7 +81,7 @@
                     <Button x:Name="StageUndoButton" Classes="icon small" Command="{Binding Stage.UndoCommand}" ToolTip.Tip="Undo the last change to the mix, the cues or the grid (Ctrl+Z)">
                         <PathIcon Data="{StaticResource icon_undo}" Width="14" Height="14"/>
                     </Button>
-                    <Button x:Name="WholeMixButton" Classes="icon small" Command="{Binding Stage.ShowWholeMixCommand}" IsVisible="{Binding Stage.OffersClose}"
+                    <Button x:Name="WholeMixButton" Classes="icon small" Command="{Binding Stage.ShowWholeMixCommand}" IsEnabled="{Binding Stage.OffersClose}"
                             ToolTip.Tip="Show the whole mix">
                         <PathIcon Data="{StaticResource icon_expand}" Width="14" Height="14"/>
                     </Button>
@@ -99,9 +96,9 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                    <Button x:Name="EditCuesButton" Classes="primary small" Content="Edit cues" Command="{Binding Stage.EditCommand}" IsVisible="{Binding Stage.OffersEdit}"
+                    <Button x:Name="EditCuesButton" Classes="primary small" Width="88" HorizontalContentAlignment="Center" Content="Edit cues" Command="{Binding Stage.EditCommand}" IsVisible="{Binding Stage.OffersEdit}"
                             ToolTip.Tip="Open the two tracks to move them or change their cues"/>
-                    <Button x:Name="SaveMixButton" Classes="primary small" Content="Save mix" Command="{Binding Stage.SaveMixCommand}" IsVisible="{Binding !Stage.OffersEdit}"
+                    <Button x:Name="SaveMixButton" Classes="primary small" Width="88" HorizontalContentAlignment="Center" Content="Save mix" Command="{Binding Stage.SaveMixCommand}" IsVisible="{Binding !Stage.OffersEdit}"
                             ToolTip.Tip="Save both tracks' cues and this mix (Ctrl+S saves without closing)"/>
                 </StackPanel>
             </WrapPanel>

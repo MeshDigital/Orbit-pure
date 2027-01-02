@@ -1794,14 +1794,14 @@
                                                 <PathIcon Data="{StaticResource icon_alert}" Width="16" Height="16" Margin="0,0,8,0"
                                                           Foreground="{StaticResource BrushWarning}" VerticalAlignment="Top"/>
                                                 <TextBlock Grid.Column="1" Classes="body-sm" TextWrapping="Wrap"
-                                                           Text="Experimental. Writes cues straight into Rekordbox's own database, which Pioneer doesn't support. Always back up your Rekordbox library first (Rekordbox → File → Library → Backup Library). ORBIT also keeps its own copy before every write."/>
+                                                           Text="Experimental. Writes straight into Rekordbox's own database, which Pioneer doesn't support. Always back up your Rekordbox library first (Rekordbox → File → Library → Backup Library). ORBIT also keeps its own copy before every write."/>
                                             </Grid>
                                         </Border>
                                         <Grid Classes="row" ColumnDefinitions="*,Auto">
                                             <StackPanel Classes="label">
                                                 <TextBlock Classes="body" Text="Write cues to Rekordbox's library"/>
                                                 <TextBlock Classes="caption" TextWrapping="Wrap"
-                                                           Text="Adds 'Write cues to Rekordbox library…' to playlist and selection menus. Rekordbox must be closed; tracks that already have Rekordbox cues are kept unless you choose to replace them. Only tracks already in your Rekordbox collection can be written."/>
+                                                           Text="'Send to Rekordbox…' then puts new tracks, cues and playlists straight into Rekordbox's library instead of making a file to import, and 'Write cues to Rekordbox library…' joins the playlist and selection menus. Rekordbox must be closed. Cues you made in Rekordbox are kept unless you choose to replace them."/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                                 <TextBlock Classes="caption success" Text="On" VerticalAlignment="Center"

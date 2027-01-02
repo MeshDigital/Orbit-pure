@@ -94,6 +94,34 @@ public partial class DatabaseService
         await context.SaveChangesAsync();
     }
 
+    public async Task<List<PlaylistJobEntity>> LoadPlaylistDividersAsync()
+    {
+        using var context = new AppDbContext();
+        return await context.Projects.AsNoTracking()
+            .Where(j => !j.IsDeleted && j.SourceType == PlaylistJob.DividerSourceType)
+            .OrderBy(j => j.ManualSortOrder)
+            .ToListAsync().ConfigureAwait(false);
+    }
+
+    public async Task SavePlaylistDividerAsync(Guid id, string name, Guid? folderId, int sortOrder)
+    {
+        using var context = new AppDbContext();
+        var line = await context.Projects.FirstOrDefaultAsync(j => j.Id == id).ConfigureAwait(false);
+        if (line == null)
+            context.Projects.Add(line = new PlaylistJobEntity { Id = id, SourceType = PlaylistJob.DividerSourceType, CreatedAt = DateTime.UtcNow });
+        else if (line.SourceType != PlaylistJob.DividerSourceType)
+            throw new InvalidOperationException("That is a playlist, not a line between playlists.");
+        (line.SourceTitle, line.FolderId, line.ManualSortOrder, line.DateUpdated) = (name, folderId, sortOrder, DateTime.UtcNow);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Removes the line for good. Only ever touches a line, never a playlist.</summary>
+    public async Task DeletePlaylistDividerAsync(Guid id)
+    {
+        using var context = new AppDbContext();
+        await context.Projects.Where(j => j.Id == id && j.SourceType == PlaylistJob.DividerSourceType).ExecuteDeleteAsync().ConfigureAwait(false);
+    }
+
     public async Task DeletePlaylistJobAsync(Guid jobId)
     {
         using var context = new AppDbContext();
@@ -764,7 +792,7 @@ public partial class DatabaseService
                         ArtistImageUrl = track.ArtistImageUrl, // Usually library entry doesn't have this yet
                         Genres = track.Genres ?? entry?.Genres,
                         Popularity = track.Popularity > 0 ? track.Popularity : (entry?.Popularity ?? 0),
-                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0),
+                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0) * 1000, // seconds to ms
                         ReleaseDate = track.ReleaseDate,
 
                         // Phase 0.1: Musical Intelligence (Inherit if possible)
@@ -844,7 +872,7 @@ public partial class DatabaseService
                         ArtistImageUrl = track.ArtistImageUrl,
                         Genres = track.Genres ?? entry?.Genres,
                         Popularity = track.Popularity > 0 ? track.Popularity : (entry?.Popularity ?? 0),
-                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0),
+                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0) * 1000, // seconds to ms
                         ReleaseDate = track.ReleaseDate,
                         
                         // Phase 0.1: Musical Intelligence (Inherit)
@@ -1482,46 +1510,32 @@ public partial class DatabaseService
         
         var trackEntities = await context.PlaylistTracks
             .AsNoTracking()
+            .Include(t => t.TechnicalDetails)
+            .Include(t => t.AudioFeatures)
             .Where(t => trackIds.Contains(t.Id))
             .ToDictionaryAsync(t => t.Id); // Dictionary for O(1) lookup
-            
+
+        // Tracks queued from All tracks are in no playlist: their id is the library entry's.
+        var otherIds = trackIds.Where(id => !trackEntities.ContainsKey(id)).Distinct().ToList();
+        if (otherIds.Count > 0)
+            foreach (var row in await Repositories.TrackRepository.LoadAllTracksRowsAsync(context, otherIds))
+                trackEntities[row.Id] = row;
+
         var result = new List<(PlaylistTrack, bool)>();
-        
+
         foreach (var queueItem in queueItems)
         {
-            if (trackEntities.TryGetValue(queueItem.PlaylistTrackId, out var trackEntity))
-            {
-                var track = new PlaylistTrack
-                {
-                    Id = trackEntity.Id,
-                    PlaylistId = trackEntity.PlaylistId,
-                    Artist = trackEntity.Artist,
-                    Title = trackEntity.Title,
-                    Album = trackEntity.Album,
-                    TrackUniqueHash = trackEntity.TrackUniqueHash,
-                    Status = trackEntity.Status,
-                    ResolvedFilePath = trackEntity.ResolvedFilePath ?? "",
-                    TrackNumber = trackEntity.TrackNumber,
-                    Priority = trackEntity.Priority,
-                    SourcePlaylistId = trackEntity.SourcePlaylistId,
-                    SourcePlaylistName = trackEntity.SourcePlaylistName,
-                    AddedAt = trackEntity.AddedAt,
-                    SortOrder = trackEntity.SortOrder,
-                    SpotifyTrackId = trackEntity.SpotifyTrackId,
-                    AlbumArtUrl = trackEntity.AlbumArtUrl,
-                    ArtistImageUrl = trackEntity.ArtistImageUrl,
-                    Arousal = trackEntity.Arousal,
-                    IsDjTool = trackEntity.IsDjTool,
-                    IsLiked = trackEntity.IsLiked,
-                    // Without it a restored track plays without volume matching.
-                    Loudness = SLSKDONET.Services.AudioAnalysis.IntegratedLoudnessMeter.AsLufs(trackEntity.Loudness),
-                    // Map other fields as needed...
-                };
-                
-                result.Add((track, queueItem.IsCurrentTrack));
-            }
+            if (!trackEntities.TryGetValue(queueItem.PlaylistTrackId, out var trackEntity)) continue;
+
+            // The Library's own conversion. A copy of some fields here lost BPM, key, cues and length, so after a
+            // restart the same queue mixed differently.
+            var track = LibraryService.EntityToPlaylistTrack(trackEntity);
+            track.Priority = trackEntity.Priority;
+            track.Arousal = trackEntity.Arousal;
+            track.IsDjTool = trackEntity.IsDjTool;
+            result.Add((track, queueItem.IsCurrentTrack));
         }
-        
+
         return result;
 
     }

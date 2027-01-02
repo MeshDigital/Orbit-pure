@@ -68,17 +68,17 @@ public class DownloadRowsTruthTests
     }
 
     [Fact]
-    public async Task SpeedHistory_IsOldestFirst_AndANewListPerSample()
+    public void SpeedHistory_IsOldestFirst_AndANewListPerSample()
     {
         var row = Row("a");
         row.State = PlaylistTrackState.Downloading;
+        var at = DateTime.UtcNow;
         long bytes = 0;
         var lists = new List<IReadOnlyList<double>>();
         for (var i = 0; i < 36; i++)
         {
-            await Task.Delay(4);
             bytes += 1_000 * (i + 1) * (i + 1); // ever faster
-            Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", i, bytes, 100_000_000));
+            Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", i, bytes, 100_000_000), at.AddSeconds(i * 0.25));
             lists.Add(row.SpeedHistory);
         }
 
@@ -95,7 +95,7 @@ public class DownloadRowsTruthTests
         row.State = PlaylistTrackState.Downloading;
         Invoke(row, "OnStateChanged", new TrackStateChangedEvent("a", Guid.Empty, PlaylistTrackState.Completed));
 
-        Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 97, 97, 100));
+        Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 97, 97, 100), DateTime.UtcNow);
 
         Assert.Equal(100, row.Progress);
         Assert.Equal(0, row.CurrentSpeedBytes);
@@ -107,9 +107,8 @@ public class DownloadRowsTruthTests
         using var center = Center();
         var row = await Add(center, "a");
         row.State = PlaylistTrackState.Downloading;
-        Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 1, 1_000_000, 90_000_000));
-        await Task.Delay(20);
-        Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 9, 9_000_000, 90_000_000));
+        Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 1, 1_000_000, 90_000_000), DateTime.UtcNow);
+        Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 9, 9_000_000, 90_000_000), DateTime.UtcNow.AddSeconds(1));
         center.RefreshGlobalSpeed();
         Assert.NotEqual("0 KB/s", center.GlobalSpeed);
 
@@ -117,6 +116,65 @@ public class DownloadRowsTruthTests
         center.RefreshGlobalSpeed();
 
         Assert.Equal("0 KB/s", center.GlobalSpeed);
+    }
+
+    [Fact]
+    public void SamplesThatArriveTogether_DoNotMakeAnImpossibleSpeed()
+    {
+        // 34457.7 MB/s was the peak on 2026-12-30: two samples handled microseconds apart.
+        var row = Row("a");
+        row.State = PlaylistTrackState.Downloading;
+        var at = DateTime.UtcNow;
+        void Sample(long bytes, double seconds) =>
+            Invoke(row, "OnProgressChanged", new TrackProgressChangedEvent("a", 1, bytes, 90_000_000), at.AddSeconds(seconds));
+
+        Sample(1_000_000, 0);
+        Sample(2_000_000, 0.00001);
+        Assert.Equal(0, row.CurrentSpeedBytes);
+        Assert.Equal(2_000_000, row.BytesReceived);
+
+        Sample(3_000_000, 1); // 2 MB in one second, smoothed: 30 % of a new value counts
+        Assert.Equal(600_000, row.CurrentSpeedBytes, 0);
+    }
+
+    [Theory]
+    [InlineData(PlaylistTrackState.Failed)]
+    [InlineData(PlaylistTrackState.Pending)]
+    public async Task ATrackSearchedAgain_ShowsAsActiveAgain(PlaylistTrackState between)
+    {
+        // 2026-12-30: 16 tracks were searching and the page showed 5, the ones on their first search.
+        using var center = Center();
+        await Add(center, "a");
+        bool Active() => center.HubActiveRows.Any(r => r.Track.GlobalId == "a");
+        void Engine(PlaylistTrackState state) => _bus.Publish(new TrackStateChangedEvent("a", Guid.Empty, state));
+
+        Engine(PlaylistTrackState.Searching);
+        await Until(Active, () => "the first search never showed");
+        Engine(between);
+        await Until(() => !Active(), () => "the first search never ended");
+        Engine(PlaylistTrackState.Searching);
+
+        await Until(Active, () => "the second search never showed");
+        await Until(() => center.SearchingCount == 1, () => $"{center.SearchingCount} searching");
+    }
+
+    [Fact]
+    public async Task ASearchThatWaitsItsTurn_SaysSo_UntilItIsSent()
+    {
+        using var center = Center();
+        var row = await Add(center, "a");
+        string Line() => DownloadRowInfo.Activity(row, DownloadRowStatus.Searching, DateTime.Now);
+
+        row.State = PlaylistTrackState.Searching;
+        Assert.StartsWith("Waiting its turn to search", Line());
+
+        _bus.Publish(new TrackSearchSentEvent("a"));
+        await Until(() => row.SearchSent, () => "the row never heard its search was sent");
+        Assert.StartsWith("No offers yet", Line());
+
+        row.State = PlaylistTrackState.Failed;
+        row.State = PlaylistTrackState.Searching;
+        Assert.False(row.SearchSent);
     }
 
     [Fact]

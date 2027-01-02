@@ -21,6 +21,9 @@ public sealed record RekordboxExportPreflightResult(
 {
     public int RepeatedTrackEntryCount => Math.Max(0, SourceTrackCount - UniqueTrackCount);
     public bool CanExport => Blockers.Count == 0;
+
+    /// <summary>Cues and loops past the end of their file. They can't be played, so the export leaves them out.</summary>
+    public IReadOnlyList<string> CuesLeftOut { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>Raised when continuing would silently lose saved preparation data or audio files.</summary>
@@ -63,6 +66,7 @@ public static class RekordboxExportIntegrity
 
         var blockers = new List<string>();
         var warnings = new List<string>();
+        var cuesLeftOut = new List<string>();
 
         if (sourceTracks.Count == 0)
             blockers.Add("The selected playlist is empty.");
@@ -94,15 +98,19 @@ public static class RekordboxExportIntegrity
             dbCues ??= new List<CuePointEntity>();
 
             ValidateBeatGrid(track, beatData, label, blockers, warnings);
-            ValidateCues(track, beatData, dbCues, label, blockers, warnings);
+            ValidateCues(track, beatData, dbCues, label, blockers, warnings, cuesLeftOut);
         }
 
         return new RekordboxExportPreflightResult(
             sourceTracks.Count,
             uniqueTracks.Count,
             blockers,
-            warnings);
+            warnings.Concat(cuesLeftOut).ToList()) { CuesLeftOut = cuesLeftOut };
     }
+
+    /// <summary>True when a cue (or a loop's end) lies past the end of the file, so Rekordbox could never play it.</summary>
+    internal static bool IsPastEnd(double startSeconds, bool isLoop, double loopEndSeconds, double durationSeconds) =>
+        durationSeconds > 0 && (startSeconds > durationSeconds + 0.25 || (isLoop && loopEndSeconds > durationSeconds + 0.25));
 
     private static void ValidateBeatGrid(
         PlaylistTrack track,
@@ -177,7 +185,7 @@ public static class RekordboxExportIntegrity
 
         if (beats is { Count: > 0 } && !hasUsableBpm && !hasInvalidBpm)
         {
-            blockers.Add($"{label}: saved beat grid has no usable average BPM; export cannot produce valid TEMPO anchors.");
+            warnings.Add($"{label}: no BPM is saved, so it's exported without a beat grid. Set its BPM in Cue Forge.");
         }
         else if ((beats == null || beats.Count == 0) && !hasInvalidBpm)
         {
@@ -186,7 +194,9 @@ public static class RekordboxExportIntegrity
                 : $"{label}: no usable BPM or beat grid; export will omit TEMPO data.");
         }
 
-        if (beats is { Count: > 0 } && durationSeconds > 0 && beats[^1] > durationSeconds + 0.25)
+        // A fitted grid may run up to a bar past the last sample; the export only writes tempo anchors, not every beat.
+        double gridSlack = hasUsableBpm ? Math.Max(0.25, 240.0 / track.BPM!.Value) : 0.25;
+        if (beats is { Count: > 0 } && durationSeconds > 0 && beats[^1] > durationSeconds + gridSlack)
         {
             blockers.Add($"{label}: saved beat grid extends beyond the track duration.");
         }
@@ -198,7 +208,8 @@ public static class RekordboxExportIntegrity
         List<CuePointEntity> dbCues,
         string label,
         List<string> blockers,
-        List<string> warnings)
+        List<string> warnings,
+        List<string> cuesLeftOut)
     {
         var userCues = new List<OrbitCue>();
         if (!string.IsNullOrWhiteSpace(track.CuePointsJson))
@@ -219,13 +230,13 @@ public static class RekordboxExportIntegrity
         {
             ValidateCuePad(cue.SlotIndex, label, cue.Label, blockers);
             ValidateCuePosition(cue.TimestampInSeconds, cue.IsLoop, cue.LoopEndSeconds,
-                durationSeconds, label, cue.Label, blockers);
+                durationSeconds, label, cue.Label, blockers, cuesLeftOut);
         }
         foreach (var cue in userCues)
         {
             ValidateCuePad(cue.SlotIndex, label, cue.Name, blockers);
             ValidateCuePosition(cue.Timestamp, cue.IsLoop, cue.LoopEndSeconds,
-                durationSeconds, label, cue.Name, blockers);
+                durationSeconds, label, cue.Name, blockers, cuesLeftOut);
         }
 
         // Mirror the exporter's 50 ms merge so deliberately omitted duplicates are visible to the user.
@@ -297,33 +308,34 @@ public static class RekordboxExportIntegrity
         double durationSeconds,
         string trackLabel,
         string cueName,
-        List<string> blockers)
+        List<string> blockers,
+        List<string> cuesLeftOut)
     {
         var cueLabel = string.IsNullOrWhiteSpace(cueName) ? "unnamed cue" : $"cue '{cueName}'";
         if (!double.IsFinite(timestamp) || timestamp < 0)
         {
             blockers.Add($"{trackLabel}: {cueLabel} has an invalid position.");
         }
-        else if (durationSeconds > 0 && timestamp > durationSeconds + 0.25)
+        else if (IsPastEnd(timestamp, isLoop, loopEnd, durationSeconds))
         {
-            blockers.Add($"{trackLabel}: {cueLabel} lies beyond the track duration.");
+            cuesLeftOut.Add($"{trackLabel}: {cueLabel} is past the end of the file, so it's left out.");
         }
 
         if (isLoop && (!double.IsFinite(loopEnd) || loopEnd <= timestamp))
         {
             blockers.Add($"{trackLabel}: loop '{cueName}' has an invalid or non-positive loop range.");
         }
-        else if (isLoop && durationSeconds > 0 && loopEnd > durationSeconds + 0.25)
-        {
-            blockers.Add($"{trackLabel}: loop '{cueName}' ends beyond the track duration.");
-        }
     }
 
-    private static double GetDurationSeconds(PlaylistTrack track, AudioFeaturesEntity? beatData)
+    /// <summary>
+    /// The length of the file itself. <see cref="PlaylistTrack.CanonicalDuration"/> is what Spotify lists for the
+    /// song; the file is often a few seconds longer, so it only counts when nothing was measured.
+    /// </summary>
+    internal static double GetDurationSeconds(PlaylistTrack track, AudioFeaturesEntity? beatData)
     {
-        if (track.CanonicalDuration is > 0)
-            return track.CanonicalDuration.Value / 1000.0;
-        return beatData?.TrackDuration > 0 ? beatData.TrackDuration : 0;
+        if (beatData?.TrackDuration > 0) return beatData.TrackDuration;
+        if (track.ActualDurationSeconds is > 0) return track.ActualDurationSeconds.Value;
+        return track.CanonicalDuration is > 0 ? track.CanonicalDuration.Value / 1000.0 : 0;
     }
 
     private static bool IsValidHexColor(string? color)

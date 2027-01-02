@@ -321,6 +321,7 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         // kept showing whatever it read when the page was built ("Soulseek connected" while disconnected).
         _eventBusSubs.Add(_eventBus.GetEvent<SoulseekStateChangedEvent>().Subscribe(_ => OnPropertyChanged(nameof(SoulseekConnected))));
         _eventBusSubs.Add(_eventBus.GetEvent<ConnectionLifecycleStateChangedEvent>().Subscribe(_ => OnPropertyChanged(nameof(SoulseekConnected))));
+        _eventBusSubs.Add(_eventBus.GetEvent<SearchLimitChangedEvent>().Subscribe(OnSearchLimitChanged));
         _eventBusSubs.Add(_eventBus.GetEvent<AutoDownloadUpgradeEvent>().Subscribe(OnAutoDownloadUpgrade));
         _eventBusSubs.Add(_eventBus.GetEvent<UpgradeAvailableEvent>().Subscribe(OnUpgradeAvailable));
         // Phase 6: Library Interactions
@@ -361,17 +362,6 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
                 {
                     _downloadSemaphore.Release(diff);
                     _logger.LogInformation("ðŸš€ Increased concurrent download limit to {Count}", value);
-
-                    // Soulseek.NET fixes MaximumConcurrentDownloads for the lifetime of the client
-                    // connection (SoulseekClientOptionsPatch, used for all other live reconfiguration,
-                    // deliberately excludes it) — this app-level semaphore change is immediate, but the
-                    // actual number of simultaneous protocol-level transfers won't reach the new ceiling
-                    // until the next Soulseek reconnect.
-                    if (_soulseek.IsConnected)
-                    {
-                        _logger.LogInformation(
-                            "Note: the higher concurrent-download limit will only reach its full effect at the protocol level after the next Soulseek reconnect.");
-                    }
                 }
                 catch (SemaphoreFullException)
                 {
@@ -397,6 +387,26 @@ public partial class DownloadManager : INotifyPropertyChanged, IDisposable
         }
     }
 
+
+    /// <summary>How many tracks run at once while Soulseek holds our searches back.</summary>
+    public const int DownloadsWhileHeldBack = 3;
+
+    /// <summary>The last word on whether Soulseek holds our searches back; null before the first.</summary>
+    public SearchLimitChangedEvent? SearchLimit { get; private set; }
+
+    /// <summary>
+    /// How many tracks may run at once right now: the user's number, or fewer while Soulseek holds our
+    /// searches back. The user's own setting never changes, so it is back in force by itself.
+    /// </summary>
+    public int CurrentDownloadLimit => SearchLimit is { Status: not ThrottleStatus.None }
+        ? Math.Min(DownloadsWhileHeldBack, _maxActiveDownloads)
+        : _maxActiveDownloads;
+
+    private void OnSearchLimitChanged(SearchLimitChangedEvent e)
+    {
+        SearchLimit = e;
+        OnPropertyChanged(nameof(SearchLimit));
+    }
 
     public async Task InitAsync()
 

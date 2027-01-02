@@ -160,10 +160,10 @@ public partial class LibraryPage : UserControl
 
         if (isPlaylistDrag || isFolderDrag)
         {
-            if (isPlaylistDrag && treeViewItem?.DataContext is PlaylistTreeCardNodeViewModel targetCard)
+            if (isPlaylistDrag && treeViewItem is not null && PlaylistOrDivider(treeViewItem) is { } target)
             {
                 var draggedId = e.DataTransfer.TryGetValue(DragContext.PlaylistCardNodeFormat);
-                var isSelfDrop = string.Equals(draggedId, targetCard.Card.Model.Id.ToString(), StringComparison.Ordinal);
+                var isSelfDrop = string.Equals(draggedId, target.Id.ToString(), StringComparison.Ordinal);
                 if (isSelfDrop)
                 {
                     ClearPlaylistDropTarget();
@@ -220,11 +220,11 @@ public partial class LibraryPage : UserControl
                 if (e.DataTransfer.TryGetValue(DragContext.PlaylistCardNodeFormat) is string playlistIdStr &&
                     Guid.TryParse(playlistIdStr, out var playlistId))
                 {
-                    if (treeViewItem?.DataContext is PlaylistTreeCardNodeViewModel targetCardNode)
+                    if (treeViewItem is not null && PlaylistOrDivider(treeViewItem) is { } target)
                     {
                         await libVm.Projects.ReorderPlaylistAsync(
                             playlistId,
-                            targetCardNode.Card.Model.Id,
+                            target.Id,
                             IsPlaylistInsertionAfter(e, treeViewItem));
                         e.Handled = true;
                         return;
@@ -286,6 +286,14 @@ public partial class LibraryPage : UserControl
         }
     }
 
+    /// <summary>What a row stands for: its playlist, or the line between playlists. Both can be dragged and dropped around.</summary>
+    private static SLSKDONET.Models.PlaylistJob? PlaylistOrDivider(TreeViewItem row) => row.DataContext switch
+    {
+        PlaylistTreeCardNodeViewModel card => card.Card.Model,
+        PlaylistTreeDividerNodeViewModel line => line.Divider,
+        _ => null,
+    };
+
     private static bool IsPlaylistInsertionAfter(DragEventArgs e, TreeViewItem target) =>
         e.GetPosition(target).Y >= target.Bounds.Height / 2;
 
@@ -345,7 +353,7 @@ public partial class LibraryPage : UserControl
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             var item = (e.Source as Control)?.FindAncestorOfType<TreeViewItem>();
-            if (item?.DataContext is PlaylistTreeFolderNodeViewModel or PlaylistTreeCardNodeViewModel)
+            if (item?.DataContext is PlaylistTreeFolderNodeViewModel or PlaylistTreeCardNodeViewModel or PlaylistTreeDividerNodeViewModel)
             {
                 _playlistDragStartPoint = e.GetPosition(this);
                 // Keep the pressed row: the pointer can move onto an expander, icon or adjacent
@@ -368,9 +376,9 @@ public partial class LibraryPage : UserControl
                 DataFormat<string> format;
                 string id;
 
-                if (item?.DataContext is PlaylistTreeCardNodeViewModel cardNode)
+                if (item is not null && PlaylistOrDivider(item) is { } dragged)
                 {
-                    (format, id) = (DragContext.PlaylistCardNodeFormat, cardNode.Card.Model.Id.ToString());
+                    (format, id) = (DragContext.PlaylistCardNodeFormat, dragged.Id.ToString());
                 }
                 else if (item?.DataContext is PlaylistTreeFolderNodeViewModel folderNode)
                 {

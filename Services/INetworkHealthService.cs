@@ -18,6 +18,11 @@ public interface INetworkHealthService
     void RecordSearch(string query, int rawResultCount, int acceptedResultCount, bool searchCompleted, string? errorMessage = null);
     
     /// <summary>
+    /// Whether Soulseek holds our searches back, as found by <see cref="SearchSilenceWatch"/>
+    /// </summary>
+    void RecordThrottle(ThrottleStatus status);
+
+    /// <summary>
     /// Record a connection state change
     /// </summary>
     void RecordConnectionStateChange(string newState);

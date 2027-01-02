@@ -56,7 +56,8 @@ public sealed class SharingAdapterTests : IDisposable
         {
             _started.Enqueue($"{person}:{Name(file)}");
             var done = _uploads.GetOrAdd($"{person}:{Name(file)}", _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-            await done.Task.WaitAsync(ct);
+            // Off the test's own context, like the real upload: xUnit's few workers can be busy for seconds.
+            await done.Task.WaitAsync(ct).ConfigureAwait(false);
         };
     }
 
@@ -88,7 +89,7 @@ public sealed class SharingAdapterTests : IDisposable
         {
             if (DateTime.UtcNow > deadline)
                 throw new TimeoutException("The condition never came true.");
-            await Task.Delay(10);
+            await Task.Delay(10).ConfigureAwait(false); // keeps checking while xUnit's workers are busy
         }
     }
 

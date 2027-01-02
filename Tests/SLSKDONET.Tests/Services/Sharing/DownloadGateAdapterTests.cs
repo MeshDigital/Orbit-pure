@@ -60,7 +60,8 @@ public sealed class DownloadGateAdapterTests : IDisposable
         adapter.StartUpload = async (person, file, _, ct) =>
         {
             _started.Enqueue($"{person}:{Path.GetFileNameWithoutExtension(file.Split('\\').Last())}");
-            await Task.Delay(Timeout.Infinite, ct);
+            // Off the test's own context, like the real upload: xUnit's few workers can be busy for seconds.
+            await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
         };
         var service = new DownloadGateService(adapter, (to, text) =>
         {
@@ -98,7 +99,7 @@ public sealed class DownloadGateAdapterTests : IDisposable
         {
             if (DateTime.UtcNow > deadline)
                 throw new TimeoutException("The condition never came true.");
-            await Task.Delay(10);
+            await Task.Delay(10).ConfigureAwait(false); // keeps checking while xUnit's workers are busy
         }
     }
 

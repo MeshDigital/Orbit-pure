@@ -203,6 +203,7 @@ namespace SLSKDONET.ViewModels
                     CurrentQueueIndex = 0;
                     PlayTrackAtIndex(0);
                 }
+                else ArmNextAfterQueueEdit();
             });
         }
         
@@ -216,6 +217,8 @@ namespace SLSKDONET.ViewModels
                 if (index >= 0)
                 {
                     Queue.RemoveAt(index);
+                    if (_preloadedQueueIndex is int armed)
+                        _preloadedQueueIndex = index == armed ? null : index < armed ? armed - 1 : armed;
                     
                     // Adjust current index if needed
                     if (index < CurrentQueueIndex)
@@ -233,11 +236,36 @@ namespace SLSKDONET.ViewModels
                         {
                             Stop();
                         }
+                        return;
                     }
+                    ArmNextAfterQueueEdit();
                 }
             });
         }
-        
+
+        /// <summary>The track a queue edit put next while another one was already playing.</summary>
+        private PlaylistTrackViewModel? _queuedDuringPlayback;
+
+        /// <summary>
+        /// The queue was edited while a track plays: if that changed what plays next, prepare that track. Preparing
+        /// only happened when a track started, so a track queued while the last one played was never mixed in, and a
+        /// removed or moved one still was. A mix that is already playing is left alone; the track after it is
+        /// prepared when it ends.
+        /// </summary>
+        private void ArmNextAfterQueueEdit()
+        {
+            if (_playerService == null || CurrentTrack == null || IsCrossfading || _playerService.IsCrossfading) return;
+            var next = PeekNextIndex();
+            if (next == _preloadedQueueIndex) return;
+            _queuedDuringPlayback = next is int i ? Queue[i] : null;
+            SchedulePreloadNext();
+        }
+
+        /// <summary>True when the playing track is already past (or about to reach) the point where a mix should
+        /// start. The engine starts such a mix at once, somewhere in its middle.</summary>
+        internal static bool MixStartPassed(double position, double lengthMs, double? mixStartSeconds) =>
+            mixStartSeconds is { } start && lengthMs > 0 && position * lengthMs / 1000.0 > start - 1.0;
+
         /// <summary>
         /// Stops playback synchronously (not posted to the dispatcher) if <paramref name="globalId"/>
         /// is the track currently open — playing or paused. A caller about to permanently delete
@@ -315,6 +343,11 @@ namespace SLSKDONET.ViewModels
                     
                 targetIndex = Math.Clamp(targetIndex, 0, Queue.Count - 1);
                 Queue.Move(oldIndex, targetIndex);
+                if (_preloadedQueueIndex is int armed)
+                    _preloadedQueueIndex = oldIndex == armed ? targetIndex
+                        : oldIndex < armed && targetIndex >= armed ? armed - 1
+                        : oldIndex > armed && targetIndex <= armed ? armed + 1
+                        : armed;
                 
                 if (oldIndex == CurrentQueueIndex)
                     CurrentQueueIndex = targetIndex;
@@ -322,6 +355,7 @@ namespace SLSKDONET.ViewModels
                     CurrentQueueIndex--;
                 else if (oldIndex > CurrentQueueIndex && targetIndex <= CurrentQueueIndex)
                     CurrentQueueIndex++;
+                ArmNextAfterQueueEdit();
             });
         }
         
@@ -716,6 +750,12 @@ namespace SLSKDONET.ViewModels
                     outgoing.Title, incoming.Title, plan.Reason, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds);
             }
 
+            // Queued after its mix point had passed: the playing track plays to its end instead of jumping into the mix.
+            bool tooLate = ReferenceEquals(incoming, _queuedDuringPlayback) && !_playerService.IsCrossfading
+                && MixStartPassed(_playerService.Position, _playerService.Length, decision.SourceTriggerSeconds);
+            if (tooLate)
+                Serilog.Log.Information("[Mix] {In} was queued after the mix point of {Out}; it follows without the planned mix", incoming.Title, outgoing.Title);
+
             // Guard against a race: by the time this DB round-trip resolves, playback may already
             // have moved past this pair (e.g. the user skipped ahead) — don't paint stale
             // "up next via <preset>" visibility for a pair that's no longer relevant. Set directly
@@ -724,10 +764,10 @@ namespace SLSKDONET.ViewModels
             // equivalent choice just above.
             if (_preloadedQueueIndex is int stillPreloadedIndex && Queue.ElementAtOrDefault(stillPreloadedIndex)?.Model?.ResolvedFilePath == preloadedPath)
             {
-                UpcomingTransitionPresetName = decision.PresetName;
+                UpcomingTransitionPresetName = tooLate ? null : decision.PresetName;
             }
 
-            if (IsMixSessionActive)
+            if (IsMixSessionActive && !tooLate)
             {
                 Dispatcher.UIThread.Post(() =>
                 {

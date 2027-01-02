@@ -53,9 +53,9 @@ public sealed class SetExportService
 
         _logger.LogInformation("[SetExport] {Set}: {Count} tracks ({Missing} missing) → {Dest} ({Mode}, notes {Notes})",
             set.Name, playable.Count, missing, destination, mode, includeTransitionNotes);
-        await _export.ExportAsync(set.Name, playable, destination, mode, ct: ct).ConfigureAwait(false);
+        var unreadable = await _export.ExportAsync(set.Name, playable, destination, mode, ct: ct).ConfigureAwait(false);
 
         var written = mode == ExportMode.FilesAndXml ? Path.Combine(destination, "PIONEER", "rekordbox.xml") : destination;
-        return new SetExportResult(set.Name, playable.Count, missing, written);
+        return new SetExportResult(set.Name, playable.Count - unreadable.Count, missing + unreadable.Count, written);
     }
 }

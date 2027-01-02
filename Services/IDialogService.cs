@@ -117,6 +117,9 @@ public interface IDialogService
 
     Task ShowSuggestedFlowImpactAsync(SuggestedFlowImpactViewModel vm);
 
+    /// <summary>"Send to Rekordbox": compares, previews and sends. Disposes the view model when the window closes.</summary>
+    Task ShowRekordboxSendAsync(RekordboxSendViewModel vm);
+
     Task ShowSpectralForensicsAsync(UnifiedTrackViewModel vm);
 
     /// <summary>

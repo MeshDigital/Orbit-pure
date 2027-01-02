@@ -937,6 +937,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         UpdateSubscribedHeaderProject(Projects.SelectedProject);
         Projects.ProjectSelected += OnProjectSelected;
         SmartPlaylists.OpenRequested += OnSmartListOpenRequested;
+        SmartPlaylists.SendRequested += OnSmartListSendRequested;
         SmartPlaylists.OpenListDeleted += OnOpenSmartListDeleted;
         Tracks.SelectedTracks.CollectionChanged += OnTrackSelectionChanged;
         WireIntelligenceRefreshDebounce();
@@ -1169,6 +1170,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
                 UpdateSubscribedHeaderProject(null);
                 Projects.ProjectSelected -= OnProjectSelected;
                 SmartPlaylists.OpenRequested -= OnSmartListOpenRequested;
+                SmartPlaylists.SendRequested -= OnSmartListSendRequested;
                 SmartPlaylists.OpenListDeleted -= OnOpenSmartListDeleted;
                 Tracks.SelectedTracks.CollectionChanged -= OnTrackSelectionChanged;
                 _playerViewModel.PropertyChanged -= OnPlayerViewModelPropertyChanged;

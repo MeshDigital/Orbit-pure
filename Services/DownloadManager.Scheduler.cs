@@ -344,7 +344,7 @@ public partial class DownloadManager
 
                 // STRICT CONCURRENCY: every track lifecycle (search -> match -> download) consumes exactly one worker slot.
                 // No VIP bypass here; slider value is authoritative for "no more, no less" active tracks.
-                if (!_downloadSemaphore.Wait(0))
+                if (ActiveWorkerSlots >= CurrentDownloadLimit || !_downloadSemaphore.Wait(0))
                 {
                     await Task.Delay(200, token);
                     continue;

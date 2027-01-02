@@ -69,6 +69,7 @@ public static class GridWriteRules
         features.DownbeatOffsetSeconds = Math.Round(downbeat, 4);
         features.GridSource = SourceAnalysis;
         features.GridConfidence = confidence;
+        features.GridHitMs = null; // measured for another grid
         features.AnalysedGridJson = null;
         return true;
     }
@@ -91,6 +92,7 @@ public static class GridWriteRules
         features.DownbeatOffsetSeconds = Math.Round(downbeat, 4);
         features.GridSource = SourceRekordbox;
         features.GridConfidence = 1.0f;
+        features.GridHitMs = null;
         features.AnalysedGridJson = null;
         return true;
     }

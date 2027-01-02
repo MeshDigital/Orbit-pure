@@ -398,8 +398,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         _eventBus.GetEvent<TrackProgressChangedEvent>()
             .Where(e => IsSameTrackId(e.TrackGlobalId))
             .Sample(TimeSpan.FromMilliseconds(250)) // Throttle: ~4 events/sec to prevent UI thread starvation
+            .Timestamp() // before ObserveOn: a busy UI thread handles several at once, and the speed needs when they came
             .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(OnProgressChanged)
+            .Subscribe(e => OnProgressChanged(e.Value, e.Timestamp.UtcDateTime))
             .DisposeWith(_disposables);
 
         _eventBus.GetEvent<TrackMetadataUpdatedEvent>()
@@ -455,6 +456,12 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 RemoteQueuePosition = e.Position;
                 this.RaisePropertyChanged(nameof(StatusText));
             })
+            .DisposeWith(_disposables);
+
+        _eventBus.GetEvent<TrackSearchSentEvent>()
+            .Where(e => IsSameTrackId(e.TrackHash))
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(_ => SearchSent = true)
             .DisposeWith(_disposables);
 
         // Fix: Subscribe to granular search status events for live console updates
@@ -595,6 +602,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
                 if (value == PlaylistTrackState.Searching)
                 {
+                    SearchSent = false;
                     EnsureSearchStarted();
                 }
                 else if (previousState == PlaylistTrackState.Searching && value != PlaylistTrackState.Searching)
@@ -721,6 +729,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
     // Phase 11: Specific activity flags
     public bool IsSearching => State == PlaylistTrackState.Searching;
+
+    private bool _searchSent;
+    /// <summary>This track's search has gone out. Until then it waits its turn: searches go out one at a time.</summary>
+    public bool SearchSent { get => _searchSent; private set => this.RaiseAndSetIfChanged(ref _searchSent, value); }
     public bool IsDownloading => State == PlaylistTrackState.Downloading;
     
     // Phase 11.1: UI Helper flags
@@ -1362,7 +1374,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     private long _totalBytes;
     private long _bytesReceived;
     private double _currentSpeed;
+    private const double ShortestSpeedSample = 0.1; // seconds
     private DateTime _lastProgressTime;
+    private long _speedFromBytes;
     public DateTime LastActivity { get; private set; } = DateTime.UtcNow;
 
     // Speed history ring-buffer: last 30 samples for sparkline display
@@ -1961,7 +1975,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         }
     }
 
-    private void OnProgressChanged(TrackProgressChangedEvent e)
+    private void OnProgressChanged(TrackProgressChangedEvent e, DateTime receivedAt)
     {
         if (!IsSameTrackId(e.TrackGlobalId)) return;
         // Progress is sampled, so the last sample can arrive after the end.
@@ -1979,14 +1993,14 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
          Progress = e.Progress;
          _totalBytes = e.TotalBytes;
          
-         // Speed Calc
-         var now = DateTime.UtcNow;
-         if (_lastProgressTime != DateTime.MinValue)
+         // Speed Calc. Samples too close together are added to the next one: dividing by almost no
+         // time once showed a peak of 34 GB/s.
+         var seconds = _lastProgressTime == DateTime.MinValue ? 0 : (receivedAt - _lastProgressTime).TotalSeconds;
+         if (_lastProgressTime == DateTime.MinValue || seconds < 0 || seconds >= ShortestSpeedSample)
          {
-             var seconds = (now - _lastProgressTime).TotalSeconds;
              if (seconds > 0)
              {
-                 var bytesDiff = e.BytesReceived - _bytesReceived;
+                 var bytesDiff = e.BytesReceived - _speedFromBytes;
                  if (bytesDiff > 0)
                  {
                      var instantSpeed = bytesDiff / seconds;
@@ -1998,10 +2012,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                      DownloadSpeed = (long)_currentSpeed;
                  }
              }
+             _speedFromBytes = e.BytesReceived;
+             _lastProgressTime = receivedAt;
          }
          _bytesReceived = e.BytesReceived;
-         _lastProgressTime = now;
-         LastActivity = now;
+         LastActivity = DateTime.UtcNow;
          
          // Raise all display properties (safe at 4Hz via .Sample())
          this.RaisePropertyChanged(nameof(StatusText));

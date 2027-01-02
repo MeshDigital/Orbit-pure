@@ -319,6 +319,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleTopBarCommand = new RelayCommand(() => IsTopCommandBarVisible = !IsTopCommandBarVisible);
         TogglePerformanceOverlayCommand = new RelayCommand(() => IsPerformanceOverlayVisible = !IsPerformanceOverlayVisible);
         SendFeedbackCommand = new AsyncRelayCommand(() => _dialogService.ShowFeedbackDialogAsync());
+        ShowErrorsCommand = new RelayCommand(() => global::SLSKDONET.Views.Avalonia.ErrorStreamWindow.ShowOne());
 
         OpenCommandSearchCommand = new RelayCommand(OpenCommandSearch);
         CommandSearch = new SLSKDONET.ViewModels.Shell.CommandSearchViewModel(
@@ -1406,6 +1407,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePerformanceOverlayCommand { get; }
     /// <summary>Top-bar "Send feedback": zip of screenshot + recent logs for beta testers to send in.</summary>
     public ICommand SendFeedbackCommand { get; }
+    public ICommand ShowErrorsCommand { get; }
+    public Services.Diagnostics.ErrorLog ErrorLog => Services.Diagnostics.ErrorLog.Current;
     
     public bool IsGlobalSidebarOpen
     {
@@ -1569,6 +1572,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             new("Mini player", "small", player.ToggleMiniPlayerCommand),
             new("Theater mode", "zen fullscreen", ToggleZenModeCommand),
             new("Send feedback", "bug report", SendFeedbackCommand),
+            new("Show errors", "problems error log stream", ShowErrorsCommand),
         };
     }
 
@@ -1960,7 +1964,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
+        if (toast.OpenPage == App.ErrorsPage) ShowErrorsCommand.Execute(null);
+        else if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
         else if (toast.OpenPage != null)
         {
             IsGlobalSidebarOpen = false;
@@ -1970,7 +1975,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ShowToast(SLSKDONET.Services.ToastRequestedEvent evt, string? openPage = null, Guid? openPlaylistId = null)
     {
-        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage, evt.OpenUrl, openPlaylistId);
+        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage ?? evt.OpenPage, evt.OpenUrl, openPlaylistId);
         // Same title + type replaces the visible toast (progress updates); oldest drops off past the cap.
         ToastStack.Show(Toasts, toast, MaxVisibleToasts);
 

@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -110,7 +109,6 @@ public class ManualEnergyTests
     {
         // EntityToPlaylistTrack used to drop ManualEnergy, so a value never showed, and the next
         // whole-row save (PlaylistTrackToEntity maps it) wrote the missing value back as null.
-        var sut = (LibraryService)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(LibraryService));
         var entity = new PlaylistTrackEntity
         {
             Id = Guid.NewGuid(),
@@ -121,8 +119,7 @@ public class ManualEnergyTests
             ManualEnergy = 4,
         };
 
-        var method = typeof(LibraryService).GetMethod("EntityToPlaylistTrack", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var model = (PlaylistTrack)method.Invoke(sut, new object[] { entity })!;
+        var model = LibraryService.EntityToPlaylistTrack(entity);
 
         Assert.Equal(4, model.ManualEnergy);
     }

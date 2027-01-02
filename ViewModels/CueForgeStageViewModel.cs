@@ -15,6 +15,23 @@ namespace SLSKDONET.ViewModels;
 /// <summary>The tool tabs below the stage.</summary>
 public enum CueForgeTool { Mix, Cues }
 
+/// <summary>The part of a track in view: how far zoomed in, and the fraction of the track at the left edge.</summary>
+public readonly record struct CueView(double Zoom, double Scroll)
+{
+    public static readonly CueView Whole = new(1, 0);
+
+    /// <summary>On the way from one view to another: zooms by the same factor each step, towards one point that stays
+    /// put, so zooming in and out are each other's mirror image.</summary>
+    public static CueView Between(CueView from, CueView to, double progress)
+    {
+        if (progress <= 0) return from;
+        if (progress >= 1 || from.Zoom <= 0 || to.Zoom <= 0) return to;
+        double w0 = 1 / from.Zoom, w1 = 1 / to.Zoom, w = w0 * Math.Pow(w1 / w0, progress);
+        double share = Math.Abs(w1 - w0) < 1e-6 * w0 ? progress : (w - w0) / (w1 - w0);
+        return new CueView(1 / w, from.Scroll + (to.Scroll - from.Scroll) * share);
+    }
+}
+
 /// <summary>How a mix deck is shown beside the edited track: the same time scale, and one place where both meet.</summary>
 public interface IMixLane
 {
@@ -119,25 +136,95 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
     public string IncomingTitle => HasPair ? _editor!.IncomingTrack?.Title ?? "" : "";
 
     /// <summary>Both tracks as one waveform.</summary>
-    public bool ShowsOverlap { get => HasPair && IsClosed; set { if (value) { SetOneTrack(false); IsOpen = false; } } }
+    public bool ShowsOverlap { get => HasPair && IsClosed; set { if (value) { StopShowing(); SetOneTrack(false); IsOpen = false; } } }
     /// <summary>Both tracks, each on its own lane.</summary>
-    public bool ShowsBoth { get => HasPair && !_oneTrack && IsOpen; set { if (value) { SetOneTrack(false); Open(); } } }
-    public bool ShowsOutgoingOnly { get => _oneTrack && EditsOutgoing; set { if (value) _ = ShowOnlyAsync(outgoing: true); } }
-    public bool ShowsIncomingOnly { get => _oneTrack && EditsIncoming; set { if (value) _ = ShowOnlyAsync(outgoing: false); } }
+    public bool ShowsBoth { get => HasPair && Solo == 0 && IsOpen; set { if (value) { StopShowing(); SetOneTrack(false); Open(); } } }
+    public bool ShowsOutgoingOnly { get => Solo < 0 && HasPair; set { if (value) _ = ShowOnlyAsync(outgoing: true); } }
+    public bool ShowsIncomingOnly { get => Solo > 0 && HasPair; set { if (value) _ = ShowOnlyAsync(outgoing: false); } }
 
     private void SetOneTrack(bool on)
     {
         if (_oneTrack == on) return;
         _oneTrack = on;
         _partnerActive = false;
+        var from = OwnView;
         if (on)
         {
             Partner?.Stop();
-            (_host.WaveformZoom, _host.WaveformScroll) = (1, 0); // the whole track; zoom in from there
+            OwnView = CueView.Whole; // zoom in from there
         }
         else ShowWholeMix();
         RaiseAll();
+        Glide(from);
         OneTrackChanged?.Invoke(on);
+    }
+
+    // ── From one view to another ──────────────────────────────────────────
+
+    /// <summary>The other track is on its way: its lane takes the room, then it is loaded.</summary>
+    internal bool IsShowingOther => _showing != 0;
+    private int _showing, _show;
+    /// <summary>The one track that has the whole waveform area: -1 the first of the mix, 1 the second, 0 neither.</summary>
+    public int Solo => _showing != 0 ? _showing : !_oneTrack ? 0 : EditsIncoming ? 1 : -1;
+
+    /// <summary>There are two tracks to move between. Raised last, so a new pair stands in its place at once.</summary>
+    public bool HasLanes => HasPair;
+
+    /// <summary>The view may lie partly outside the track: beside a second track, and on the way to another view.</summary>
+    internal bool HasFreeView => IsLinked || _glide != null;
+
+    /// <summary>The page is moving to the view just chosen, and will call <see cref="GlideTo"/> until it is there.</summary>
+    internal Func<bool>? IsMoving { get; set; }
+    /// <summary>Completes when the page shows the view just chosen.</summary>
+    internal Func<Task>? Arrived { get; set; }
+
+    private CueView OwnView
+    {
+        get => new(_host.WaveformZoom, _host.WaveformScroll);
+        set => (_host.WaveformZoom, _host.WaveformScroll) = (value.Zoom, value.Scroll);
+    }
+
+    private (CueView From, CueView To, CueView Now)? _glide;
+    private (CueView From, CueView To, CueView Now)? _partnerGlide;
+
+    /// <summary>The page moves: the zoom goes along, from where it was to where it has just been set.</summary>
+    private void Glide(CueView from)
+    {
+        var to = OwnView;
+        _glide = null;
+        if (from == to || IsMoving?.Invoke() != true) return;
+        _glide = (from, to, from);
+        OwnView = from;
+        _glide = (from, to, OwnView);
+    }
+
+    /// <summary>One frame of the movement, <paramref name="progress"/> 0 to 1.</summary>
+    internal void GlideTo(double progress)
+    {
+        if (_glide is { } own)
+        {
+            if (OwnView != own.Now) { _glide = null; _host.WaveformScroll = _host.WaveformScroll; } // you zoomed or scrolled: it is yours
+            else
+            {
+                OwnView = CueView.Between(own.From, own.To, progress);
+                _glide = progress >= 1 ? null : (own.From, own.To, OwnView);
+            }
+        }
+        if (_partnerGlide is { } other)
+        {
+            _partnerGlide = (other.From, other.To, CueView.Between(other.From, other.To, progress));
+            Partner?.RaiseView();
+        }
+    }
+
+    /// <summary>Another view was chosen while the other track was on its way.</summary>
+    private void StopShowing()
+    {
+        _show++;
+        if (_showing == 0) return;
+        _showing = 0;
+        _partnerGlide = null;
+        RaiseAll();
     }
 
     /// <summary>Shows one track of the mix by itself. The other one is opened as Cue Forge's track, so every tool works on it.</summary>
@@ -151,12 +238,31 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
             {
                 await _editor.FlushCueEditsAsync();
                 if (Partner is { Session.IsDirty: true } other) { Say(other.Session.StatusText); RaiseSides(); return; }
-                _wantsBefore = !outgoing; // the same mix, seen from its other track
-                SetOneTrack(true);
-                await _host.LoadTrackAsync(track.GlobalId, track.Title, track.Artist);
-                RaiseSides(); // it stays on this track when its cues couldn't be saved
+                // Its lane, already on the page, takes the room first; then it is loaded in that place.
+                StopShowing();
+                int show = _show;
+                IMixLane lane = this;
+                var from = _oneTrack ? CueView.Whole : new CueView(lane.Zoom, lane.Scroll);
+                _showing = outgoing ? -1 : 1;
+                _partnerGlide = (from, CueView.Whole, from);
+                RaiseAll();
+                if (IsMoving?.Invoke() != true) GlideTo(1);
+                if (Arrived is { } arrived) await arrived();
+                if (show != _show || !HasPair) return;
+                try
+                {
+                    _wantsBefore = !outgoing; // the same mix, seen from its other track
+                    SetOneTrack(true);
+                    await _host.LoadTrackAsync(track.GlobalId, track.Title, track.Artist);
+                }
+                finally
+                {
+                    if (show == _show) { _showing = 0; _partnerGlide = null; }
+                    RaiseSides(); // it stays on this track when its cues couldn't be saved
+                    RaiseOpen();
+                }
             }
-            else SetOneTrack(true);
+            else { StopShowing(); SetOneTrack(true); }
         }
         catch (Exception ex) { Failed(ex); }
     }
@@ -329,11 +435,11 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
     /// <summary>Two lanes for editing; closed is one overlapping waveform.</summary>
     public bool IsOpen
     {
-        get => _isOpen || _oneTrack || !HasPair; // a track on its own is always open
+        get => _isOpen || _oneTrack || _showing != 0 || !HasPair; // a track on its own is always open
         set
         {
             if (_isOpen == value) return;
-            if (value && !_oneTrack) ShowWholeMix(); // the lanes take over exactly what the overlay shows
+            if (value && !_oneTrack && _glide == null) ShowWholeMix(); // the lanes take over exactly what the overlay shows
             _isOpen = value;
             if (!value)
             {
@@ -348,8 +454,6 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
     public bool IsClosed => !IsOpen;
     /// <summary>You are working on this mix: the player's next track must not take it away.</summary>
     public bool IsEditing => HasPair && (_isOpen || HasUnsavedChanges);
-    /// <summary>What the stage animates between: 0 closed, 1 open.</summary>
-    public double Fold => IsOpen ? 1 : 0;
     /// <summary>The classic page's parts that belong to the open track alone.</summary>
     public bool ShowsTrackTools => !IsEnabled || IsOpen;
 
@@ -572,7 +676,7 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
 
     double IMixLane.Zoom
     {
-        get => PartnerZoomAt(_host.WaveformZoom);
+        get => _partnerGlide?.Now.Zoom ?? PartnerZoomAt(_host.WaveformZoom);
         set { if (PartnerZoomAt(1) is > 0 and var unit) _host.WaveformZoom = value / unit; }
     }
 
@@ -580,6 +684,7 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
     {
         get
         {
+            if (_partnerGlide is { } glide) return glide.Now.Scroll;
             var (own, other) = (Of(EditsOutgoing), Of(!EditsOutgoing));
             if (own.Duration <= 0 || other.Duration <= 0) return 0;
             return (other.Trigger + (_host.WaveformScroll * own.Duration - own.Trigger) / own.Rate * other.Rate) / other.Duration;
@@ -701,7 +806,7 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
 
     private void RaiseOpen()
     {
-        foreach (var name in new[] { nameof(IsOpen), nameof(IsClosed), nameof(Fold), nameof(ShowsTrackTools), nameof(IsPartnerActive), nameof(OffersClose), nameof(ShowsOverlap), nameof(ShowsBoth) })
+        foreach (var name in new[] { nameof(IsOpen), nameof(IsClosed), nameof(Solo), nameof(ShowsTrackTools), nameof(IsPartnerActive), nameof(OffersClose), nameof(ShowsOverlap), nameof(ShowsBoth) })
             this.RaisePropertyChanged(name);
         RaiseState();
     }
@@ -719,6 +824,7 @@ public sealed class CueForgeStageViewModel : ReactiveObject, IMixLane, IDisposab
         foreach (var name in new[] { nameof(Editor), nameof(HasPair), nameof(HasNoPair), nameof(Partner) }) this.RaisePropertyChanged(name);
         RaiseSides();
         RaiseOpen();
+        this.RaisePropertyChanged(nameof(HasLanes));
         RaiseMeeting();
     }
 

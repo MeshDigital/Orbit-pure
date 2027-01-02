@@ -103,19 +103,19 @@
       </Transitions>
     </Setter>
   </Style>
-  <!-- The mix's waveforms part under the mouse and close again behind it, with a little swing -->
+  <!-- Waveforms that join, part or make room for each other: one duration and one symmetrical easing, so there and
+       back look the same everywhere (the player on hover, Cue Forge between its views). Change both together. -->
   <Style Selector="controls|TransitionOverlayControl.splits-on-hover">
     <Setter Property="Transitions">
       <Transitions>
-        <DoubleTransition Property="Split" Duration="0:0:0.4" Easing="BackEaseOut"/>
+        <DoubleTransition Property="Split" Duration="0:0:0.45" Easing="CubicEaseInOut"/>
       </Transitions>
     </Setter>
   </Style>
-  <!-- Cue Forge: the overlapping waveform opens into two lanes in 3D, and leans a little towards the mouse -->
   <Style Selector="controls|FoldingStage.folds">
     <Setter Property="Transitions">
       <Transitions>
-        <DoubleTransition Property="Fold" Duration="0:0:0.56" Easing="CubicEaseInOut"/>
+        <DoubleTransition Property="Step" Duration="0:0:0.45" Easing="CubicEaseInOut"/>
         <DoubleTransition Property="TiltX" Duration="0:0:0.2" Easing="CubicEaseOut"/>
         <DoubleTransition Property="TiltY" Duration="0:0:0.2" Easing="CubicEaseOut"/>
       </Transitions>

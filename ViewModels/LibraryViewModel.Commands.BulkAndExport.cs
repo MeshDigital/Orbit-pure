@@ -81,11 +81,10 @@ public partial class LibraryViewModel
                 if (string.IsNullOrEmpty(path)) return;
 
                 _notificationService.Show("Exporting", $"Saving '{project.SourceTitle}' to Rekordbox XML…", NotificationType.Information);
-                await _exportOrchestrator.ExportAsync(
+                var leftOut = await _exportOrchestrator.ExportAsync(
                     project.SourceTitle, tracks, path,
                     Services.Export.ExportMode.XmlOnly, folderId: project.FolderId, confirmOverwrite: ConfirmRekordboxOverwriteAsync);
-                _notificationService.Show("Export Successful",
-                    $"Playlist exported to {Path.GetFileName(path)}", NotificationType.Success);
+                await ShowRekordboxExportedAsync(tracks, leftOut, path);
             }
         }
         catch (OperationCanceledException)
@@ -102,6 +101,26 @@ public partial class LibraryViewModel
             IsLoading = false;
         }
     }
+
+    /// <summary>What was exported, what was left out and why, and how to get the file into Rekordbox.</summary>
+    private async Task ShowRekordboxExportedAsync(IReadOnlyList<PlaylistTrack> tracks, IReadOnlyList<string> leftOut, string path)
+    {
+        IsLoading = false;
+        var check = await _exportService.PreflightRekordboxExportAsync(tracks.Where(t => !string.IsNullOrEmpty(t.ResolvedFilePath)));
+        await _dialogService.ShowAlertAsync(
+            $"{SLSKDONET.Utils.CountFormat.Of(tracks.Count - leftOut.Count, "track")} exported",
+            LeftOutText(leftOut, $"{SLSKDONET.Utils.CountFormat.Of(leftOut.Count, "track")} left out, because there's no usable file:")
+            + LeftOutText(check.CuesLeftOut, $"{SLSKDONET.Utils.CountFormat.Of(check.CuesLeftOut.Count, "cue")} left out:")
+            + Services.Export.RekordboxImportHelp.Steps(path));
+    }
+
+    /// <summary>"3 tracks were left out…" with the first few names, or nothing.</summary>
+    internal static string LeftOutText(IReadOnlyList<string> leftOut, string heading) => leftOut.Count == 0
+        ? string.Empty
+        : heading + Environment.NewLine
+          + string.Join(Environment.NewLine, leftOut.Take(4).Select(p => $"• {p}"))
+          + (leftOut.Count > 4 ? $"{Environment.NewLine}• …and {leftOut.Count - 4} more" : string.Empty)
+          + Environment.NewLine + Environment.NewLine;
 
     private async Task ExecuteExportPlaylistToUsbAsync(object? param)
     {
@@ -154,7 +173,7 @@ public partial class LibraryViewModel
                     NotificationType.Information);
         });
 
-        await _exportOrchestrator.ExportAsync(
+        var leftOut = await _exportOrchestrator.ExportAsync(
             project.SourceTitle, tracks, folder,
             Services.Export.ExportMode.FilesAndXml,
             progressHandler, folderId: project.FolderId, confirmOverwrite: ConfirmRekordboxOverwriteAsync,
@@ -165,7 +184,7 @@ public partial class LibraryViewModel
         // missing every other reason a track can end up left out (copy verification
         // failure, exceeding FAT32's 4GB single-file limit, disk-full mid-export). Those
         // are exactly the failure modes a USB export needs to surface, not hide.
-        int skipped = lastProgress?.Skipped ?? 0;
+        int skipped = (lastProgress?.Skipped ?? 0) + leftOut.Count;
         var xmlPath = System.IO.Path.Combine(folder, "PIONEER", "rekordbox.xml");
         // A drive with only files + rekordbox.xml is not yet CDJ-ready — CDJs read
         // Rekordbox's own native device database (PDB+ANLZ), not this XML directly. The
@@ -1228,12 +1247,9 @@ public partial class LibraryViewModel
             // The real track models: cues are looked up by TrackUniqueHash, so a hand-built copy
             // without it exported every track with no cues at all (and no album/rating/comments).
             var tracks = selected.Select(t => t.Model).ToList();
-            await Services.Export.TrackExportPreflight.ValidateAsync(tracks);
-            await _exportService.ExportToRekordboxXmlAsync("ORBIT Batch Export", tracks, outputPath);
-            _notificationService.Show(
-                "Rekordbox Export Complete",
-                $"{SLSKDONET.Utils.CountFormat.Of(selected.Count, "track")} exported to {outputPath}",
-                NotificationType.Success);
+            var leftOut = await _exportOrchestrator.ExportAsync(
+                "ORBIT Batch Export", tracks, outputPath, Services.Export.ExportMode.XmlOnly);
+            await ShowRekordboxExportedAsync(tracks, leftOut, outputPath);
         }
         catch (Exception ex)
         {

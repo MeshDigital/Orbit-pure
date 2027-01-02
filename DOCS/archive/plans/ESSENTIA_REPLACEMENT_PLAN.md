@@ -1,11 +1,22 @@
 # Essentia replacement plan (2026-12-04)
 
-**Status:** draft, written 2026-12-04. Related: #681 (licensing). Not legal advice.
+**Archived 2027-01-02: done.** Checked against the 0.7.1 code. Related: #681 (licensing), #701 (the epic, closed). Not legal advice.
 
-**Status 2026-12-20:** parts of steps 2 and 3 have landed since this was written:
-- Step 2: energy on a fixed 1–10 scale, a re-score of existing tracks, and setting a track's energy by hand (#697: #719, #731, #738).
-- Step 3: MusicalKeyCNN is the default key detector (#698: #740).
-Steps 1, 4 and 5 are not started. Read the measurements below as of 2026-12-04.
+| Step | Result |
+|---|---|
+| 1. Unused files | Done (#696, #705). CUE-DETR is an optional download |
+| 2. Energy score | Done (#697): fixed 1-10 scale, re-score of existing tracks, energy set by hand |
+| 3. BPM, key, beats | Done (#698): ORBIT's own `InProcessTempoKeyEngine` and MusicalKeyCNN. The Essentia program is gone |
+| 4. Genre, mood, similar tracks | Done (#699): LAION CLAP is an optional download. The installer no longer contains the non-commercial models |
+| 5. Clean up | Mostly done (#700) |
+
+**Left over from step 5** (see #807):
+
+- The Discogs-EffNet, MTG-Jamendo and mood models are still in the repository under `Tools/Essentia/models`, and `AudioAnalysisService` still uses them when CLAP is missing and the files are present.
+- The `models-2026-11-30` GitHub release still offers the Essentia program and those models for download.
+- `Tools/Essentia/models/README.md` lists models that are gone, and `README.md` still says that non-commercial genre and mood models are bundled.
+
+Everything below is the plan as written on 2026-12-04.
 
 **Goal:** better analysis, a smaller and faster ORBIT, and no parts that stop it being sold.
 

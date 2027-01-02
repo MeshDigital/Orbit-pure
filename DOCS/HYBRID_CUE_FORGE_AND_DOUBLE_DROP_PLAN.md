@@ -194,5 +194,11 @@ tempo is the user-side fix.
    The decks don't drift apart on their own, so DD3 doesn't need a phase-lock loop. The real cause was
    82 unfitted raw grids whose stored BPM is wrong. Pairs with such a grid now echo out. Still open:
    refit or re-analyse those tracks.
+   **Measured on the real hits 2026-12-29.** The grids agreed, but the drums didn't: in 22 % of the clearly
+   readable double drops the hits were more than 20 ms apart. Two causes: grids that sit beside the drums
+   (median 11 ms, up to 70), and MP3s that play 14-39 ms later than the analysis heard them. ORBIT's own grids
+   now move onto the hits (`GridHitAligner`, one-time pass `grid-hits-v1`), MP3s are analysed with the player's
+   decoder, and Rekordbox grids stay as they are but their distance to the hits is counted in when mixing.
+   After: 2 % more than 20 ms apart, median 0.5 ms (pairs with an MP3: 47 % to 7 %, median 0.8 ms).
 5. HC4/HC5, HC6, then DD3–DD5.
 6. Retire the Mix page: CM5 above.

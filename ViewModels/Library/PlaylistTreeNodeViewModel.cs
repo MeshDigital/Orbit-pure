@@ -52,6 +52,27 @@ public sealed class PlaylistTreeFolderNodeViewModel : PlaylistTreeNodeViewModel
     public override IEnumerable<PlaylistTreeNodeViewModel> Children => ChildNodes;
 }
 
+/// <summary>A line between playlists, with an optional name on it.</summary>
+public sealed class PlaylistTreeDividerNodeViewModel : PlaylistTreeNodeViewModel
+{
+    private string _name;
+
+    public PlaylistTreeDividerNodeViewModel(PlaylistJob divider) => (Divider, _name) = (divider, divider.SourceTitle);
+
+    public PlaylistJob Divider { get; private set; }
+    public override string DisplayName => _name;
+    public bool HasName => _name.Length > 0;
+
+    internal void Update(PlaylistJob divider)
+    {
+        Divider = divider;
+        if (_name == divider.SourceTitle) return;
+        _name = divider.SourceTitle;
+        Raise(nameof(DisplayName));
+        Raise(nameof(HasName));
+    }
+}
+
 public sealed class PlaylistTreeCardNodeViewModel : PlaylistTreeNodeViewModel
 {
     private LibraryPlaylistCardViewModel _card;

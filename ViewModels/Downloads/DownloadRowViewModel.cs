@@ -301,6 +301,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
             case nameof(UnifiedTrackViewModel.CurrentSpeedBytes):   // a progress update, or the speed dropped to nothing
             case nameof(UnifiedTrackViewModel.SearchDurationDisplay): // every second while searching
             case nameof(UnifiedTrackViewModel.SearchKnowledgeSummary): // a new search result
+            case nameof(UnifiedTrackViewModel.SearchSent):
             case nameof(UnifiedTrackViewModel.AlbumName):
             case nameof(UnifiedTrackViewModel.HasSpectralVerdict):
                 RefreshInfo();

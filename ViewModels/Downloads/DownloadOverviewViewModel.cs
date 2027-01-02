@@ -54,18 +54,22 @@ public sealed class DownloadOverviewViewModel : ReactiveObject
         SpeedHistory = Session.SpeedHistory;
     }
 
+    /// <param name="searching">Tracks in their search step.</param>
+    /// <param name="searchesSent">Those of them whose search has gone out. The rest wait their turn.</param>
     /// <param name="waiting">Tracks that will start by themselves (not paused).</param>
     /// <param name="engineRuns">Running, not paused, and connected.</param>
     /// <param name="needsAttention">Rows in the list's "Needs attention" group: failed, stalled or
     /// cancelled and not cleared. A stall is not a failure the session counted, so without this the
     /// card said "none failed" next to three stalled rows (#867).</param>
-    public void Update(int downloading, int slots, int searching, int atPeers, int waiting, bool engineRuns, DateTime nowUtc, int needsAttention = 0)
+    public void Update(int downloading, int slots, int searching, int searchesSent, int atPeers, int waiting, bool engineRuns, DateTime nowUtc, int needsAttention = 0)
     {
         Slots = $"{downloading} of {slots}";
         SlotsUsed = slots <= 0 ? 0 : Math.Clamp((double)downloading / slots, 0, 1);
 
-        var parts = new List<string>(2);
-        if (searching > 0) parts.Add($"{CountFormat.N(searching)} searching");
+        var sent = Math.Clamp(searchesSent, 0, Math.Max(0, searching));
+        var parts = new List<string>(3);
+        if (sent > 0) parts.Add($"{CountFormat.N(sent)} searching");
+        if (searching > sent) parts.Add($"{CountFormat.N(searching - sent)} waiting to search");
         if (atPeers > 0) parts.Add($"{CountFormat.N(atPeers)} in a peer's queue");
         Activity = parts.Count > 0 ? string.Join(" · ", parts) : downloading > 0 ? "No searches running" : "Nothing running";
 

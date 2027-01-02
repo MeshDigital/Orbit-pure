@@ -72,6 +72,8 @@ public static class DownloadRowInfo
                 var refused = track.SearchFilteredCount;
                 if (offers == 0 && !string.IsNullOrWhiteSpace(track.Model.ChosenPeerFallbackMessage))
                     return track.Model.ChosenPeerFallbackMessage!;
+                if (!track.SearchSent && offers == 0)
+                    return Join("Waiting its turn to search", track.WasSearched ? track.SearchDurationDisplay : null);
                 return Join(
                     offers == 0 ? "No offers yet" : CountFormat.Of(offers, "offer"),
                     refused > 0 ? $"{CountFormat.N(refused)} rejected" : null,

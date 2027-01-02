@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Configuration;
+using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services.InputParsers;
 using SLSKDONET.Services.Ranking;
@@ -154,6 +155,7 @@ public class SearchOrchestrationService
             cancellationToken,
             timeBudget,
             onReplies,
+            onSent: () => _eventBus.Publish(new TrackSearchSentEvent(target.TrackUniqueHash)),
             oneCopyPerSong: false))
         {
             yield return track;
@@ -173,10 +175,13 @@ public class SearchOrchestrationService
         [EnumeratorCancellation] CancellationToken cancellationToken,
         SearchTimeBudget? timeBudget = null,
         Action<SearchReplySummary>? onReplies = null,
+        Action? onSent = null,
         bool oneCopyPerSong = true)
     {
         var banRemaining = _searchBanUntilUtc - DateTime.UtcNow;
-        if (banRemaining > TimeSpan.Zero)
+        // Automatic searches wait in the adapter until the ban is over. Ending them here reported every
+        // waiting track as "not found".
+        if (progressiveYield && banRemaining > TimeSpan.Zero)
         {
             _logger.LogWarning(
                 "[SearchOrchestration] Search blocked for '{Query}' — server ban active for {Remaining:F0}s more.",
@@ -185,7 +190,7 @@ public class SearchOrchestrationService
         }
 
         var activeNow = Math.Max(1, Volatile.Read(ref _activeSearchCount) + 1);
-        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield, Replied = onReplies };
+        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield, Replied = onReplies, Dispatched = onSent };
 
         var generatedLanes = searchPlan.EnumerateLanes().ToList();
 
@@ -496,6 +501,7 @@ public class SearchOrchestrationService
         var bufferedTracks = new List<Track>();
         using var brainBuffer = new SearchTimeBudget(TimeSpan.FromSeconds(brainBufferSeconds), cancellationToken);
         var sent = 0;
+        var onSent = executionProfile.Dispatched;
         executionProfile = executionProfile with
         {
             Dispatched = () =>
@@ -503,6 +509,7 @@ public class SearchOrchestrationService
                 Interlocked.Exchange(ref sent, 1);
                 brainBuffer.Resume();
                 timeBudget?.Resume();
+                onSent?.Invoke();
             }
         };
 

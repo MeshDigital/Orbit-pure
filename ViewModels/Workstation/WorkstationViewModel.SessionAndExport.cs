@@ -449,7 +449,7 @@ public sealed partial class WorkstationViewModel
             }
 
             var audioPreflight = await SLSKDONET.Services.Export.TrackExportPreflight.ScanAsync(ordered);
-            if (audioPreflight.Problems.Count > 0)
+            if (audioPreflight.ValidTracks.Count == 0)
             {
                 var details = string.Join(Environment.NewLine, audioPreflight.Problems.Take(6).Select(problem => $"• {problem}"));
                 var remainder = audioPreflight.Problems.Count > 6
@@ -462,6 +462,9 @@ public sealed partial class WorkstationViewModel
                 return;
             }
 
+            // Tracks without a usable file are left out and named in the confirmation; the rest keep their order.
+            var leftOut = audioPreflight.Problems;
+            ordered = audioPreflight.ValidTracks.ToList();
             var integrity = await _playlistExporter.PreflightRekordboxExportAsync(ordered);
             if (!integrity.CanExport)
             {
@@ -493,6 +496,7 @@ public sealed partial class WorkstationViewModel
             var confirmation = $"Playlist: {playlist.SourceTitle}{Environment.NewLine}" +
                 $"Included: {ordered.Count} playlist entries / {integrity.UniqueTrackCount} unique readable files, in saved order.{Environment.NewLine}" +
                 $"Needs cue preparation: {needsCuePrep} tracks.{Environment.NewLine}" +
+                (leftOut.Count == 0 ? string.Empty : $"Left out: {SLSKDONET.Utils.CountFormat.Of(leftOut.Count, "track")} without a usable file.{Environment.NewLine}") +
                 $"{warningDetails}{Environment.NewLine}{Environment.NewLine}" +
                 $"Destination: {outputPath}{Environment.NewLine}{Environment.NewLine}" +
                 "Not included: Auto-Mix transition designs. Those are used only by ORBIT playlist playback with MIX enabled.";

@@ -80,6 +80,57 @@ public class PlaylistExportIntegrityTests : IDisposable
             service.ExportToRekordboxXmlAsync("Blocked", new[] { track }, OutputPath()));
     }
 
+    [Theory]
+    [InlineData(33.0, 32.8, true)]  // the file is longer than Spotify's version of the song
+    [InlineData(30.0, 30.4, true)]  // the fitted grid ends just after the last sample
+    [InlineData(30.0, 45.0, false)] // a grid of another file
+    public async Task GridAndCues_AreCheckedAgainstTheFileItself_NotSpotifysLength(double fileSeconds, double lastBeat, bool allowed)
+    {
+        var options = CreateOptions();
+        const string hash = "longer-file";
+        await SeedAudioFeaturesAsync(options, new AudioFeaturesEntity
+        {
+            TrackUniqueHash = hash,
+            Bpm = 120,
+            TrackDuration = fileSeconds,
+            BeatGridJson = JsonSerializer.Serialize(new[] { lastBeat - 1.0, lastBeat - 0.5, lastBeat }),
+        });
+        var track = Track(CreateAudioFile("longer.mp3"), "Longer", hash, bpm: 120, durationMs: 30000);
+        var service = CreateService(options);
+
+        var result = await service.PreflightRekordboxExportAsync(new[] { track });
+
+        Assert.Equal(allowed, result.CanExport);
+        if (!allowed) return;
+        var output = OutputPath();
+        await service.ExportToRekordboxXmlAsync("Set", new[] { track }, output);
+        Assert.Equal(((int)fileSeconds).ToString(), XDocument.Load(output).Descendants("COLLECTION").Elements("TRACK").Single().Attribute("TotalTime")?.Value);
+    }
+
+    [Fact]
+    public async Task ACuePastTheEndOfTheFile_IsLeftOutAndNamed_AndTheOthersAreExported()
+    {
+        var options = CreateOptions();
+        const string hash = "late-cue";
+        await SeedAudioFeaturesAsync(options, new AudioFeaturesEntity { TrackUniqueHash = hash, Bpm = 120, TrackDuration = 30 });
+        await using (var db = new AppDbContext(options))
+        {
+            db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = hash, Label = "Drop", TimestampInSeconds = 10, SlotIndex = 0, Color = "#FF0000" });
+            db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = hash, Label = "Late", TimestampInSeconds = 45, SlotIndex = 1, Color = "#FF0000" });
+            await db.SaveChangesAsync();
+        }
+        var track = Track(CreateAudioFile("late.mp3"), "Late cue", hash, bpm: 120);
+        var service = CreateService(options);
+
+        var check = await service.PreflightRekordboxExportAsync(new[] { track });
+        var output = OutputPath();
+        await service.ExportToRekordboxXmlAsync("Set", new[] { track }, output);
+
+        Assert.True(check.CanExport);
+        Assert.Contains("Late", Assert.Single(check.CuesLeftOut));
+        Assert.Equal(new[] { "Drop" }, XDocument.Load(output).Descendants("POSITION_MARK").Select(m => m.Attribute("Name")!.Value).Distinct());
+    }
+
     [Fact]
     public async Task LoopEndingBeforeItsStart_IsAHardBlocker()
     {

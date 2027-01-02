@@ -20,11 +20,13 @@ internal sealed class PlaylistTreeBuilder
 {
     private Dictionary<Guid, PlaylistTreeFolderNodeViewModel> _folders = new();
     private Dictionary<Guid, PlaylistTreeCardNodeViewModel> _cards = new();
+    private Dictionary<Guid, PlaylistTreeDividerNodeViewModel> _dividers = new();
 
     public void Rebuild(
         IEnumerable<PlaylistFolder> folders,
         IEnumerable<LibraryPlaylistCardViewModel> cards,
-        ObservableCollection<PlaylistTreeNodeViewModel> roots)
+        ObservableCollection<PlaylistTreeNodeViewModel> roots,
+        IReadOnlyList<PlaylistJob>? dividers = null)
     {
         var folderList = folders.ToList();
 
@@ -37,7 +39,7 @@ internal sealed class PlaylistTreeBuilder
             folderNodes[folder.Id] = node;
         }
 
-        // Children: sub-folders in folder order, then playlists in card order.
+        // Children: sub-folders in folder order, then playlists in card order with the lines between them.
         var children = folderNodes.Keys.ToDictionary(id => id, _ => new List<PlaylistTreeNodeViewModel>());
         var placed = new HashSet<Guid>();
         foreach (var folder in folderList)
@@ -48,9 +50,19 @@ internal sealed class PlaylistTreeBuilder
         }
 
         var cardNodes = new Dictionary<Guid, PlaylistTreeCardNodeViewModel>();
+        var dividerNodes = new Dictionary<Guid, PlaylistTreeDividerNodeViewModel>();
         var rootCards = new List<PlaylistTreeNodeViewModel>();
-        foreach (var card in cards)
+        foreach (var (card, divider) in WithDividers(cards, c => c.Model.ManualSortOrder, dividers ?? Array.Empty<PlaylistJob>()))
         {
+            if (card is null)
+            {
+                if (_dividers.TryGetValue(divider!.Id, out var line)) line.Update(divider);
+                else line = new PlaylistTreeDividerNodeViewModel(divider);
+                if (!dividerNodes.TryAdd(divider.Id, line)) continue;
+                Place(divider.FolderId, line);
+                continue;
+            }
+
             PlaylistTreeCardNodeViewModel node;
             if (cardNodes.ContainsKey(card.Id))
             {
@@ -64,10 +76,13 @@ internal sealed class PlaylistTreeBuilder
                 cardNodes[card.Id] = node;
             }
 
-            if (card.Model.FolderId is { } folderId && children.TryGetValue(folderId, out var inFolder))
-                inFolder.Add(node);
-            else
-                rootCards.Add(node);
+            Place(card.Model.FolderId, node);
+        }
+
+        void Place(Guid? folder, PlaylistTreeNodeViewModel node)
+        {
+            if (folder is { } folderId && children.TryGetValue(folderId, out var inFolder)) inFolder.Add(node);
+            else rootCards.Add(node);
         }
 
         foreach (var (id, node) in folderNodes)
@@ -85,6 +100,23 @@ internal sealed class PlaylistTreeBuilder
 
         _folders = folderNodes;
         _cards = cardNodes;
+        _dividers = dividerNodes;
+    }
+
+    /// <summary>
+    /// The playlists in the order they are in, with each line before the first playlist that comes after it.
+    /// Playlists keep their own order: a playlist that was just added sits at the top without a number yet.
+    /// </summary>
+    internal static IEnumerable<(T? Playlist, PlaylistJob? Divider)> WithDividers<T>(
+        IEnumerable<T> playlists, Func<T, int> order, IEnumerable<PlaylistJob> dividers) where T : class
+    {
+        var lines = new Queue<PlaylistJob>(dividers.OrderBy(d => d.ManualSortOrder));
+        foreach (var playlist in playlists)
+        {
+            while (lines.TryPeek(out var line) && line.ManualSortOrder < order(playlist)) yield return (null, lines.Dequeue());
+            yield return (playlist, null);
+        }
+        while (lines.TryDequeue(out var rest)) yield return (null, rest);
     }
 
     /// <summary>

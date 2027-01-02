@@ -638,6 +638,11 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                 && HalfBeatGridCorrector.Correct(features, rbGrid, mono, pcmSampleRate) is var halfBeat and not HalfBeatOutcome.NotChecked)
                 _logger.LogDebug("[AudioAnalysis] Half-beat check for {File}: {Outcome}", Path.GetFileName(filePath), halfBeat);
 
+            // The right beats can still sit beside the hits: two tracks would then be heard as two kicks in a double drop.
+            if (engines.Has(AnalysisEngine.Tempo) && mono.Length > 0 && !userOwnsGrid)
+                _logger.LogDebug("[AudioAnalysis] Hits against the grid for {File}: {Outcome}", Path.GetFileName(filePath),
+                    GridHitAligner.Correct(features, mono, pcmSampleRate));
+
             // Restore a user-owned grid that the raw detection/fit above was not allowed to change.
             if (userOwnsGrid)
             {

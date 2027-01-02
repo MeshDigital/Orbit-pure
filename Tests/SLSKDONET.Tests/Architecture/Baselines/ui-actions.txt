@@ -297,6 +297,7 @@ DeleteRemovedCommand
 DeleteSelectedCueCommand
 DeleteSetCommand
 DeselectAllCommand
+Details
 DiscogsToken
 DisconnectSpotifyCommand
 DismissCommand
@@ -1141,7 +1142,6 @@ SoulseekUsername
 SourceInBar
 SplitClipCommand
 SpotifyUseApi
-StackTrace
 StageAllAnalyzedForAutomixCommand
 StartAnalysisCommand
 StartBar

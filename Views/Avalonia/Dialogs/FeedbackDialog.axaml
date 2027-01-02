@@ -16,7 +16,7 @@
             <StackPanel Spacing="4">
                 <TextBlock Classes="h2" Text="Send feedback"/>
                 <TextBlock Classes="body-sm muted" TextWrapping="Wrap"
-                           Text="ORBIT puts a screenshot of this window, the last 15 minutes of its log and some system info into one zip. Nothing leaves your PC until you send it."/>
+                           Text="ORBIT puts a screenshot, its log of the last 15 minutes, the errors of the last 7 days and some system info into one zip. Nothing leaves your PC until you send it."/>
             </StackPanel>
 
             <StackPanel Spacing="4">
@@ -25,6 +25,13 @@
                          VerticalContentAlignment="Top"
                          Watermark="e.g. Connected Spotify, the browser said Success, but the import still failed"/>
             </StackPanel>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding HasErrors}">
+                <PathIcon Data="{StaticResource icon_alert}" Width="16" Height="16" Foreground="{StaticResource BrushError}"/>
+                <TextBlock Grid.Column="1" Classes="body-sm" Margin="8,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="{Binding ErrorsText}"/>
+                <Button Grid.Column="2" Classes="ghost small" Content="Show" Command="{Binding ShowErrorsCommand}"/>
+            </Grid>
 
             <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasScreenshot}">
                 <Border Width="128" Height="80" CornerRadius="4" ClipToBounds="True"
@@ -40,7 +47,7 @@
             </Grid>
 
             <TextBlock Classes="help"
-                       Text="Passwords, sign-in tokens and your Windows user name are removed from the log."/>
+                       Text="Removed from the log: passwords, sign-in tokens, your Windows and Soulseek names, and the names, addresses and files of other Soulseek users."/>
         </StackPanel>
 
         <!-- Step 2: hand the zip to WhatsApp / mail -->
@@ -75,6 +82,13 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource icon_send}" Width="14" Height="14"/>
                         <TextBlock Text="Email" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="secondary" Command="{Binding ShareGitHubCommand}"
+                        ToolTip.Tip="Copies the zip and opens a new, public issue in your browser">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource icon_feedback}" Width="14" Height="14"/>
+                        <TextBlock Text="GitHub" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button Classes="secondary" Command="{Binding ShowInFolderCommand}"

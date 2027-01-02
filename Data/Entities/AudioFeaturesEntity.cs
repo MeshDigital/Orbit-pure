@@ -561,6 +561,10 @@ public class AudioFeaturesEntity
     /// user grids get a fixed 1.0. Null means "not computed yet".</summary>
     public float? GridConfidence { get; set; }
 
+    /// <summary>Milliseconds from the grid's beats to the hits of the drums (see <c>GridHitCheck</c>). Null when it wasn't
+    /// measured, or the drums don't say it clearly.</summary>
+    public double? GridHitMs { get; set; }
+
     /// <summary>
     /// The most recent analysis suggestion that was <b>not</b> applied because the user owns the grid,
     /// serialised as <c>{"bpm":..,"downbeat":..,"beats":[..],"source":"Analysis"|"Rekordbox"}</c>.
