@@ -489,8 +489,11 @@ public partial class DownloadManager
         {
             try
             {
+                // A manual retry asked for a new copy, so the old file must not count as "already there".
+                var replacing = ctx.Model.ReplaceFilePath != null;
+
                 // Pre-check: File already exists at resolved destination path (global filesystem dedup)
-                if (!string.IsNullOrWhiteSpace(ctx.Model.ResolvedFilePath) && File.Exists(ctx.Model.ResolvedFilePath))
+                if (!replacing && !string.IsNullOrWhiteSpace(ctx.Model.ResolvedFilePath) && File.Exists(ctx.Model.ResolvedFilePath))
                 {
                     _logger.LogInformation("Track already exists on disk, reusing local file: {Artist} - {Title} => {Path}",
                         ctx.Model.Artist, ctx.Model.Title, ctx.Model.ResolvedFilePath);
@@ -504,7 +507,7 @@ public partial class DownloadManager
                 }
 
                 // Pre-check: Already downloaded in this project
-                if (ctx.Model.Status == TrackStatus.Downloaded && File.Exists(ctx.Model.ResolvedFilePath))
+                if (!replacing && ctx.Model.Status == TrackStatus.Downloaded && File.Exists(ctx.Model.ResolvedFilePath))
                 {
                     _auditLogger.Log(ctx.GlobalId, "Track already marked downloaded in project, verifying file path.");
                     if (AdvancePastGhost(ctx.Model))
@@ -518,7 +521,7 @@ public partial class DownloadManager
                 // Phase 0: Check if file already exists in global library (cross-project deduplication)
                 // Gated by the "Prevent Duplicate Downloads" setting — previously ran unconditionally
                 // regardless of the toggle.
-                if (_config.CheckForDuplicates)
+                if (!replacing && _config.CheckForDuplicates)
                 {
                     var existingEntry = string.IsNullOrWhiteSpace(ctx.Model.TrackUniqueHash)
                         ? null

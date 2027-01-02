@@ -451,6 +451,8 @@ public class LibraryFolderScannerService
         string file, int folderIndex, List<(string Path, int Folder)> discovered, int[] perFolderFound,
         LibraryImportResult result, ImportCounters state)
     {
+        if (Library.Files.OrbitTrash.Contains(file)) return; // replaced files are not library tracks
+
         switch (LibraryAudioFormats.Classify(file))
         {
             case LibraryAudioFormats.Kind.Supported:

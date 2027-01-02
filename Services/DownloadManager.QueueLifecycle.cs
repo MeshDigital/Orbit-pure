@@ -1010,12 +1010,9 @@ public partial class DownloadManager
 
         _ = UpdateStateAsync(ctx, PlaylistTrackState.Cancelled);
 
-        // Delete the final file + its .part sibling (handles the case where ResolvedFilePath is set)
-        DeleteLocalFiles(ctx.Model.ResolvedFilePath);
-
-        // Also delete the .part file at the download staging path, which is where the
-        // download loop writes bytes BEFORE the atomic rename to the final path.
-        // This path may be set even when ResolvedFilePath is still null (mid-download cancellation).
+        // Only the unfinished .part file goes. A finished file at ResolvedFilePath stays: for a download
+        // that hasn't started it is a file the user already had under that name.
+        ctx.Model.ReplaceFilePath = null;
         try
         {
             // The real .part path (#328): never rebuilt from tags, which pointed nowhere and created empty folders.
@@ -1299,11 +1296,8 @@ public partial class DownloadManager
             {
                 Downloads.PartFileGuard.DeletePartFiles(ctx.PartFilePath, ctx.Model.ResolvedFilePath, StagingPartPathFor(ctx)); // the real .part (#328)
                 ctx.PartFilePath = null;
-                if (!string.IsNullOrEmpty(ctx.Model.ResolvedFilePath) && File.Exists(ctx.Model.ResolvedFilePath))
-                {
-                    File.Delete(ctx.Model.ResolvedFilePath);
-                    ctx.Model.ResolvedFilePath = string.Empty;
-                }
+                if (File.Exists(ctx.Model.ResolvedFilePath))
+                    ctx.Model.ReplaceFilePath = ctx.Model.ResolvedFilePath; // kept until the new copy is checked
             }
             catch (Exception ex)
             {
@@ -1599,8 +1593,7 @@ public partial class DownloadManager
 
         ctx.ClearBlacklistedUsers(); // Give peers a second chance
 
-        // 2. Clean Disk (Nuanced: Only delete .part if it's failed/stalled, keep .mp3 if it was somehow completed?)
-        // Actually "Hard Retry" implies "Delete everything and start over".
+        // 2. Start over: drop the partial file. A finished file stays until the new copy is checked.
         try
         {
             // The real .part path (#328). The tag-built path used before never existed, so Hard Retry deleted
@@ -1609,13 +1602,8 @@ public partial class DownloadManager
                 _logger.LogInformation("Deleted stale .part file for retry: {Path}", deleted);
             ctx.PartFilePath = null;
 
-            // If we have a resolved file path that is invalid, nuke it
-            if (!string.IsNullOrEmpty(ctx.Model.ResolvedFilePath) && File.Exists(ctx.Model.ResolvedFilePath))
-            {
-                 // Check if it's actually valid? No, hard retry = force redownload.
-                 File.Delete(ctx.Model.ResolvedFilePath);
-                 ctx.Model.ResolvedFilePath = string.Empty;
-            }
+            if (File.Exists(ctx.Model.ResolvedFilePath))
+                ctx.Model.ReplaceFilePath = ctx.Model.ResolvedFilePath;
         }
         catch (Exception ex)
         {

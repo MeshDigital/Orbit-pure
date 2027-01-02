@@ -312,6 +312,12 @@ public class PlaylistTrack
     /// </summary>
     public bool Mp3AskedFor { get; set; }
 
+    /// <summary>
+    /// The file a manual retry should replace. It stays where it is until the new download is checked, then
+    /// it goes to OrbitTrash. Not saved: after a restart the retry is forgotten and the old file is used.
+    /// </summary>
+    public string? ReplaceFilePath { get; set; }
+
     /// <summary>What the last automatic search heard, for "Why is this missing?" (plan S13). Not saved.</summary>
     public string? LastSearchSummary { get; set; }
 
