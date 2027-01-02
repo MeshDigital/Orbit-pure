@@ -311,6 +311,8 @@ public partial class App
         var downloadManager = services.GetRequiredService<DownloadManager>();
         _ = downloadManager.StartAsync();
 
+        services.GetRequiredService<DurationBackfillService>().StartUnitRepair();
+
         // One-time analysis/migration backfill services (each is a no-op once completed).
         services.GetRequiredService<Services.AudioAnalysis.BeatGridRecomputeService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.CueLayoutRepairService>().StartIfPending();

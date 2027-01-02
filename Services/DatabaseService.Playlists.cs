@@ -792,7 +792,7 @@ public partial class DatabaseService
                         ArtistImageUrl = track.ArtistImageUrl, // Usually library entry doesn't have this yet
                         Genres = track.Genres ?? entry?.Genres,
                         Popularity = track.Popularity > 0 ? track.Popularity : (entry?.Popularity ?? 0),
-                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0),
+                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0) * 1000, // seconds to ms
                         ReleaseDate = track.ReleaseDate,
 
                         // Phase 0.1: Musical Intelligence (Inherit if possible)
@@ -872,7 +872,7 @@ public partial class DatabaseService
                         ArtistImageUrl = track.ArtistImageUrl,
                         Genres = track.Genres ?? entry?.Genres,
                         Popularity = track.Popularity > 0 ? track.Popularity : (entry?.Popularity ?? 0),
-                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0),
+                        CanonicalDuration = track.CanonicalDuration > 0 ? track.CanonicalDuration : (entry?.DurationSeconds ?? 0) * 1000, // seconds to ms
                         ReleaseDate = track.ReleaseDate,
                         
                         // Phase 0.1: Musical Intelligence (Inherit)
