@@ -277,6 +277,13 @@ CREATE TABLE "MetadataProvenance" (
                         "UpdatedAtUtc" TEXT NOT NULL,
                         CONSTRAINT "PK_MetadataProvenance" PRIMARY KEY ("TrackUniqueHash", "Field")
                     );
+CREATE TABLE "MixNudges" (
+                        "Pair"             TEXT NOT NULL CONSTRAINT "PK_MixNudges" PRIMARY KEY,
+                        "Milliseconds"     REAL NOT NULL DEFAULT 0,
+                        "OutgoingSeconds"  REAL NOT NULL DEFAULT 0,
+                        "IncomingSeconds"  REAL NOT NULL DEFAULT 0,
+                        "UpdatedAtUtc"     TEXT NOT NULL
+                    );
 CREATE TABLE "MixRecipes" (
     "Id" TEXT NOT NULL CONSTRAINT "PK_MixRecipes" PRIMARY KEY,
     "Name" TEXT NOT NULL,

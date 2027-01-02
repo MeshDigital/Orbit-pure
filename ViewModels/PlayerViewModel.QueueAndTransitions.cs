@@ -735,6 +735,8 @@ namespace SLSKDONET.ViewModels
                     _transitionResolver, _transitionRepository, _transitionPlanService)
                 .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming),
                     allowEnhanced: _config?.AutoMixAllowDoubleDrop == true);
+            var nudge = _mixNudges is null ? null
+                : await _mixNudges.GetAsync(outgoing.Model?.TrackUniqueHash, incoming.Model?.TrackUniqueHash);
             // A cue save / transition save while this lookup was in flight starts a newer attach.
             // Never let the older database snapshot overwrite the freshly planned transition.
             if (version != _transitionAttachVersion) return;
@@ -774,6 +776,7 @@ namespace SLSKDONET.ViewModels
                     _playerService.SetPendingTransitionForNext(
                         preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
                         decision.PresetName, decision.OutgoingBpm, decision.Enhanced);
+                    _playerService.SetMixNudge(preloadedPath, nudge);
                     _ = PushSyncGridsAsync();
                 });
             }

@@ -329,6 +329,46 @@ public class PlayerViewModelMixVisibilityTests
     }
 
     [Fact]
+    public async Task TheNudgeButtons_MoveTheMix_AndKeepTheResultForThatPair()
+    {
+        var sut = CreateSut(out var player, out _);
+        var store = new Mock<SLSKDONET.Services.Transitions.IMixNudgeStore>();
+        var saved = new TaskCompletionSource<bool>();
+        store.Setup(s => s.SaveAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<SLSKDONET.Services.Audio.MixNudge?>())).Returns(saved.Task);
+        SetField(sut, "_mixNudges", store.Object);
+        PlaylistTrackViewModel current = CreateTrack(Guid.NewGuid(), "a.wav"), next = CreateTrack(Guid.NewGuid(), "b.wav");
+        (current.Model.TrackUniqueHash, next.Model.TrackUniqueHash) = ("out", "in");
+        sut.Queue.Add(current);
+        sut.Queue.Add(next);
+        SetField(sut, "_currentTrack", current);
+
+        Assert.False(sut.CanNudge);
+        sut.NudgeNextForwardCommand.Execute(null); // no mix: nothing happens, nothing is saved
+
+        var mix = new SLSKDONET.Services.Audio.LiveMixPlan { IncomingFilePath = "b.wav", Planned = (180, 12), Shape = null! };
+        player.SetupGet(p => p.LiveMix).Returns(() => mix);
+        player.Setup(p => p.NudgeMix(It.IsAny<double>())).Returns((double ms) => { mix = mix with { NudgeMilliseconds = mix.NudgeMilliseconds + ms }; return true; });
+        Assert.True(sut.CanNudge);
+        Assert.False(sut.HasNudge);
+        for (int i = 0; i < 3; i++) sut.NudgeNextForwardCommand.Execute(null);
+        Assert.Equal("+30 ms", sut.NudgeText);
+        saved.SetResult(true);
+        await Task.Delay(50);
+
+        // The first press was being saved; of the two after it only the last counts.
+        store.Verify(s => s.SaveAsync("out", "in", new SLSKDONET.Services.Audio.MixNudge(10, 180, 12)), Times.Once);
+        store.Verify(s => s.SaveAsync("out", "in", new SLSKDONET.Services.Audio.MixNudge(30, 180, 12)), Times.Once);
+        store.VerifyNoOtherCalls();
+
+        sut.NudgeNextBackCommand.Execute(null);
+        Assert.Equal("+20 ms", sut.NudgeText);
+        sut.ResetNudgeCommand.Execute(null);
+        Assert.Equal("0 ms", sut.NudgeText);
+        await Task.Delay(50);
+        store.Verify(s => s.SaveAsync("out", "in", new SLSKDONET.Services.Audio.MixNudge(0, 180, 12)), Times.Once);
+    }
+
+    [Fact]
     public void SchedulePreloadNext_ClearsUpcomingTransitionPresetName_Immediately()
     {
         // Regression guard: stale "via <preset>" visibility from whatever pair was previously

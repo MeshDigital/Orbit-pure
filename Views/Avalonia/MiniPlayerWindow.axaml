@@ -166,6 +166,9 @@
                                     <MenuItem Header="Mix now" Command="{Binding MixNowCommand}" IsVisible="{Binding CanMixNow}"/>
                                     <MenuItem Header="Mix mode" ToggleType="CheckBox" IsChecked="{Binding IsMixSessionActive, Mode=OneWay}" Command="{Binding ToggleCrossfadeCommand}"/>
                                     <MenuItem Header="Sync" ToggleType="CheckBox" IsChecked="{Binding IsSyncEnabled, Mode=OneWay}" Command="{Binding ToggleSyncCommand}"/>
+                                    <MenuItem Header="Nudge next track back" Command="{Binding NudgeNextBackCommand}" IsVisible="{Binding CanNudge}" StaysOpenOnClick="True"/>
+                                    <MenuItem Header="Nudge next track forward" Command="{Binding NudgeNextForwardCommand}" IsVisible="{Binding CanNudge}" StaysOpenOnClick="True"/>
+                                    <MenuItem Header="{Binding NudgeText, StringFormat='Reset nudge ({0})'}" Command="{Binding ResetNudgeCommand}" IsVisible="{Binding HasNudge}"/>
                                     <MenuItem Header="Shuffle" ToggleType="CheckBox" IsChecked="{Binding IsShuffling, Mode=OneWay}" Command="{Binding ToggleShuffleCommand}"/>
                                     <MenuItem Header="{Binding RepeatMode, StringFormat='Repeat: {0}'}" Command="{Binding ToggleRepeatCommand}"/>
                                     <MenuItem Header="Next compact visual style" Command="{Binding CycleVisualStyleCommand}"/>

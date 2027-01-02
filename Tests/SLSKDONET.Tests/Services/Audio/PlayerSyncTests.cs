@@ -195,6 +195,116 @@ public sealed class PlayerSyncTests : IDisposable
         Assert.InRange(ApartMs(from, leftIsSlower: true), 0, 3);
     }
 
+    // ── Nudge ─────────────────────────────────────────────────────────────
+
+    /// <summary>How much later (ms) the incoming clicks come than the outgoing ones, from there to the end of what was rendered.</summary>
+    private double IncomingLateMs(int from)
+    {
+        var left = Onsets(from, s => s.Left);
+        var right = Onsets(from, s => s.Right);
+        Assert.True(left.Count >= 2 && right.Count >= 2, $"{left.Count} and {right.Count} clicks");
+        // A click whose partner fell just outside the window says nothing.
+        var pairs = right.Select(r => (r - left.MinBy(l => Math.Abs(l - r))) * 1000.0 / Rate).Where(ms => Math.Abs(ms) < 250).ToList();
+        Assert.True(pairs.Count >= 2, $"{pairs.Count} pairs");
+        return pairs.Average();
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(-10)]
+    [InlineData(40)]
+    [InlineData(-120)]
+    public void Nudging_WhileTheMixPlays_MovesTheIncomingTrackByThatMuch(double ms)
+    {
+        using var sut = NewPlayer();
+        sut.Play(Clicks(30, 120, left: true), fileBpm: 120);
+        Arm(sut, Clicks(40, 120, left: false), 120, 120, mixOut: 8, mixIn: 0);
+        Render(() => sut.LiveMix?.IsRunning == true, 12);
+        Render(() => false, 2);
+        double before = IncomingLateMs(_out.Count - (int)(1.2 * Rate));
+        Assert.True(sut.NudgeMix(ms));
+        Assert.Equal(ms, sut.LiveMix!.NudgeMilliseconds);
+        Render(() => false, 4.4); // 120 ms takes 3 s
+        Assert.InRange(IncomingLateMs(_out.Count - (int)(1.2 * Rate)) - (before - ms), -0.6, 0.6);
+    }
+
+    [Theory]
+    [InlineData(false, 30)]
+    [InlineData(true, 30)]
+    [InlineData(true, -40)]
+    public void Nudging_BeforeTheMix_StartsItThatMuchSoonerOrLater(bool sync, double ms)
+    {
+        using var sut = NewPlayer();
+        sut.SyncEnabled = sync;
+        sut.Play(Clicks(30, 120, left: true), fileBpm: 120);
+        Arm(sut, Clicks(40, 120, left: false), 120, 120, mixOut: 8, mixIn: 0);
+        for (int i = 0; i < Math.Abs(ms) / 10; i++) Assert.True(sut.NudgeMix(Math.Sign(ms) * 10));
+        Assert.Equal(ms, sut.LiveMix!.NudgeMilliseconds, 6);
+        Render(() => sut.LiveMix?.IsRunning == true, 12);
+        Assert.Equal(ms, sut.LiveMix!.NudgeMilliseconds, 6);
+        // The grids are together; your ear moved it on purpose.
+        if (sync) Assert.Equal(MixSync.Bars, sut.LiveMix!.Sync);
+        int from = _out.Count + (int)(1.7 * Rate);
+        Render(() => false, 4);
+        Assert.InRange(IncomingLateMs(from) + ms, -1.1, 1.1);
+    }
+
+    [Fact]
+    public void AKeptNudge_IsUsedAgain_UntilTheMixLinesUpInAnotherWay()
+    {
+        using var sut = NewPlayer();
+        sut.Play(Clicks(40, 120, left: true), fileBpm: 120);
+        var next = Clicks(40, 120, left: false);
+        Arm(sut, next, 120, 120, mixOut: 8, mixIn: 0);
+        sut.SetMixNudge(next, new(20, 8, 0));
+        Assert.Equal(20, sut.LiveMix!.NudgeMilliseconds);
+        Assert.Equal(7.98, sut.ScheduledMixStartSeconds!.Value, 6);
+
+        void Plan(double mixOut, double mixIn) =>
+            sut.SetPendingTransitionForNext(next, TransitionPresetLibrary.Build("Blend", durationBarsOverride: 4), 120, mixOut, mixIn, "Blend", 120);
+        Plan(16, 0); // whole beats later
+        Assert.Equal(20, sut.LiveMix!.NudgeMilliseconds);
+        Plan(8.1, 0); // the cue was moved
+        Assert.Equal(0, sut.LiveMix!.NudgeMilliseconds);
+        Assert.Equal(8.1, sut.ScheduledMixStartSeconds!.Value, 6);
+        Plan(8, 0.25);
+        Assert.Equal(0, sut.LiveMix!.NudgeMilliseconds);
+        Plan(8, 0);
+        Assert.Equal(20, sut.LiveMix!.NudgeMilliseconds);
+    }
+
+    [Fact]
+    public void Nudging_StopsAtItsLimit_AndNeedsAMix()
+    {
+        using var sut = NewPlayer();
+        Assert.False(sut.NudgeMix(10));
+        sut.Play(Clicks(30, 120, left: true), fileBpm: 120);
+        Assert.False(sut.NudgeMix(10));
+        Arm(sut, Clicks(40, 120, left: false), 120, 120, mixOut: 8, mixIn: 0);
+        Assert.True(sut.NudgeMix(1000));
+        Assert.Equal(SLSKDONET.Services.Audio.MixNudge.MaxMilliseconds, sut.LiveMix!.NudgeMilliseconds);
+        Assert.False(sut.NudgeMix(10));
+    }
+
+    /// <summary>The engine counts where a track is; a nudge it did not count would put the next mix off by as much.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void AfterANudgedMix_TheNextMixStillStartsOnTheBeat(double ms)
+    {
+        using var sut = NewPlayer();
+        sut.Play(Clicks(30, 120, left: false), fileBpm: 120);
+        Arm(sut, Clicks(40, 120, left: true), 120, 120, mixOut: 8, mixIn: 0);
+        Render(() => sut.LiveMix?.IsRunning == true, 12);
+        if (ms != 0) Assert.True(sut.NudgeMix(ms));
+        Render(() => sut.LiveMix is null, 12);
+        Arm(sut, Clicks(40, 120, left: false), 120, 120, mixOut: 16, mixIn: 0);
+        Render(() => sut.LiveMix?.IsRunning == true, 14);
+        int from = _out.Count + (int)(1.7 * Rate);
+        Render(() => false, 4);
+        Assert.InRange(IncomingLateMs(from), -1.1, 1.1);
+    }
+
     [Fact]
     public void ASavedLoopCue_KeepsItsPlace_AndTheStatusSaysTheBeatsAreOff()
     {

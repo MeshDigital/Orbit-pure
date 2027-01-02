@@ -88,6 +88,11 @@ namespace SLSKDONET.Services
             /// the first drop). Null means start at 0 as usual.</summary>
             public double? PendingTargetTriggerSeconds;
 
+            /// <summary>The correction by ear for the mix into this deck.</summary>
+            public SLSKDONET.Services.Audio.MixNudge? Nudge;
+            /// <summary>"Mix now" waits for the next bar; planning the mix again would take that away.</summary>
+            public bool MixNowArmed;
+
             /// <summary>File BPM of the OUTGOING track for this pending transition (the incoming
             /// file BPM is <see cref="PendingTransitionBpm"/>). With both known, the incoming deck is
             /// tempo-matched when the mix starts and transition lengths follow the outgoing beat.</summary>
@@ -704,6 +709,7 @@ namespace SLSKDONET.Services
                 _isCrossfading = true;
                 _crossfadeProgress = 0;
                 _next?.AnchorDisplayHere();
+                if (_next != null) _next.MixNowArmed = false;
                 if (LiveMix is { } armed)
                 {
                     // Now it is known where both tracks really were when the mix began, and how fast they run.
@@ -712,7 +718,7 @@ namespace SLSKDONET.Services
                     {
                         IsRunning = true,
                         Sync = _current is { } outDeck && _next is { } inDeck
-                            ? MeasureSync(outDeck, inDeck, armed.OutgoingStartSeconds, Math.Max(0.01, outDeck.VariSpeed?.Speed ?? 1.0),
+                            ? MeasureSync(outDeck, inDeck, armed.Planned.Outgoing, Math.Max(0.01, outDeck.VariSpeed?.Speed ?? 1.0),
                                 plan.Incoming.InitialFrameOffset * inSpeed / _mixBus.WaveFormat.SampleRate, inSpeed)
                             : armed.Sync,
                         DurationSeconds = plan.DurationSeconds,
@@ -875,15 +881,18 @@ namespace SLSKDONET.Services
                 if (aligned + (effectiveSeconds * speed) > totalSeconds) aligned -= beat;
                 plannedStartSeconds = aligned < 0 ? aligned + beat : aligned;
             }
+            next.MixNowArmed = false;
+            // The incoming track ahead is the same as starting the mix that much sooner.
+            double nudge = NudgeOf(next, plannedStartSeconds), ahead = Math.Min(nudge / 1000 * speed, plannedStartSeconds);
             // The loop is set first: what it really adds (nothing, once playback is past its start) moves the mix.
             current.Hold?.Set(LoopAt(plannedStartSeconds));
             var loop = current.Hold?.Active;
             double heldSeconds = loop is { } during && during.Start >= plannedStartSeconds - SLSKDONET.Engine.Transitions.HoldLoopSpan.Tolerance
                 ? during.Extra / speed : 0;
             effectiveSeconds += heldSeconds;
-            double playedStart = current.Hold?.PlayedTimeOf(plannedStartSeconds) ?? plannedStartSeconds;
+            double playedStart = (current.Hold?.PlayedTimeOf(plannedStartSeconds) ?? plannedStartSeconds) - ahead;
 
-            ScheduledMixStartSeconds = plannedStartSeconds;
+            ScheduledMixStartSeconds = plannedStartSeconds - ahead;
             ScheduledMixDurationSeconds = effectiveSeconds;
             long startFrame = (long)Math.Round((playedStart / speed) * _mixBus.WaveFormat.SampleRate);
             long durationFrames = Math.Max(1, (long)Math.Round(effectiveSeconds * _mixBus.WaveFormat.SampleRate));
@@ -914,8 +923,44 @@ namespace SLSKDONET.Services
                 BeatDurationSeconds = 60.0 / Math.Max(1.0, beatBpm),
             };
             // Before the bus gets it: a mix that is already due starts on the very next audio block.
-            SetLiveMix(DescribeMix(current, next, scheduled, plannedStartSeconds) with { Loop = loop });
+            SetLiveMix(DescribeMix(current, next, scheduled, plannedStartSeconds) with
+            {
+                Loop = loop, OutgoingStartSeconds = plannedStartSeconds - ahead, NudgeMilliseconds = nudge,
+            });
             _mixBus.ScheduleTransition(scheduled);
+        }
+
+        private static double NudgeOf(Deck next, double plannedStartSeconds) =>
+            next.Nudge is { } nudge && nudge.Fits(plannedStartSeconds, MixInSeconds(next), next.PendingSourceBpm ?? 0) ? nudge.Milliseconds : 0;
+
+        public void SetMixNudge(string nextFilePath, MixNudge? nudge)
+        {
+            lock (_deckLock)
+            {
+                if (_next == null || _nextFilePath != nextFilePath || _isCrossfading || Equals(_next.Nudge, nudge)) return;
+                _next.Nudge = nudge;
+                if (_next.MixNowArmed) return;
+            }
+            RefreshScheduledBusTransition();
+        }
+
+        public bool NudgeMix(double milliseconds)
+        {
+            lock (_deckLock)
+            {
+                if (_next is not { VariSpeed: { } speed } next || LiveMix is not { } mix || next.MixNowArmed) return false;
+                double to = Math.Clamp(mix.NudgeMilliseconds + milliseconds, -MixNudge.MaxMilliseconds, MixNudge.MaxMilliseconds);
+                if (Math.Abs(to - mix.NudgeMilliseconds) < 0.01) return false;
+                next.Nudge = new MixNudge(to, mix.Planned.Outgoing, mix.Planned.Incoming);
+                if (_isCrossfading)
+                {
+                    speed.Nudge((to - mix.NudgeMilliseconds) / 1000);
+                    LiveMix = mix with { NudgeMilliseconds = to };
+                }
+            }
+            if (_isCrossfading) LiveMixChanged?.Invoke(this, EventArgs.Empty);
+            else RefreshScheduledBusTransition();
+            return true;
         }
 
         /// <summary>The armed or playing mix, for drawing it. See <see cref="LiveMixPlan"/>.</summary>
@@ -956,6 +1001,7 @@ namespace SLSKDONET.Services
                 OutgoingBpm = next.PendingSourceBpm ?? 0,
                 IncomingBpm = next.FileBpm ?? 0,
                 BeatSeconds = scheduled.BeatDurationSeconds,
+                Planned = (startSeconds, MixInSeconds(next)),
                 Shape = AutoMixBusSampleProvider.SampleShape(scheduled),
             };
         }
@@ -1483,10 +1529,15 @@ namespace SLSKDONET.Services
                     return false;
             }
 
-            double nowSeconds = current.TrackSeconds, startSeconds = nowSeconds;
+            double nowSeconds = current.TrackSeconds, startSeconds = nowSeconds, nudge = 0;
             // Sync waits for the next bar of the playing track, so the new one comes in on the beat.
             if (GridsToAlign(current, next) is { } grids)
+            {
                 startSeconds = BeatSync.NextBar(grids.Outgoing, nowSeconds + SyncLeadSeconds, grids.Incoming, MixInSeconds(next));
+                nudge = NudgeOf(next, startSeconds);
+            }
+            double plannedSeconds = startSeconds;
+            startSeconds = Math.Max(nowSeconds, startSeconds - (nudge / 1000 * Math.Max(0.01, current.VariSpeed?.Speed ?? 1.0)));
             double remainingSeconds = Math.Max(0, current.AudioFile.TotalTime.TotalSeconds - startSeconds);
             if (remainingSeconds < 0.5)
                 return false;
@@ -1530,7 +1581,8 @@ namespace SLSKDONET.Services
                 FilterSweepRising = pendingTransition?.FilterSweepRising ?? false,
                 BeatDurationSeconds = 60.0 / Math.Max(1.0, beatBpm),
             };
-            SetLiveMix(DescribeMix(current, next, scheduled, startSeconds));
+            next.MixNowArmed = true;
+            SetLiveMix(DescribeMix(current, next, scheduled, plannedSeconds) with { OutgoingStartSeconds = startSeconds, NudgeMilliseconds = nudge });
             _mixBus.ScheduleTransition(scheduled);
 
             return true;
@@ -1751,6 +1803,7 @@ namespace SLSKDONET.Services
             GetSpeed = deck.VariSpeed != null ? () => deck.VariSpeed.Speed : null,
             SetSpeed = deck.VariSpeed != null ? s => deck.VariSpeed.Speed = s : null,
             GetRestSpeed = () => RestSpeed(deck),
+            TakeNudged = deck.VariSpeed != null ? deck.VariSpeed.TakeNudged : null,
             LoudnessGain = deck.LoudnessGain,
             PrepareBeforeStart = () =>
             {
@@ -2087,6 +2140,36 @@ namespace SLSKDONET.Services
             /// <summary>1.0 = normal speed/pitch. Typical DJ pitch-fader range is ~0.92–1.08.</summary>
             public double Speed { get; set; } = 1.0;
 
+            /// <summary>How much faster or slower a nudge plays: about two thirds of a semitone, twice that for a big one.</summary>
+            private const double NudgeRate = 0.04, BigNudgeRate = 0.08, BigNudgeSeconds = 0.06;
+            private readonly object _nudgeGate = new();
+            private double _toNudge, _nudged;
+
+            /// <summary>Gets ahead of where it would be by this many heard seconds (below 0: falls behind), by playing a
+            /// little faster or slower for a moment, like a hand on a turntable. Nothing is skipped, so nothing clicks.</summary>
+            public void Nudge(double seconds) { lock (_nudgeGate) _toNudge += seconds; }
+
+            /// <summary>File seconds gained or lost this way since the last call.</summary>
+            public double TakeNudged()
+            {
+                lock (_nudgeGate) { double nudged = _nudged; _nudged = 0; return nudged; }
+            }
+
+            /// <summary>The speed for the next <paramref name="frames"/>, and what they do of the nudge that is left.</summary>
+            private double NudgedSpeed(double speed, int frames)
+            {
+                lock (_nudgeGate)
+                {
+                    if (_toNudge == 0 || frames <= 0) return speed;
+                    double seconds = frames / (double)WaveFormat.SampleRate;
+                    double most = seconds * (Math.Abs(_toNudge) > BigNudgeSeconds ? BigNudgeRate : NudgeRate);
+                    double now = Math.Clamp(_toNudge, -most, most);
+                    _toNudge -= now;
+                    _nudged += now * speed;
+                    return speed * (1 + (now / seconds));
+                }
+            }
+
             public WaveFormat WaveFormat => _source.WaveFormat;
 
             public VariSpeedSampleProvider(ISampleProvider source)
@@ -2104,6 +2187,7 @@ namespace SLSKDONET.Services
                 _sourceFrameCount = 0;
                 _readPosition = 0;
                 _sourceExhausted = false;
+                lock (_nudgeGate) _toNudge = _nudged = 0;
             }
 
             public int Read(float[] buffer, int offset, int count)
@@ -2111,6 +2195,7 @@ namespace SLSKDONET.Services
                 var speed = Speed <= 0 ? 1.0 : Speed;
                 int framesRequested = count / _channels;
                 int framesWritten = 0;
+                speed = NudgedSpeed(speed, framesRequested);
 
                 while (framesWritten < framesRequested)
                 {

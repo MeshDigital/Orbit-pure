@@ -339,16 +339,17 @@
                 <Border x:Name="MixStage" Classes="mix-stage" Classes.open="{Binding IsDeckMixOpen}" ClipToBounds="True">
                     <!-- Disabled while closed: its buttons must not take keyboard focus at zero height. -->
                     <Grid RowDefinitions="Auto,*" IsEnabled="{Binding IsDeckMixOpen}">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Height="28">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Height="28">
                             <TextBlock Classes="body-sm" FontWeight="SemiBold" Text="{Binding DeckMixTitle}" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding DeckMixStatus}" Margin="12,0"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            <Button Grid.Column="4" Classes="ghost small" Content="Check beat grid" Command="{Binding CheckSyncGridCommand}"
+                            <controls:MixNudgeButtons Grid.Column="2" Margin="0,0,8,0"/>
+                            <Button Grid.Column="5" Classes="ghost small" Content="Check beat grid" Command="{Binding CheckSyncGridCommand}"
                                     IsVisible="{Binding CanCheckSyncGrid}" ToolTip.Tip="{Binding SyncStatus}"/>
-                            <Button Grid.Column="2" Classes="ghost small" Content="Edit transition"
+                            <Button Grid.Column="3" Classes="ghost small" Content="Edit transition"
                                     Command="{Binding EditDeckMixCommand}" IsVisible="{Binding CanEditDeckMix}"
                                     ToolTip.Tip="Open this transition in the mix editor"/>
-                            <Button Grid.Column="3" Classes="ghost small" Content="Next track in Cue Forge"
+                            <Button Grid.Column="4" Classes="ghost small" Content="Next track in Cue Forge"
                                     Command="{Binding OpenDeckNextInCueForgeCommand}" IsVisible="{Binding CanEditDeckMix}"
                                     ToolTip.Tip="Edit the incoming track's cues"/>
                         </Grid>

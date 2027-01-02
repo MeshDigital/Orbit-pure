@@ -32,6 +32,7 @@ namespace SLSKDONET.ViewModels
         private void RefreshLiveMix()
         {
             RefreshSync();
+            RaiseNudge();
             if (_playerService.LiveMix is not { } mix)
             {
                 LiveMix = null;

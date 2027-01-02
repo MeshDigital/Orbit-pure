@@ -46,6 +46,10 @@ public sealed record LiveMixPlan
     /// <summary>One beat at the tempo the mix plays at, in real seconds.</summary>
     public double BeatSeconds { get; init; }
     public bool IsRunning { get; init; }
+    /// <summary>The correction by ear in this mix (<see cref="MixNudge.Milliseconds"/>); 0 without one.</summary>
+    public double NudgeMilliseconds { get; init; }
+    /// <summary>What the mix lays together without that correction: seconds of the outgoing and of the incoming track.</summary>
+    public (double Outgoing, double Incoming) Planned { get; init; }
     /// <summary>How well the two tracks are lined up; null while Sync is off, because then nobody measured it.</summary>
     public SLSKDONET.Engine.Transitions.MixSync? Sync { get; init; }
     public required MixShape Shape { get; init; }

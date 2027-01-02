@@ -33,6 +33,8 @@ internal sealed class MixBusDeck
     /// <summary>The speed this deck settles at once a mix into it is done (its own tempo, or the
     /// mix target tempo). Null settles at <see cref="AutoMixBusSampleProvider.TargetPlaybackSpeed"/>.</summary>
     public Func<double>? GetRestSpeed { get; init; }
+    /// <summary>File seconds this deck has gained or lost to a nudge since the last call.</summary>
+    public Func<double>? TakeNudged { get; init; }
     public float LoudnessGain { get; set; } = 1f;
     /// <summary>Starting file offset in output frames (e.g., when preloaded at a mix-in cue &gt; 0 s).</summary>
     public long InitialFrameOffset { get; set; }
@@ -410,7 +412,8 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                         {
                             _activeRenderedFrames += framesProduced;
                             _activeSourceSeconds += SourceSecondsLocked(_active, outRead / Channels);
-                            _incomingSourceSeconds += SourceSecondsLocked(_scheduled.Incoming, inRead / Channels);
+                            _incomingSourceSeconds += SourceSecondsLocked(_scheduled.Incoming, inRead / Channels)
+                                + (_scheduled.Incoming.TakeNudged?.Invoke() ?? 0);
                             framesWritten += framesProduced;
 
                             // Outgoing ran out mid-transition OR transition reached its end sample.
@@ -427,7 +430,8 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
 
                     int samplesToRead = blockFrames * Channels;
                     int read = _active.Source.Read(buffer, writeOffset, samplesToRead);
-                    _activeSourceSeconds += SourceSecondsLocked(_active, read / Channels);
+                    _activeSourceSeconds += SourceSecondsLocked(_active, read / Channels)
+                        + (_active.TakeNudged?.Invoke() ?? 0); // the end of a nudge made just before the mix was over
                     if (read < samplesToRead)
                     {
                         buffer.AsSpan(writeOffset + read, samplesToRead - read).Clear();

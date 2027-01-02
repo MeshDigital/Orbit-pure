@@ -3333,6 +3333,22 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 57. The player's nudge buttons: a correction by ear for each pair of tracks.
+            if (!TableExists("MixNudges"))
+            {
+                _logger.LogInformation("Patching Schema: Creating MixNudges table...");
+                command.CommandText = @"
+                    CREATE TABLE ""MixNudges"" (
+                        ""Pair""             TEXT NOT NULL CONSTRAINT ""PK_MixNudges"" PRIMARY KEY,
+                        ""Milliseconds""     REAL NOT NULL DEFAULT 0,
+                        ""OutgoingSeconds""  REAL NOT NULL DEFAULT 0,
+                        ""IncomingSeconds""  REAL NOT NULL DEFAULT 0,
+                        ""UpdatedAtUtc""     TEXT NOT NULL
+                    );
+                ";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)
