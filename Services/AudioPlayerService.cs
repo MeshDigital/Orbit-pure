@@ -578,6 +578,7 @@ namespace SLSKDONET.Services
             if (!_syncEnabled) return null;
             if (!BeatSync.SameTempoAt(current.Grid?.Bpm ?? current.FileBpm ?? 0, outSpeed, next.Grid?.Bpm ?? next.FileBpm ?? 0, inSpeed)) return MixSync.None;
             if (current.Grid is not { Trusted: true } o || next.Grid is not { Trusted: true } i) return MixSync.Tempo;
+            if (!(o.Heard && i.Heard) && Math.Abs(BeatSync.Offset(o, outSeconds, i, inSeconds, 1)) <= BeatSync.InSyncBeats) return MixSync.Grids;
             return Math.Abs(BeatSync.Offset(o, outSeconds, i, inSeconds, 4)) <= BeatSync.InSyncBeats ? MixSync.Bars
                 : Math.Abs(BeatSync.Offset(o, outSeconds, i, inSeconds, 1)) <= BeatSync.InSyncBeats ? MixSync.Beats
                 : MixSync.Tempo;

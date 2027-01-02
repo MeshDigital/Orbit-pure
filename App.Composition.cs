@@ -281,6 +281,7 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.PhraseBarMigrationService>();
         services.AddSingleton<Services.AudioAnalysis.PhraseSourceRepairService>();
         services.AddSingleton<Services.AudioAnalysis.HalfBeatGridRepairService>();
+        services.AddSingleton<Services.AudioAnalysis.GridHitRepairService>();
         services.AddSingleton<Services.AudioAnalysis.MusicStartBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.GridConfidenceBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.BpmSplitRepairService>();

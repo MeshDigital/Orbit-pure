@@ -624,6 +624,12 @@ public partial class SchemaMigratorService
                 command.CommandText = @"ALTER TABLE ""audio_features"" ADD COLUMN ""GridConfidence"" REAL NULL;";
                 await command.ExecuteNonQueryAsync();
             }
+            if (!ColumnExists("audio_features", "GridHitMs"))
+            {
+                _logger.LogInformation("Patching Schema: Adding GridHitMs to audio_features...");
+                command.CommandText = @"ALTER TABLE ""audio_features"" ADD COLUMN ""GridHitMs"" REAL NULL;";
+                await command.ExecuteNonQueryAsync();
+            }
             if (!ColumnExists("audio_features", "AnalysedGridJson"))
             {
                 _logger.LogInformation("Patching Schema: Adding AnalysedGridJson to audio_features...");

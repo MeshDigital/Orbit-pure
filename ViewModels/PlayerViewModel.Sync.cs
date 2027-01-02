@@ -136,6 +136,11 @@ namespace SLSKDONET.ViewModels
             if (incomingTitle is null) return new($"Sync holds {tempo}.");
             if (mix == MixSync.Bars) return new($"In sync at {tempo}: beats and bars line up.", InSync: true);
             if (mix == MixSync.Beats) return new($"In sync at {tempo}: the beats line up, the bars start on different beats.", InSync: true);
+            if (mix == MixSync.Grids)
+            {
+                string? whose = !known || outgoing?.HitsHeard == incoming?.HitsHeard ? "these tracks" : outgoing is { HitsHeard: true } ? incomingTitle : outgoingTitle;
+                return new($"Lined up on the beat grids at {tempo}. The drums of {whose} don't tell ORBIT clearly whether the hits meet too.");
+            }
             if (!known) return new($"Sync holds {tempo}.");
             if (outgoing is null) return new($"Not in sync: {outgoingTitle} isn't analysed yet.", Problem: true);
             if (incoming is null) return new($"Not in sync: {incomingTitle} isn't analysed yet.", Problem: true);

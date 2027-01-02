@@ -319,6 +319,7 @@ public partial class App
         services.GetRequiredService<Services.AudioAnalysis.PhraseBarMigrationService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.PhraseSourceRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.HalfBeatGridRepairService>().StartIfPending();
+        services.GetRequiredService<Services.AudioAnalysis.GridHitRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.MusicStartBackfillService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.BpmSplitRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.GridConfidenceBackfillService>().StartIfPending();

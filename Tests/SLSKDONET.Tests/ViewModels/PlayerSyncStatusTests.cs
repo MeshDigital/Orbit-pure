@@ -27,6 +27,17 @@ public class PlayerSyncStatusTests
     }
 
     [Fact]
+    public void WithoutClearDrums_ItSaysTheGridsMeet_ButNotThatItIsInSync()
+    {
+        var heard = new TrackStructure { Bpm = 174, DurationSeconds = 200, HitsHeard = true };
+        var info = Say(MixSync.Grids, heard, Track(174));
+        Assert.Equal((false, false), (info.InSync, info.Problem));
+        Assert.Contains("The drums of Two don't", info.Text);
+        Assert.Contains("The drums of One don't", Say(MixSync.Grids, Track(174), heard).Text);
+        Assert.Contains("these tracks", Say(MixSync.Grids, Track(174), Track(174)).Text);
+    }
+
+    [Fact]
     public void ABadGrid_IsNamed_WithTheTrackToOpen()
     {
         var outgoing = Say(MixSync.Tempo, Track(174, doubtful: true), Track(174));

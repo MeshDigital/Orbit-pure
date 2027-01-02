@@ -18,6 +18,26 @@ public class EnhancedMixPlannerTests
         Drop1 = AtBar(32), Drop2 = AtBar(96), OutroCue = 295, LastSound = 298, Energy = energy,
     };
 
+    [Theory]
+    [InlineData(-0.0006, 16)] // a real track: its drop is 16 bars in, its first beat 0.6 ms before the file
+    [InlineData(-0.2, 8)]     // a beat that really isn't there: the shorter run-up
+    public void ADropExactlySixteenBarsIn_KeepsItsDoubleDrop_WithTheDropsTogether(double firstBeat, int runUp)
+    {
+        var a = Dnb();
+        double beat = 60 / Bpm, inDrop = firstBeat + 64 * beat;
+        var b = new TrackStructure
+        {
+            DurationSeconds = 300, Bpm = Bpm, FirstDownbeat = firstBeat, IntroCue = 0, Drop1 = inDrop, OutroCue = 295, LastSound = 298, Energy = 0.8,
+            BeatGrid = Enumerable.Range(0, 700).Select(k => firstBeat + k * beat).ToArray(),
+        };
+
+        var plan = TransitionPlanner.PlanKind(a, b, PlannedTransitionKind.DropSync);
+
+        Assert.Equal(runUp, plan!.RunUpBars);
+        Assert.True(plan.TargetTriggerSeconds >= 0);
+        Assert.Equal(a.Drop2!.Value - plan.SourceTriggerSeconds, inDrop - plan.TargetTriggerSeconds, 4);
+    }
+
     [Fact]
     public void OptInPlanner_ChoosesDoubleDrop_AndHandsBassToIncomingOnTheDrop()
     {

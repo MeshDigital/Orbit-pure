@@ -59,6 +59,19 @@ public sealed class AudioIngestionPipeline
             }
         }
 
+        if (PlayerDecodesItself(source.FilePath))
+        {
+            try
+            {
+                return await Task.Run(() => DecodeWithoutFfmpeg(source.FilePath), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The player falls back to FFmpeg's timing for such a file too.
+                _logger.LogInformation(ex, "[AudioIngestion] The built-in decoder couldn't read {File}; using FFmpeg", Path.GetFileName(source.FilePath));
+            }
+        }
+
         string tempFile = Path.Combine(Path.GetTempPath(),
             $"orbit_ingest_{Guid.NewGuid():N}.wav");
 
@@ -92,6 +105,14 @@ public sealed class AudioIngestionPipeline
         _logger.LogDebug("[AudioIngestion] Decode complete → {Tmp}", tempFile);
         return tempFile;
     }
+
+    /// <summary>
+    /// The player reads this file with a decoder that times it differently from FFmpeg: on Windows an MP3 comes 14-39 ms
+    /// later, because FFmpeg cuts the encoder's silence off the start (29 of 30 files, 2026-12-29). What the analysis
+    /// finds must be in the player's time, which is also the time of Rekordbox's grids and cues.
+    /// </summary>
+    public static bool PlayerDecodesItself(string filePath) =>
+        OperatingSystem.IsWindows() && Path.GetExtension(filePath).Equals(".mp3", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Reads a decoded WAV temp file (produced by <see cref="DecodeToTempWavAsync"/>) into a

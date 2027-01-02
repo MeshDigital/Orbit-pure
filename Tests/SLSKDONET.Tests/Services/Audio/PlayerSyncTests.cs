@@ -236,6 +236,19 @@ public sealed class PlayerSyncTests : IDisposable
         Assert.False(new SyncGrid(120, Enumerable.Range(0, 200).Select(i => i * 0.5).ToArray(), 0, doubtful: true).Trusted);
     }
 
+    [Fact]
+    public void GridsThatMeet_WithoutHeardDrums_AreNotCalledInSync()
+    {
+        using var sut = NewPlayer();
+        sut.SyncEnabled = true;
+        sut.Play(Clicks(40, 120, true), fileBpm: 120);
+        string next = Clicks(60, 120, false);
+        Arm(sut, next, 120, 120, 8.05, 0.2);
+        Assert.Equal(MixSync.Beats, sut.LiveMix!.Sync is MixSync.Bars ? MixSync.Beats : sut.LiveMix.Sync);
+        sut.SetSyncGrids(next, Grid(120), new SyncGrid(120, Enumerable.Range(0, 400).Select(i => i * 0.5).ToArray(), 0, heard: false));
+        Assert.Equal(MixSync.Grids, sut.LiveMix!.Sync);
+    }
+
     private static SyncGrid Grid(double bpm, bool doubtful = false) =>
         new(bpm, Enumerable.Range(0, 400).Select(i => i * 60 / bpm).ToArray(), 0, doubtful);
 
