@@ -14,7 +14,7 @@ public class ExactSeekTests
     [InlineData("track.FLAC", true)]
     [InlineData("track.m4a", true)]
     [InlineData("track.ogg", true)]
-    [InlineData("track.mp3", false)]
+    [InlineData("track.mp3", true)]
     [InlineData("track.wav", false)]
     [InlineData("track.aiff", false)]
     public void KnowsWhichFormatsNeedDecodeForward(string file, bool expected) =>
@@ -64,6 +64,49 @@ public class ExactSeekTests
 
             Assert.Equal(reference, exact);
             Assert.Equal(start, naive); // documents the Media Foundation behaviour ExactSeek works around
+        }
+    }
+
+    /// <summary>A jump in an MP3 plays exactly what a straight decode reaches there, not the start of that MP3 frame.</summary>
+    [Fact]
+    public void Mp3_SeeksExactly()
+    {
+        if (!OperatingSystem.IsWindows()) return; // elsewhere MP3s play from an ffmpeg WAV
+        var path = Path.Combine(Path.GetTempPath(), $"exactseek-{Guid.NewGuid():N}.mp3");
+        try
+        {
+            const int Rate = 44100;
+            var random = new Random(7);
+            var pcm = new byte[Rate * 2 * 2 * 12];
+            for (int i = 0; i < pcm.Length; i += 2) BitConverter.TryWriteBytes(pcm.AsSpan(i), (short)random.Next(-8000, 8000));
+            try
+            {
+                NAudio.MediaFoundation.MediaFoundationApi.Startup();
+                MediaFoundationEncoder.EncodeToMp3(new RawSourceWaveStream(new MemoryStream(pcm), new WaveFormat(Rate, 16, 2)), path, 192000);
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or DllNotFoundException)
+            {
+                return; // this Windows has no MP3 encoder
+            }
+
+            foreach (var seconds in new[] { 0.5, 3.21, 8.0 })
+            {
+                var reference = Decode(path, r => Skip(r, seconds));
+                Assert.Contains(reference, v => Math.Abs(v) > 0.01f);
+                Assert.Equal(reference, Decode(path, r => ExactSeek.Seek(r, path, seconds)));
+                Assert.Equal(reference, Decode(path, r => // also in a file that is already playing
+                {
+                    ExactSeek.Seek(r, path, 6);
+                    r.Read(new float[30000], 0, 30000);
+                    ExactSeek.Seek(r, path, seconds);
+                    Assert.Equal(seconds, r.CurrentTime.TotalSeconds, 3);
+                }));
+                Assert.NotEqual(reference, Decode(path, r => r.CurrentTime = TimeSpan.FromSeconds(seconds))); // the Media Foundation behaviour worked around
+            }
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 
