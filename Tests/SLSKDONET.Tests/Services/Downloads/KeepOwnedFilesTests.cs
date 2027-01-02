@@ -231,4 +231,104 @@ public class KeepOwnedFilesTests
         Assert.Equal(owned, ctx.Model.ResolvedFilePath);
         Assert.Null(ctx.Model.ReplaceFilePath);
     }
+
+    private static Track Picked(byte[]? sent) => new()
+    {
+        Artist = "Artist", Title = "Owned", Album = "Album", Username = "peer", Filename = @"@@m\Artist - Owned.flac",
+        Size = sent?.Length ?? 120 * 1024, Bitrate = 965, Format = "flac", Length = 240, HasFreeUploadSlot = true,
+    };
+
+    [Fact]
+    public async Task PickedCopyOfAnOwnedSong_IsReallyDownloaded()
+    {
+        using var env = new DownloadTestEnv();
+        var fresh = Flac();
+        var (ctx, owned) = await QueueOverOwnedFileAsync(env, fresh);
+
+        await env.Manager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        Assert.Equal(1, Requests(env));
+        Assert.Equal(PlaylistTrackState.Completed, ctx.State);
+        Assert.Equal(fresh.Length, new FileInfo(owned).Length);
+        Assert.Equal(OldBytes, await File.ReadAllBytesAsync(Assert.Single(Trashed(env))));
+    }
+
+    [Fact]
+    public async Task PickedCopyOfAnOwnedSong_ThatIsTheSameFile_IsNotDownloadedAgain()
+    {
+        using var env = new DownloadTestEnv();
+        var (ctx, owned) = await QueueOverOwnedFileAsync(env, Flac());
+        await File.WriteAllBytesAsync(owned, Flac());
+
+        await env.Manager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        Assert.Equal(0, Requests(env));
+        Assert.Equal(PlaylistTrackState.Completed, ctx.State);
+    }
+
+    [Fact]
+    public async Task PickedCopyThatDoesNotArrive_KeepsTheSongDownloaded_AndSearchesNothingElse()
+    {
+        using var env = new DownloadTestEnv();
+        var (ctx, owned) = await QueueOverOwnedFileAsync(env, null);
+        var job = new PlaylistJob { Id = Guid.NewGuid(), SourceTitle = "Set", SourceType = "Manual" };
+        var row = new PlaylistTrack
+        {
+            Id = Guid.NewGuid(), PlaylistId = job.Id, Artist = "Artist", Title = "Owned", TrackUniqueHash = ctx.GlobalId,
+            Status = TrackStatus.Downloaded, ResolvedFilePath = owned,
+        };
+        job.PlaylistTracks.Add(row);
+        await env.Get<DatabaseService>().SavePlaylistJobWithTracksAsync(job);
+
+        await env.Manager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        Assert.True(Requests(env) > 0);
+        Assert.Equal(PlaylistTrackState.Failed, ctx.State);
+        Assert.Contains("your own copy", ctx.ErrorMessage);
+        Assert.DoesNotContain(env.Soulseek.Invocations, i => i.Method.Name == nameof(ISoulseekAdapter.StreamResultsAsync));
+        using var db = new SLSKDONET.Data.AppDbContext();
+        var saved = db.PlaylistTracks.Single(t => t.Id == row.Id);
+        Assert.Equal(TrackStatus.Downloaded, saved.Status);
+        Assert.Equal(owned, saved.ResolvedFilePath);
+    }
+
+    [Fact]
+    public async Task AnotherCopyPickedAfterTheFirstFinished_IsQueuedAgain()
+    {
+        using var env = new DownloadTestEnv();
+        var (ctx, _) = await QueueOverOwnedFileAsync(env, Flac());
+        await env.Manager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+        Assert.Equal(PlaylistTrackState.Completed, ctx.State);
+
+        var other = Picked(Flac());
+        other.Username = "other";
+        env.Manager.EnqueueTrack(other);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (ctx.State == PlaylistTrackState.Completed && DateTime.UtcNow < deadline) await Task.Delay(15);
+
+        Assert.Equal(PlaylistTrackState.Pending, ctx.State);
+        Assert.Equal("other", ctx.OverrideCandidate?.Username);
+    }
+
+    [Fact]
+    public async Task AutomaticUpgrade_DownloadsTheBetterCopyThatWasFound()
+    {
+        using var env = new DownloadTestEnv();
+        var fresh = Flac();
+        var (ctx, owned) = await QueueOverOwnedFileAsync(env, fresh);
+        ctx.OverrideCandidate = null;
+        ctx.Model.ChosenSource = null;
+        ctx.Model.DownloadEvenIfOwned = false;
+        await env.Manager.UpdateStateAsync(ctx, PlaylistTrackState.Completed);
+
+        env.Bus.Publish(new AutoDownloadUpgradeEvent(ctx.GlobalId, Picked(fresh)));
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (ctx.State != PlaylistTrackState.Pending && DateTime.UtcNow < deadline) await Task.Delay(15);
+        await env.Manager.ProcessTrackForTestAsync(ctx, CancellationToken.None);
+
+        Assert.Equal(1, Requests(env));
+        Assert.Equal(PlaylistTrackState.Completed, ctx.State);
+        Assert.Equal(OldBytes, await File.ReadAllBytesAsync(Assert.Single(Trashed(env))));
+        Assert.Equal(fresh.Length, new FileInfo(owned).Length);
+    }
 }

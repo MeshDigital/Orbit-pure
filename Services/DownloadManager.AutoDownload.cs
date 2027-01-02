@@ -81,6 +81,8 @@ public partial class DownloadManager
                 if (!string.IsNullOrEmpty(ctx.Model.ResolvedFilePath) && File.Exists(ctx.Model.ResolvedFilePath))
                 {
                     ctx.UpgradeSourcePath = ctx.Model.ResolvedFilePath;
+                    ctx.OverrideCandidate = e.BestMatch; // the better copy that was found, not just any
+                    ctx.OverrideIsHandPicked = false;
                 }
 
                 ctx.Model.Bitrate = null;

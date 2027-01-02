@@ -144,6 +144,9 @@ public partial class DownloadManager
 
                 if (existingCtx != null)
                 {
+                    // Another copy picked by hand of a song that finished this session is a new download.
+                    var pickedAnotherCopy = existingCtx.State == PlaylistTrackState.Completed && track.ChosenSource != null;
+
                     // Fix: Smart Retry if in a terminal/failure state. Paused is included only
                     // when it wasn't an explicit user pause: an OnHold track (background search
                     // gave up) hydrates into Paused too, and without this an explicit re-queue —
@@ -151,7 +154,8 @@ public partial class DownloadManager
                     // button — silently fell through to the skip branch below since the existing
                     // in-memory context was never actually touched, even though the DB row and UI
                     // both said it would be retried.
-                    if (existingCtx.State == PlaylistTrackState.Failed ||
+                    if (pickedAnotherCopy ||
+                        existingCtx.State == PlaylistTrackState.Failed ||
                         existingCtx.State == PlaylistTrackState.Cancelled ||
                         existingCtx.State == PlaylistTrackState.Deferred ||
                         existingCtx.State == PlaylistTrackState.Pending ||
@@ -172,6 +176,7 @@ public partial class DownloadManager
                         if (track.ChosenSource != null)
                         {
                             existingCtx.Model.ChosenSource = track.ChosenSource;
+                            existingCtx.Model.DownloadEvenIfOwned = track.DownloadEvenIfOwned;
                             existingCtx.Model.ChosenPeerFallbackMessage = null;
                             existingCtx.OverrideCandidate = track.ChosenSource;
                             existingCtx.OverrideIsHandPicked = true;
@@ -780,12 +785,26 @@ public partial class DownloadManager
     /// Consolidated DB Sync: Updates Master Record, Playlist Status, and Recalculates Job progress
     /// in a single transaction. Reduces DB overhead by 50% per state change.
     /// </summary>
+    /// <summary>Whether the user has a copy of this song that the download is only meant to replace or add to.</summary>
+    private async Task<bool> HasOwnCopyAsync(DownloadContext ctx)
+    {
+        if (File.Exists(ctx.Model.ResolvedFilePath)) return true;
+        if (!ctx.Model.DownloadEvenIfOwned || string.IsNullOrWhiteSpace(ctx.Model.TrackUniqueHash)) return false;
+
+        var entry = await _libraryService.FindLibraryEntryAsync(ctx.Model.TrackUniqueHash);
+        if (entry == null || !File.Exists(entry.FilePath)) return false;
+        ctx.Model.ResolvedFilePath = entry.FilePath;
+        return true;
+    }
+
     private async Task SyncDbAsync(DownloadContext ctx)
     {
         try
         {
             var dbStatus = ctx.State switch
             {
+                // The status goes to every playlist row of this song, and they still have the old copy.
+                not PlaylistTrackState.Completed when await HasOwnCopyAsync(ctx) => TrackStatus.Downloaded,
                 PlaylistTrackState.Completed => TrackStatus.Downloaded,
                 PlaylistTrackState.Failed => TrackStatus.Failed,
                 PlaylistTrackState.Cancelled => TrackStatus.Skipped,
@@ -1013,6 +1032,7 @@ public partial class DownloadManager
         // Only the unfinished .part file goes. A finished file at ResolvedFilePath stays: for a download
         // that hasn't started it is a file the user already had under that name.
         ctx.Model.ReplaceFilePath = null;
+        ctx.UpgradeSourcePath = null;
         try
         {
             // The real .part path (#328): never rebuilt from tags, which pointed nowhere and created empty folders.
@@ -1483,6 +1503,7 @@ public partial class DownloadManager
              TrackUniqueHash = track.UniqueHash,
              ChosenSource = chosenSource,
              NamesFromFilePath = isHandPicked,
+             DownloadEvenIfOwned = isHandPicked,
         };
 
         QueueTracks(new List<PlaylistTrack> { playlistTrack });
