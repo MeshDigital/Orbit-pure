@@ -13,7 +13,7 @@ public class ToastNotificationViewModelTests
             "Update available",
             "ORBIT 0.3.0 is available.",
             NotificationType.Information,
-            openUrl: "https://github.com/MeshDigital/Orbit-pure/releases/tag/v0.3.0");
+            openUrl: "https://github.com/MeshDigital/ORBIT/releases/tag/v0.3.0");
 
         Assert.True(toast.IsClickable);
         Assert.Contains("release page", toast.ClickHint);

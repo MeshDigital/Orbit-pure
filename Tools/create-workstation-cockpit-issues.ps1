@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # Creates Workstation Cockpit backlog issues on GitHub.
 param(
-    [string]$Repo = "MeshDigital/Orbit-pure"
+    [string]$Repo = "MeshDigital/ORBIT"
 )
 
 Set-StrictMode -Version Latest

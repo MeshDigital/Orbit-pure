@@ -62,6 +62,14 @@ namespace SLSKDONET.Services
         /// <summary>The mix that is armed or playing, as the engine will really play it; null when none.</summary>
         SLSKDONET.Services.Audio.LiveMixPlan? LiveMix => null;
 
+        /// <summary>Moves the incoming track of <see cref="LiveMix"/> against the outgoing one: above 0 its beats come
+        /// sooner. While the mix plays it runs a little faster or slower until it is there. False when there is no mix
+        /// to correct, or it can't go further.</summary>
+        bool NudgeMix(double milliseconds) => false;
+
+        /// <summary>A correction made earlier for the preloaded track, used when the mix still lines up the same way.</summary>
+        void SetMixNudge(string nextFilePath, SLSKDONET.Services.Audio.MixNudge? nudge) { }
+
         /// <summary>Raised when <see cref="LiveMix"/> may have changed; read it again. From any thread.</summary>
         event EventHandler? LiveMixChanged { add { } remove { } }
 

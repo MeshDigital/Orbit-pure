@@ -495,6 +495,13 @@ static partial class AppSnapshots
                 OutgoingGain = new[] { 1f, 1f, 1f, 0.6f, 0f }, IncomingGain = new[] { 0f, 0.5f, 1f, 1f, 1f },
                 Markers = new[] { new OverlayMarker(16 * bar, "Bass swap"), new OverlayMarker(24 * bar, "Drop in") },
             });
+            // The engine's side of it, for the nudge buttons.
+            var engine = provider.GetRequiredService<IAudioPlayerService>();
+            engine.GetType().GetProperty(nameof(IAudioPlayerService.LiveMix))!.SetValue(engine, new SLSKDONET.Services.Audio.LiveMixPlan
+            {
+                IncomingFilePath = player.Queue[1].Model.ResolvedFilePath ?? "", NudgeMilliseconds = -20, Shape = null!,
+            });
+            typeof(PlayerViewModel).GetMethod("RaiseNudge", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(player, null);
             At(-40);
         });
         yield return ("starting", () => At(-6));

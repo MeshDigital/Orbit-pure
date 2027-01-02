@@ -60,7 +60,7 @@ public sealed record GitHubRelease(
 /// </summary>
 public sealed class GitHubUpdateService
 {
-    private const string ReleasesUrl = "https://api.github.com/repos/MeshDigital/Orbit-pure/releases";
+    private const string ReleasesUrl = "https://api.github.com/repos/MeshDigital/ORBIT/releases";
 
     /// <summary>
     /// ORBIT's version numbers restarted at 0.2.0 on this day, after 0.10.0-alpha. A release from before it can have

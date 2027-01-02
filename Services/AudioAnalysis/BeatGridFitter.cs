@@ -150,6 +150,32 @@ public static class BeatGridFitter
             beats, StructuralEventsFrom(features));
     }
 
+    /// <summary>
+    /// Moves ORBIT's own grid onto the hits: every beat by <paramref name="offset"/>, plus <paramref name="perBeat"/>
+    /// for each beat before it when the tempo was slightly off. The bar stays on the same beat and the confidence, which
+    /// is about the tempo fit and the bar, stays as it was. False (untouched) when the grid isn't ORBIT's.
+    /// </summary>
+    public static bool MoveOntoHits(AudioFeaturesEntity features, double offset, double perBeat)
+    {
+        var beats = ParseTicks(features.BeatGridJson);
+        if (beats.Length < 2 || GridWriteRules.Decide(features.GridSource, features.GridVerified, GridWriteRules.SourceAnalysis) != GridWriteRules.Decision.Apply)
+            return false;
+        double period = (beats[^1] - beats[0]) / (beats.Length - 1) + perBeat;
+        int bar = 0;
+        for (int i = 1; i < beats.Length; i++)
+            if (Math.Abs(beats[i] - features.DownbeatOffsetSeconds) < Math.Abs(beats[bar] - features.DownbeatOffsetSeconds)) bar = i;
+        var moved = new List<double>(beats.Length);
+        for (int i = 0; i < beats.Length; i++)
+        {
+            double t = Math.Round(beats[i] + offset + perBeat * i, 4);
+            if (t >= 0) moved.Add(t);
+            else bar = Math.Max(bar - 1, bar == 0 ? 3 : 0); // the first beat fell off the start: its bar begins at beat 5
+        }
+        // ORBIT's grids may tick at half or double the BPM: only the change in spacing counts.
+        double bpm = features.Bpm * (period - perBeat) / period;
+        return GridWriteRules.TryApplyAnalysisGrid(features, bpm, moved, moved[Math.Min(bar, moved.Count - 1)], features.GridConfidence ?? 0.75f);
+    }
+
     private static bool Write(AudioFeaturesEntity features, Fit fit, IReadOnlyList<double> ticks, StructuralEvents? structuralEvents)
     {
         double duration = features.TrackDuration > 0 ? features.TrackDuration : ticks[^1] + fit.PeriodSeconds;

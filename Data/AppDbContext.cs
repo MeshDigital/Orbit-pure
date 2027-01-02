@@ -74,6 +74,7 @@ public class AppDbContext : DbContext
     public DbSet<Entities.SetSlotAlternateEntity> SetSlotAlternates { get; set; } // Sets page: "Plan B" tracks per slot
     public DbSet<Entities.TransitionEntity> Transitions { get; set; } // Epic #517 / FO1a: unified transition store
     public DbSet<Entities.TrackLyricsEntity> TrackLyrics { get; set; } // #676: looked-up lyrics
+    public DbSet<Entities.MixNudgeEntity> MixNudges { get; set; } // corrections by ear, for each pair of tracks
     public DbSet<Entities.TransitionPlayEntity> TransitionPlays { get; set; } // Epic #517 / FO3f (#534): passive play log
     public DbSet<Entities.MixRecipeEntity> MixRecipes { get; set; } // Phase 1: reusable branching patterns
     public DbSet<Entities.EventProfileEntity> EventProfiles { get; set; } // Phase 1: event context for a set

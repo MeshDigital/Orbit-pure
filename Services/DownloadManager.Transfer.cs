@@ -82,7 +82,7 @@ public partial class DownloadManager
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
         // Set early so UI can probe the path (will look for .part), but never to a file this download didn't
         // write: the next attempt would take it for the finished download.
-        if (!File.Exists(finalPath) && ctx.Model.ReplaceFilePath == null)
+        if (!File.Exists(finalPath) && !File.Exists(ctx.Model.ResolvedFilePath))
             ctx.Model.ResolvedFilePath = finalPath;
 
         // LF3 (#345): download the .part into the hidden staging folder, then commit to the final
@@ -102,6 +102,7 @@ public partial class DownloadManager
                 _logger.LogInformation("File already exists and is complete: {Path}", finalPath);
                 ctx.Model.ResolvedFilePath = finalPath;
                 ctx.Model.ReplaceFilePath = null;
+                ctx.Model.DownloadEvenIfOwned = false;
                 ctx.Progress = 100;
                 await UpdateStateAsync(ctx, PlaylistTrackState.Completed, wasAlreadyPresent: true);
                 return true;
@@ -710,6 +711,7 @@ public partial class DownloadManager
                 setAside = null; // the new copy is good; the old one stays in the trash
 
                 ctx.Model.ChosenPeerFallbackMessage = null;
+                ctx.Model.DownloadEvenIfOwned = false;
                 ctx.Model.ResolvedFilePath = finalPath;
                 ctx.Progress = 100;
                 ctx.BytesReceived = bestMatch.Size ?? 0;  // Handle nullable size

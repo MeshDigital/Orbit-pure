@@ -16,8 +16,12 @@ public sealed class SyncGrid
     /// <summary>The ticks are spaced at the BPM and nothing says they may be in the wrong place.</summary>
     public bool Trusted { get; }
 
-    public SyncGrid(double bpm, IReadOnlyList<double>? beats, double firstDownbeat, bool doubtful = false)
+    /// <summary>The drums were heard to hit on these beats. Without it the beats are only as good as the grid.</summary>
+    public bool Heard { get; }
+
+    public SyncGrid(double bpm, IReadOnlyList<double>? beats, double firstDownbeat, bool doubtful = false, bool heard = true)
     {
+        Heard = heard;
         Bpm = Math.Max(0, bpm);
         _beats = beats ?? Array.Empty<double>();
         Trusted = Bpm > 0 && _beats.Count >= 2 && !doubtful && Services.AudioAnalysis.BeatGridFitter.HoldsBpm(_beats, Bpm);
@@ -26,7 +30,7 @@ public sealed class SyncGrid
         _downbeat = Nearest(firstDownbeat);
     }
 
-    public static SyncGrid From(TrackStructure track) => new(track.Bpm, track.BeatGrid, track.FirstDownbeat, track.GridDoubtful);
+    public static SyncGrid From(TrackStructure track) => new(track.Bpm, track.BeatGrid, track.FirstDownbeat, track.GridDoubtful, track.HitsHeard);
 
     /// <summary>Beats from the first beat of a bar to <paramref name="seconds"/>, followed along the ticks.</summary>
     public double BeatAt(double seconds)
@@ -101,6 +105,8 @@ public enum MixSync
     None,
     /// <summary>Same tempo; the beats don't meet, or a grid is missing or doubtful so nobody can say.</summary>
     Tempo,
+    /// <summary>Same tempo and the beat grids meet, but the drums of a track are too unclear to hear whether the hits do.</summary>
+    Grids,
     /// <summary>Same tempo and the beats fall together; the bars start on different beats.</summary>
     Beats,
     /// <summary>Beats and bars fall together.</summary>

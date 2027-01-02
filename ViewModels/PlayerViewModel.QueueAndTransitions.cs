@@ -195,7 +195,8 @@ namespace SLSKDONET.ViewModels
             
             Dispatcher.UIThread.Post(() =>
             {
-                Queue.Add(track);
+                // The queue finds rows by object, so the same song queued again needs a row of its own.
+                Queue.Add(Queue.Contains(track) ? new PlaylistTrackViewModel(track.Model, _eventBus, null, _artworkCacheService) : track);
                 
                 // If nothing playing, start immediately
                 if (!IsPlaying && Queue.Count == 1)
@@ -328,16 +329,13 @@ namespace SLSKDONET.ViewModels
         /// Moves a track in the queue from one position to another.
         /// Used for drag-and-drop reordering.
         /// </summary>
-        public void MoveTrack(string globalId, int targetIndex)
+        public void MoveTrack(PlaylistTrackViewModel? track, int targetIndex)
         {
-            if (string.IsNullOrEmpty(globalId) || targetIndex < 0)
+            if (track == null || targetIndex < 0)
                 return;
                 
             Dispatcher.UIThread.Post(() =>
             {
-                var track = Queue.FirstOrDefault(t => t.GlobalId == globalId);
-                if (track == null) return;
-                    
                 var oldIndex = Queue.IndexOf(track);
                 if (oldIndex < 0 || oldIndex == targetIndex) return;
                     
@@ -735,6 +733,8 @@ namespace SLSKDONET.ViewModels
                     _transitionResolver, _transitionRepository, _transitionPlanService)
                 .DecideAsync(ToPairTrack(outgoing), ToPairTrack(incoming),
                     allowEnhanced: _config?.AutoMixAllowDoubleDrop == true);
+            var nudge = _mixNudges is null ? null
+                : await _mixNudges.GetAsync(outgoing.Model?.TrackUniqueHash, incoming.Model?.TrackUniqueHash);
             // A cue save / transition save while this lookup was in flight starts a newer attach.
             // Never let the older database snapshot overwrite the freshly planned transition.
             if (version != _transitionAttachVersion) return;
@@ -774,6 +774,7 @@ namespace SLSKDONET.ViewModels
                     _playerService.SetPendingTransitionForNext(
                         preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
                         decision.PresetName, decision.OutgoingBpm, decision.Enhanced);
+                    _playerService.SetMixNudge(preloadedPath, nudge);
                     _ = PushSyncGridsAsync();
                 });
             }

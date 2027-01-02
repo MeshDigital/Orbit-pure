@@ -55,6 +55,23 @@ public class TransitionPlayLogTests
     }
 
     [Fact]
+    public async Task ANudge_IsKeptForItsPair_InThatOrder_UntilItIsReset()
+    {
+        using var scope = new FreshDatabaseScope();
+        await new SchemaMigratorService(NullLogger<SchemaMigratorService>.Instance).InitializeDatabaseAsync();
+        var store = new MixNudgeStore(new TestDbContextFactory(), NullLogger<MixNudgeStore>.Instance);
+        Assert.Null(await store.GetAsync("a", "b"));
+
+        Assert.True(await store.SaveAsync("a", "b", new(20, 180.5, 12.25)));
+        Assert.True(await store.SaveAsync("a", "b", new(-30, 180.5, 12.25)));
+        Assert.Equal(new SLSKDONET.Services.Audio.MixNudge(-30, 180.5, 12.25), await store.GetAsync("a", "b"));
+        Assert.Null(await store.GetAsync("b", "a"));
+
+        Assert.True(await store.SaveAsync("a", "b", new(0, 180.5, 12.25)));
+        Assert.Null(await store.GetAsync("a", "b"));
+    }
+
+    [Fact]
     public async Task SkipWithinWindow_MarksPlaySkipped_SkipAfterWindow_LeavesPlayedThrough()
     {
         using var scope = new FreshDatabaseScope();

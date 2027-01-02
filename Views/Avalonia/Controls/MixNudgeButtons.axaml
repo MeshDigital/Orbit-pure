@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.MixNudgeButtons"
+             x:DataType="vm:PlayerViewModel">
+    <!-- Beats not together? Move the incoming track by ear. Held down, a button keeps going. -->
+    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding CanNudge}">
+        <TextBlock Classes="caption" Text="Nudge" VerticalAlignment="Center"/>
+        <controls:HoldButton Classes="icon small" Command="{Binding NudgeNextBackCommand}" Delay="400" Interval="150"
+                      ToolTip.Tip="Nudge the next track back: its beats come 10 ms later (hold to keep going)">
+            <PathIcon Data="{StaticResource icon_chevron_left}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+        </controls:HoldButton>
+        <Button Classes="ghost small" Command="{Binding ResetNudgeCommand}" IsEnabled="{Binding HasNudge}" MinWidth="64" HorizontalContentAlignment="Center"
+                ToolTip.Tip="Kept for these two tracks. Click to go back to 0." AutomationProperties.Name="Reset the nudge">
+            <TextBlock Classes="mono" Text="{Binding NudgeText}"/>
+        </Button>
+        <controls:HoldButton Classes="icon small" Command="{Binding NudgeNextForwardCommand}" Delay="400" Interval="150"
+                      ToolTip.Tip="Nudge the next track forward: its beats come 10 ms sooner (hold to keep going)">
+            <PathIcon Data="{StaticResource icon_chevron_right}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+        </controls:HoldButton>
+    </StackPanel>
+</UserControl>

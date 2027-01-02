@@ -40,6 +40,9 @@ public sealed class SmartPlaylistsHeadlessTests
             s.WaitFor(library.LoadProjectsAsync()); // as after a restart
 
             Assert.DoesNotContain(library.Projects.AllProjects, p => p.Id == id); // not an empty playlist as well
+            var history = s.Provider.GetRequiredService<ILibraryService>().GetHistoricalJobsAsync();
+            s.WaitFor(history);
+            Assert.DoesNotContain(history.Result, p => p.Id == id); // nor something that was imported
             var list = library.SmartPlaylists.SmartPlaylists.Single(l => l.Id == id);
             s.PumpUi(10); s.Window.UpdateLayout();
             var button = s.Window.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext == list && b.IsEffectivelyVisible);

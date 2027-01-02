@@ -463,6 +463,7 @@ namespace SLSKDONET.ViewModels
                     OnPropertyChanged(nameof(HasUpNext));
                     ScheduleUpdateQueueStates();
                     RefreshTransportCanExecute();
+                    if (!_suppressSave) DebounceSaveQueue(); // a restart continues at this track
                 }
             }
         }
@@ -1273,12 +1274,13 @@ namespace SLSKDONET.ViewModels
             return true;
         }
 
-        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null, SLSKDONET.Services.Audio.NowPlayingClock? nowPlayingClock = null, CueSessionRegistry? cueSessions = null)
+        public PlayerViewModel(IAudioPlayerService playerService, DatabaseService databaseService, IEventBus eventBus, ArtworkCacheService artworkCacheService, INavigationService navigationService, IRightPanelService rightPanelService, IAmbientModeService? ambientModeService = null, IFlowModeService? flowModeService = null, AppConfig? config = null, ConfigManager? configManager = null, SLSKDONET.Services.Repositories.ITransitionRepository? transitionRepository = null, MixTransitionViewModel? mixTransitionViewModel = null, IDialogService? dialogService = null, SLSKDONET.Services.AnalysisQueueService? analysisQueueService = null, SLSKDONET.Services.Audio.ILibraryPreviewPlayer? libraryPreviewPlayer = null, SLSKDONET.Services.Audio.ITransitionPreviewPlayer? transitionPreviewPlayer = null, SLSKDONET.Services.Transitions.TransitionPlanService? transitionPlanService = null, SLSKDONET.Services.Transitions.ITransitionResolver? transitionResolver = null, SLSKDONET.Services.Transitions.ITransitionPlayLogService? transitionPlayLog = null, INotificationService? notificationService = null, LyricsViewModel? lyrics = null, SLSKDONET.Services.Audio.NowPlayingClock? nowPlayingClock = null, CueSessionRegistry? cueSessions = null, SLSKDONET.Services.Transitions.IMixNudgeStore? mixNudges = null)
         {
             Lyrics = lyrics;
             if (lyrics != null) lyrics.Seek = SeekToSeconds;
             ToggleLyricsCommand = new RelayCommand(ToggleLyrics, () => Lyrics != null);
             _transitionPlayLog = transitionPlayLog;
+            _mixNudges = mixNudges;
             _cueSessions = cueSessions;
             if (cueSessions != null) cueSessions.CuesSaved += OnCuePointsSaved;
             _notificationService = notificationService;
@@ -1831,7 +1833,7 @@ namespace SLSKDONET.ViewModels
 
         private void DebounceSaveQueue()
         {
-            _saveQueueTimer.Change(500, System.Threading.Timeout.Infinite);
+            _saveQueueTimer?.Change(500, System.Threading.Timeout.Infinite);
         }
 
         public void Dispose()

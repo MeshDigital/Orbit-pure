@@ -43,6 +43,8 @@ public sealed record TrackStructure
     public double? MixOutMarker { get; init; }
     /// <summary>Beat ticks (the grid), for local-BPM lookups on variable-tempo tracks (#226).</summary>
     public IReadOnlyList<double>? BeatGrid { get; init; }
+    /// <summary>The drums were heard to hit on <see cref="BeatGrid"/>, or the user set it; else it is only as good as the analysis.</summary>
+    public bool HitsHeard { get; init; }
     /// <summary>Bars of the countdown cues that really sit before Drop 1 ([IN -32] [IN -16] → 32, 16).</summary>
     public IReadOnlyCollection<int> Drop1Countdowns { get; init; } = Array.Empty<int>();
     /// <summary>Bars of the countdown cues that really sit before Drop 2 ([IN2 -32] → 32).</summary>
@@ -374,6 +376,7 @@ public static class TransitionPlanner
         if (bars < 8) return null;
         double source = BeatLinesBefore(outDrop, out_, bars);
         double target = EntryForDrop(inDrop, out_, in_, bars);
+        FitStart(ref source, ref target, out_, in_);
         if (source < 0 || target < 0 || outDrop > o.OutroEnd + 1e-6) return null;
         return Build(PlannedTransitionKind.DropHandover, out_, in_, source, target, bars, bar,
             $"Drop Handover · exits cleanly on Drop 2 ({bars} bars in)") with { RunUpBars = bars };
@@ -392,6 +395,7 @@ public static class TransitionPlanner
         if (bars < 8) return null;
         double source = SnapToBarGrid(o.OutroStart - bars * bar, out_, bar);
         double target = EntryForDrop(inDrop, out_, in_, bars);
+        FitStart(ref source, ref target, out_, in_);
         if (source < 0 || target < 0 || o.OutroStart > o.OutroEnd + 1e-6) return null;
         return Build(PlannedTransitionKind.OutroHandover, out_, in_, source, target, bars, bar,
             $"Drop Handover · exits cleanly as main section ends ({bars} bars in)") with { RunUpBars = bars };
@@ -408,6 +412,7 @@ public static class TransitionPlanner
         int before = maxRunUp > 16 ? Math.Max(after, QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, maxRunUp))) : after;
         double source = SnapToBarGrid(o.OutroStart - before * bar, out_, bar);
         double target = EntryForDrop(inDrop, out_, in_, before);
+        FitStart(ref source, ref target, out_, in_);
         if (source < 0 || target < 0) return null;
         return HoldForVocal(Build(PlannedTransitionKind.Rolling, out_, in_, source, target, before + after, bar,
             $"Rolling · drop lands as the outgoing main section ends ({before}+{after} bars)") with { RunUpBars = before }, out_, in_, o);
@@ -422,6 +427,7 @@ public static class TransitionPlanner
         int before = maxRunUp > 16 ? Math.Max(after, QuantiseDown(Math.Min((inDrop - i.IntroStart) / bar, maxRunUp))) : after;
         double source = BeatLinesBefore(outDrop, out_, before);
         double target = EntryForDrop(inDrop, out_, in_, before);
+        FitStart(ref source, ref target, out_, in_);
         // The outgoing track must still be playing through the part after the drops.
         if (source < 0 || target < 0 || outDrop + after * bar > o.OutroEnd) return null;
         return HoldForVocal(Build(PlannedTransitionKind.DropSync, out_, in_, source, target, before + after, bar,
@@ -545,6 +551,18 @@ public static class TransitionPlanner
     /// time passes: at 4 % apart, 32 bars are more than a bar off without this.</summary>
     private static double EntryForDrop(double inDrop, TrackStructure out_, TrackStructure in_, int runUp) =>
         SnapToBeatGrid(SnapToBeatGrid(inDrop, in_) - runUp * BarSeconds(out_.Bpm) * SLSKDONET.Services.AudioPlayerService.TempoSyncRatio(out_.Bpm, in_.Bpm), in_);
+
+    /// <summary>An entry this little before the start of the file is a matter of milliseconds in the grid, not a missing beat.</summary>
+    private const double StartToleranceSeconds = 0.05;
+
+    /// <summary>A drop exactly 16 bars in can put the entry a hair before 0:00. Both tracks then start that much later,
+    /// so the drops still meet; without this the whole double drop was refused over 0.6 ms.</summary>
+    private static void FitStart(ref double source, ref double target, TrackStructure out_, TrackStructure in_)
+    {
+        if (target >= 0 || target < -StartToleranceSeconds) return;
+        source -= target / SLSKDONET.Services.AudioPlayerService.TempoSyncRatio(out_.Bpm, in_.Bpm);
+        target = 0;
+    }
 
     /// <summary>Nearest beat of the track: a stored tick, or the constant grid where there is none.</summary>
     private static double SnapToBeatGrid(double seconds, TrackStructure t)

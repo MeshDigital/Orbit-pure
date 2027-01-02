@@ -73,8 +73,8 @@ public static class ComponentCatalog
     /// <summary>
     /// Optional ORBIT-hosted model downloads (hashes taken from published assets).
     /// </summary>
-    internal const string OrbitAssetsBase = "https://github.com/MeshDigital/Orbit-pure/releases/download/models-2026-11-30/";
-    internal const string OrbitAssets20261207Base = "https://github.com/MeshDigital/Orbit-pure/releases/download/models-2026-12-07/";
+    internal const string OrbitAssetsBase = "https://github.com/MeshDigital/ORBIT/releases/download/models-2026-11-30/";
+    internal const string OrbitAssets20261207Base = "https://github.com/MeshDigital/ORBIT/releases/download/models-2026-12-07/";
 
     private static ComponentDownload OrbitAsset(string file, long size, string sha, bool executable = false) =>
         new(OrbitAssetsBase + file, sha, size, file, Executable: executable);

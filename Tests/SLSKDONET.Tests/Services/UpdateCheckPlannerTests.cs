@@ -22,7 +22,7 @@ public class UpdateCheckPlannerTests
         Assert.Equal(UpdateNoticeKind.StableRelease, notice!.Kind);
         Assert.Equal("Update available", notice.Title);
         Assert.Contains("v0.3.0", notice.Message);
-        Assert.Equal("https://github.com/MeshDigital/Orbit-pure/releases/tag/v0.3.0", notice.Url);
+        Assert.Equal("https://github.com/MeshDigital/ORBIT/releases/tag/v0.3.0", notice.Url);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public class UpdateCheckPlannerTests
         Assert.Equal("Early build available", notice.Title);
         Assert.Contains("alpha", notice.Message);
         Assert.Contains("pre-release", notice.Message);
-        Assert.Equal("https://github.com/MeshDigital/Orbit-pure/releases/tag/v0.3.0-alpha.1", notice.Url);
+        Assert.Equal("https://github.com/MeshDigital/ORBIT/releases/tag/v0.3.0-alpha.1", notice.Url);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class UpdateCheckPlannerTests
         Assert.Equal(UpdateNoticeKind.StableRelease, notice!.Kind);
         Assert.Contains("v0.2.0", notice.Message);
         Assert.Contains("alpha", notice.Message);
-        Assert.Equal("https://github.com/MeshDigital/Orbit-pure/releases/tag/v0.2.0", notice.Url);
+        Assert.Equal("https://github.com/MeshDigital/ORBIT/releases/tag/v0.2.0", notice.Url);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public class UpdateCheckPlannerTests
         var release = UpdateRelease.TryCreate(
             tag,
             tag,
-            $"https://github.com/MeshDigital/Orbit-pure/releases/tag/{tag}",
+            $"https://github.com/MeshDigital/ORBIT/releases/tag/{tag}",
             isPrerelease,
             DateTimeOffset.Parse(
                 publishedAt,

@@ -18,11 +18,12 @@
     <Border x:Name="Stage" Classes="mix-stage" Classes.open="{Binding IsDeckMixOpen}" ClipToBounds="True">
         <!-- Disabled while closed: its button must not take keyboard focus at zero height. -->
         <Grid RowDefinitions="Auto,*" IsEnabled="{Binding IsDeckMixOpen}">
-            <Grid ColumnDefinitions="Auto,*,Auto" Height="28">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Height="28">
                 <TextBlock Classes="body-sm" FontWeight="SemiBold" Text="{Binding DeckMixTitle}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding DeckMixStatus}" Margin="12,0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Grid.Column="2" Classes="body-sm" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"
+                <controls:MixNudgeButtons Grid.Column="2" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="3" Classes="body-sm" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"
                            Text="{Binding DeckNextTrack.Title, StringFormat='Next: {0}'}" IsVisible="{Binding ShowDeckNext}"/>
             </Grid>
             <controls:TransitionOverlayControl Classes="splits-on-hover" Grid.Row="1" Margin="0,0,0,4"

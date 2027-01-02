@@ -281,6 +281,7 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.PhraseBarMigrationService>();
         services.AddSingleton<Services.AudioAnalysis.PhraseSourceRepairService>();
         services.AddSingleton<Services.AudioAnalysis.HalfBeatGridRepairService>();
+        services.AddSingleton<Services.AudioAnalysis.GridHitRepairService>();
         services.AddSingleton<Services.AudioAnalysis.MusicStartBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.GridConfidenceBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.BpmSplitRepairService>();
@@ -868,6 +869,7 @@ public partial class App
         services.AddSingleton<Services.KnowledgeLifecycle.RekordboxHistoryImportService>(); // Rekordbox play history → live evidence (#207)
         services.AddSingleton<Services.Sets.ITransitionHistoryService, Services.Sets.TransitionHistoryService>();
         services.AddSingleton<Services.Transitions.ITransitionResolver, Services.Transitions.TransitionResolver>();
+        services.AddSingleton<Services.Transitions.IMixNudgeStore, Services.Transitions.MixNudgeStore>();
         services.AddSingleton<Services.Transitions.ITransitionPlayLogService, Services.Transitions.TransitionPlayLogService>();
         services.AddSingleton<Services.KnowledgeLifecycle.ITransitionRatingService, Services.KnowledgeLifecycle.TransitionRatingService>();
     }

@@ -170,6 +170,7 @@ namespace SLSKDONET.Services.Audio
                 TryDelete(trimmedPath);
                 throw new InvalidOperationException($"FFmpeg trim failed (exit {trimExit}): {LastNonEmptyLine(trimStderr)}");
             }
+            PlayableAudio.UnwrapExtensibleFormat(trimmedPath);
 
             string separationOutputDir = Path.Combine(_surgicalWorkDir, $"sep_{Guid.NewGuid():N}");
             Directory.CreateDirectory(separationOutputDir);

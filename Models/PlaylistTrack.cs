@@ -318,6 +318,12 @@ public class PlaylistTrack
     /// </summary>
     public string? ReplaceFilePath { get; set; }
 
+    /// <summary>
+    /// The user picked this exact file by hand, so a copy they already have doesn't make it "already downloaded".
+    /// Not saved: after a restart the copy they have is used.
+    /// </summary>
+    public bool DownloadEvenIfOwned { get; set; }
+
     /// <summary>What the last automatic search heard, for "Why is this missing?" (plan S13). Not saved.</summary>
     public string? LastSearchSummary { get; set; }
 
