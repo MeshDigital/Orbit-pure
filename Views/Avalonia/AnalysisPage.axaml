@@ -103,7 +103,7 @@
 
                 <Button Classes="primary" Command="{Binding StartAnalysisCommand}"
                         IsEnabled="{Binding CanStartAnalysis}"
-                        ToolTip.Tip="Analyse every track in the queue">
+                        ToolTip.Tip="Analyse the tracks in the queue, or every track without analysis when the queue is empty">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
                         <TextBlock Text="Start analysis"/>

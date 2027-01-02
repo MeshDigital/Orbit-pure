@@ -343,7 +343,7 @@ public sealed partial class WorkstationViewModel : ReactiveObject, IDisposable
             WorkstationTrackEligibilityIssue.MissingAnalysis);
     public bool IsPlaylistReadyForExport => HasActivePlaylist && PlaylistTracks.Count > 0 && !HasPlaylistAttention;
     public string AnalysisWorkflowStatus => IsAnalyzing
-        ? $"Analyzing {AnalysisProgress}%"
+        ? $"Analysing {AnalysisProgress}%"
         : IncompleteAnalysisTrackCount > 0
             ? $"{IncompleteAnalysisTrackCount} need analysis"
             : "Analysis checked";
@@ -393,8 +393,8 @@ public sealed partial class WorkstationViewModel : ReactiveObject, IDisposable
     public string FlowLaneAnalyzeHint => IsAnalyzing
         ? "Analysis is currently running."
         : HasReadyPlaylistTracks
-            ? "Analyze cue and structure prep for ready tracks in this playlist."
-            : "No workstation-ready tracks available. Download/analyze tracks first.";
+            ? "Analyse cue and structure prep for ready tracks in this playlist."
+            : "No workstation-ready tracks available. Download/analyse tracks first.";
     public string FlowLaneOverlayHint => HasReadyPlaylistTracks
         ? "Open expanded track overlay for focused browsing and loading."
         : "Track overlay is unavailable until the active playlist has ready tracks.";

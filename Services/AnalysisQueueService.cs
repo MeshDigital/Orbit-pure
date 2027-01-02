@@ -361,7 +361,7 @@ public class AnalysisQueueService : IDisposable
             _currentTrackHash = evt.TrackGlobalId;
             await UpdateTrackAnalysisStatusAsync(evt.TrackGlobalId, AnalysisStatus.Processing, null).ConfigureAwait(false);
             _eventBus.Publish(new TrackAnalysisStartedEvent(evt.TrackGlobalId, Path.GetFileName(filePath)));
-            PublishProgress(evt.TrackGlobalId, "Analyzing audio", 20);
+            PublishProgress(evt.TrackGlobalId, "Analysing audio", 20);
 
             var analysis = await _audioAnalysisService
                 .AnalyzeFileAsync(

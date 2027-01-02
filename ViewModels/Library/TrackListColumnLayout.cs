@@ -40,17 +40,18 @@ public static class TrackListColumnLayout
     // Toolbar widths, each with the 8 px gap before it; LibraryToolbarHeadlessTests checks them in the real window.
     // Base = padding, search box, More filters and Columns. Clear is always reserved, so using a filter never moves others.
     private const double ToolbarBase = 360, ToolbarNarrowSearchSaves = 80, ClearWidth = 60,
-        StatusWidth = 220, GridReviewWidth = 100, TierChipsWidth = 260, MixButtonsWidth = 156, MixTextWidth = 28;
+        StatusWidth = 220, GridReviewWidth = 100, TierChipsWidth = 260, MixButtonsWidth = 156, MixTextWidth = 28, FilterChipWidth = 130;
 
     /// <summary>Fits the toolbar row above the list. What doesn't fit moves into the More filters menu: first the
     /// quality chips, then Grid review, then the status segment (Grid review comes back if that leaves room). More
-    /// filters and leaving Mix mode always stay; Mix mode's Double drop moves last. Unknown width (0) shows everything.</summary>
-    public static TrackListToolbar FitToolbar(double availableWidth, bool mixMode = false)
+    /// filters and leaving Mix mode always stay; Mix mode's Double drop moves last. Filters set elsewhere
+    /// (liked, key, genre, vocals, duplicates) add a chip each, which needs room too. Unknown width (0) shows everything.</summary>
+    public static TrackListToolbar FitToolbar(double availableWidth, bool mixMode = false, int filterChips = 0)
     {
         var all = new TrackListToolbar(true, true, true);
         if (availableWidth <= 0) return all;
 
-        double Needed(TrackListToolbar t) => ToolbarBase + ClearWidth
+        double Needed(TrackListToolbar t) => ToolbarBase + ClearWidth + filterChips * FilterChipWidth
             + (t.StatusSegment ? StatusWidth : -ToolbarNarrowSearchSaves) + (t.GridReview ? GridReviewWidth : 0)
             + (t.TierChips ? TierChipsWidth : 0) + (mixMode ? MixButtonsWidth + (t.TierChips ? MixTextWidth : 0) : 0);
 

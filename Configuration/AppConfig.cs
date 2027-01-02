@@ -188,7 +188,7 @@ public class AppConfig
     
     // File preference conditions
     public List<string>? PreferredFormats { get; set; } = new() { "aiff", "aif", "flac", "wav" };
-    public int PreferredMinBitrate { get; set; } = 701; // Strict lossless profile: >700kbps
+    public int PreferredMinBitrate { get; set; } = Services.SearchQualityProfiles.MaxLossyBitrateKbps; // lossy files only; lossless has its own floor
     public int PreferredMaxBitrate { get; set; } = 0; // 0 = no limit
     public int PreferredMaxSampleRate { get; set; } = 48000; // Hz
     public string? PreferredLengthTolerance { get; set; } = "3"; // seconds

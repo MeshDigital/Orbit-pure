@@ -38,6 +38,9 @@ public static class SearchQualityProfiles
     /// </summary>
     public const int LosslessBitrateFloorKbps = 400;
 
+    /// <summary>The highest bitrate an MP3 can have, so the highest useful minimum for lossy files.</summary>
+    public const int MaxLossyBitrateKbps = 320;
+
     /// <summary>Legacy Stricter bitrate sentinel written by older ORBIT versions.</summary>
     public const int LegacyStricterBitrateSentinel = 701;
 

@@ -1202,7 +1202,7 @@ public partial class LibraryViewModel
         try
         {
             IsLoading = true;
-            _notificationService.Show("Auto-Sorting", "Analyzing library styles...", NotificationType.Information);
+            _notificationService.Show("Auto-Sorting", "Analysing library styles...", NotificationType.Information);
             
             var tracks = await _libraryService.LoadAllLibraryEntriesAsync();
             int updated = 0;
@@ -1371,7 +1371,7 @@ public partial class LibraryViewModel
         try
         {
             IsLoading = true;
-            _notificationService.Show("Searching Duplicates", "Analyzing library for duplicates...", NotificationType.Information);
+            _notificationService.Show("Searching Duplicates", "Analysing library for duplicates...", NotificationType.Information);
 
             var entries = await _libraryService.LoadAllLibraryEntriesAsync();
 

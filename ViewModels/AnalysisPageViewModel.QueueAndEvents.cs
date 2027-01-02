@@ -60,7 +60,7 @@ public partial class AnalysisPageViewModel
         ResetTrackAnalysisState(track);
         AddToQueueCore(track, refreshState: true, prioritize: true);
         _eventBus.Publish(new TrackAnalysisRequestedEvent(track.TrackId, AnalysisTier.Tier1, IsHighPriority: true));
-        AutomixStatusMessage = $"Priority reanalyze queued: {track.Artist} — {track.Title}.";
+        AutomixStatusMessage = $"Priority reanalyse queued: {track.Artist} — {track.Title}.";
     }
 
     public async Task ReanalyzeAllIncompleteAsync()
@@ -124,7 +124,7 @@ public partial class AnalysisPageViewModel
         this.RaisePropertyChanged(nameof(PerformanceDiagnosticsSummary));
 
         AutomixStatusMessage = allTracks.Count == 0
-            ? "No tracks in library to reanalyze."
+            ? "No tracks in library to reanalyse."
             : $"Queued all {CountFormat.Of(allTracks.Count, "track")} for full reanalysis. Click Start Analysis to run.";
 
         RefreshComputedState();
@@ -199,7 +199,7 @@ public partial class AnalysisPageViewModel
             $"Tracks: {TotalTrackCount}",
             $"Visible: {_filteredTrackCount}",
             $"Queue: {QueueTrackCount}",
-            $"Analyzed: {AnalyzedTrackCount}",
+            $"Analysed: {AnalyzedTrackCount}",
             $"{FilterPerformanceDisplay}",
             $"{InteractionPerformanceDisplay}",
             PerformanceProbeSummary ?? "Probe not run yet");
@@ -303,7 +303,7 @@ public partial class AnalysisPageViewModel
 
         track.AnalysisStatus = AnalysisRunStatus.Processing;
         track.ProgressPercent = Math.Max(track.ProgressPercent, 1);
-        track.CurrentStep = $"Analyzing {evt.FileName}";
+        track.CurrentStep = $"Analysing {evt.FileName}";
         track.AnalysisError = null;
         RefreshComputedState();
     }
@@ -966,7 +966,7 @@ public partial class AnalysisPageViewModel
 
         return new List<GenrePrediction>
         {
-            new() { Label = "Analyzed", Confidence = 0.75 }
+            new() { Label = "Analysed", Confidence = 0.75 }
         };
     }
 

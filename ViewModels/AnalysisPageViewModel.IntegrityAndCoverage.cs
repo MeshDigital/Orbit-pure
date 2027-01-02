@@ -582,8 +582,8 @@ public partial class AnalysisPageViewModel
         }
 
         AutomixStatusMessage = PlaylistTracks.Count == 0
-            ? "No analyzed tracks available for staging yet."
-            : $"Staged {SLSKDONET.Utils.CountFormat.Of(PlaylistTracks.Count, "analyzed track", "analyzed tracks")} for automix.";
+            ? "No analysed tracks available for staging yet."
+            : $"Staged {SLSKDONET.Utils.CountFormat.Of(PlaylistTracks.Count, "analysed track", "analysed tracks")} for automix.";
         RefreshComputedState();
     }
 

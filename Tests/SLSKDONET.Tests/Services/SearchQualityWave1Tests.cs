@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
 using SLSKDONET.Configuration;
 using SLSKDONET.Models;
@@ -136,6 +137,23 @@ public sealed class SearchQualityWave1Tests
         // Custom formats -> Custom
         config.PreferredFormats = new List<string> { "flac", "mp3" };
         Assert.Equal(SearchQualityProfileKind.Custom, SearchQualityProfiles.Detect(config));
+    }
+
+    /// <summary>Settings showed 701 kbps as the minimum for lossy files. No MP3 reaches that.</summary>
+    [Fact]
+    public void TheLossyMinimum_IsOneThatAnMp3CanReach_AlsoFromAnOlderConfig()
+    {
+        Assert.Equal(320, new AppConfig().PreferredMinBitrate);
+
+        var path = Path.Combine(Path.GetTempPath(), $"orbit-bitrate-{Guid.NewGuid():N}.ini");
+        try
+        {
+            System.IO.File.WriteAllText(path, "[Search]\nPreferredMinBitrate = 701\n");
+            Assert.Equal(320, new ConfigManager(path).Load().PreferredMinBitrate);
+            System.IO.File.WriteAllText(path, "[Search]\nPreferredMinBitrate = 192\n");
+            Assert.Equal(192, new ConfigManager(path).Load().PreferredMinBitrate);
+        }
+        finally { System.IO.File.Delete(path); }
     }
 
     [Theory]

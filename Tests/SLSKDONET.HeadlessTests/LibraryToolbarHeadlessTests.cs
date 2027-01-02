@@ -16,9 +16,10 @@ namespace SLSKDONET.HeadlessTests;
 public sealed class LibraryToolbarHeadlessTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NothingIsCutOff_AtAnyWidth(bool mix) => HeadlessUiHost.Run(s =>
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)] // Liked songs: its own chip beside the others
+    public void NothingIsCutOff_AtAnyWidth(bool mix, bool liked) => HeadlessUiHost.Run(s =>
     {
         s.Reset();
         var width = s.Window.Width;
@@ -33,9 +34,10 @@ public sealed class LibraryToolbarHeadlessTests
             var bar = view.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("toolbar"));
             tracks.IsMixModeEnabled = mix;
             tracks.IsGridReviewFilter = true; // shows Clear
+            tracks.IsFilterLiked = liked;
             var cut = new List<string>();
             var layouts = new HashSet<string>();
-            for (double w = 380; w <= 1300; w += 10)
+            for (double w = liked ? 390 : 380; w <= 1300; w += 10)
             {
                 view.Width = w; // the list itself: the window's own panels would skip widths
                 Settle(s);
@@ -65,7 +67,7 @@ public sealed class LibraryToolbarHeadlessTests
         finally
         {
             foreach (var view in s.Window.GetVisualDescendants().OfType<TrackListView>()) view.Width = double.NaN;
-            tracks.IsGridReviewFilter = tracks.IsMixModeEnabled = false;
+            tracks.IsGridReviewFilter = tracks.IsMixModeEnabled = tracks.IsFilterLiked = false;
             s.MainVm.IsGlobalSidebarOpen = sidebar;
             s.Window.Width = width;
             Settle(s);

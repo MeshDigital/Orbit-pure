@@ -194,7 +194,8 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
 
     public bool IsIdle => ProcessingState == AnalysisProcessingState.Idle;
     public bool IsProcessing => ProcessingState == AnalysisProcessingState.Processing;
-    public bool CanStartAnalysis => !IsProcessing && AnalysisQueue.Any(t => t.AnalysisStatus != AnalysisRunStatus.Completed);
+    public bool CanStartAnalysis => !IsProcessing && (HasQueuedWork || UnqueuedUnanalysedCount > 0);
+    private bool HasQueuedWork => AnalysisQueue.Any(t => t.AnalysisStatus is not (AnalysisRunStatus.Completed or AnalysisRunStatus.Failed));
     /// <summary>True when the filtered library list is empty (e.g. search returned no results).</summary>
     public bool IsLibraryEmpty => FilteredLibraryTracks.Count == 0;
 
@@ -274,7 +275,7 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
     public string ElapsedTimeDisplay => _analysisSessionStopwatch.Elapsed == TimeSpan.Zero
         ? "—"
         : NumFormat.Duration(_analysisSessionStopwatch.Elapsed);
-    public string QueueMetricsSummary => $"{QueueTrackCount} queued • {AnalyzedTrackCount} analyzed • {PendingTrackCount} remaining";
+    public string QueueMetricsSummary => $"{QueueTrackCount} queued • {AnalyzedTrackCount} analysed • {PendingTrackCount} remaining";
     public string IncompleteAnalysisSummary => IncompleteAnalysisTrackCount == 0
         ? "All tracks have sufficient analysis coverage."
         : $"{CountFormat.Of(IncompleteAnalysisTrackCount, "track")} {(IncompleteAnalysisTrackCount == 1 ? "has" : "have")} incomplete analysis";
@@ -559,7 +560,8 @@ public partial class AnalysisPageViewModel : ReactiveObject, IDisposable
         QueueAllUnanalyzedCommand = ReactiveCommand.CreateFromTask(QueueAllUnanalyzedAsync);
 
         var canStart = this.WhenAnyValue(x => x.CanStartAnalysis);
-        StartAnalysisCommand = ReactiveCommand.CreateFromTask(StartAnalysisAsync, canStart);
+        // With nothing queued, the button does what "Analyse" on the To do tab does.
+        StartAnalysisCommand = ReactiveCommand.CreateFromTask(() => HasQueuedWork ? StartAnalysisAsync() : AnalyseUnanalysedAsync(), canStart);
         RunPerformanceProbeCommand = ReactiveCommand.Create(RunPerformanceProbe);
         ReanalyzeCommand = ReactiveCommand.Create<AnalysisTrackItem>(Reanalyze);
         ReanalyzeAllIncompleteCommand = ReactiveCommand.CreateFromTask(ReanalyzeAllIncompleteAsync);

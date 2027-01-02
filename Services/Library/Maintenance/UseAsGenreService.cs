@@ -54,7 +54,7 @@ public sealed class UseAsGenreService : IDisposable
                 _logger.LogWarning("[UseAsGenre] Track {Hash} has no top style; nothing applied.", e.TrackHash);
                 _eventBus.Publish(new ToastRequestedEvent(
                     "No AI style yet",
-                    "Analyze this track first to get a style suggestion before setting it as genre.",
+                    "Analyse this track first to get a style suggestion before setting it as genre.",
                     NotificationType.Warning,
                     TimeSpan.FromSeconds(6)));
                 return;

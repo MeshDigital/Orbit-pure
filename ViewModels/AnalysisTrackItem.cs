@@ -219,7 +219,7 @@ public class AnalysisTrackItem : ReactiveObject
     {
         get
         {
-            if (LastAnalyzedAt is null) return "Not yet analyzed";
+            if (LastAnalyzedAt is null) return "Not yet analysed";
             var ago = DateTime.UtcNow - LastAnalyzedAt.Value;
             if (ago.TotalMinutes < 2)  return "Just now";
             if (ago.TotalHours   < 1)  return $"{(int)ago.TotalMinutes} min ago";
@@ -480,7 +480,7 @@ public class AnalysisTrackItem : ReactiveObject
         if (AnalysisStatus == AnalysisRunStatus.Failed)
         {
             reasons.Add(IsLikelyCorruptFile
-                ? "file may be corrupt — try re-downloading rather than re-analyzing"
+                ? "file may be corrupt — try re-downloading rather than re-analysing"
                 : HasAnalysisError ? $"analysis failed: {Truncate(AnalysisError!, 70)}" : "analysis failed");
         }
 

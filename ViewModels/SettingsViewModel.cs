@@ -1000,7 +1000,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         get => _config.PreferredMinBitrate;
         set
         {
-            var clampedValue = Math.Clamp(value, 128, 1411);
+            var clampedValue = Math.Clamp(value, 128, SearchQualityProfiles.MaxLossyBitrateKbps);
             if (_config.PreferredMinBitrate != clampedValue)
             {
                 _config.PreferredMinBitrate = clampedValue;

@@ -56,6 +56,8 @@ public sealed class LibraryRowHeightHeadlessTests
             Assert.StartsWith("Auto · echo-out · tempo jump", (string)ToolTip.GetTip(icon)!);
             AssertOneHeight(s);
             Assert.Equal(0, icon.Opacity); // a row action: only there while you point at the row or tab to it
+            s.MainVm.Toasts.Clear(); // a message from an earlier test lies over the list and takes the pointer
+            Settle(s);
             var row0 = Rows(s)[0];
             s.Window.MouseMove(row0.TranslatePoint(new Point(row0.Bounds.Width / 2, 20), s.Window)!.Value);
             Settle(s);

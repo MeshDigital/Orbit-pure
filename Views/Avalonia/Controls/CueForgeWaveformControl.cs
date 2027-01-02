@@ -1061,6 +1061,13 @@ public class CueForgeWaveformControl : Control
     {
         if (Cues is null) return;
         var occupiedLabels = new List<Rect>();
+        // The flags come first: a long name must not run over the next cue's letter.
+        foreach (var cue in Cues)
+        {
+            if (cue.IsLoop) continue;
+            double x = TimeToX(cue.Timestamp, wave.Width);
+            occupiedLabels.Add(cue.SlotIndex is >= 0 and <= 7 ? new Rect(x, wave.Top, FlagWidth, FlagHeight) : new Rect(x - 5, wave.Top, 10, 8));
+        }
         // Reserve the selected name first. Other names yield to it instead of forming an unreadable stack.
         if (SelectedCue is { IsLoop: false } selected) DrawCue(ctx, wave, selected, true, occupiedLabels);
         foreach (var cue in Cues)

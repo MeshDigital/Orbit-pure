@@ -23,6 +23,9 @@ public partial class HomePage : UserControl
     /// <summary>Below this the large card gets a row of its own: the shelf needs the width.</summary>
     internal const double HeroBesideShelfWidth = 960;
 
+    /// <summary>Below this the hero's cover is smaller, so its text and buttons fit beside it.</summary>
+    internal const double HeroFullCoverWidth = 1240;
+
     private SLSKDONET.ViewModels.HomeViewModel? _shown;
 
     protected override void OnPropertyChanged(global::Avalonia.AvaloniaPropertyChangedEventArgs change)
@@ -53,6 +56,7 @@ public partial class HomePage : UserControl
         if (Shelf == null) return;
         bool hero = _shown?.HasHero == true, beside = hero && Bounds.Width >= HeroBesideShelfWidth;
         DiscoverPanel.Classes.Set("narrow", !beside);
+        DiscoverPanel.Classes.Set("tight", beside && Bounds.Width < HeroFullCoverWidth);
         Grid.SetColumnSpan(Hero, beside ? 1 : 3);
         Grid.SetRow(Shelf, beside || !hero ? 0 : 1);
         Grid.SetColumn(Shelf, beside ? 2 : 0);

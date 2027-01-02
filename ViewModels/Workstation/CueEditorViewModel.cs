@@ -233,7 +233,7 @@ public sealed class CueEditorViewModel : ReactiveObject, IDisposable
         {
             var confirmed = await _dialogService.ConfirmAsync(
                 "Reset to Auto Cues",
-                "This permanently removes every manually placed cue/loop on this track and keeps only the analyzed (auto-generated) ones. This can't be undone once you switch tracks. Continue?");
+                "This permanently removes every manually placed cue/loop on this track and keeps only the analysed (auto-generated) ones. This can't be undone once you switch tracks. Continue?");
             if (!confirmed) return;
         }
 

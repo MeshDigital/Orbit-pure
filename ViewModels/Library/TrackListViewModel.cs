@@ -1039,7 +1039,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
 
     private void RefitToolbar()
     {
-        var fitted = TrackListColumnLayout.FitToolbar(_listWidth, _isMixModeEnabled);
+        var fitted = TrackListColumnLayout.FitToolbar(_listWidth, _isMixModeEnabled,
+            new[] { HasCamelotKeyFilter, HasGenreFilter, IsFilterLiked, HasVocalFilter, HasDuplicateFilter }.Count(on => on));
         var changed = fitted != _toolbar;
         _toolbar = fitted;
         this.RaisePropertyChanged(nameof(ShowDoubleDropChip)); // these two also follow Mix mode itself
@@ -1268,6 +1269,11 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         this.Changed
             .Where(e => e.PropertyName != null && FilterPropertyNames.Contains(e.PropertyName))
             .Subscribe(_ => this.RaisePropertyChanged(nameof(HasActiveFilters)))
+            .DisposeWith(_disposables);
+        // A filter set elsewhere adds a chip to the toolbar, which then needs room.
+        this.Changed
+            .Where(e => e.PropertyName == nameof(HasActiveFilters))
+            .Subscribe(_ => RefitToolbar())
             .DisposeWith(_disposables);
 
         // Selection Change Tracking

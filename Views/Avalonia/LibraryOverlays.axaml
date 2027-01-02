@@ -1,0 +1,183 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:liblib="clr-namespace:SLSKDONET.ViewModels.Library"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             x:Class="SLSKDONET.Views.Avalonia.LibraryOverlays"
+             x:DataType="vm:LibraryViewModel" x:CompileBindings="True">
+
+    <!-- The Library's dialogs: folders, health, import history, orphaned tracks and deleted playlists. They sit over
+         the whole window; inside the Library page they were off-centre and left the side panels bright. -->
+    <UserControl.Styles>
+        <!-- Overlay list rows (deleted playlists, import history, orphaned tracks). -->
+        <Style Selector="Border.overlay-row">
+            <Setter Property="Background" Value="{StaticResource BrushBg3}"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Escape" Command="{Binding SmartEscapeCommand}"/>
+    </UserControl.KeyBindings>
+
+    <Panel>
+    <!-- Recently deleted playlists -->
+    <Border IsVisible="{Binding IsRemovalHistoryVisible}" Background="{StaticResource BrushScrim}">
+        <Border Classes="dialog" Width="480" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                    <TextBlock Grid.Column="0" Classes="h2" Text="Recently deleted playlists" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseRemovalHistoryCommand}" ToolTip.Tip="Close">
+                        <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
+                <StackPanel Grid.Row="1" Classes="empty-state" IsVisible="{Binding !DeletedProjects.Count}">
+                    <PathIcon Data="{StaticResource icon_delete}"/>
+                    <TextBlock Classes="h3" Text="Nothing here"/>
+                    <TextBlock Classes="caption" Text="Playlists you remove from the list show up here so you can restore them."
+                               TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" MaxHeight="440" IsVisible="{Binding DeletedProjects.Count}">
+                    <ItemsControl ItemsSource="{Binding DeletedProjects}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:PlaylistJob">
+                                <Border Classes="overlay-row">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" Spacing="0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SourceTitle}" Classes="body" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Classes="caption">
+                                                <Run Text="{Binding TotalTracks}"/><Run Text=" tracks · deleted "/><Run Text="{Binding DeletedAt, StringFormat='{}{0:yyyy-MM-dd}'}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="secondary small" Content="Restore"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.RestoreProjectCommand}"
+                                                CommandParameter="{Binding}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Border>
+
+    <!-- Library folders -->
+    <Border IsVisible="{Binding IsSourcesOpen}" Background="{StaticResource BrushScrim}">
+        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="600">
+            <ContentControl Content="{Binding ActiveLibrarySourcesViewModel}">
+                <ContentControl.DataTemplates>
+                    <DataTemplate DataType="vm:LibrarySourcesViewModel">
+                        <views:LibrarySourcesView/>
+                    </DataTemplate>
+                </ContentControl.DataTemplates>
+            </ContentControl>
+            <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" Classes="icon small"
+                    Command="{Binding OpenSourcesCommand}" CommandParameter="Close" ToolTip.Tip="Close">
+                <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
+            </Button>
+        </Grid>
+    </Border>
+
+    <!-- Orphaned tracks: LibraryEntries whose file no longer exists, filled by "Sync physical library". -->
+    <Border IsVisible="{Binding IsOrphanedTracksVisible}" Background="{StaticResource BrushScrim}">
+        <Border Classes="dialog" Width="560" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                    <TextBlock Grid.Column="0" Classes="h2" Text="Orphaned tracks" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseOrphanedTracksCommand}" ToolTip.Tip="Close">
+                        <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
+                <TextBlock Grid.Row="1" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,16"
+                           Text="These library entries point at a file that no longer exists. Repoint each to the file's new location, or remove the entry."/>
+                <StackPanel Grid.Row="2" Classes="empty-state" IsVisible="{Binding !OrphanedTracks.Count}">
+                    <PathIcon Data="{StaticResource icon_check}"/>
+                    <TextBlock Classes="h3" Text="No orphaned tracks"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="2" MaxHeight="440" IsVisible="{Binding OrphanedTracks.Count}">
+                    <ItemsControl ItemsSource="{Binding OrphanedTracks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:OrphanedTrackViewModel">
+                                <Border Classes="overlay-row">
+                                    <Grid ColumnDefinitions="*,Auto,Auto">
+                                        <StackPanel Grid.Column="0" Spacing="0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" Classes="body" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Artist}" Classes="caption" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding FilePath}" Classes="mono muted" FontSize="{StaticResource TextSizeCaption}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="secondary small" Content="Repoint…" Command="{Binding RepointCommand}" Margin="8,0"/>
+                                        <Button Grid.Column="2" Classes="danger small" Content="Remove" Command="{Binding RemoveCommand}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Border>
+
+    <!-- Library health -->
+    <Border IsVisible="{Binding IsLibraryHealthVisible}" Background="{StaticResource BrushScrim}">
+        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="720">
+            <ContentControl Content="{Binding ActiveLibraryHealthViewModel}">
+                <ContentControl.DataTemplates>
+                    <DataTemplate DataType="liblib:LibraryHealthViewModel">
+                        <views:LibraryHealthView/>
+                    </DataTemplate>
+                </ContentControl.DataTemplates>
+            </ContentControl>
+            <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0" Classes="icon small"
+                    Command="{Binding CloseLibraryHealthCommand}" ToolTip.Tip="Close">
+                <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
+            </Button>
+        </Grid>
+    </Border>
+
+    <!-- Import history -->
+    <Border IsVisible="{Binding IsImportHistoryVisible}" Background="{StaticResource BrushScrim}">
+        <Border Classes="dialog" Width="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                    <TextBlock Grid.Column="0" Classes="h2" Text="Import history" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseImportHistoryCommand}" ToolTip.Tip="Close">
+                        <PathIcon Data="{StaticResource icon_close}" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
+                <StackPanel Grid.Row="1" Classes="empty-state" IsVisible="{Binding !ImportHistoryViewModel.ImportHistory.Count}">
+                    <PathIcon Data="{StaticResource icon_history}"/>
+                    <TextBlock Classes="h3" Text="Nothing here yet"/>
+                    <TextBlock Classes="caption" Text="Playlists you've imported show up here so you can re-run a download pass on them."
+                               TextWrapping="Wrap" TextAlignment="Center" MaxWidth="340"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" MaxHeight="440" IsVisible="{Binding ImportHistoryViewModel.ImportHistory.Count}">
+                    <ItemsControl ItemsSource="{Binding ImportHistoryViewModel.ImportHistory}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:PlaylistJob">
+                                <Border Classes="overlay-row">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" Spacing="0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SourceTitle}" Classes="body" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Classes="caption">
+                                                <Run Text="{Binding SourceType}"/><Run Text=" · "/><Run Text="{Binding TotalTracks}"/><Run Text=" tracks · imported "/><Run Text="{Binding CreatedAt, StringFormat='{}{0:yyyy-MM-dd}'}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="secondary small" Content="Re-import"
+                                                Command="{ReflectionBinding $parent[UserControl].DataContext.ImportHistoryViewModel.ReImportCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Re-queue missing and failed tracks from this playlist"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Border>
+    </Panel>
+</UserControl>

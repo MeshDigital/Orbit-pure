@@ -92,7 +92,7 @@ namespace SLSKDONET.ViewModels
 
             var parts = new List<string>
             {
-                track.HasAnalysisData && hasPersistedCues ? "Ready to mix" : track.HasAnalysisData ? "Analysis loaded" : "Analyze for waveform and timing",
+                track.HasAnalysisData && hasPersistedCues ? "Ready to mix" : track.HasAnalysisData ? "Analysis loaded" : "Analyse for waveform and timing",
                 hasPersistedCues ? "cue jumps ready" : "cue prep recommended",
                 hasPersistedStems ? "stems extracted" : "stems on demand"
             };
@@ -108,7 +108,7 @@ namespace SLSKDONET.ViewModels
             if (!track.IsCompleted)
                 return "Finish the download to prepare cues, transitions, or stems";
 
-            var analysis = track.HasAnalysisData ? "analysis loaded" : "analyze for beatgrid and key";
+            var analysis = track.HasAnalysisData ? "analysis loaded" : "analyse for beatgrid and key";
             var stems = HasPersistedStems(track) ? "stems extracted" : "stems on demand";
             return $"Ready for Cue Forge and Auto-Mix • {analysis} • {stems}";
         }
@@ -145,7 +145,7 @@ namespace SLSKDONET.ViewModels
                 : "energy pending";
 
             if (!hasPersistedCues)
-                return $"Transition plan: analyze this track for intro/drop/outro anchors • {energy}";
+                return $"Transition plan: analyse this track for intro/drop/outro anchors • {energy}";
 
             return $"Transition plan: intro in • drop handoff ready • outro exit mapped • {energy}";
         }

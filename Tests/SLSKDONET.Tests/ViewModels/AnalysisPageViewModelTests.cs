@@ -191,7 +191,7 @@ public class AnalysisPageViewModelTests : IDisposable
     public void LastAnalyzedDisplay_ReturnsNotYetAnalyzedWhenNull()
     {
         var item = new AnalysisTrackItem("t1", "Artist", "Title");
-        Assert.Equal("Not yet analyzed", item.LastAnalyzedDisplay);
+        Assert.Equal("Not yet analysed", item.LastAnalyzedDisplay);
     }
 
     [Fact]

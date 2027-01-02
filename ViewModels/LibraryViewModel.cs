@@ -639,7 +639,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         if (!TryParseCamelot(leftCamelot, out var leftNumber, out var leftWheel) ||
             !TryParseCamelot(rightCamelot, out var rightNumber, out var rightWheel))
         {
-            return "Key compatibility: Analyze both tracks";
+            return "Key compatibility: Analyse both tracks";
         }
 
         var wheelDistance = Math.Abs(leftNumber - rightNumber);

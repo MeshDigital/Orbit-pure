@@ -126,7 +126,7 @@ public sealed class LibraryDoubleInspectorViewModel : INotifyPropertyChanged
             var trackA = TrackA;
             var trackB = TrackB;
             if (trackA is null || trackB is null || !trackA.HasBpm || !trackB.HasBpm)
-                return "BPM gap: Analyze both tracks";
+                return "BPM gap: Analyse both tracks";
 
             var delta = Math.Abs(trackA.BPM - trackB.BPM);
             var verdict = delta switch
