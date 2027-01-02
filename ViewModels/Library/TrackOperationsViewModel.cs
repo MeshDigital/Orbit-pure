@@ -710,24 +710,12 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             {
                 // Not an active/recent download — re-queue from scratch instead, mirroring
                 // LibraryViewModel.Commands.ExecuteForceRedownloadAsync's reset-and-requeue recipe
-                // for a single track. Deleting the existing file matters: without it, the
-                // "file already on disk" dedup fast-path would just see the bad file and skip
-                // redownloading it again.
+                // for a single track. ReplaceFilePath matters: without it, the "file already on disk"
+                // dedup fast-path would just see the bad file and skip redownloading it again. The old
+                // file stays until the new copy is checked.
                 _downloadManager.CancelTrack(track.GlobalId);
 
-                if (!string.IsNullOrEmpty(track.Model.ResolvedFilePath) && File.Exists(track.Model.ResolvedFilePath))
-                {
-                    try
-                    {
-                        File.Delete(track.Model.ResolvedFilePath);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Could not delete existing file during hard retry for {Title}", track.Title);
-                    }
-                }
-
-                track.Model.ResolvedFilePath = string.Empty;
+                track.Model.ReplaceFilePath = File.Exists(track.Model.ResolvedFilePath) ? track.Model.ResolvedFilePath : null;
                 track.Model.Priority = 0;
                 track.Model.Status = TrackStatus.Missing;
                 track.Model.IsClearedFromDownloadCenter = false;

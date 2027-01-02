@@ -92,6 +92,20 @@ public class LibraryImportPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Import_LeavesReplacedFilesInTheTrashAlone()
+    {
+        // The folder watcher reports a file that moved into .orbit-trash by its path, hidden folder or not.
+        WriteWav("old.wav", $"Old copy {Guid.NewGuid():N}", "Artist");
+        var trashed = SLSKDONET.Services.Library.Files.OrbitTrash.TrashFile(Path.Combine(_folder, "old.wav"), _folder);
+        var (folderId, _) = await _scanner.RegisterFolderAsync(_folder);
+
+        var result = await _scanner.ImportFoldersAsync(new LibraryImportRequest { FolderIds = new[] { folderId }, Files = new[] { trashed } });
+
+        Assert.Equal(0, result.FilesFound);
+        Assert.Equal(0, CountEntriesInFolder());
+    }
+
+    [Fact]
     public async Task Import_WritesInBatches_PublishesOneCompletionEvent_AndThrottlesProgress()
     {
         var unique = Guid.NewGuid().ToString("N");

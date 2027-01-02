@@ -32,6 +32,8 @@ internal sealed class DownloadTestEnv : IDisposable
     public AppConfig Config { get; }
     public IEventBus Bus => _provider.GetRequiredService<IEventBus>();
 
+    public T Get<T>() where T : notnull => _provider.GetRequiredService<T>();
+
     /// <summary>The peer reliability record the download manager writes to.</summary>
     public PeerReliabilityService Peers => _provider.GetRequiredService<PeerReliabilityService>();
 
