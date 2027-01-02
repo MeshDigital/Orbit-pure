@@ -463,6 +463,7 @@ namespace SLSKDONET.ViewModels
                     OnPropertyChanged(nameof(HasUpNext));
                     ScheduleUpdateQueueStates();
                     RefreshTransportCanExecute();
+                    if (!_suppressSave) DebounceSaveQueue(); // a restart continues at this track
                 }
             }
         }
@@ -1832,7 +1833,7 @@ namespace SLSKDONET.ViewModels
 
         private void DebounceSaveQueue()
         {
-            _saveQueueTimer.Change(500, System.Threading.Timeout.Infinite);
+            _saveQueueTimer?.Change(500, System.Threading.Timeout.Infinite);
         }
 
         public void Dispose()
