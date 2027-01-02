@@ -42,8 +42,11 @@ public static class PlayableAudio
         return AudioDecoder.Current.OpenForPlayback(path, out playablePath);
     }
 
-    /// <summary>Returns the cached WAV for <paramref name="path"/>, creating it with ffmpeg if needed.</summary>
-    public static string EnsureDecodedCopy(string path)
+    /// <summary>Returns the cached WAV for <paramref name="path"/>, creating it with ffmpeg if needed.
+    /// With <paramref name="remember"/>, <see cref="Open"/> uses that copy for this file from now on.</summary>
+    public static string EnsureDecodedCopy(string path) => EnsureDecodedCopy(path, remember: true);
+
+    public static string EnsureDecodedCopy(string path, bool remember)
     {
         var info = new FileInfo(path);
         var key = Hash($"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}");
@@ -72,7 +75,7 @@ public static class PlayableAudio
             }
         }
 
-        Resolved[path] = wav;
+        if (remember) Resolved[path] = wav;
         return wav;
     }
 

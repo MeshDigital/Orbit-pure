@@ -102,6 +102,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
     public System.Windows.Input.ICommand OpenInCueForgeCommand { get; }
     /// <summary>New Edit Lab project with the track as its base, then shows the Edit Lab.</summary>
     public System.Windows.Input.ICommand OpenInEditLabCommand { get; }
+    public System.Windows.Input.ICommand BlendInEditLabCommand { get; }
     public System.Windows.Input.ICommand SetColorTagCommand { get; }
     /// <summary>Parameter "1"-"10" sets the energy by hand on the selected tracks; "" clears it.</summary>
     public System.Windows.Input.ICommand SetManualEnergyCommand { get; }
@@ -195,6 +196,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             .Subscribe(evt => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LocateFileAsync(evt.Track)));
         OpenInCueForgeCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteOpenInCueForge);
         OpenInEditLabCommand = new AsyncRelayCommand<PlaylistTrackViewModel>(ExecuteOpenInEditLab);
+        BlendInEditLabCommand = new AsyncRelayCommand(ExecuteBlendInEditLab);
         SetColorTagCommand = new RelayCommand<string>(ExecuteSetColorTag);
         SetManualEnergyCommand = new RelayCommand<string>(ExecuteSetManualEnergy);
         WriteSeratoCuesCommand = new AsyncRelayCommand<string>(ExecuteWriteSeratoCues);
@@ -1121,6 +1123,33 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         _notificationService.Show("Cue Forge", $"Opened '{track.Title}' in Cue Forge.", NotificationType.Success);
     }
 
+    private static string? EditLabHash(PlaylistTrackViewModel track) =>
+        string.IsNullOrWhiteSpace(track.Model?.TrackUniqueHash) ? track.Model?.Id.ToString("N") : track.Model.TrackUniqueHash;
+
+    /// <summary>Prepares a blend of the two selected tracks; the first one plays first.</summary>
+    private async Task ExecuteBlendInEditLab()
+    {
+        var selected = LibraryViewModel?.Tracks.SelectedTracks?.Where(t => t is not null).ToList() ?? new();
+        if (selected.Count != 2 || EditLabHash(selected[0]) is not { Length: > 0 } first || EditLabHash(selected[1]) is not { Length: > 0 } second || _editLabViewModel == null)
+        {
+            _notificationService.Show("Edit Lab", "Select two tracks to blend.", NotificationType.Warning);
+            return;
+        }
+
+        try
+        {
+            await _editLabViewModel.OpenBlendAsync(
+                (first, selected[0].Title, selected[0].Artist, selected[0].Model?.ResolvedFilePath),
+                (second, selected[1].Title, selected[1].Artist, selected[1].Model?.ResolvedFilePath));
+            _eventBus.Publish(new Models.NavigateToPageEvent("EditLab"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Blend in Edit Lab failed for {First} and {Second}", first, second);
+            _notificationService.Show("Couldn't open the blend", ex.Message, Views.NotificationType.Error);
+        }
+    }
+
     private async Task ExecuteOpenInEditLab(PlaylistTrackViewModel? track)
     {
         track ??= LibraryViewModel?.Tracks.LeadSelectedTrack;
@@ -1136,9 +1165,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        var hash = string.IsNullOrWhiteSpace(track.Model?.TrackUniqueHash)
-            ? track.Model?.Id.ToString("N")
-            : track.Model?.TrackUniqueHash;
+        var hash = EditLabHash(track);
         if (string.IsNullOrEmpty(hash))
         {
             _notificationService.Show("Edit Lab", "This track has no stable library identity yet.", NotificationType.Warning);

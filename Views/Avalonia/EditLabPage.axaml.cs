@@ -94,6 +94,7 @@ public partial class EditLabPage : UserControl
             return;
         if (e.Source is global::Avalonia.Visual a && a.FindAncestorOfType<global::SLSKDONET.Views.Avalonia.Controls.EditArrangerControl>(includeSelf: true) != null)
             return; // the arranger takes focus itself (Esc cancels a drag)
+        if (e.Source is global::SLSKDONET.Views.Avalonia.Controls.BlendDesignerControl) return; // so does the blend designer
         Dispatcher.UIThread.Post(() => { if (!IsTextInputFocused()) Focus(); });
     }
 

@@ -1,0 +1,139 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels.EditLab"
+             xmlns:svc="clr-namespace:SLSKDONET.Services.EditLab"
+             xmlns:model="clr-namespace:SLSKDONET.Models.EditLab"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.BlendPanel"
+             x:DataType="vm:EditLabViewModel"
+             x:CompileBindings="True">
+    <UserControl.DataTemplates>
+        <DataTemplate x:DataType="vm:EditSourceItemViewModel">
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+        <DataTemplate x:DataType="svc:BlendPoint">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <Border Classes="panel" BorderThickness="0,1,0,0">
+        <Grid ColumnDefinitions="360,*,300" Height="244">
+
+            <!-- Which tracks, where and how long -->
+            <ScrollViewer Grid.Column="0">
+                <StackPanel Margin="16,12" Spacing="8">
+                    <Grid ColumnDefinitions="56,*,Auto" RowDefinitions="Auto,8,Auto">
+                        <TextBlock Classes="caption" Text="Track A" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="BlendTrackABox" Grid.Column="1" Classes="small" HorizontalAlignment="Stretch" ItemsSource="{Binding Sources}" SelectedItem="{Binding BlendTrackA}"
+                                  AutomationProperties.Name="Track A, plays first" ToolTip.Tip="The track that plays first. It also sets the tempo."/>
+                        <TextBlock Grid.Row="2" Classes="caption" Text="Track B" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="BlendTrackBBox" Grid.Row="2" Grid.Column="1" Classes="small" HorizontalAlignment="Stretch" ItemsSource="{Binding Sources}" SelectedItem="{Binding BlendTrackB}"
+                                  AutomationProperties.Name="Track B, comes in" ToolTip.Tip="The track that comes in"/>
+                        <Button Grid.Column="2" Grid.RowSpan="3" Classes="icon small" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding SwapBlendTracksCommand}" ToolTip.Tip="Swap track A and B">
+                            <PathIcon Data="{StaticResource icon_sync}" Width="14" Height="14"/>
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Spacing="8" IsVisible="{Binding HasBlend}">
+                        <Grid ColumnDefinitions="56,*,72" RowDefinitions="Auto,8,Auto,8,Auto">
+                            <TextBlock Classes="caption" Text="A out" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" Classes="small" HorizontalAlignment="Stretch" ItemsSource="{Binding BlendOutPoints}" SelectedItem="{Binding BlendOutPoint}"
+                                      PlaceholderText="At a bar" AutomationProperties.Name="Where track A starts to leave" ToolTip.Tip="Where the blend starts in track A"/>
+                            <NumericUpDown Grid.Column="2" Classes="small" ShowButtonSpinner="False" Margin="8,0,0,0" Value="{Binding BlendOutBar}" Minimum="1" Increment="1" FormatString="0.##"
+                                           AutomationProperties.Name="Bar of track A" ToolTip.Tip="Bar of track A at which the blend starts"/>
+                            <TextBlock Grid.Row="2" Classes="caption" Text="B in" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Row="2" Grid.Column="1" Classes="small" HorizontalAlignment="Stretch" ItemsSource="{Binding BlendInPoints}" SelectedItem="{Binding BlendInPoint}"
+                                      PlaceholderText="At a bar" AutomationProperties.Name="Where track B comes in" ToolTip.Tip="The part of track B that plays when the blend starts"/>
+                            <NumericUpDown Grid.Row="2" Grid.Column="2" Classes="small" ShowButtonSpinner="False" Margin="8,0,0,0" Value="{Binding BlendInBar}" Minimum="1" Increment="1" FormatString="0.##"
+                                           AutomationProperties.Name="Bar of track B" ToolTip.Tip="Bar of track B that plays when the blend starts"/>
+                            <TextBlock Grid.Row="4" Classes="caption" Text="Bars" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                                <ComboBox Classes="small" Width="72" ItemsSource="{x:Static vm:EditLabViewModel.BlendLengthOptions}" SelectedItem="{Binding BlendLength}"
+                                          AutomationProperties.Name="Length of the blend in bars" ToolTip.Tip="Length of the blend"/>
+                                <TextBlock Classes="caption" Text="B later (ms)" VerticalAlignment="Center"/>
+                                <NumericUpDown Classes="small" Width="96" Value="{Binding BlendNudgeMs}" Minimum="-500" Maximum="500" Increment="1" FormatString="0.#"
+                                               AutomationProperties.Name="Play track B later, in milliseconds"
+                                               ToolTip.Tip="If the two kicks don't hit together: play track B a little later, or earlier with a minus"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ToggleButton Classes="chip" Content="Keep pitch" IsChecked="{Binding BlendKeyLock}"
+                                          ToolTip.Tip="On: matching the tempo leaves the pitch alone. Off: the pitch moves along, like on a turntable. That sounds cleaner for small tempo changes."/>
+                            <ToggleButton Classes="chip" Content="Match level" IsChecked="{Binding BlendMatchLevel}"
+                                          ToolTip.Tip="Bring track B to the measured loudness of track A"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Spacing="8" IsVisible="{Binding HasNoBlend}">
+                        <TextBlock Classes="caption warning" Text="{Binding BlendBlocker}" TextWrapping="Wrap" IsVisible="{Binding HasBlendBlocker}"/>
+                        <TextBlock Classes="help" Text="Lines up the beats, starts at track A's outro and lands track B's drop when the blend ends. It replaces the current arrangement; Ctrl+Z brings that back."
+                                   IsVisible="{Binding !HasBlendBlocker}"/>
+                        <Button x:Name="CreateBlendButton" Classes="primary small" Content="Create blend" Command="{Binding CreateBlendCommand}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- The shape of the blend -->
+            <Border Grid.Column="1" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="1,0">
+                <Panel>
+                    <StackPanel Classes="empty-state" IsVisible="{Binding HasNoBlend}">
+                        <PathIcon Data="{StaticResource icon_mix}"/>
+                        <TextBlock Classes="h3" Text="No blend yet"/>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" MaxWidth="360" TextAlignment="Center"
+                                   Text="Once you create one, you choose here when each part of track A leaves and the same part of track B comes in."/>
+                    </StackPanel>
+                    <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasBlend}">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8">
+                            <Button Classes="secondary small" Command="{Binding PlayBlendCommand}" ToolTip.Tip="Play the blend with a few bars around it, in a loop">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <PathIcon Data="{StaticResource icon_play}" Width="12" Height="12"/>
+                                    <TextBlock Text="Play blend"/>
+                                </StackPanel>
+                            </Button>
+                            <Border Classes="segmented">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <RadioButton Classes="chip" GroupName="blendLayers" Content="Stems" IsChecked="{Binding BlendUseStems}"
+                                                 ToolTip.Tip="Vocals, drums, bass and melody each blend on their own. Both tracks need separated stems."/>
+                                    <RadioButton Classes="chip" GroupName="blendLayers" Content="Bass + rest" IsChecked="{Binding BlendUseBands}"
+                                                 ToolTip.Tip="Splits off the bass with a filter, so no stems are needed"/>
+                                </StackPanel>
+                            </Border>
+                            <Button Classes="secondary small" Content="Separate both" Command="{Binding SeparateBlendStemsCommand}" IsVisible="{Binding CanSeparateBlendStems}"
+                                    ToolTip.Tip="Split both tracks into stems on this computer, then blend with them"/>
+                            <Button Classes="secondary small" Content="Lay out again" Command="{Binding RebuildBlendCommand}" IsVisible="{Binding BlendIsStale}"
+                                    ToolTip.Tip="You changed clips by hand. This replaces them with the blend as set here; Ctrl+Z brings them back."/>
+                        </StackPanel>
+                        <ctrl:BlendDesignerControl x:Name="BlendDesigner" Grid.Row="1"
+                                                   AutomationProperties.Name="Blend shape. Up and Down pick a part, Left and Right move its fade by a beat, Shift with Left or Right changes its length."/>
+                    </Grid>
+                </Panel>
+            </Border>
+
+            <!-- Built-in and own blends -->
+            <StackPanel Grid.Column="2" Margin="16,12" Spacing="8" IsVisible="{Binding HasBlend}">
+                <TextBlock Classes="section" Text="BLEND STYLE"/>
+                <Grid ColumnDefinitions="*,Auto">
+                    <ComboBox Classes="small" HorizontalAlignment="Stretch" ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" PlaceholderText="Custom"
+                              AutomationProperties.Name="Blend style">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="model:BlendRecipe">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="1" Classes="icon small danger" Margin="8,0,0,0" Command="{Binding DeleteRecipeCommand}" IsVisible="{Binding CanDeleteRecipe}" ToolTip.Tip="Delete this blend of yours">
+                        <PathIcon Data="{StaticResource icon_delete}" Width="12" Height="12"/>
+                    </Button>
+                </Grid>
+                <TextBlock Classes="caption" Text="{Binding RecipeDescription}" TextWrapping="Wrap"/>
+                <TextBlock Classes="section" Text="SAVE AS YOUR OWN" Margin="0,8,0,0"/>
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBox Classes="small" Text="{Binding RecipeNameText}" Watermark="Name" MaxLength="60" AutomationProperties.Name="Name for your own blend"/>
+                    <Button Grid.Column="1" Classes="secondary small" Margin="8,0,0,0" Content="Save" Command="{Binding SaveRecipeCommand}"
+                            ToolTip.Tip="Save these moves under this name, to use on any two tracks"/>
+                </Grid>
+                <TextBlock Classes="mono muted" Text="{Binding BlendFacts}" TextWrapping="Wrap" ToolTip.Tip="What matching does to track B: stretch, pitch shift, level, and whether its key fits track A"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

@@ -141,9 +141,11 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
 
         InitializeTemplates();
         InitializeRender();
+        InitializeBlend();
         StemRack.OnStemMuteChanged = ApplyStemRackMutes;
 
         _ = Guard(RefreshRecentAsync);
+        _ = Guard(RefreshRecipesAsync);
     }
 
     private void ApplyStemRackMutes()
@@ -375,6 +377,21 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
         await SaveNowAsync();
     }
 
+    /// <summary>"Blend these two" from the Library: a new project with the first track going into the second.</summary>
+    public async Task OpenBlendAsync((string Hash, string? Title, string? Artist, string? FilePath) first, (string Hash, string? Title, string? Artist, string? FilePath) second)
+    {
+        await OpenWithTrackAsync(first.Hash, first.Title, first.Artist, first.FilePath);
+        await AddTrackAsync(second.Hash, second.Title, second.Artist, second.FilePath);
+        await _ui(() =>
+        {
+            Editor.Rename($"{first.Title} x {second.Title}");
+            ShowBlend = true;
+            if (CanCreateBlend) CreateBlend();
+            else Status = BlendBlocker;
+        });
+        await SaveNowAsync();
+    }
+
     /// <summary>Opens a track in Edit Lab and starts stem separation unless stems are already cached or unavailable.</summary>
     public async Task OpenAndSeparateTrackAsync(string trackHash, string? title, string? artist, string? filePath)
     {
@@ -525,6 +542,7 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
             this.RaisePropertyChanged(name);
         RaiseTemplateProperties();
         RaiseRenderProperties();
+        RaiseBlendProperties();
     }
 
     private static void SyncCollection<TVm, TModel>(ObservableCollection<TVm> target, IReadOnlyList<TModel> models,
@@ -702,6 +720,7 @@ public sealed partial class EditLabViewModel : ReactiveObject, IEditArrangerHost
     {
         var source = Editor.Project.FindSource(clip.SourceHash);
         var name = source == null ? "Missing" : EditProjectEditor.ShortName(source);
+        if (clip.Band != EditBand.Full) return $"{name} · {(clip.Band == EditBand.Low ? "bass" : "rest")}";
         return clip.Stem == EditStem.FullMix ? name : $"{name} · {EditProjectEditor.StemLabel(clip.Stem).ToLowerInvariant()}";
     }
 

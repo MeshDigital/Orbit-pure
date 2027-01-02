@@ -80,9 +80,10 @@ public class EditLabRenderService
 
         var baseSource = project.BaseSource;
         string artist = string.IsNullOrWhiteSpace(baseSource?.Artist) ? "ORBIT Edit Lab" : baseSource!.Artist;
-        string baseTitle = string.IsNullOrWhiteSpace(baseSource?.Title) ? project.Name : baseSource!.Title;
-        string suffix = request.LoopRegionOnly ? "(ORBIT Edit loop)" : "(ORBIT Edit)";
-        string ext = request.Format == EditRenderFormat.Flac ? ".flac" : ".wav";
+        string baseTitle = BaseTitle(project);
+        string kind = BlendTitle(project) == null ? "ORBIT Edit" : "ORBIT Blend";
+        string suffix = request.LoopRegionOnly ? $"({kind} loop)" : $"({kind})";
+        string ext = EditOfflineRenderer.ExtensionOf(request.Format);
         var (title, hash, path) = await ChooseIdentityAsync(artist, $"{baseTitle} {suffix}", ext, ct).ConfigureAwait(false);
 
         var result = await EditOfflineRenderer.RenderAsync(plan, path, request.Format, start, end,
@@ -149,6 +150,14 @@ public class EditLabRenderService
         return $"{Token(artist)}-{Token(title)}".Trim('-');
     }
 
+    /// <summary>"Alpha x Bravo" for a track blend, otherwise null.</summary>
+    public static string? BlendTitle(EditProject project) =>
+        project.FindSource(project.Blend?.TrackA) is { } a && project.FindSource(project.Blend?.TrackB) is { } b ? $"{a.Title} x {b.Title}" : null;
+
+    /// <summary>What the render is named after, without the "(ORBIT …)" suffix.</summary>
+    public static string BaseTitle(EditProject project) =>
+        BlendTitle(project) ?? (string.IsNullOrWhiteSpace(project.BaseSource?.Title) ? project.Name : project.BaseSource!.Title);
+
     public static string Provenance(EditProject project) =>
         $"{ProvenancePrefix};project={project.Id:N};sources={string.Join(",", project.AllClips.Select(c => c.SourceHash).Distinct())}";
 
@@ -200,7 +209,7 @@ public class EditLabRenderService
             MusicalKey = project.Key,
             Comments = $"ORBIT Edit Lab · {project.Name}",
             SourceProvenance = Provenance(project),
-            QualityDetails = $"edit-lab:v1;format={format};samplerate={result.SampleRate};bitdepth=24",
+            QualityDetails = $"edit-lab:v1;format={format};samplerate={result.SampleRate}{(SLSKDONET.Services.Audio.AudioFormats.IsLossless(info.Extension) ? ";bitdepth=24" : "")}",
         };
 
         await using var db = new AppDbContext();

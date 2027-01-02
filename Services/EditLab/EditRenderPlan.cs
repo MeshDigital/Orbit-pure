@@ -17,7 +17,10 @@ public sealed record ClipPlan(
     double PitchFactor,
     float Gain,
     long FadeInFrames,
-    long FadeOutFrames)
+    long FadeOutFrames,
+    EditBand Band = EditBand.Full,
+    bool FadeInEqualPower = false,
+    bool FadeOutEqualPower = false)
 {
     public long EndFrame => StartFrame + LengthFrames;
 }
@@ -36,13 +39,16 @@ public sealed class EditRenderPlan
     public double SecondsPerBar { get; }
     /// <summary>Clips that can't play (stems not separated, file missing). Rendering is refused while non-empty.</summary>
     public IReadOnlyList<string> Problems { get; }
+    /// <summary>Run the mix through a <see cref="PeakLimiter"/>.</summary>
+    public bool Limiter { get; }
 
-    public EditRenderPlan(int sampleRate, IReadOnlyList<ClipPlan> clips, double secondsPerBar, IReadOnlyList<string> problems, long? totalFrames = null)
+    public EditRenderPlan(int sampleRate, IReadOnlyList<ClipPlan> clips, double secondsPerBar, IReadOnlyList<string> problems, long? totalFrames = null, bool limiter = false)
     {
         SampleRate = sampleRate;
         Clips = clips.OrderBy(c => c.StartFrame).ToList();
         SecondsPerBar = secondsPerBar;
         Problems = problems;
+        Limiter = limiter;
         TotalFrames = totalFrames ?? (Clips.Count == 0 ? 0 : Clips.Max(c => c.EndFrame));
     }
 
@@ -71,8 +77,10 @@ public sealed class EditRenderPlan
     }
 
     /// <summary>Compiles <paramref name="project"/> at <paramref name="sampleRate"/>.
-    /// <paramref name="resolveAudio"/> maps a source + single stem to a playable file (null = unavailable).</summary>
-    public static EditRenderPlan Compile(EditProject project, int sampleRate, Func<EditSource, EditStem, string?>? resolveAudio = null)
+    /// <paramref name="resolveAudio"/> maps a source + single stem to a playable file (null = unavailable).
+    /// <paramref name="stemDelay"/> gives the seconds a source's stem files run behind its full mix.</summary>
+    public static EditRenderPlan Compile(EditProject project, int sampleRate, Func<EditSource, EditStem, string?>? resolveAudio = null,
+        Func<EditSource, double>? stemDelay = null)
     {
         resolveAudio ??= DefaultAudioPath;
         double spb = EditMatching.SecondsPerBar(project);
@@ -100,6 +108,13 @@ public sealed class EditRenderPlan
             long fadeOut = Math.Min(length, ToFrame(Math.Max(0, clip.FadeOutBars)));
             float gain = (float)Math.Pow(10, Math.Clamp(clip.GainDb, -60, 12) / 20.0);
 
+            bool shifted = Math.Abs(match.PitchFactor - 1.0) > 1e-6;
+            bool EqualPower(FadeCurve curve) => curve == FadeCurve.EqualPower || (curve == FadeCurve.Seam && shifted);
+
+            // The start is rounded to a whole frame; take the audio from that same frame, so clips that
+            // continue each other stay sample-identical.
+            double sourceIn = clip.SourceInSeconds + (start / (double)sampleRate - Math.Max(0, clip.StartBar) * spb) * match.Speed;
+
             foreach (var stem in FilesFor(clip.Stem))
             {
                 var path = resolveAudio(source, stem);
@@ -110,11 +125,12 @@ public sealed class EditRenderPlan
                         : $"\"{source.Title}\": {stem.ToString().ToLowerInvariant()} stem isn't separated yet.");
                     continue;
                 }
-                clips.Add(new ClipPlan(clip.Id, path, start, length, clip.SourceInSeconds, match.Speed,
-                    match.PitchFactor, gain, fadeIn, fadeOut));
+                double delay = stem == EditStem.FullMix ? 0 : stemDelay?.Invoke(source) ?? 0;
+                clips.Add(new ClipPlan(clip.Id, path, start, length, sourceIn + delay, match.Speed,
+                    match.PitchFactor, gain, fadeIn, fadeOut, clip.Band, EqualPower(clip.FadeInCurve), EqualPower(clip.FadeOutCurve)));
             }
         }
 
-        return new EditRenderPlan(sampleRate, clips, spb, problems.Distinct().ToList());
+        return new EditRenderPlan(sampleRate, clips, spb, problems.Distinct().ToList(), limiter: project.Limiter);
     }
 }

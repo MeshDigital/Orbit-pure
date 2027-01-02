@@ -144,7 +144,7 @@ ORBIT-Pure combines Soulseek network integration with professional audio analysi
 - **Cue & Transition Prep Persistence**: Track cue points, mix points, transition presets, and Edit Lab projects persist automatically in SQLite across restarts
 - **Analyse Track**: Single-track audio analysis trigger from the library right-click context menu (`🔬 Analyse Track`)
 
-- **Edit Lab**: stem-based DJ edits. Layer vocals/drums/bass/other from any number of tracks on a bar grid, with switchable auto tempo/key matching and per-clip overrides, editable templates, live preview, and rendering to WAV/FLAC as a new library track with provenance
+- **Edit Lab**: stem-based DJ edits. Layer vocals/drums/bass/other from any number of tracks on a bar grid, with switchable auto tempo/key matching and per-clip overrides, editable templates, a blend designer that hands one track over to another stem by stem (with your own saved blend styles), live preview, and rendering to WAV/FLAC/AIFF/MP3 as a new library track with provenance
 
 ### Smart Order (the player's Smart order toggle)
 Smart order picks what plays next out of the queue instead of following track order, and shows its reasoning.

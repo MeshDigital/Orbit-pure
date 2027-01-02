@@ -183,6 +183,26 @@ static partial class AppSnapshots
         var library = provider.GetRequiredService<LibraryViewModel>();
         switch (page)
         {
+            case "EditLab":
+                var lab = provider.GetRequiredService<SLSKDONET.ViewModels.EditLab.EditLabViewModel>();
+                (string, string?, string?, string?) Track(int i)
+                {
+                    using var db = new AppDbContext();
+                    var entry = db.LibraryEntries.First(e => e.UniqueHash == $"t{i}");
+                    return (entry.UniqueHash, entry.Title, entry.Artist, entry.FilePath);
+                }
+                yield return ("blend", () => _ = lab.OpenBlendAsync(Track(0), Track(1)));
+                yield return ("blend-stems", () =>
+                {
+                    // Shown as if both tracks were separated; the files are stand-ins.
+                    foreach (var source in lab.Editor.Project.Sources.ToList())
+                        lab.Editor.SetStemPaths(source.TrackHash, Enum.GetValues<SLSKDONET.Models.EditLab.EditStem>().ToDictionary(s => s, _ => source.FilePath));
+                    lab.BlendUseStems = true;
+                    lab.SetBlendMove(SLSKDONET.Models.EditLab.BlendLayer.Vocals, new(0.25, 0.625, 0.5, 1));
+                    lab.PixelsPerBar = 24;
+                    lab.SeekToBar(lab.Project!.LoopStartBar!.Value + 6);
+                });
+                break;
             case "Library":
                 yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
                 yield return ("dividers", () =>

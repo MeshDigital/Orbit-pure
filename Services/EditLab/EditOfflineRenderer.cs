@@ -7,7 +7,7 @@ using NAudio.Wave;
 
 namespace SLSKDONET.Services.EditLab;
 
-public enum EditRenderFormat { Wav, Flac }
+public enum EditRenderFormat { Wav, Flac, Aiff, Mp3 }
 
 /// <summary>What an offline render produced.</summary>
 public sealed record EditRenderResult(string OutputPath, long Frames, int SampleRate, float Peak, long ClippedSamples)
@@ -16,8 +16,8 @@ public sealed record EditRenderResult(string OutputPath, long Frames, int Sample
 }
 
 /// <summary>
-/// Renders an <see cref="EditRenderPlan"/> (or a frame range of it) to a 24-bit WAV, or to FLAC via
-/// ffmpeg, at the plan's sample rate. Progress is 0..1; cancelling deletes the partial file.
+/// Renders an <see cref="EditRenderPlan"/> (or a frame range of it) to a 24-bit WAV, or to FLAC, AIFF
+/// or 320 kbps MP3 via ffmpeg, at the plan's sample rate. Progress is 0..1; cancelling deletes the partial file.
 /// Samples beyond full scale are clamped and counted so the caller can warn about clipping.
 /// </summary>
 public static class EditOfflineRenderer
@@ -52,9 +52,9 @@ public static class EditOfflineRenderer
             var (peak, clipped) = await Task.Run(() => RenderWav(plan, wavPath, start, end, format == EditRenderFormat.Wav ? progress : Scale(progress, 0.85), ct), ct)
                 .ConfigureAwait(false);
 
-            if (format == EditRenderFormat.Flac)
+            if (format != EditRenderFormat.Wav)
             {
-                await TranscodeFlacAsync(wavPath, outputPath, ct).ConfigureAwait(false);
+                await TranscodeAsync(wavPath, outputPath, format, ct).ConfigureAwait(false);
             }
 
             progress?.Report(1.0);
@@ -116,12 +116,27 @@ public static class EditOfflineRenderer
         return (peak, clipped);
     }
 
-    private static async Task TranscodeFlacAsync(string wavPath, string flacPath, CancellationToken ct)
+    /// <summary>The file extension a format is saved with.</summary>
+    public static string ExtensionOf(EditRenderFormat format) => format switch
     {
+        EditRenderFormat.Flac => ".flac",
+        EditRenderFormat.Aiff => ".aiff",
+        EditRenderFormat.Mp3 => ".mp3",
+        _ => ".wav",
+    };
+
+    private static async Task TranscodeAsync(string wavPath, string outputPath, EditRenderFormat format, CancellationToken ct)
+    {
+        string codec = format switch
+        {
+            EditRenderFormat.Aiff => "-c:a pcm_s24be",
+            EditRenderFormat.Mp3 => "-c:a libmp3lame -b:a 320k -id3v2_version 3",
+            _ => "-c:a flac -compression_level 5 -sample_fmt s32",
+        };
         string ffmpeg = SLSKDONET.Services.AudioAnalysis.AudioIngestionPipeline.ResolveFfmpegPath();
         var psi = new ProcessStartInfo(ffmpeg)
         {
-            Arguments = $"-v error -y -i \"{wavPath}\" -c:a flac -compression_level 5 -sample_fmt s32 \"{flacPath}\"",
+            Arguments = $"-v error -y -i \"{wavPath}\" {codec} \"{outputPath}\"",
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -142,7 +157,7 @@ public static class EditOfflineRenderer
             throw;
         }
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"ffmpeg couldn't write the FLAC file: {(await stderr.ConfigureAwait(false)).Trim()}");
+            throw new InvalidOperationException($"ffmpeg couldn't write the {format.ToString().ToUpperInvariant()} file: {(await stderr.ConfigureAwait(false)).Trim()}");
     }
 
     private static void TryDelete(string path)

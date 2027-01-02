@@ -35,11 +35,44 @@ the audio output.
 7. **Preview** plays the edit live. It pauses the main player if that is playing, and stops if you
    start the main player again. Leaving the page stops the preview and saves the project.
 8. **Render** (header, primary):
-   - Writes WAV 24-bit or FLAC at the base track's sample rate, for the whole edit or only the loop
+   - Writes WAV 24-bit, FLAC, AIFF 24-bit or MP3 320 kbps at the base track's sample rate, for the whole edit or only the loop
      region, with progress and cancel.
    - Adds the file to the library as `"<base title> (ORBIT Edit)"`, numbered if that name is taken.
    - Optionally adds a memory cue at every clip start, and queues analysis.
    - Failures show an error toast and leave no file behind.
+
+## Blend: one track into another
+
+The **Blend** button (toolbar) opens a panel that prepares a mix from track A into track B. From the
+Library, select two tracks and pick **Blend these two in Edit Lab**.
+
+- **Create blend** lines up the bars, starts at A's outro and, when B has a drop, brings B in so that
+  the drop lands as the blend ends. Both positions, the length (1 to 64 bars) and a nudge in
+  milliseconds can be changed.
+- **The designer** has one row per part: vocals, drums, bass and melody from the stems, or *Bass +
+  rest* (a filter, no stems needed). Each row shows A's level above B's. Drag a dot to change where a
+  fade starts or ends, or the strip to move the whole fade. A fade with no length is a clean cut that
+  ends on the beat.
+- **Blend styles** are sets of moves, stored as fractions, so they fit any length. Five are built in;
+  your own are saved in `<dir of library.db>/EditLab/blend-recipes.json`.
+- **Live.** Every change is laid out and heard right away. Once you edit a clip by hand, the blend
+  stops replacing clips until you press *Lay out again*.
+- **Render** names the file `"<A> x <B> (ORBIT Blend)"`. *Loop region only* gives just the blend with
+  four bars on either side.
+
+How it works: `BlendSettings` (in the project) → `BlendLayout` → ordinary lanes and clips.
+A plays as one clip up to the blend, its parts take over, and B's full mix takes over from B's parts.
+Around both hand-overs the two copies overlap for 1/16 bar (`FadeCurve.Seam`).
+
+- `BandSplitFilter`: linear-phase low-pass at 180 Hz; the rest is the input minus the bass, so the
+  two always add up to the original.
+- `PeakLimiter`: on for blends. It catches peaks where two tracks add up past full scale; audio
+  below that passes through bit-exact.
+- *Match level* uses the measured LUFS of both tracks. Without a measurement nothing is changed.
+- *Keep pitch* off plays B like a turntable: the pitch follows the tempo and nothing is smeared.
+- MP3s are read from an ffmpeg decode, like analysis does, because NAudio keeps the encoder's start
+  padding (about 25 ms). Stems that were cut from a padded decode are measured against the track and
+  moved back (`EditLabSourceService.StemDelaySeconds`).
 
 ## Matching
 
@@ -68,7 +101,7 @@ Services/EditLab/
   EditRenderPlan.cs                  project → frame-exact ClipPlans (+ problems: missing stems/files)
   EditTimelineRenderer.cs            pull renderer: ClipVoice per clip (seek, resample/stretch, SMB, envelope)
   EditPreviewEngine.cs               background producer → chunk queue → preview device (live)
-  EditOfflineRenderer.cs             24-bit WAV / FLAC (ffmpeg) file render
+  EditOfflineRenderer.cs             24-bit WAV, or FLAC / AIFF / MP3 (ffmpeg)
   EditLabSourceService.cs            library search/load, stem cache + Demucs, playable files
   EditLabRenderService.cs            render → file → tags → LibraryEntry + cues + analysis
 ViewModels/EditLab/                  EditLabViewModel (+ .Templates, .Render), bin/lane/inspector VMs
@@ -82,15 +115,15 @@ Views/Avalonia/EditLabPage.axaml     page; Controls/EditArrangerControl.cs draws
   dropped. The preview has its own shared-mode output (the device from Settings), and its volume is
   a `VolumeSampleProvider`, never `IWavePlayer.Volume`.
 - **ClipVoice chain:**
-  1. `AudioFileReader`, seeked to the exact frame: by byte position for WAV/MP3, through
+  1. `AudioFileReader`, seeked to the exact frame: by byte position for WAV/AIFF, through
      `ExactSeek` for Media Foundation formats.
   2. Converted to stereo.
   3. A 4-point Hermite variable-rate resampler does sample-rate conversion and tempo in one step,
      with zero latency.
   4. NAudio's `SmbPitchShiftingSampleProvider` does key-lock and the semitone shift. Its
-     3072-frame latency is discarded, so shifted clips stay on the grid.
+     3072-frame latency is discarded and it starts 4096 frames early, so shifted clips stay on the grid.
   5. Gain and linear fades.
-- **Playable files.** WAV/AIFF/MP3 are read directly. FLAC, M4A, Opus and similar formats are
+- **Playable files.** WAV and AIFF are read directly. MP3, FLAC, M4A, Opus and similar formats are
   decoded once by ffmpeg into the existing `PlayableAudio` cache, so every clip seek is instant and
   exact.
 - **Provenance.**
@@ -113,14 +146,15 @@ Views/Avalonia/EditLabPage.axaml     page; Controls/EditArrangerControl.cs draws
 - **Edits during preview** restart the producer at the playhead, so a short gap is possible.
 - **Adding tracks.** Tracks are added from the in-page library search. You can't drag them from the
   Library page, because the two pages are never visible at the same time.
-- **Lanes and envelopes.** Lanes have no gain or pan, and fades are linear. There is no automation.
-- **Stem alignment.** Demucs output is assumed to be sample-aligned with its source.
+- **Lanes and envelopes.** Lanes have no gain or pan, and there is no automation beyond fades.
+- **Blends** join two tracks at one tempo. For three tracks, render the first blend and blend that.
 
 ## Tests
 
 `Tests/SLSKDONET.Tests/Services/EditLab/*` and `ViewModels/EditLabViewModelTests.cs` cover:
 
 - **Model:** matching and key maths, the project store.
+- **Blends:** layout, joins, bass swap, limiter, MP3/FLAC/AIFF alignment, own styles.
 - **Renderer** (synthetic click, sine and burst sources):
   - Timing: bar alignment, in-points, stretch timing, SR conversion, key-locked alignment, mid-clip
     seek parity.

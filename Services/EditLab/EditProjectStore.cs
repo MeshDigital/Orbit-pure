@@ -33,12 +33,14 @@ public sealed class EditProjectStore
     private readonly ILogger<EditProjectStore> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    public string RootDirectory { get; }
     public string ProjectsDirectory { get; }
 
     public EditProjectStore(ILogger<EditProjectStore>? logger = null, string? rootDirectory = null)
     {
         _logger = logger ?? NullLogger<EditProjectStore>.Instance;
-        ProjectsDirectory = Path.Combine(rootDirectory ?? DefaultRoot(), "projects");
+        RootDirectory = rootDirectory ?? DefaultRoot();
+        ProjectsDirectory = Path.Combine(RootDirectory, "projects");
     }
 
     /// <summary><c>&lt;directory of library.db&gt;/EditLab</c>.</summary>
