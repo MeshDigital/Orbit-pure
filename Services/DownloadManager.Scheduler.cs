@@ -489,8 +489,23 @@ public partial class DownloadManager
         {
             try
             {
-                // A manual retry asked for a new copy, so the old file must not count as "already there".
-                var replacing = ctx.Model.ReplaceFilePath != null;
+                // A retry, a quality upgrade or a file picked by hand asks for a new copy, so the old file must
+                // not count as "already there", unless it is the very file that was picked.
+                var wantsOneFile = ctx.UpgradeSourcePath != null
+                    || (ctx.Model.DownloadEvenIfOwned && await HasOwnCopyAsync(ctx) && !HasThePickedFile(ctx));
+                var replacing = ctx.Model.ReplaceFilePath != null || wantsOneFile;
+
+                // Only that one file may replace the user's copy, never whatever a new search finds.
+                if (wantsOneFile && ctx.OverrideCandidate == null)
+                {
+                    if (ctx.Model.ChosenSource is not { } picked || SnapshotBlacklistedUsers(ctx).Contains(picked.Username ?? string.Empty))
+                    {
+                        await KeepOwnCopyAsync(ctx, "The chosen file didn't arrive");
+                        return;
+                    }
+                    ctx.OverrideCandidate = picked;
+                    ctx.OverrideIsHandPicked = true;
+                }
 
                 // Pre-check: File already exists at resolved destination path (global filesystem dedup)
                 if (!replacing && !string.IsNullOrWhiteSpace(ctx.Model.ResolvedFilePath) && File.Exists(ctx.Model.ResolvedFilePath))
@@ -608,6 +623,14 @@ public partial class DownloadManager
                     if (!string.IsNullOrWhiteSpace(chosen.Username))
                     {
                         ctx.BlacklistUser(chosen.Username);
+                    }
+
+                    if (wantsOneFile)
+                    {
+                        await KeepOwnCopyAsync(ctx, chosenValid
+                            ? $"{chosen.Username} didn't send the file"
+                            : $"The file doesn't match your quality settings ({chosenValidationReason})");
+                        return;
                     }
 
                     // An automatic pick (a saved source from the last search) moves on to the next one first.
@@ -1108,6 +1131,20 @@ public partial class DownloadManager
     /// (SearchRetrySchedule). The time is saved, so a restart keeps it. Where the profile allows MP3,
     /// the third miss in a row moves the track to the MP3 lane at once instead.
     /// </summary>
+    /// <summary>Whether the copy the user has is the file they picked, going by its size.</summary>
+    private static bool HasThePickedFile(DownloadContext ctx) =>
+        ctx.Model.ChosenSource?.Size is { } size && new FileInfo(ctx.Model.ResolvedFilePath!).Length == size;
+
+    /// <summary>Ends a download that was only meant to replace the user's copy. Nothing else is searched for.</summary>
+    private async Task KeepOwnCopyAsync(DownloadContext ctx, string why)
+    {
+        ctx.UpgradeSourcePath = null;
+        ctx.Model.ChosenSource = null;
+        ctx.Model.NextSearchAt = null;
+        ctx.FailureReason = DownloadFailureReason.TransferFailed;
+        await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"{why}. You still have your own copy.");
+    }
+
     private async Task ScheduleNextSearchAsync(DownloadContext ctx)
     {
         var lastAttempt = ctx.SearchAttempts.LastOrDefault();
