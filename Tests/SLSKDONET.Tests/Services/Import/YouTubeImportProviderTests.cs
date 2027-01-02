@@ -155,6 +155,57 @@ public class YouTubeImportProviderTests
     }
 
     [Fact]
+    public async Task ImportStreamAsync_PublicHtml_ParsesCurrentLockupViewModelItems()
+    {
+        const string html = """
+        <html><script>var ytInitialData = {
+          "metadata": { "playlistMetadataRenderer": { "title": "Current YouTube Playlist" } },
+          "contents": { "items": [
+            { "lockupViewModel": {
+                "contentId": "abc123",
+                "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                "contentImage": { "thumbnailViewModel": { "overlays": [
+                  { "thumbnailBottomOverlayViewModel": { "badges": [
+                    { "thumbnailBadgeViewModel": { "text": "3:55" } }
+                  ] } }
+                ] } },
+                "metadata": { "lockupMetadataViewModel": {
+                  "title": { "content": "Bicep - Apricots (Official Audio)" },
+                  "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                    { "metadataParts": [ { "text": { "content": "Bicep" } } ] },
+                    { "metadataParts": [ { "text": { "content": "790M" } } ] }
+                  ] } }
+                } }
+            } },
+            { "lockupViewModel": {
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "metadata": { "lockupMetadataViewModel": { "title": { "content": "Private video" } } }
+            } }
+          ] }
+        };</script></html>
+        """;
+        string? cookie = null;
+        var factory = new StubHttpClientFactory(request =>
+        {
+            cookie = request.Headers.TryGetValues("Cookie", out var values) ? string.Join(";", values) : null;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html, Encoding.UTF8, "text/html") };
+        });
+        var provider = new YouTubeImportProvider(factory, new AppConfig(), NullLogger<YouTubeImportProvider>.Instance);
+
+        var batches = new List<ImportBatchResult>();
+        await foreach (var b in provider.ImportStreamAsync("https://www.youtube.com/playlist?list=PLcurrent"))
+            batches.Add(b);
+
+        Assert.Equal("SOCS=CAI", cookie); // without it, YouTube answers EU visitors with its consent page
+        var batch = Assert.Single(batches);
+        Assert.Equal("Current YouTube Playlist", batch.SourceTitle);
+        var track = Assert.Single(batch.Tracks);
+        Assert.Equal("Bicep", track.Artist);
+        Assert.Equal("Apricots", track.Title);
+        Assert.Equal(235, track.Length);
+    }
+
+    [Fact]
     public async Task ImportStreamAsync_LikedVideosWithoutOAuth_ThrowsRequiresSignIn()
     {
         var provider = new YouTubeImportProvider(

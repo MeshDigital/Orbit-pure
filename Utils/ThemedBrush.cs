@@ -14,8 +14,8 @@ namespace SLSKDONET.Utils;
 /// </summary>
 public static class ThemedBrush
 {
-    /// <summary>ColorBase3 of the light theme: the darkest surface that carries running text.</summary>
-    private static readonly Color LightSurface = Color.FromRgb(0xEC, 0xEE, 0xF1);
+    /// <summary>A selected row in the light theme: the darkest surface that carries running text.</summary>
+    internal static readonly Color LightSurface = Color.FromRgb(0xC7, 0xDB, 0xD9);
     private const double MinimumContrast = 4.5; // WCAG AA
 
     private static readonly Dictionary<Color, SolidColorBrush> Shared = new();

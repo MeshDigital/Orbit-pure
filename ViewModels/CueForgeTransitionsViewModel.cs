@@ -74,6 +74,36 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
         }
     }
 
+    /// <summary>Cue Forge V2 shows the pair beside the open track, so opening one doesn't switch to the Mix view.</summary>
+    public bool InStage { get; set; }
+
+    private void ShowMixView() { if (!InStage) IsInspectorOpen = true; else IsInspectorOpen = IsInspectorOpen; }
+
+    /// <summary>The list was read again or cleared.</summary>
+    public event Action? ItemsChanged;
+
+    /// <summary>The tracks before and after one of the list.</summary>
+    public (CueBrowserItem? Before, CueBrowserItem? After) NeighboursOf(string? trackHash)
+    {
+        int at = trackHash == null ? -1 : _items.FindIndex(t => string.Equals(t.GlobalId, trackHash, StringComparison.OrdinalIgnoreCase));
+        return at < 0 ? (null, null) : (at > 0 ? _items[at - 1] : null, at + 1 < _items.Count ? _items[at + 1] : null);
+    }
+
+    /// <summary>The open pair contains this track, and is still two neighbours of the list.</summary>
+    public bool PairHas(string trackHash) => PairIndex >= 0 && _openPair is { } p
+        && (string.Equals(p.Outgoing.GlobalId, trackHash, StringComparison.OrdinalIgnoreCase) || string.Equals(p.Incoming.GlobalId, trackHash, StringComparison.OrdinalIgnoreCase));
+
+    public bool PairLeaves(string? trackHash) => PairIndex >= 0 && _openPair is { } p && string.Equals(p.Outgoing.GlobalId, trackHash, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Opens the mix into (<paramref name="before"/>) or out of a track of the list.</summary>
+    public async Task OpenSideAsync(string trackHash, bool before)
+    {
+        int at = _items.FindIndex(t => string.Equals(t.GlobalId, trackHash, StringComparison.OrdinalIgnoreCase));
+        if (at < 0) return;
+        int index = before ? at - 1 : at;
+        if (index >= 0 && index + 1 < _items.Count) await OpenAsync(_items[index], _items[index + 1]);
+    }
+
     /// <summary>
     /// Captures the request and claims its generation on the calling (UI) thread. The worker must
     /// not claim the generation: two queued workers can start out of order, and the older list would
@@ -94,6 +124,7 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
             && _items.Find(t => t.PlaylistTrackId == open.Incoming.PlaylistTrackId) is { } b)
             _openPair = (a, b);
         RaisePair();
+        ItemsChanged?.Invoke();
         // Another playlist was picked while mixing: go to its transitions (unsaved changes stay open).
         if (otherPlaylist && IsInspectorOpen && Inspector is not { IsDirty: true }) _ = OpenAroundAsync(OpenTrackHash?.Invoke());
         return new(version, playlistId, _items, cts.Token);
@@ -232,6 +263,7 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
         set
         {
             if (value == IsInspectorOpen) return;
+            if (value && InStage) { IsInspectorOpen = false; return; } // the stage shows it
             if (value) _ = OpenAroundAsync(OpenTrackHash?.Invoke()); else _ = ShowCuesAsync();
         }
     }
@@ -291,12 +323,12 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
     private async Task OpenAtAsync(int index)
     {
         if (index >= 0 && index + 1 < _items.Count) { await OpenAsync(_items[index], _items[index + 1]); return; }
-        if (_openPair != null && !await SaveChangesIfWantedAsync()) { IsInspectorOpen = true; return; }
+        if (_openPair != null && !await SaveChangesIfWantedAsync()) { ShowMixView(); return; }
         await ClearPairAsync();
         EmptyText = _items.Count == 1
             ? "This playlist has one downloaded track. A transition needs two."
             : "Pick a playlist in the track list on the left. The Mix view works on the transitions between its tracks.";
-        IsInspectorOpen = true;
+        ShowMixView();
     }
 
     private async Task ClearPairAsync()
@@ -318,7 +350,7 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
     /// <summary>The page was left: nothing keeps playing, and cue edits are kept.</summary>
     public async Task LeaveAsync()
     {
-        if (IsInspectorOpen && Inspector is { } inspector) await StopAsync(inspector);
+        if ((IsInspectorOpen || InStage) && Inspector is { } inspector) await StopAsync(inspector);
     }
 
     private async Task StopAsync(MixTransitionViewModel inspector)
@@ -346,11 +378,11 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
         int openVersion = ++_openVersion;
         try
         {
-            if (BeforeOpen != null && !await BeforeOpen()) { IsInspectorOpen = IsInspectorOpen; return; } // puts the switch back
+            if (!InStage && BeforeOpen != null && !await BeforeOpen()) { IsInspectorOpen = IsInspectorOpen; return; } // puts the switch back
             if (openVersion != _openVersion) return;
 
             bool same = _openPair is { } p && p.Outgoing.PlaylistTrackId == outId && p.Incoming.PlaylistTrackId == inId;
-            if (!same && !await SaveChangesIfWantedAsync()) { IsInspectorOpen = true; return; }
+            if (!same && !await SaveChangesIfWantedAsync()) { ShowMixView(); return; }
             if (openVersion != _openVersion) return;
 
             if (Inspector == null)
@@ -364,14 +396,14 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
             }
             _openPair = (outgoing, incoming);
             RaisePair();
-            // "All cue tools" on a track opens it in the Cues view; Back reopens this transition.
+            // "Open this track" on a track opens it in the Cues view; Back reopens this transition.
             Inspector.CueForgeReturnFactory = () =>
             {
                 IsInspectorOpen = false;
                 return new CueForgeReturnPoint($"Transition · {outgoing.Title} → {incoming.Title}",
                     () => _ = OpenAsync(outgoing, incoming));
             };
-            IsInspectorOpen = true;
+            ShowMixView();
             // The same pair with unsaved changes is still loaded: reading it again would drop them.
             if (!same || !Inspector.IsDirty) await Inspector.LoadPairAsync(_playlistId, outId, inId);
             if (openVersion == _openVersion) PairOpened?.Invoke(outgoing, incoming);
@@ -383,7 +415,7 @@ public sealed class CueForgeTransitionsViewModel : ReactiveObject, IDisposable
             EmptyText = "Couldn't open this transition. See the log for details.";
             _openPair = null;
             RaisePair();
-            IsInspectorOpen = true;
+            ShowMixView();
         }
     }
 

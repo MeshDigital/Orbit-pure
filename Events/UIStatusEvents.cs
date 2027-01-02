@@ -37,8 +37,8 @@ public record ThemeChangedEvent(Configuration.AppThemeChoice Theme);
 /// <summary>Settings → Appearance → Reduce motion was switched.</summary>
 public record ReduceMotionChangedEvent(bool Reduce);
 
-/// <summary>Settings → Appearance → New player deck, or its mix view, was switched.</summary>
-public record PlayerDeckChangedEvent(bool Enabled, bool Lanes);
+/// <summary>Settings → Appearance → Mix view in the player was changed.</summary>
+public record PlayerDeckChangedEvent(bool Lanes);
 
 /// <summary>Swap the main window for the mini player, or back.</summary>
 public record ToggleMiniPlayerEvent();

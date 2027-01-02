@@ -57,7 +57,6 @@ public class DownloadCenterSoftClearContractTests
     [Fact]
     public void EntityToPlaylistTrack_MapsSoftClearFlag()
     {
-        var sut = (LibraryService)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(LibraryService));
         var entity = new PlaylistTrackEntity
         {
             Id = Guid.NewGuid(),
@@ -69,7 +68,7 @@ public class DownloadCenterSoftClearContractTests
             IsClearedFromDownloadCenter = true
         };
 
-        var result = (PlaylistTrack)InvokePrivate(sut, "EntityToPlaylistTrack", entity);
+        var result = LibraryService.EntityToPlaylistTrack(entity);
 
         Assert.True(result.IsClearedFromDownloadCenter);
     }

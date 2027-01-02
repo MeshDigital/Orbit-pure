@@ -20,7 +20,7 @@ public sealed class OneWaveformHeadlessTests
 {
     public static IEnumerable<object[]> Views() => new[]
     {
-        new object[] { typeof(PlayerDeck) }, new object[] { typeof(HorizontalPlayerControl) },
+        new object[] { typeof(PlayerDeck) },
         new object[] { typeof(NowPlayingPage) }, new object[] { typeof(ExpandedPlayerView) },
     };
 

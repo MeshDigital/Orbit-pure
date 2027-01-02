@@ -155,6 +155,40 @@ public class CueForgeViewModelEditingTests
     }
 
     [Fact]
+    public async Task WhilePlaying_YourOwnZoomAndDrag_AreNotPulledBackToTheNeedle()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        vm.PlayPauseCommand.Execute().Subscribe();
+        Assert.True(vm.IsPlaying);
+        void At(double fraction) => vm.OnPlayerPosition(fraction, player.LengthSeconds);
+        At(0.10);
+        Assert.Equal(0.10, vm.CurrentPlayPosition / vm.TrackDuration, 2); // the page really hears the player
+        vm.WaveformZoom = 8; // an eighth of the track in view
+        vm.WaveformScroll = 0.5; // you look at the second half
+        At(0.101);
+        At(0.102);
+        Assert.Equal(0.5, vm.WaveformScroll, 6);
+
+        // The needle comes by and runs out on the right: now the page turns with it.
+        At(0.55);
+        At(0.60);
+        Assert.Equal(0.5, vm.WaveformScroll, 6);
+        At(0.62);
+        double needle = vm.CurrentPlayPosition / vm.TrackDuration;
+        Assert.Equal(CueForgeGrid.FollowScroll(needle, 0.5, 8), vm.WaveformScroll, 6);
+        Assert.True(vm.WaveformScroll > 0.55);
+
+        // Off: never. On again: straight to the needle.
+        vm.WaveformScroll = 0.2;
+        vm.FollowPlayhead = false;
+        At(0.63);
+        Assert.Equal(0.2, vm.WaveformScroll, 6);
+        vm.FollowPlayhead = true;
+        At(0.631);
+        Assert.InRange(0.631, vm.WaveformScroll, vm.WaveformScroll + 1.0 / 8);
+    }
+
+    [Fact]
     public async Task WaveformSeek_DisarmsAnOtherwiseUnattachedMix_BeforePlacingTheCursor()
     {
         var (vm, _, player) = await CreateLoaded();
@@ -1675,6 +1709,30 @@ public class CueForgeGridTests
         // Regression: scroll used to be in window units, so at 4x the last half of the track was unreachable.
         Assert.Equal(0.75, CueForgeGrid.MaxScroll(4), 9);
         Assert.Equal(0.75, CueForgeGrid.ClampScroll(5, 4), 9);
+    }
+
+    [Theory]
+    [InlineData(0.95, 0.96, true)]  // zooming left it near the edge: not yet
+    [InlineData(0.95, 1.01, false)] // now it leaves
+    [InlineData(-0.2, -0.1, true)]  // out of sight by your own hand
+    [InlineData(0.5, 0.91, false)]
+    public void TheFollower_WaitsUntilTheNeedleItselfLeaves(double from, double to, bool stays)
+    {
+        foreach (bool linked in new[] { false, true })
+        {
+            var follower = new PlayheadFollower();
+            double At(double across) => 0.4 + across / 4;
+            follower.Follow(At(0.5), 0.4, 4, linked);
+            follower.Follow(At(from), 0.4 + (from - 0.5) / 4, 4, linked); // in view there; then you move the view
+            Assert.Equal(stays, follower.Follow(At(to), 0.4, 4, linked) == 0.4);
+        }
+    }
+
+    [Fact]
+    public void ALinkedTrackZoomedOut_FollowsWithoutJumpingToItsStart()
+    {
+        // Half a track wide (zoom 0.5: the view is two tracks long), standing in the right half.
+        Assert.Equal(-1, CueForgeGrid.FollowLinkedScroll(0.3, -1, 0.5), 6);
     }
 
     [Fact]

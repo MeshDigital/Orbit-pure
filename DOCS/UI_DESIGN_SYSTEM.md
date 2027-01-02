@@ -274,6 +274,7 @@ back to an emoji.
 - All animations live in `Themes/Motion.axaml` (`MotionGuardTests`), so "Reduce motion" reaches them. Name each new one
   under "Reduced motion" at the end of that file.
 - 100 ms for hover, 200 ms for pages and panels, a spring for press.
+- 450 ms, `CubicEaseInOut`, for waveforms that join, part or make room for each other: the same in every view and both ways.
 - `fade` (add `quick` for small things): any control whose `Opacity` switches between 0 and 1.
 - `pulse_amber`, `pulsing`: something is busy. They stop when the element or any parent is hidden.
 - Never add or remove a style file at run time: Avalonia restyles everything and open tabs jump back to the first.

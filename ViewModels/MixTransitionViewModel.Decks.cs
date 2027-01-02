@@ -246,11 +246,12 @@ public partial class MixTransitionViewModel
         if (Math.Abs(seconds - (isOutgoing ? EffectiveSourceTriggerSeconds : TargetTriggerSeconds)) < 1e-6) return;
         RecordMixPointUndo();
         MoveMixPoint(isOutgoing, seconds);
+        MatchLengthToMixPoints();
         StatusMessage = $"{(isOutgoing ? "Mix-out" : "Mix-in")} at {FormatTimestamp(seconds)} · Ctrl+Z to undo";
     }
 
     // Undo steps of the mix point (null) and of both cue sessions, oldest first.
-    private readonly List<TrackCueEditorViewModel?> _undoOrder = new();
+    private readonly List<CueEditorSession?> _undoOrder = new();
 
     private void TrackUndoOrder(TrackCueEditorViewModel editor)
     {
@@ -261,17 +262,64 @@ public partial class MixTransitionViewModel
             if (e.PropertyName == nameof(CueEditorSession.StatusText) && IsInCueForge && !IsCueEditMode && editor.Session.StatusText is { Length: > 0 } text)
                 StatusMessage = text;
         };
-        int depth = 0;
-        editor.Session.UndoDepthChanged += now =>
+        TrackUndoOrder(editor.Session);
+    }
+
+    private Action TrackUndoOrder(CueEditorSession session)
+    {
+        int depth = session.UndoDepth;
+        void OnDepth(int now)
         {
-            for (; depth < now; depth++) _undoOrder.Add(editor);
+            for (; depth < now; depth++) _undoOrder.Add(session);
             for (; depth > now; depth--)
-                if (_undoOrder.LastIndexOf(editor) is var i and >= 0) _undoOrder.RemoveAt(i);
-        };
+                if (_undoOrder.LastIndexOf(session) is var i and >= 0) _undoOrder.RemoveAt(i);
+        }
+        session.UndoDepthChanged += OnDepth;
+        return () => { session.UndoDepthChanged -= OnDepth; _undoOrder.RemoveAll(s => ReferenceEquals(s, session)); };
+    }
+
+    // ── Cue Forge V2: the open track's cues and grid are edited on the page itself ────────
+
+    /// <summary>Shown on Cue Forge V2's stage.</summary>
+    public bool InStage { get; internal set; }
+
+    /// <summary>Decides what a moved cue does to the mix; true when it was handled.</summary>
+    internal Func<bool, double, double, bool>? CueMoveFollower { get; set; }
+
+    private CueEditorSession? _hostSession;
+    private Action? _releaseHostUndo;
+
+    /// <summary>Puts the page's own cue edits in the same undo order.</summary>
+    internal void TrackHostUndo(CueEditorSession? session)
+    {
+        if (ReferenceEquals(_hostSession, session)) return;
+        _releaseHostUndo?.Invoke();
+        _releaseHostUndo = session == null ? null : TrackUndoOrder(session);
+        _hostSession = session;
+    }
+
+    /// <summary>The page corrected this track's grid.</summary>
+    internal void SetDeckGrid(bool isOutgoing, double bpm, double downbeat)
+    {
+        var session = (isOutgoing ? OutgoingEditor : IncomingEditor).Session;
+        if (bpm <= 0 || (Math.Abs(session.Bpm - bpm) < 1e-6 && Math.Abs(session.GridOffset - downbeat) < 1e-6)) return;
+        session.UpdateGrid(downbeat, bpm);
+        if (isOutgoing) OutgoingBpm = bpm; else IncomingBpm = bpm;
+        RefreshOverlay();
+    }
+
+    /// <summary>Both mix points at once, as one undo step.</summary>
+    internal void SetMixPoints(double source, double target, bool undoable)
+    {
+        if (!HasLoadedPair || (Math.Abs(source - EffectiveSourceTriggerSeconds) < 1e-6 && Math.Abs(target - TargetTriggerSeconds) < 1e-6)) return;
+        if (undoable) RecordMixPointUndo();
+        MoveMixPoint(isOutgoing: true, source);
+        MoveMixPoint(isOutgoing: false, target);
+        if (undoable) MatchLengthToMixPoints();
     }
 
     /// <summary>Undoes whatever was done last: a cue edit on either track, or a mix-point change.</summary>
-    public void UndoLastEdit()
+    public bool UndoLastEdit()
     {
         while (_undoOrder.Count > 0)
         {
@@ -282,13 +330,15 @@ public partial class MixTransitionViewModel
                 _undoOrder.RemoveAt(count - 1);
                 if (!CanUndoMixPoint) continue; // dropped from the bounded history
                 UndoMixPoint();
-                return;
+                return true;
             }
-            ActiveEditor = last;
-            if (last.Session.CanUndo) { last.Session.UndoCommand.Execute().Subscribe(); return; }
+            if (!ReferenceEquals(last, _hostSession)) ActiveEditor = ReferenceEquals(last, IncomingEditor.Session) ? IncomingEditor : OutgoingEditor;
+            if (last.CanUndo) { last.UndoCommand.Execute().Subscribe(); return true; }
             _undoOrder.RemoveAt(count - 1);
         }
-        if (CanUndoMixPoint) UndoMixPoint();
+        if (!CanUndoMixPoint) return false;
+        UndoMixPoint();
+        return true;
     }
 
     /// <summary>Rebuilds both rails and pickers from the decks' cue sessions (every cue edit).</summary>
@@ -356,6 +406,7 @@ public partial class MixTransitionViewModel
             SourceTriggerSeconds = target;
         }
         else TargetTriggerSeconds = target;
+        MatchLengthToMixPoints();
 
         var cue = deck.Session.Cues.FirstOrDefault(c => !c.IsLoop && Math.Abs(c.Timestamp - target) < 0.001);
         string where = cue != null ? $"on {cue.Name}" : bpm > 0 ? "on the beat" : string.Empty;
@@ -376,6 +427,7 @@ public partial class MixTransitionViewModel
             SourceTriggerSeconds = cue.Timestamp;
         }
         else TargetTriggerSeconds = cue.Timestamp;
+        MatchLengthToMixPoints();
         StatusMessage = $"{(isOutgoing ? "Mix-out" : "Mix-in")} on {cue.Name} ({FormatTimestamp(cue.Timestamp)}) · Ctrl+Z to undo";
     }
 

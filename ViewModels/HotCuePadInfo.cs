@@ -41,7 +41,11 @@ public sealed class HotCuePadInfo : ReactiveObject
     /// <summary>True when the pad's cue is the one open in the inspector.</summary>
     public bool IsSelected { get => _isSelected; set => this.RaiseAndSetIfChanged(ref _isSelected, value); }
 
-    public string ToolTip => IsAssigned
+    private bool _needsCheck;
+    /// <summary>ORBIT isn't sure about this cue.</summary>
+    public bool NeedsCheck { get => _needsCheck; private set => this.RaiseAndSetIfChanged(ref _needsCheck, value); }
+
+    public string ToolTip => Slot < 0 ? $"{CueName} at {TimestampDisplay}. Click to play from here; right-click for more, such as a pad." : IsAssigned
         ? $"{PadLabel}: {CueName} at {TimestampDisplay}. Click to play from here (key {KeyHint}); right-click for more."
         : $"{PadLabel}: empty. Click to set a hot cue at the playhead (key {KeyHint}).";
 
@@ -52,6 +56,7 @@ public sealed class HotCuePadInfo : ReactiveObject
         CueName = cue == null ? "" : string.IsNullOrWhiteSpace(cue.Name) ? cue.Role.ToString() : cue.Name;
         TimestampDisplay = cue == null ? "" : CueForgeGrid.FormatTime(cue.Timestamp);
         Color = cue?.Color ?? "";
+        NeedsCheck = cue != null && CueForgeViewModel.IsUnsure(cue);
         this.RaisePropertyChanged(nameof(ToolTip));
     }
 }

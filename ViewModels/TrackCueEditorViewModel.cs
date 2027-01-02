@@ -57,6 +57,11 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
             .CombineLatest(this.WhenAnyValue(x => x.IsGenerating),
                 (state, g) => !string.IsNullOrEmpty(state.Item1) && !state.Item2 && !g);
         GenerateCuesCommand = ReactiveCommand.CreateFromTask<string>(GenerateCuesAsync, canGenerate);
+        var canClear = Session.WhenAnyValue(s => s.TrackHash, s => s.IsCueSetProtected)
+            .CombineLatest(this.WhenAnyValue(x => x.IsGenerating),
+                (state, g) => !string.IsNullOrEmpty(state.Item1) && !state.Item2 && !g);
+        ClearCuesCommand = ReactiveCommand.Create(
+            () => Session.ReplaceAllCues(Array.Empty<OrbitCue>(), "Cleared every cue. Ctrl+Z puts them back."), canClear);
     }
 
     /// <summary>The cue editor for this deck's track.</summary>
@@ -108,6 +113,9 @@ public sealed class TrackCueEditorViewModel : ReactiveObject, ICueAudition, IDis
 
     /// <summary>Parameter "orbit", "compare" or "ai".</summary>
     public ReactiveCommand<string, Unit> GenerateCuesCommand { get; }
+
+    /// <summary>Removes every cue of this deck's track, as one undo step.</summary>
+    public ReactiveCommand<Unit, Unit> ClearCuesCommand { get; }
 
     private bool _isGenerating;
     public bool IsGenerating { get => _isGenerating; private set => this.RaiseAndSetIfChanged(ref _isGenerating, value); }

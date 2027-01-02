@@ -65,9 +65,14 @@ public sealed class EmptyPagesHeadlessTests
             var stickOption = Offered(s, "GIG STICK");
             // The offer must not lie over the page's own switch.
             var mode = s.Window.GetVisualDescendants().OfType<RadioButton>().Single(b => b.IsEffectivelyVisible && b.Content as string == "Selected playlists");
-            var centre = mode.TranslatePoint(new Avalonia.Point(mode.Bounds.Width / 2, mode.Bounds.Height / 2), s.Window)!.Value;
-            var hit = Avalonia.Input.InputExtensions.InputHitTest(s.Window, centre) as Avalonia.Visual;
-            Assert.True(hit == mode || mode.IsVisualAncestorOf(hit), $"{hit} covers the switch");
+            Avalonia.Visual? hit = null;
+            // The page slides in first; until then a click meets its frame.
+            WaitUntil(s, () =>
+            {
+                var centre = mode.TranslatePoint(new Avalonia.Point(mode.Bounds.Width / 2, mode.Bounds.Height / 2), s.Window)!.Value;
+                hit = Avalonia.Input.InputExtensions.InputHitTest(s.Window, centre) as Avalonia.Visual;
+                return hit == mode || mode.IsVisualAncestorOf(hit);
+            }, () => $"{hit} covers the switch");
             stickOption.Command.Execute(null);
             WaitUntil(s, () => vault.HasVault);
             Assert.StartsWith(stick, vault.VaultPathText);
@@ -122,9 +127,9 @@ public sealed class EmptyPagesHeadlessTests
         return found!;
     }
 
-    private static void WaitUntil(HeadlessSession s, Func<bool> done)
+    private static void WaitUntil(HeadlessSession s, Func<bool> done, Func<string>? problem = null)
     {
         for (int i = 0; i < 300 && !done(); i++) { s.PumpUi(2); System.Threading.Thread.Sleep(10); }
-        Assert.True(done());
+        Assert.True(done(), problem?.Invoke());
     }
 }

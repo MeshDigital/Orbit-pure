@@ -150,7 +150,6 @@ public sealed class TitleBarAndQueueHeadlessTests
     {
         s.Reset();
         var player = s.MainVm.PlayerViewModel;
-        var events = s.Provider.GetRequiredService<IEventBus>();
         Button? button = null;
         try
         {
@@ -161,7 +160,6 @@ public sealed class TitleBarAndQueueHeadlessTests
             foreach (var t in tracks) player.Queue.Add(t);
             player.CurrentTrack = tracks[0];
             player.IsPlayerVisible = true;
-            events.Publish(new PlayerDeckChangedEvent(true, false));
             s.PumpUi(15);
 
             var deck = s.Window.GetVisualDescendants().OfType<PlayerDeck>().Single(d => d.IsEffectivelyVisible);

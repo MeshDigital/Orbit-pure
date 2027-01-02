@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.MeetingLine"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+    <!-- Where the two tracks of the mix meet, and whether that is saved. -->
+    <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Classes="body-sm" Text="{Binding Stage.MeetingText}" ToolTip.Tip="{Binding Stage.MeetingText}" VerticalAlignment="Center"/>
+        <TextBlock Classes="caption" Text="{Binding Stage.StateText}" VerticalAlignment="Center"/>
+    </StackPanel>
+</UserControl>

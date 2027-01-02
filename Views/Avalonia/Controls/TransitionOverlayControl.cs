@@ -111,6 +111,38 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
     public IBrush? MarkerBrush { get => GetValue(MarkerBrushProperty); set => SetValue(MarkerBrushProperty, value); }
     public IBrush? PlayheadBrush { get => GetValue(PlayheadBrushProperty); set => SetValue(PlayheadBrushProperty, value); }
 
+    public static readonly StyledProperty<double?> MeetSecondsProperty =
+        AvaloniaProperty.Register<TransitionOverlayControl, double?>(nameof(MeetSeconds));
+    /// <summary>Where the two tracks' cues meet (shared seconds); null draws nothing.</summary>
+    public double? MeetSeconds { get => GetValue(MeetSecondsProperty); set => SetValue(MeetSecondsProperty, value); }
+
+    public static readonly StyledProperty<bool> ShowBassProperty =
+        AvaloniaProperty.Register<TransitionOverlayControl, bool>(nameof(ShowBass));
+    /// <summary>A strip along the bottom: which track's bass you hear.</summary>
+    public bool ShowBass { get => GetValue(ShowBassProperty); set => SetValue(ShowBassProperty, value); }
+
+    private const double BassStripHeight = 16;
+    /// <summary>What is left for the waveforms, curves and handles.</summary>
+    private Size PlotSize => ShowBass ? Bounds.Size.WithHeight(Math.Max(0, Bounds.Height - BassStripHeight)) : Bounds.Size;
+
+    /// <summary>When each track's bass sounds: up to and from a hard swap, else as long as the track is in the mix.</summary>
+    public static (double OutgoingEnd, double IncomingStart) BassSpans(TransitionOverlayModel model)
+    {
+        foreach (var marker in model.Markers)
+            if (marker.Label == "Bass swap") return (marker.Seconds, marker.Seconds);
+        return (model.WindowSeconds, 0);
+    }
+
+    private void DrawBass(DrawingContext ctx, TransitionOverlayModel model, double w, double top)
+    {
+        var (outgoingEnd, incomingStart) = BassSpans(model);
+        double name = 0;
+        if (Label("Bass") is { } label) { ctx.DrawText(label, new Point(4, top + (BassStripHeight - label.Height) / 2)); name = label.Width + 12; }
+        double x0 = Math.Max(name, TimeToX(Math.Max(model.StartTime, model.OutgoingSharedTime(0)), model, w)), x1 = TimeToX(outgoingEnd, model, w), x2 = Math.Max(name, TimeToX(incomingStart, model, w));
+        if (OutgoingCurveBrush != null && x1 > x0) ctx.FillRectangle(OutgoingCurveBrush, new Rect(x0, top + 3, x1 - x0, 4), 2);
+        if (IncomingCurveBrush != null && w > x2) ctx.FillRectangle(IncomingCurveBrush, new Rect(x2, top + 9, w - x2, 4), 2);
+    }
+
     private const double RulerHeight = 14;
     /// <summary>Below this height no bar numbers or names are drawn.</summary>
     private const double SmallHeight = 40;
@@ -160,7 +192,7 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
 
     static TransitionOverlayControl()
     {
-        AffectsRender<TransitionOverlayControl>(PlayheadSecondsProperty, PlayerPositionProperty, IsPlayerPlayingProperty, SetFaderPointCommandProperty, SplitProperty);
+        AffectsRender<TransitionOverlayControl>(PlayheadSecondsProperty, PlayerPositionProperty, IsPlayerPlayingProperty, SetFaderPointCommandProperty, SplitProperty, MeetSecondsProperty, ShowBassProperty);
         FocusableProperty.OverrideDefaultValue<TransitionOverlayControl>(false);
     }
 
@@ -212,7 +244,7 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
     public override void Render(DrawingContext ctx)
     {
         base.Render(ctx);
-        var size = Bounds.Size;
+        var size = PlotSize;
         var model = Model;
         if (model == null || size.Width < 2 || size.Height < RulerHeight + 8) return;
 
@@ -228,6 +260,13 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
             return;
         }
         DrawAll(ctx, model, size);
+        if (ShowBass) DrawBass(ctx, model, size.Width, size.Height);
+        if (MeetSeconds is { } meet && _playheadPen != null)
+        {
+            double x = TimeToX(meet, model, size.Width);
+            ctx.DrawLine(_playheadPen, new Point(x, 0), new Point(x, size.Height));
+            if (Label("Meet here") is { } here) ctx.DrawText(here, new Point(Math.Min(x + 4, size.Width - here.Width - 2), (size.Height - here.Height) / 2));
+        }
     }
 
     private void DrawAll(DrawingContext ctx, TransitionOverlayModel model, Size size)
@@ -290,12 +329,15 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
         // EQ swap points.
         if (_markerPen != null)
         {
+            _markerNames.Clear();
             foreach (var m in model.Markers)
             {
                 double mx = TimeToX(m.Seconds, model, w);
                 ctx.DrawLine(_markerPen, new Point(mx, top), new Point(mx, h));
-                var label = Label(m.Label);
-                if (label != null) ctx.DrawText(label, new Point(Math.Min(mx + 4, w - label.Width - 2), h - label.Height - 2 - markerLift));
+                if (Label(m.Label) is not { } label) continue;
+                double lx = Math.Min(mx + 4, w - label.Width - 2), bottom = h - 2 - markerLift;
+                int row = FreeRow(_markerNames, lx, label.Width, (int)((bottom - top) / label.Height));
+                if (row >= 0) ctx.DrawText(label, new Point(lx, bottom - (row + 1) * label.Height));
             }
         }
 
@@ -340,6 +382,24 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
                 ctx.DrawLine(pen, new Point(x, 0), new Point(x, h));
             }
         }
+    }
+
+    private readonly List<(double Left, double Right, int Row)> _markerNames = new();
+
+    /// <summary>The lowest row in which a name doesn't run into one already placed (a bass swap and a double drop
+    /// share the same beat), and remembers it there. -1 when no row is free: the name is left out, its line stays.</summary>
+    internal static int FreeRow(List<(double Left, double Right, int Row)> placed, double left, double width, int rows)
+    {
+        for (int row = 0; row < Math.Max(1, rows); row++)
+        {
+            bool free = true;
+            foreach (var other in placed)
+                if (other.Row == row && left < other.Right + 4 && other.Left < left + width + 4) { free = false; break; }
+            if (!free) continue;
+            placed.Add((left, left + width, row));
+            return row;
+        }
+        return -1;
     }
 
     private IBrush? _loopFill;
@@ -394,6 +454,21 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
             ctx.DrawText(name, new Point(x + 3, outgoing ? RulerHeight + 1 : h - CueLabelHeight));
             free = x + 3 + name.Width + 4;
         }
+    }
+
+    /// <summary>The cue under the pointer (outgoing above, incoming below), as its place on the timeline.</summary>
+    public (double Seconds, bool Outgoing)? CueAt(Point position)
+    {
+        if (Model is not { } model || PlotSize is not { Width: > 0 } size) return null;
+        bool outgoing = position.Y < (RulerHeight + size.Height) / 2;
+        (double, bool)? found = null;
+        double best = 10;
+        foreach (var cue in outgoing ? model.OutgoingCues : model.IncomingCues)
+        {
+            double x = TimeToX(cue.Seconds, model, size.Width), name = Math.Abs(position.X - x);
+            if (name < best) { best = name; found = (cue.Seconds, outgoing); }
+        }
+        return found;
     }
 
     private readonly Dictionary<string, (IPen Line, IBrush Fill)> _cueBrushes = new();
@@ -687,7 +762,7 @@ public sealed class TransitionOverlayControl : Control, global::Avalonia.Renderi
         if (Model is not { } model || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
 
         var position = e.GetPosition(this);
-        if (SetFaderPointCommand != null && HitTestFaderHandle(model, position, Bounds.Size) is { } handle)
+        if (SetFaderPointCommand != null && HitTestFaderHandle(model, position, PlotSize) is { } handle)
         {
             _faderPressed = handle;
             _faderDragging = false;

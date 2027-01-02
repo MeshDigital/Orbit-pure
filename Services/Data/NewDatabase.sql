@@ -7,6 +7,11 @@ CREATE TABLE "ActivityLogs" (
     "Timestamp" TEXT NOT NULL,
     CONSTRAINT "FK_ActivityLogs_Projects_PlaylistId" FOREIGN KEY ("PlaylistId") REFERENCES "Projects" ("Id") ON DELETE CASCADE
 );
+CREATE TABLE "CueChecks" (
+                        "TrackUniqueHash" TEXT NOT NULL CONSTRAINT "PK_CueChecks" PRIMARY KEY,
+                        "CheckedAtUtc"    TEXT NOT NULL,
+                        "AutoCues"        TEXT NOT NULL DEFAULT ''
+                    );
 CREATE TABLE "CuePoints" (
     "Id" TEXT NOT NULL CONSTRAINT "PK_CuePoints" PRIMARY KEY,
     "TrackUniqueHash" TEXT NOT NULL,

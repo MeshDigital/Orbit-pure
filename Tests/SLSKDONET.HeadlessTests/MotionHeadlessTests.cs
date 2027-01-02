@@ -148,13 +148,14 @@ public sealed class MotionHeadlessTests
         {
             Use(s, reduced);
             Wait(s, 100);
-            bool between = false;
+            bool between = false, past = false;
             using var _ = overlay.GetPropertyChangedObservable(SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl.SplitProperty)
-                .Subscribe(new Observer(_ => between |= overlay.Split is > 0.05 and < 0.95));
+                .Subscribe(new Observer(_ => { between |= overlay.Split is > 0.05 and < 0.95; past |= overlay.Split is < 0 or > 1; }));
             Assert.Equal(0, overlay.Split);
             MoveTo(40, 1);
             MoveTo(180, 0);
             Assert.Equal(!reduced, between); // slides, or switches at once
+            Assert.False(past); // the same there and back: no bounce that pushes them through each other
         }
         finally { window.Close(); }
 

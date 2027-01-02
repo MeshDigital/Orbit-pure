@@ -167,16 +167,6 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     private static int GetEffectiveListenPort(int configuredListenPort)
         => Math.Clamp(configuredListenPort, 1_024, 65_535);
 
-    // Was hardcoded to Math.Clamp(_config.MaxConcurrentDownloads, 1, 10) — silently overriding
-    // any user setting above 10 even though the Settings/Downloads-page slider allows up to 20
-    // and DownloadManager's own app-level semaphore allows up to 50. Soulseek.NET has no inherent
-    // limit here (library default is int.MaxValue) — 10 was an ORBIT-side ceiling that just never
-    // got raised to match the UI. This value is fixed for the lifetime of the connection —
-    // SoulseekClientOptionsPatch (used for live reconfiguration) does not include
-    // MaximumConcurrentDownloads, so a change here only takes full effect after reconnecting.
-    private int GetEffectiveMaxConcurrentDownloads()
-        => Math.Clamp(_config.MaxConcurrentDownloads, 1, 50);
-
     private void RefillSearchTokens(int capacity, int refillIntervalMs)
     {
         var now = DateTime.UtcNow;
@@ -474,7 +464,10 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             // Under concurrent searches, callback payloads can be interleaved across active queries,
             // causing false "no results" decisions in discovery despite valid candidates existing.
             maximumConcurrentSearches: 1,
-            maximumConcurrentDownloads: GetEffectiveMaxConcurrentDownloads(),
+            // DownloadManager's places hold downloads to the user's limit. Soulseek.NET fixes its own
+            // limit for the whole connection, so passing the user's number here kept the old one in
+            // force until the next reconnect.
+            maximumConcurrentDownloads: int.MaxValue,
             // ORBIT's UploadQueue holds uploads to the user's slot count; Soulseek.NET's own ceiling is
             // set to the highest count a user can choose so it never holds them back on its own.
             maximumConcurrentUploads: Sharing.UploadQueue.MostSlots,
@@ -813,12 +806,11 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             Reachability.Reset(runtime.ListenPort);
 
             _logger.LogInformation(
-                "Soulseek client configured: minorVersion={MinorVersion}, messageTimeout={MessageTimeout}ms, listenPort={ListenPort}, maxSearches={MaxSearches}, maxDownloads={MaxDownloads}",
+                "Soulseek client configured: minorVersion={MinorVersion}, messageTimeout={MessageTimeout}ms, listenPort={ListenPort}, maxSearches={MaxSearches}",
                 AppConfig.SoulseekMinorVersion,
                 effectiveMessageTimeout,
                 runtime.ListenPort,
-                1,
-                GetEffectiveMaxConcurrentDownloads());
+                1);
             
             // Subscribe to state changes BEFORE connecting to catch early login states
             client.StateChanged += (sender, args) =>
@@ -912,8 +904,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
                 if (!ReferenceEquals(sender, _client)) return;
                 if (string.IsNullOrWhiteSpace(message)) return;
 
-                var lower = message.ToLowerInvariant();
-                if (lower.Contains("banned") || lower.Contains("ban"))
+                if (IsBanMessage(message))
                 {
                     var lockoutUntil = DateTime.UtcNow.AddMinutes(30);
                     _logger.LogWarning(
@@ -921,6 +912,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
                         lockoutUntil, message);
                     _healthService.RecordConnectionKick("server-ban:" + message);
                     _eventBus.Publish(new SearchBanDetectedEvent(message, lockoutUntil));
+                    OnServerBan(lockoutUntil);
                 }
                 else
                 {
@@ -1350,6 +1342,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
     public void Dispose()
     {
+        _closing.Cancel();
         var client = _client;
         _client = null;
 

@@ -42,6 +42,29 @@ public sealed class PlaylistTreeBuilderTests
     }
 
     [Fact]
+    public void Dividers_StandWhereTheyWerePut_AndKeepTheirRowOverAReload()
+    {
+        var builder = new PlaylistTreeBuilder();
+        var roots = new ObservableCollection<PlaylistTreeNodeViewModel>();
+        PlaylistJob Line(string name, int order, Guid? folder = null, Guid? id = null) => new()
+            { Id = id ?? Guid.NewGuid(), SourceTitle = name, SourceType = PlaylistJob.DividerSourceType, ManualSortOrder = order, FolderId = folder };
+        var (folders, cards) = Load(0, 1, 2);
+        (cards[0].Model.ManualSortOrder, cards[1].Model.ManualSortOrder, cards[2].Model.ManualSortOrder) = (0, 2, 4);
+        var house = Line("House", 1);
+        builder.Rebuild(folders, cards, roots, new[] { Line("", 5, FolderId), house });
+
+        Assert.Equal(new[] { "Sets", "Playlist 0", "House", "Playlist 1" }, roots.Select(n => n.DisplayName));
+        Assert.Equal(new[] { "Playlist 2", "" }, ((PlaylistTreeFolderNodeViewModel)roots[0]).ChildNodes.Select(n => n.DisplayName));
+
+        var row = roots[2];
+        (folders, cards) = Load(0, 1, 2);
+        (cards[0].Model.ManualSortOrder, cards[1].Model.ManualSortOrder, cards[2].Model.ManualSortOrder) = (0, 2, 4);
+        builder.Rebuild(folders, cards, roots, new[] { Line("Techno", 1, id: house.Id) });
+        Assert.Same(row, roots[2]);
+        Assert.Equal("Techno", row.DisplayName);
+    }
+
+    [Fact]
     public void Reload_KeepsEveryNode_AndChangesNoCollection()
     {
         var builder = new PlaylistTreeBuilder();

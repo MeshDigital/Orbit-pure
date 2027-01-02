@@ -96,6 +96,14 @@ public interface ILibraryService
     /// </summary>
     Task<List<PlaylistJob>> LoadAllPlaylistJobsAsync();
 
+    /// <summary>The lines between playlists in the sidebar (<see cref="PlaylistJob.DividerSourceType"/>), in their order.</summary>
+    Task<List<PlaylistJob>> LoadPlaylistDividersAsync();
+
+    /// <summary>Adds a line between playlists, or changes its name, folder and place.</summary>
+    Task SavePlaylistDividerAsync(PlaylistJob divider);
+
+    Task DeletePlaylistDividerAsync(Guid dividerId);
+
     /// <summary>
     /// Loads historical (completed/cancelled) jobs for history view.
     /// </summary>

@@ -268,6 +268,11 @@
                                                             <MenuItem Header="New subfolder"
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.CreateSubfolderCommand}"
                                                                       CommandParameter="{ReflectionBinding}"/>
+                                                            <MenuItem Header="Send to Rekordbox…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.SendFolderToRekordboxCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"
+                                                                      ToolTip.Tip="Sends this folder with all its playlists and dividers, in this order. Shows what changes first."/>
+                                                            <Separator/>
                                                             <MenuItem Header="Rename folder"
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.RenameFolderCommand}"
                                                                       CommandParameter="{ReflectionBinding}"/>
@@ -281,6 +286,35 @@
                                                         <PathIcon Data="{StaticResource icon_folder}" Width="14" Height="14" Foreground="{StaticResource BrushText2}"/>
                                                         <TextBlock Text="{ReflectionBinding DisplayName}" Classes="body" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                     </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+
+                                            <!-- A line between playlists -->
+                                            <DataTemplate DataType="liblib:PlaylistTreeDividerNodeViewModel" x:DataType="liblib:PlaylistTreeDividerNodeViewModel">
+                                                <Border Background="Transparent" MinHeight="24">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Rename divider…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.RenameDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"/>
+                                                            <MenuItem Header="Add divider below…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.AddDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="Remove divider"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.RemoveDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"/>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <Grid>
+                                                        <Grid ColumnDefinitions="Auto,*" Margin="8,0" VerticalAlignment="Center">
+                                                            <TextBlock Classes="caption" Text="{Binding DisplayName}" IsVisible="{Binding HasName}" Margin="0,0,8,0"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <Border Grid.Column="1" Classes="divider" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                        <Border Classes="playlist-insertion-indicator before" VerticalAlignment="Top"/>
+                                                        <Border Classes="playlist-insertion-indicator after" VerticalAlignment="Bottom"/>
+                                                    </Grid>
                                                 </Border>
                                             </DataTemplate>
 
@@ -329,6 +363,10 @@
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.CombineSelectedPlaylistsCommand}"
                                                                       IsEnabled="{ReflectionBinding $parent[UserControl].DataContext.Projects.HasMultiplePlaylistsSelected}"
                                                                       ToolTip.Tip="Select 2+ playlists (Ctrl/Shift-click) to combine their tracks into a new, auto-arranged playlist"/>
+                                                            <MenuItem Header="Send to Rekordbox…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.SendToRekordboxCommand}"
+                                                                      CommandParameter="{Binding Card.Model}"
+                                                                      ToolTip.Tip="Compares this playlist with Rekordbox and brings its tracks, cues, beat grids and order up to date there. Shows what changes first."/>
                                                             <MenuItem Header="Export">
                                                                 <MenuItem Header="Export to USB / folder…"
                                                                           Command="{ReflectionBinding $parent[UserControl].DataContext.ExportPlaylistToUsbCommand}"
@@ -373,6 +411,10 @@
                                                                       CommandParameter="{Binding Card.Model}"
                                                                       ToolTip.Tip="Compare this playlist against another to see shared and unique tracks"/>
                                                             <Separator/>
+                                                            <MenuItem Header="Add divider below…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.AddDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"
+                                                                      ToolTip.Tip="A line under this playlist, with a name if you like. Drag it anywhere. In Rekordbox it becomes an empty playlist."/>
                                                             <MenuItem Header="Rename playlist"
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.RenameProjectCommand}"
                                                                       CommandParameter="{Binding Card.Model}"/>
@@ -429,6 +471,8 @@
                                                 <ContextMenu>
                                                     <MenuItem Header="Open" Command="{Binding OpenCommand}"/>
                                                     <MenuItem Header="Edit…" Command="{Binding EditCommand}" IsVisible="{Binding IsYours}"/>
+                                                    <MenuItem Header="Send to Rekordbox…" Command="{Binding SendToRekordboxCommand}"
+                                                              ToolTip.Tip="Rekordbox gets the tracks that fit right now, as a normal playlist. Send it again when they change."/>
                                                     <Separator IsVisible="{Binding IsYours}"/>
                                                     <MenuItem Header="Delete…" Command="{Binding DeleteCommand}" IsVisible="{Binding IsYours}"/>
                                                 </ContextMenu>
@@ -842,6 +886,8 @@
                                               ToolTip.Tip="Rename the selected tracks' files by pattern"/>
                                     <MenuItem Header="Move or copy files…" Command="{Binding BulkMoveOrCopyCommand}"/>
                                     <Separator/>
+                                    <MenuItem Header="Send to Rekordbox…" Command="{Binding BatchSendToRekordboxCommand}"
+                                              ToolTip.Tip="Compares the selected tracks with Rekordbox and brings their cues and beat grids up to date there. Shows what changes first."/>
                                     <MenuItem Header="Export to Rekordbox XML…" Command="{Binding BatchExportRekordboxCommand}"/>
                                     <MenuItem Header="Write cues to Rekordbox library…" Command="{Binding BatchWriteCuesToRekordboxCommand}"
                                               IsVisible="{Binding IsRekordboxDbWriteEnabled}"

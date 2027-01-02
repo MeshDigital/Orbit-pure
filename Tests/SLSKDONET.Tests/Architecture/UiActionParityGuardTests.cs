@@ -96,9 +96,6 @@ public class UiActionParityGuardTests
     };
 
     [Fact]
-    public void PlayerBar_KeepsItsControlsAndShowsTheMix() => AssertBinds("HorizontalPlayerControl.axaml", PlayerBarMembers);
-
-    [Fact]
     public void PlayerDeck_HasEverythingTheBarsItReplacesHave() =>
         AssertBinds("PlayerDeck.axaml", PlayerBarMembers.Except(ReplacedByTheDeckTimeline).Concat(DeckOnlyMembers));
 

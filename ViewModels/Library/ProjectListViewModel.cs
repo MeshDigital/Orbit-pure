@@ -18,7 +18,7 @@ namespace SLSKDONET.ViewModels.Library;
 /// Manages the list of projects/playlists in the library.
 /// Handles project selection, creation, deletion, and refresh.
 /// </summary>
-public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
+public partial class ProjectListViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly System.Reactive.Disposables.CompositeDisposable _disposables = new();
     private bool _isDisposed;
@@ -268,6 +268,10 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         RenameFolderCommand = new AsyncRelayCommand<PlaylistTreeFolderNodeViewModel>(ExecuteRenameFolderAsync);
         DeleteFolderCommand = new AsyncRelayCommand<PlaylistTreeFolderNodeViewModel>(ExecuteDeleteFolderAsync);
 
+        AddDividerCommand = new AsyncRelayCommand<PlaylistTreeNodeViewModel>(ExecuteAddDividerAsync);
+        RenameDividerCommand = new AsyncRelayCommand<PlaylistTreeDividerNodeViewModel>(ExecuteRenameDividerAsync);
+        RemoveDividerCommand = new AsyncRelayCommand<PlaylistTreeDividerNodeViewModel>(ExecuteRemoveDividerAsync);
+
         FilteredProjectCards.CollectionChanged += (_, _) => ScheduleRebuildTree();
         SelectedTreeNodes.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMultiplePlaylistsSelected));
         AllFolders.CollectionChanged += (_, _) => ScheduleRebuildTree();
@@ -411,6 +415,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             _logger.LogInformation("Loading projects from database...");
             _ = RefreshAllTracksCountsAsync();
             var jobs = await _libraryService.LoadAllPlaylistJobsAsync();
+            var dividers = await _libraryService.LoadPlaylistDividersAsync();
             await LoadFoldersAsync();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -419,6 +424,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 // Clear collection
                 if (AllProjects == null) AllProjects = new ObservableCollection<PlaylistJob>();
                 AllProjects.Clear();
+                _dividers = dividers ?? new List<PlaylistJob>();
 
                 // Manual order is global across folders; creation time keeps legacy rows stable
                 // until the user explicitly arranges them for the first time.
@@ -694,7 +700,8 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     private void RebuildTree()
     {
         _treeBuilder ??= new PlaylistTreeBuilder();
-        _treeBuilder.Rebuild(AllFolders, FilteredProjectCards, RootTreeNodes);
+        // A search shows the playlists found, without the lines that were between them.
+        _treeBuilder.Rebuild(AllFolders, FilteredProjectCards, RootTreeNodes, string.IsNullOrWhiteSpace(SearchText) ? _dividers : null);
         SyncSelectedTreeNodeFromCard(SelectedProjectCard);
     }
 
@@ -762,9 +769,10 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public async Task ReorderPlaylistAsync(Guid draggedId, Guid targetId, bool insertAfter)
     {
-        var previousOrders = AllProjects.ToDictionary(project => project.Id, project => project.ManualSortOrder);
-        var previousFolder = AllProjects.FirstOrDefault(project => project.Id == draggedId)?.FolderId;
-        var reordered = ReorderProjects(AllProjects, draggedId, targetId, insertAfter);
+        var current = PlaylistsAndDividers();
+        var previousOrders = current.ToDictionary(project => project.Id, project => project.ManualSortOrder);
+        var previousFolder = current.FirstOrDefault(project => project.Id == draggedId)?.FolderId;
+        var reordered = ReorderProjects(current, draggedId, targetId, insertAfter);
         var dragged = reordered.FirstOrDefault(project => project.Id == draggedId);
         if (dragged is null) return;
 
@@ -785,8 +793,9 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 AllProjects.Clear();
-                foreach (var project in reordered)
+                foreach (var project in reordered.Where(p => !IsDivider(p)))
                     AllProjects.Add(project);
+                _dividers = reordered.Where(IsDivider).ToList();
 
                 RefreshFilteredProjects();
             });
@@ -813,7 +822,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         {
             await _libraryService.MovePlaylistToFolderAsync(playlistId, folderId).ConfigureAwait(false);
 
-            var job = AllProjects.FirstOrDefault(p => p.Id == playlistId);
+            var job = AllProjects.FirstOrDefault(p => p.Id == playlistId) ?? _dividers.FirstOrDefault(d => d.Id == playlistId);
             if (job != null)
             {
                 job.FolderId = folderId;

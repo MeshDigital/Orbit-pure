@@ -66,6 +66,32 @@ public class CueForgeBrowserOrderTests
         vm.BrowserTracks.Select(t => t.GlobalId).ToList();
 
     [Fact]
+    public async Task SmartPlaylists_AreInThePicker_AndFollowTheLibrary()
+    {
+        var playlist = new PlaylistJob { Id = Guid.NewGuid(), SourceTitle = "Set", CreatedAt = DateTime.UtcNow };
+        var library = new Mock<ILibraryService>();
+        library.Setup(l => l.LoadAllPlaylistJobsAsync()).ReturnsAsync(new List<PlaylistJob> { playlist });
+        var peak = new SLSKDONET.ViewModels.Library.SmartPlaylist { Id = Guid.NewGuid(), Name = "Peak" };
+        var lists = new List<SLSKDONET.ViewModels.Library.SmartPlaylist> { peak };
+        var vm = new CueForgeViewModel(new EmptyCueStore(), new StubTransport(), new AppConfig(),
+            libraryService: library.Object, ui: a => { a(); return Task.CompletedTask; })
+        {
+            LoadSmartLists = () => Task.FromResult(lists.ToList()),
+            LoadSmartListTracks = _ => Task.FromResult(new List<PlaylistTrack> { T("x"), T("y") }),
+        };
+        await vm.OnViewActivatedAsync();
+        Assert.Equal(new[] { "Set", "Peak (smart playlist)" }, vm.Playlists.Skip(2).Select(p => p.SourceTitle));
+
+        vm.SelectedPlaylist = vm.Playlists.Last();
+        Assert.True(await WaitUntilAsync(() => BrowserHashes(vm).SequenceEqual(new[] { "x", "y" })));
+
+        lists.Clear(); // deleted in the Library
+        await vm.OnViewActivatedAsync();
+        Assert.DoesNotContain(vm.Playlists, p => p.Id == peak.Id);
+        Assert.Equal("All tracks", vm.SelectedPlaylist?.SourceTitle);
+    }
+
+    [Fact]
     public async Task ReopeningThePage_ReReadsThePlaylistOrder()
     {
         var order = new List<string> { "a", "b", "c" };

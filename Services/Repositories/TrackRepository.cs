@@ -1314,6 +1314,10 @@ public class TrackRepository : ITrackRepository
         return ApplyLibraryEntrySort(query, sortColumn, sortDescending);
     }
 
+    /// <summary>These library tracks as the All tracks list shows them; their Id is the library entry's.</summary>
+    internal static Task<List<PlaylistTrackEntity>> LoadAllTracksRowsAsync(AppDbContext context, IReadOnlyCollection<Guid> entryIds) =>
+        ProjectAllTracksAsync(context.LibraryEntries.Include(e => e.AudioFeatures).AsNoTracking().Where(e => entryIds.Contains(e.Id)));
+
     private static async Task<List<PlaylistTrackEntity>> ProjectAllTracksAsync(IQueryable<LibraryEntryEntity> query)
     {
         var entries = await query

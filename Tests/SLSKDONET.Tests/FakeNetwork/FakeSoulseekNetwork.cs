@@ -54,6 +54,11 @@ public sealed class FakeSoulseekNetwork : IAsyncDisposable
     private readonly int _clientPort;
     private int _token = 1000;
 
+    /// <summary>Searches the server takes but passes to nobody, without saying so: a shadow ban, or a blocked name.</summary>
+    public Func<string, bool> IgnoresSearch { get; set; } = _ => false;
+
+    private readonly ConcurrentDictionary<string, NetworkStream> _openToClient = new();
+
     public FakeSoulseekNetwork(int clientPort, params FakePeer[] peers)
     {
         _clientPort = clientPort;
@@ -121,7 +126,9 @@ public sealed class FakeSoulseekNetwork : IAsyncDisposable
                             break;
                         case 26: // search
                             var token = BitConverter.ToInt32(message, 4);
-                            SearchesSent.Enqueue(ReadText(message, 8));
+                            var text = ReadText(message, 8);
+                            SearchesSent.Enqueue(text);
+                            if (IgnoresSearch(text)) break;
                             foreach (var (peer, _) in _peers.Values)
                                 _ = ReplyToSearchAsync(stream, peer, token);
                             break;
@@ -152,6 +159,17 @@ public sealed class FakeSoulseekNetwork : IAsyncDisposable
         {
             await Task.Delay(peer.ReplyAfter, _stop.Token);
             await peer.ReplyOnce.WaitAsync(_stop.Token);
+            var results = new Message().Text(peer.Name).Int(searchToken).Files(peer.Files)
+                .Byte(peer.FreeSlot ? 1 : 0).Int(1_000_000).Int(peer.QueueLength).Int(0).Files(peer.LockedFiles);
+
+            // Like a real peer: while the connection of an earlier reply is open, the client keeps using it
+            // and doesn't answer a request for a second one.
+            if (_openToClient.TryGetValue(peer.Name, out var open))
+            {
+                await open.WriteAsync(new Message(9).Compressed(results).Framed(), _stop.Token);
+                return;
+            }
+
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             await WriteToServerClientAsync(server, new Message(18).Text(peer.Name).Text("P").Bytes(1, 0, 0, 127)
@@ -161,10 +179,10 @@ public sealed class FakeSoulseekNetwork : IAsyncDisposable
             var stream = connection.GetStream();
             await ReadAsync(stream);
 
-            var results = new Message().Text(peer.Name).Int(searchToken).Files(peer.Files)
-                .Byte(peer.FreeSlot ? 1 : 0).Int(1_000_000).Int(peer.QueueLength).Int(0).Files(peer.LockedFiles);
             await stream.WriteAsync(new Message(9).Compressed(results).Framed(), _stop.Token);
-            await ServePeerMessagesAsync(peer, stream);
+            _openToClient[peer.Name] = stream;
+            try { await ServePeerMessagesAsync(peer, stream); }
+            finally { _openToClient.TryRemove(peer.Name, out _); }
         }
         catch (Exception ex) when (IsClosed(ex))
         {

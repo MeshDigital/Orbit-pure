@@ -359,6 +359,16 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         RaiseGridChanged();
     }
 
+    /// <summary>The tempo was corrected too.</summary>
+    internal void UpdateGrid(double downbeat, double bpm)
+    {
+        if (bpm > 0) Bpm = bpm;
+        UpdateGrid(downbeat);
+    }
+
+    /// <summary>Undo steps there are now.</summary>
+    internal int UndoDepth => _undoStack.Count;
+
     private void RaiseGridChanged()
     {
         this.RaisePropertyChanged(nameof(Bpm));
@@ -422,7 +432,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             RefreshSections();
         CueRevision++;
         if (e.PropertyName is nameof(OrbitCue.Name) or nameof(OrbitCue.Color) or nameof(OrbitCue.SlotIndex)
-            or nameof(OrbitCue.Timestamp) or nameof(OrbitCue.Role) or nameof(OrbitCue.IsLoop))
+            or nameof(OrbitCue.Timestamp) or nameof(OrbitCue.Role) or nameof(OrbitCue.IsLoop) or nameof(OrbitCue.NeedsCheck) or nameof(OrbitCue.Confidence))
             RefreshHotCuePads();
         if (e.PropertyName is nameof(OrbitCue.Timestamp) or nameof(OrbitCue.LoopEndSeconds) or nameof(OrbitCue.IsLoop))
             this.RaisePropertyChanged(nameof(ActiveLoopDisplay));
@@ -445,15 +455,34 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         RefreshBaseline();
     }
 
+    /// <summary>Shows another session's working cues of the same track, saved or not. Nothing here to save or undo:
+    /// that session owns the edits.</summary>
+    internal void MirrorFrom(CueEditorSession source)
+    {
+        var selected = SelectedCue;
+        LoadCuesClean(source.Cues.Select(c => c.Clone()));
+        if (selected != null)
+            SelectedCue = Cues.FirstOrDefault(c => c.IsLoop == selected.IsLoop && Math.Abs(c.Timestamp - selected.Timestamp) < 0.001 && c.Name == selected.Name);
+    }
+
+    /// <summary>Takes over edits made in a mirror of this session, as one undoable step.</summary>
+    internal void AdoptEdits(CueEditorSession mirror, string status)
+    {
+        PushSnapshot();
+        ReplaceCues(mirror.Cues.Select(c => c.Clone()).ToList());
+        Changed(status);
+    }
+
     private void ReplaceCues(IReadOnlyList<OrbitCue> cues)
     {
+        // Keep the selection only when the same cue object survives the replace. Otherwise drop it,
+        // so "Clear all cues" (or a regenerate that removed the cue) can't leave a ghost selection
+        // that hides the AUTO-GENERATE panel. Mirrors LoadCuesClean. Before the list empties: a list
+        // on screen can't look up a selected row that is already gone.
+        if (SelectedCue != null && !cues.Contains(SelectedCue)) SelectedCue = null;
         var selected = SelectedCue;
         Cues.Clear();
         foreach (var c in cues) Cues.Add(c);
-        // Keep the selection only when the same cue object survives the replace. Otherwise drop it,
-        // so "Clear all cues" (or a regenerate that removed the cue) can't leave a ghost selection
-        // that hides the AUTO-GENERATE panel. Mirrors LoadCuesClean.
-        if (selected != null && !Cues.Contains(selected)) selected = null;
         SelectedCue = selected;
         RefreshBaseline();
     }
@@ -521,7 +550,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             _editingCueName = value?.Name ?? "";
             this.RaisePropertyChanged(nameof(EditingCueName));
             RaiseSelectionDerived();
-            foreach (var pad in HotCuePads) pad.IsSelected = pad.Cue != null && ReferenceEquals(pad.Cue, value);
+            foreach (var pad in HotCuePads.Concat(LooseCues)) pad.IsSelected = pad.Cue != null && ReferenceEquals(pad.Cue, value);
         }
     }
 
@@ -652,8 +681,33 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
     public IReadOnlyList<HotCuePadInfo> HotCuePads { get; } =
         Enumerable.Range(0, 8).Select(i => new HotCuePadInfo { Slot = i, PadLabel = ((char)('A' + i)).ToString() }).ToList();
 
+    /// <summary>The cues and loops without a pad, in the order they play.</summary>
+    public IReadOnlyList<HotCuePadInfo> LooseCues { get; private set; } = [];
+    public bool HasLooseCues => LooseCues.Count > 0;
+
+    private void RefreshLooseCues()
+    {
+        var cues = Cues.Where(c => c.SlotIndex is < 0 or > 7).OrderBy(c => c.Timestamp).ToList();
+        if (!cues.SequenceEqual(LooseCues.Select(l => l.Cue)))
+        {
+            // The same cues keep their button, so one you are clicking isn't replaced under the pointer.
+            LooseCues = cues.Select(c => LooseCues.FirstOrDefault(l => ReferenceEquals(l.Cue, c)) ?? new HotCuePadInfo { Slot = -1 }).ToList();
+            this.RaisePropertyChanged(nameof(LooseCues));
+            this.RaisePropertyChanged(nameof(HasLooseCues));
+        }
+        foreach (var (loose, cue) in LooseCues.Zip(cues))
+        {
+            loose.Assign(cue);
+            loose.IsSelected = ReferenceEquals(cue, SelectedCue);
+        }
+    }
+
+    /// <summary>Whether a cue needs a look can change without the cue itself changing.</summary>
+    internal void RefreshCueStrip() => RefreshHotCuePads();
+
     private void RefreshHotCuePads()
     {
+        RefreshLooseCues();
         foreach (var pad in HotCuePads)
         {
             var cue = Cues.FirstOrDefault(c => c.SlotIndex == pad.Slot);
@@ -1045,9 +1099,8 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             Confidence = 1.0,
         };
         InsertCueSorted(cue);
-        int cleared = ClearAutoCues(cue);
         SelectedCue = cue;
-        Changed($"Added {cue.Name} at {CueForgeGrid.FormatTime(cue.Timestamp)}" + AutoClearedNote(cleared));
+        Changed($"Added {cue.Name} at {CueForgeGrid.FormatTime(cue.Timestamp)}");
         if (AuditionAfterEdits) AuditionAt(cue.Timestamp);
         return cue;
     }
@@ -1117,8 +1170,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         if (cue.Role == CueRole.Drop)
         {
             var left = DropCountdownCues.RemoveFor(Cues, cue.Timestamp, Bpm);
-            ReplaceCues(DropCountdownCues.Refresh(left, CountdownBars, Bpm, GridOffset, Duration, outBefore,
-                MemoryCountdowns, OutBarsAfterLastDrop, PostDropBarsList));
+            ReplaceCues(RefreshYours(left, outBefore));
         }
         Changed($"Deleted \"{cue.Name}\". Ctrl+Z to undo.");
         if (wasActiveLoop) ActiveLoopRemoved?.Invoke(this, EventArgs.Empty);
@@ -1154,10 +1206,10 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         if (cue.IsLoop && cue.LoopEndSeconds < cue.Timestamp)
             (cue.Timestamp, cue.LoopEndSeconds) = (cue.LoopEndSeconds, cue.Timestamp);
         if (cue.IsLoop) cue.Name = FormatLoopLength(cue.Timestamp, cue.LoopEndSeconds);
-        int cleared = ApplyCueMoved(cue, origin.Time, wasAuto);
+        ApplyCueMoved(cue, origin.Time, wasAuto);
         ResortCues();
         SelectedCue = cue;
-        Changed($"Moved {cue.Name} to {CueForgeGrid.FormatTime(cue.Timestamp)}" + AutoClearedNote(cleared));
+        Changed($"Moved {cue.Name} to {CueForgeGrid.FormatTime(cue.Timestamp)}");
         if (Math.Abs(cue.Timestamp - origin.Time) > 1e-6) CueMoved?.Invoke(this, (origin.Time, cue.Timestamp));
         if (AuditionAfterEdits) AuditionAt(cue.Timestamp);
     }
@@ -1175,24 +1227,32 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             "-fine" => -FineNudgeSeconds, "+fine" => FineNudgeSeconds,
             _ => 0,
         };
-        if (delta == 0) return;
-        PushSnapshot();
+        if (delta != 0) MoveSelectedCueTo(cue.Timestamp + delta);
+    }
+
+    /// <summary>Puts the selected cue exactly there (no snapping: this is the fine-tuning), a loop with its length
+    /// kept, and plays from it so you hear whether it is right. One undo step.</summary>
+    public void MoveSelectedCueTo(double seconds)
+    {
+        if (SelectedCue is not { } cue || TrackHash is null || IsLocked || IsCueSetProtected || !double.IsFinite(seconds)) return;
         double from = cue.Timestamp;
-        double moved = Math.Clamp(cue.Timestamp + delta, 0, Duration);
+        double moved = Math.Clamp(seconds, 0, Duration);
+        if (Math.Abs(moved - from) < 1e-6) return;
+        PushSnapshot();
         if (cue.IsLoop) cue.LoopEndSeconds = Math.Clamp(cue.LoopEndSeconds + (moved - from), 0, Duration);
         cue.Timestamp = moved;
         bool wasAuto = cue.Source == CueSource.Auto;
         cue.Source = CueSource.User;
-        int cleared = ApplyCueMoved(cue, from, wasAuto);
+        ApplyCueMoved(cue, from, wasAuto);
         ResortCues();
-        Changed($"Moved {cue.Name} to {CueForgeGrid.FormatTime(cue.Timestamp)}" + AutoClearedNote(cleared));
+        Changed($"Moved {cue.Name} to {CueForgeGrid.FormatTime(cue.Timestamp)}");
         CueMoved?.Invoke(this, (from, cue.Timestamp));
         AuditionAt(cue.Timestamp);
     }
 
     /// <summary>
     /// A drop at <paramref name="seconds"/>, snapped to the bar, with everything else automatic
-    /// (numbering, build-in cues, pads, [OUT], auto cues removed) — see
+    /// (numbering, build-in cues, pads, [OUT]; the other auto cues stay) — see
     /// <see cref="DropCountdownCues.PlaceDrop"/>. One undo step.
     /// </summary>
     internal void SetDropAt(double seconds, int? number)
@@ -1210,7 +1270,6 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         double bar = Bpm > 0 ? 240.0 / Bpm : 0;
         double t = SnapTime(seconds);
         bool offBar = bar > 0 && Math.Abs(t - (GridOffset + Math.Round((t - GridOffset) / bar) * bar)) > 0.02;
-        int autoBefore = Cues.Count(c => c.Source == CueSource.Auto);
         bool hadTwoDropsBefore = Cues.Count(c => c.Role == CueRole.Drop && !c.IsLoop) >= 2;
         var list = DropCountdownCues.PlaceDrop(Cues, t, number, CountdownBars, Bpm, GridOffset, Duration, out var drop,
             MemoryCountdowns, OutBarsAfterLastDrop, PostDropBarsList);
@@ -1230,47 +1289,40 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
             }
         }
 
-        int cleared = autoBefore - list.Count(c => c.Source == CueSource.Auto);
         ReplaceCues(list);
         SelectedCue = drop;
         string secondNote = autoSecondDrop != null
             ? $" · guessed {autoSecondDrop.Name} at {CueForgeGrid.FormatTime(autoSecondDrop.Timestamp)}; your next drop replaces it"
             : "";
         string offBarNote = offBar ? " · not on a bar line: press B here to line the grid up with this drop" : "";
-        Changed($"{drop.Name} at {CueForgeGrid.FormatTime(drop.Timestamp)}{secondNote}{offBarNote}" + AutoClearedNote(cleared));
+        Changed($"{drop.Name} at {CueForgeGrid.FormatTime(drop.Timestamp)}{secondNote}{offBarNote}");
         // While listening, keep playing; otherwise (when the host plays by ear) let the drop be heard.
         if (AuditionAfterEdits && !_audition.IsPlaying) AuditionAt(drop.Timestamp);
     }
 
-    /// <summary>A cue was dragged or nudged from <paramref name="from"/>. Moving an auto cue takes
-    /// manual control (the other auto cues go); a drop takes its build-in cues and [OUT] along.
-    /// Returns how many auto cues were removed.</summary>
-    private int ApplyCueMoved(OrbitCue cue, double from, bool wasAuto)
+    /// <summary>A cue was dragged or nudged from <paramref name="from"/>. A drop takes its build-in cues and
+    /// [OUT] along; every other cue stays where it is, the analysis' own too.</summary>
+    private void ApplyCueMoved(OrbitCue cue, double from, bool wasAuto)
     {
-        int cleared = wasAuto ? ClearAutoCues(cue) : 0;
-        if (cue.Role != CueRole.Drop) return cleared;
+        if (cue.Role != CueRole.Drop) return;
         cue.IsDetectedDrop = false; // you put it here now
         double? outBefore = OutBefore(cue, from);
+        if (wasAuto)
+        {
+            // The analysis' layout around this drop is kept as it was, not rebuilt by today's rules.
+            ReplaceCues(DropCountdownCues.MoveOut(DropCountdownCues.MoveWithDrop(Cues, cue, from, Bpm, Duration),
+                outBefore, Bpm, GridOffset, Duration, OutBarsAfterLastDrop));
+            return;
+        }
         var list = DropCountdownCues.Rebuild(Cues, cue, CountdownBars, Bpm, previousDropTime: from,
             countdownsAsMemoryCues: MemoryCountdowns, postDropBars: PostDropBarsList, duration: Duration);
-        ReplaceCues(DropCountdownCues.Refresh(list, CountdownBars, Bpm, GridOffset, Duration, outBefore,
-            MemoryCountdowns, OutBarsAfterLastDrop, PostDropBarsList));
-        return cleared;
+        ReplaceCues(RefreshYours(list, outBefore));
     }
 
-    /// <summary>Taking manual control: once you place or move a cue yourself, the analysis' auto
-    /// cues leave the track. Returns how many were removed.</summary>
-    private int ClearAutoCues(OrbitCue keep)
-    {
-        int before = Cues.Count;
-        var list = DropCountdownCues.WithoutAutoCues(Cues, keep);
-        if (list.Count == before) return 0;
-        ReplaceCues(list);
-        return before - list.Count;
-    }
-
-    private static string AutoClearedNote(int cleared) =>
-        cleared > 0 ? $" · {cleared} auto cue{(cleared == 1 ? "" : "s")} removed; your cues take over. Ctrl+Z to undo." : "";
+    /// <summary>Rebuilds the cues around your own drops and moves [OUT] along; the analysis' drops keep theirs.</summary>
+    private List<OrbitCue> RefreshYours(IEnumerable<OrbitCue> cues, double? outBefore) =>
+        DropCountdownCues.Refresh(cues, CountdownBars, Bpm, GridOffset, Duration, outBefore,
+            MemoryCountdowns, OutBarsAfterLastDrop, PostDropBarsList, onlyYours: true);
 
     /// <summary>[OUT] position for the drops as they were before an edit (to move it along).</summary>
     private double? OutBefore(OrbitCue? moved = null, double movedFrom = 0)
@@ -1302,8 +1354,7 @@ public sealed class CueEditorSession : ReactiveObject, IDisposable
         {
             // A drop that stopped being a drop leaves no orphaned countdowns behind.
             var left = DropCountdownCues.RemoveFor(Cues, cue.Timestamp, Bpm);
-            ReplaceCues(DropCountdownCues.Refresh(left, CountdownBars, Bpm, GridOffset, Duration, outBefore,
-                MemoryCountdowns, OutBarsAfterLastDrop, PostDropBarsList));
+            ReplaceCues(RefreshYours(left, outBefore));
         }
         FieldEdited(cue, $"{cue.Name} is now {role}");
     }

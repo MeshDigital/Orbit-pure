@@ -25,6 +25,7 @@ internal sealed class FakeNetworkSession : IAsyncDisposable
     public required FakeSoulseekNetwork Network { get; init; }
     public required SoulseekAdapter Adapter { get; init; }
     public required AppConfig Config { get; init; }
+    public required EventBusService Bus { get; init; }
     public TimeSpan LeaveWhenSilentFor { get; set; } = TimeSpan.FromMinutes(1);
     public string TargetPath => Path.Combine(_folder, "track.flac.part");
 
@@ -49,7 +50,7 @@ internal sealed class FakeNetworkSession : IAsyncDisposable
             new ProtocolHardeningService(NullLogger<ProtocolHardeningService>.Instance, config, bus), bus,
             Mock.Of<INetworkHealthService>(), new ShareIndexService(config, null, NullLogger<ShareIndexService>.Instance),
             new ChatAttachmentService(Mock.Of<IServiceProvider>(), NullLogger<ChatAttachmentService>.Instance));
-        var session = new FakeNetworkSession { Network = network, Adapter = adapter, Config = config };
+        var session = new FakeNetworkSession { Network = network, Adapter = adapter, Config = config, Bus = bus };
         adapter.RemoteQueueWatchFactory = maxWait => new RemoteQueueWatch(maxWait)
         {
             FirstAskAfter = TimeSpan.FromMilliseconds(300),
@@ -62,12 +63,12 @@ internal sealed class FakeNetworkSession : IAsyncDisposable
         return session;
     }
 
-    public async Task<(List<Track> Tracks, SearchReplySummary Replies)> SearchAsync()
+    public async Task<(List<Track> Tracks, SearchReplySummary Replies)> SearchAsync(string query = "artist track")
     {
         var replies = SearchReplySummary.Empty;
         var profile = SearchLoadSheddingPolicy.Compute(Config, 0) with { Replied = r => replies += r };
         var tracks = new List<Track>();
-        await foreach (var track in Adapter.StreamResultsAsync("artist track", ["flac"], (null, null), DownloadMode.Normal, profile))
+        await foreach (var track in Adapter.StreamResultsAsync(query, ["flac"], (null, null), DownloadMode.Normal, profile))
             tracks.Add(track);
         return (tracks, replies);
     }

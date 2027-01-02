@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using SLSKDONET.Engine.Cueing;
 using SLSKDONET.Models;
@@ -103,7 +103,7 @@ public class DropCountdownCuesTests
     // ── One-click drop ──
 
     [Fact]
-    public void PlaceDrop_DoesEverything_AndRemovesTheAutoCues()
+    public void PlaceDrop_DoesEverything_AndKeepsTheOtherAutoCues()
     {
         var cues = new List<OrbitCue> { Auto(AtBar(0), "Intro", CueRole.Intro), Auto(AtBar(40), "Drop 1", CueRole.Drop), Auto(280, "Outro", CueRole.Outro) };
         var mine = new OrbitCue { Timestamp = AtBar(60), Name = "My vocal", Source = CueSource.User, SlotIndex = 2 };
@@ -112,11 +112,11 @@ public class DropCountdownCuesTests
         var result = DropCountdownCues.PlaceDrop(cues, AtBar(32), null, DnB, Bpm, Downbeat, Duration, out var drop);
 
         Assert.Equal("[DROP 1]", drop.Name);
-        Assert.DoesNotContain(result, c => c.Source == CueSource.Auto);           // auto cues gone
+        Assert.Equal(new[] { "Intro", "Outro" }, result.Where(c => c.Source == CueSource.Auto).Select(c => c.Name));
         Assert.Contains(mine, result);                                             // yours stay…
         Assert.Equal(-1, mine.SlotIndex);                                          // …but pad C belongs to Drop 1
         Assert.Equal(new[] { ("[IN -16]", 0), ("[IN -8]", 1), ("[DROP 1]", 2), ("[OUT]", 6) },
-            result.Where(c => c != mine).Select(c => (c.Name, c.SlotIndex)));
+            result.Where(c => c != mine && c.Source == CueSource.User).Select(c => (c.Name, c.SlotIndex)));
         Assert.Equal(AtBar(64), result.Single(c => c.Name == "[OUT]").Timestamp, 6);
     }
 

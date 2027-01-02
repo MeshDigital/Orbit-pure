@@ -1,6 +1,6 @@
 # ORBIT UI uplift: audit, direction and plan (2026-12-23)
 
-Status: **U0 to U8 are built on `design/ui-uplift`, not yet merged to master.** What each step left out is under its "as built" part. Audited on `origin/master` at 056237be, from the code and from about 90
+Status: **U0 to U8 are merged to master (PRs 945 to 951) and released in ORBIT 0.6.0 (2026-12-28).** What each step left out is under its "as built" part. Audited on `origin/master` at 056237be, from the code and from about 90
 headless page photos (`SNAP_ONLY=app`, 1440x900, seeded demo profile), 14 of them studied closely. Interactive mockup:
 `DOCS/design/ui-uplift-mockup.html` (open it in a browser).
 
@@ -138,7 +138,7 @@ Checks:
 - **What it can't see:** controls wired up in C# code, or a button that exists but is hidden or too hard to find.
   So each step also gets before/after photos and a hand check of the table above.
 - **Shortcuts and right-click menus** are checked by hand in the real app per step.
-- **The old deck stays until the new one passes.** U3 lands behind a setting first; the old bar goes last.
+- **The old deck stays until the new one passes.** U3 landed behind a setting first; the old bar and that setting were removed on 2026-12-29.
 
 ## 5. What Avalonia allows (we're on 11.2.8)
 
@@ -167,7 +167,7 @@ Each step ships on its own and leaves the app consistent.
 | **U1** (done) | **Mica and layers:** translucent shell tokens, one content layer, clearer surface steps, Glass on/off setting | M | Mica is visible in the real app, solid fallback works, Library scrolling is no slower. |
 | **U2** (done) | **Shell:** merged title bar, nav rail, grouped destinations | L | Every old page is reachable, shortcuts and Back still work, snap layouts work. |
 | **U3a** (done) | **Live mix model:** `PlayerViewModel.LiveMix` and `LiveMixPositionSeconds`, built from what the audio engine has armed (`IAudioPlayerService.LiveMix`) | M | Tests show the drawn blend, bass swap and entry point equal the plan for every technique. |
-| **U3b** (done, old bars still behind the setting) | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
+| **U3b** (done, old bars removed 2026-12-29) | **One deck:** floating bar with art tint, mix timeline (Overlap and Lanes) and visualiser, first behind a setting, then replacing the top transport and drawer | L | Section 4a works with real playback, section 4b is checked off, one transport on screen. |
 | **U4** (done) | **Mini player and shade** (#810) | L | #810's own checklist. |
 | **U5** (done) | **Library and Cue Forge layout:** width for tracks, height for the waveform | L | At 1440 px, tracks get at least 55% with details open and the waveform at least 45% of the height. |
 | **U6** (done) | **Motion:** springs, page transitions, reduced-motion setting | S | Off switch works and no animation runs while idle. |
@@ -196,9 +196,8 @@ on Windows 11: Mica visible, Glass switched off and on live, Zen mode in and out
 nothing measurable while the Library scrolls (7.6 against 7.7 ms per frame, headless software rendering, 72 tracks).
 For such checks, `SNAP_ONLY=demoprofile` makes a filled profile that `ORBIT.exe --profile` can open.
 
-**U3b as built:** `Views/Avalonia/PlayerDeck.axaml`, on by default (Settings, Appearance: "Player deck"
-and "Mix view on the deck"). Off brings back the old bars. While it shows, the top transport and the old bottom bar are gone. On Now Playing,
-or with no track, the top transport is back. The deck has its own window row, so it never covers a page.
+**U3b as built:** `Views/Avalonia/PlayerDeck.axaml`, always on (Settings, Appearance has "Mix view in the player").
+The small top transport only shows while the deck is hidden with Ctrl+P. The deck has its own window row, so it never covers a page.
 
 - The mix timeline opens 8 bars ahead. The full waveform stays below it, so seeking works during a mix.
 - Title and artwork change at the last bass swap or cut, otherwise where the incoming track gets louder. Like is off from
@@ -209,7 +208,6 @@ or with no track, the top transport is back. The deck has its own window row, so
   "Edit transition", switching the setting live. About 35% of one core, like the old bar; 48% with the timeline open.
 - Also with real playback: a 32-bar crossfade in Overlap and a 32-bar Drop Handover in Lanes. The countdown, the bass swap
   at bar 25, the title change and the incoming drop at bar 33 were where the engine plays them.
-- Still to do: delete the old bars and the setting once the deck has had some real use.
 
 Start with U0 and U1: the smallest changes with the largest visible difference. U2 and U3 should go in the same
 release, because removing the top bar's transport depends on the new deck. The release that carries them must bump

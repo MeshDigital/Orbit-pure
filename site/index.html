@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>ORBIT Pure — Soulseek Client &amp; DJ Prep Suite</title>
-  <meta name="description" content="The Soulseek client for people who care about what they're actually downloading — and for DJs who want it prepped before it hits Rekordbox."/>
+  <title>ORBIT — Music library and DJ prep, with Soulseek built in</title>
+  <meta name="description" content="ORBIT finds music on Soulseek, checks that it is the real quality, sets your cues, plays your mixes and sends it all to Rekordbox. Free and open source."/>
+  <meta property="og:title" content="ORBIT: music library and DJ prep"/>
+  <meta property="og:description" content="Find music, check it is real, set cues, hear the mix, send it to Rekordbox. Free and open source."/>
+  <meta property="og:image" content="https://meshdigital.github.io/ORBIT/assets/cue-forge.png"/>
   <link rel="icon" type="image/png" href="assets/app_icon.png"/>
   <link rel="stylesheet" href="styles.css"/>
 </head>
@@ -12,15 +15,17 @@
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="index.html">
-        <img src="assets/app_icon.png" alt="ORBIT Pure icon"/>
-        <span>ORBIT PURE</span>
+        <img src="assets/app_icon.png" alt="ORBIT icon"/>
+        <span>ORBIT</span>
       </a>
       <nav class="nav-links">
+        <a href="#cue-forge">Cue Forge</a>
+        <a href="#rekordbox">Rekordbox</a>
         <a href="#features">Features</a>
         <a href="#screenshots">Screenshots</a>
         <a href="#compare">Compare</a>
         <a href="#faq">FAQ</a>
-        <a class="btn btn-primary" href="https://github.com/MeshDigital/Orbit-pure/releases/latest">Download</a>
+        <a class="btn btn-primary" href="https://github.com/MeshDigital/ORBIT/releases/latest">Download</a>
       </nav>
     </div>
   </header>
@@ -28,44 +33,116 @@
   <main>
     <div class="container hero">
       <div class="pill">Open Source · GPL-3.0 · Local-First · Zero Telemetry</div>
-      <h1>The Soulseek client for people who care about what they're actually downloading.</h1>
+      <h1>From the first search to a set that's ready for Rekordbox.</h1>
       <p class="lead">
-        Spot fake FLACs with FFT spectral analysis, import playlists from Spotify, YouTube, SoundCloud, or M3U/CSV, and prep BPM, Camelot key, cues, and stems before it hits Rekordbox.
+        ORBIT finds music on Soulseek, checks that a FLAC really is one, works out tempo, key and drops, lets you set cues and hear the mix, and sends it all to Rekordbox. One app, on your own computer.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/MeshDigital/Orbit-pure/releases/latest">Download for Windows (x64)</a>
-        <a class="btn btn-secondary" href="https://github.com/MeshDigital/Orbit-pure/releases/latest">macOS (Apple Silicon &amp; Intel)</a>
-        <a class="btn btn-secondary" href="https://github.com/MeshDigital/Orbit-pure/releases/latest">Linux (AppImage)</a>
+        <a class="btn btn-primary" href="https://github.com/MeshDigital/ORBIT/releases/latest">Download for Windows (x64)</a>
+        <a class="btn btn-secondary" href="https://github.com/MeshDigital/ORBIT/releases/latest">macOS (Apple Silicon &amp; Intel)</a>
+        <a class="btn btn-secondary" href="https://github.com/MeshDigital/ORBIT/releases/latest">Linux (AppImage)</a>
       </div>
       <div class="platform-note">
-        Windows 10/11 (supported) · macOS arm64 &amp; x64 (native builds) · Linux x64 AppImage · Free &amp; Open Source
+        Windows 10/11 · macOS and Linux builds are experimental · Free &amp; open source
       </div>
       <div class="hero-shot">
-        <img src="assets/library.png" alt="ORBIT Pure library and track inspector"/>
+        <img src="assets/cue-forge.png" alt="Cue Forge: one track with its waveform, beat grid, hot cues A to E, vocal parts and cue tools" width="1440" height="900"/>
       </div>
     </div>
 
+    <section id="cue-forge">
+      <div class="container row">
+        <div>
+          <div class="section-label">Cue Forge</div>
+          <h2>Set the cues, then hear the mix</h2>
+          <p class="sub">A track and the mix into the next one share a page. Set a cue, press play, and hear whether the two tracks fit.</p>
+          <ul class="points">
+            <li><strong>Automatic cues</strong> on the intro, build, drops and outro, with rules per genre. Move, rename or lock any of them.</li>
+            <li><strong>One waveform for the mix.</strong> It splits in two when you edit and closes again when you save.</li>
+            <li><strong>Loops that play in the mix,</strong> for as many bars as you choose.</li>
+            <li><strong>Good, next track</strong> walks through a playlist, so every track gets checked once.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/cue-forge-mix.png"><img src="assets/cue-forge-mix.png" alt="Two tracks sliding over each other in one waveform, with volume curves, bass lines and the length of the mix" width="1440" height="900" loading="lazy"/></a>
+      </div>
+    </section>
+
+    <section id="rekordbox">
+      <div class="container row row-flip">
+        <div>
+          <div class="section-label">Send to Rekordbox</div>
+          <h2>A whole folder of playlists, across in one go</h2>
+          <p class="sub">Send a track, a playlist or a whole folder. ORBIT compares it with your Rekordbox library first and shows what will change before anything does.</p>
+          <ul class="points">
+            <li><strong>Folders keep their order.</strong> Put dividers between sets or genres in your library, and they show up as lines in Rekordbox too.</li>
+            <li><strong>Whose beat grid is right?</strong> Where the two differ, ORBIT listens to the music and picks the one that fits. You can choose the other.</li>
+            <li><strong>Your own Rekordbox cues stay</strong> unless you tick the box to replace them.</li>
+            <li><strong>Two ways across:</strong> a file you import in Rekordbox, or, if you turn it on, straight into its library after a backup. Rekordbox has to be closed for that, and ORBIT checks.</li>
+            <li><strong>Good to know:</strong> adding new tracks straight into the library works on Windows. ORBIT's beat grids always go through the import file.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/send-to-rekordbox.png"><img src="assets/send-to-rekordbox.png" alt="The Send to Rekordbox window for a folder: what happens to its playlists, and per track which cues and beat grid will be sent" width="800" height="600" loading="lazy"/></a>
+      </div>
+    </section>
+
+    <section id="player">
+      <div class="container row">
+        <div>
+          <div class="section-label">Player</div>
+          <h2>Mixes itself, or plays along with you</h2>
+          <p class="sub">Press Mix and ORBIT blends a playlist by tempo, key and phrase. You see both tracks slide over each other while it happens.</p>
+          <ul class="points">
+            <li><strong>A smoother order,</strong> offered before the mix starts if the tempos in your list jump around.</li>
+            <li><strong>Sync</strong> keeps tracks at one tempo and on the beat.</li>
+            <li><strong>Full screen with lyrics</strong> that follow the song, and a visualiser.</li>
+            <li><strong>Mini player</strong> with Ctrl+M, down to a single line.</li>
+          </ul>
+        </div>
+        <a class="shot" href="assets/mix.png"><img src="assets/mix.png" alt="The Library with the player bar open during a mix, showing both waveforms and the bass swap ahead" width="1440" height="900" loading="lazy"/></a>
+      </div>
+    </section>
+
     <section id="features">
       <div class="container">
-        <div class="section-label">Why ORBIT Pure</div>
-        <h2>Built for audio integrity and DJ workflow</h2>
-        <p class="sub">No ads, no cloud accounts required, and no silent overwrites of your Rekordbox library.</p>
+        <div class="section-label">And also</div>
+        <h2>Everything around the mix</h2>
+        <p class="sub">No ads, no ORBIT account, no telemetry.</p>
         <div class="grid-2">
           <div class="card">
-            <h3>Prove it's the real file</h3>
-            <p>Automatic FFT spectral forensics detect fake-lossless upscales and brickwalled transcodes before they pollute your library, with clear quality tiers and quarantine.</p>
-          </div>
-          <div class="card">
-            <h3>DJ prep before Rekordbox</h3>
-            <p>Local BPM, Camelot key, energy, loudness (LUFS), cue points, phrase structure, stem separation, and merge-mode Rekordbox XML + FAT32-safe USB folder layouts.</p>
+            <h3>Spots fake FLACs</h3>
+            <p>ORBIT looks at the sound itself and flags an MP3 that was saved as FLAC, before it joins your library.</p>
           </div>
           <div class="card">
             <h3>Search that explains itself</h3>
-            <p>Multi-lane quality ranking, Album-mode grouping with one-click Queue album, and explicit per-result rejection reasons so you always know why a file was preferred or hidden.</p>
+            <p>Results are ranked by how well they match. For every download you can see which offers were rejected, and why.</p>
           </div>
           <div class="card">
-            <h3>A real, path-safe library</h3>
-            <p>Unified path templates with live preview, Inbox staging, automatic path locking after Rekordbox export, undoable library reorganisation, and in-place quality upgrades with cue offset correction.</p>
+            <h3>Downloads that wait their turn</h3>
+            <p>ORBIT stays in a busy person's queue and searches again later by itself. When Soulseek stops answering, it notices, tells you and slows down.</p>
+          </div>
+          <div class="card">
+            <h3>Playlist import</h3>
+            <p>Spotify, YouTube and SoundCloud links, pasted tracklists, and M3U, CSV and text files. Check a playlist again later and get only the new tracks.</p>
+          </div>
+          <div class="card">
+            <h3>Analysis on your computer</h3>
+            <p>Tempo, key, energy, loudness, genre, mood, vocals and song parts. Nothing is uploaded.</p>
+          </div>
+          <div class="card">
+            <h3>Intake and Backup</h3>
+            <p>Check a USB drive before anything joins your library. Back up your music, cues and database to an external disk.</p>
+          </div>
+          <div class="card">
+            <h3>Smart playlists and Statistics</h3>
+            <p>Lists that fill themselves by tempo, energy, rating or genre, ready for Cue Forge and Rekordbox. And your whole library in numbers.</p>
+          </div>
+          <div class="card">
+            <h3>You control sharing</h3>
+            <p>Choose what you share, limit slots and speed, block people, or turn it off. The Users page shows who got what.</p>
+          </div>
+          <div class="card">
+            <h3>Your look</h3>
+            <p>Dark, light or system theme, with glass and motion you can turn down. Ctrl+K finds any page, action or track.</p>
           </div>
         </div>
       </div>
@@ -74,32 +151,32 @@
     <section id="screenshots">
       <div class="container">
         <div class="section-label">Inside the App</div>
-        <h2>What it looks like</h2>
-        <p class="sub">The new design, coming in the next version, with demo data. The current download still has the previous look.</p>
+        <h2>More of what it looks like</h2>
+        <p class="sub">Screenshots of ORBIT 0.7 with a demo library. Click one to see it full size.</p>
         <div class="gallery">
           <figure class="shot">
-            <a href="assets/library.png"><img src="assets/library.png" alt="Library with a track selected" loading="lazy"/></a>
-            <figcaption>Library &amp; Track Inspector: file quality, BPM, Camelot key, energy and cues.</figcaption>
+            <a href="assets/library.png"><img src="assets/library.png" alt="Library with a track selected" width="1440" height="900" loading="lazy"/></a>
+            <figcaption><strong>Library.</strong> Folders with dividers, tempo, key and quality, with every detail of a track beside it.</figcaption>
           </figure>
           <figure class="shot">
-            <a href="assets/mix.png"><img src="assets/mix.png" alt="Player bar during a mix, with both waveforms" loading="lazy"/></a>
-            <figcaption>Player: see both tracks of a mix while it plays.</figcaption>
+            <a href="assets/player.png"><img src="assets/player.png" alt="Full-screen player with lyrics and the queue" width="1440" height="900" loading="lazy"/></a>
+            <figcaption><strong>Full-screen player.</strong> Lyrics that follow the song, and what is next.</figcaption>
           </figure>
           <figure class="shot">
-            <a href="assets/cue-forge.png"><img src="assets/cue-forge.png" alt="Cue Forge with waveform and cue points" loading="lazy"/></a>
-            <figcaption>Cue Forge: waveform, beatgrid, hot cues, loops and phrases.</figcaption>
+            <a href="assets/search.png"><img src="assets/search.png" alt="Soulseek search results" width="1440" height="900" loading="lazy"/></a>
+            <figcaption><strong>Search.</strong> Ranked results, with each person's speed and queue.</figcaption>
           </figure>
           <figure class="shot">
-            <a href="assets/search.png"><img src="assets/search.png" alt="Soulseek search" loading="lazy"/></a>
-            <figcaption>Search: results ranked by how well they match, with quality and queue length.</figcaption>
+            <a href="assets/home.png"><img src="assets/home.png" alt="Home page" width="1440" height="900" loading="lazy"/></a>
+            <figcaption><strong>Home.</strong> Music to play, and a map of your genres.</figcaption>
           </figure>
           <figure class="shot">
-            <a href="assets/analysis.png"><img src="assets/analysis.png" alt="Analysis page" loading="lazy"/></a>
-            <figcaption>Analysis: BPM, key, loudness, mood and genre, worked out on your own computer.</figcaption>
+            <a href="assets/intake.png"><img src="assets/intake.png" alt="Intake: files on a drive, sorted into good, duplicate and suspicious" width="1440" height="900" loading="lazy"/></a>
+            <figcaption><strong>Intake.</strong> What is on a drive, checked and sorted, with the reason for each file.</figcaption>
           </figure>
           <figure class="shot">
-            <a href="assets/home.png"><img src="assets/home.png" alt="Home page" loading="lazy"/></a>
-            <figcaption>Home: your library, downloads and genres at a glance.</figcaption>
+            <a href="assets/statistics.png"><img src="assets/statistics.png" alt="Statistics page with tempo, energy and key charts" width="1440" height="900" loading="lazy"/></a>
+            <figcaption><strong>Statistics.</strong> Your tempos, keys, energy, genres and artists.</figcaption>
           </figure>
         </div>
       </div>
@@ -108,14 +185,14 @@
     <section id="compare">
       <div class="container">
         <div class="section-label">Comparison</div>
-        <h2>ORBIT Pure vs other Soulseek clients</h2>
-        <p class="sub">Where ORBIT Pure puts its focus, next to general-purpose Soulseek clients.</p>
+        <h2>ORBIT next to other Soulseek clients</h2>
+        <p class="sub">Where ORBIT puts its focus, next to general-purpose Soulseek clients.</p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Capability</th>
-                <th>ORBIT Pure</th>
+                <th>ORBIT</th>
                 <th>Nicotine+</th>
                 <th>SoulseekQt</th>
               </tr>
@@ -146,7 +223,7 @@
                 <td>No</td>
               </tr>
               <tr>
-                <td>Rekordbox XML merge-mode &amp; path-lock protection</td>
+                <td>Sends playlists, cues and beat grids to Rekordbox</td>
                 <td class="yes">Built-in</td>
                 <td>No</td>
                 <td>No</td>
@@ -175,8 +252,8 @@
         <h2>Common questions</h2>
         <div class="faq">
           <details open>
-            <summary>What is ORBIT Pure?</summary>
-            <p>ORBIT Pure is a free, open-source (GPL-3.0) desktop Soulseek client and DJ library preparation suite built with .NET 10 and Avalonia UI. It connects directly to the Soulseek peer-to-peer network and runs all audio analysis locally on your machine.</p>
+            <summary>What is ORBIT?</summary>
+            <p>ORBIT is a free, open-source (GPL-3.0) desktop Soulseek client and DJ library preparation suite built with .NET 10 and Avalonia UI. It connects directly to the Soulseek peer-to-peer network and runs all audio analysis locally on your machine.</p>
           </details>
           <details>
             <summary>Is it free? Are there accounts, subscriptions, or telemetry?</summary>
@@ -184,7 +261,7 @@
           </details>
           <details>
             <summary>Which platforms are supported?</summary>
-            <p>Windows 10/11 (x64) is fully supported. Native macOS (Apple Silicon arm64 and Intel x64 DMGs) and Linux (x64 AppImage) builds are produced automatically on every release.</p>
+            <p>Windows 10/11 (x64) is fully supported. Native macOS (Apple Silicon arm64 and Intel x64 DMGs) and Linux (x64 AppImage) builds come with every release, but are experimental: they are tested far less than Windows.</p>
           </details>
           <details>
             <summary>How does fake-lossless detection work?</summary>
@@ -192,7 +269,11 @@
           </details>
           <details>
             <summary>Will ORBIT break my Rekordbox cues or file paths?</summary>
-            <p>No. Exported tracks are automatically path-locked so automatic re-filing and library reorganise runs skip them. Linked library folders are never moved automatically, and in-place quality upgrades measure encoder delay to shift cues and beatgrids within 1 ms.</p>
+            <p>It is built not to. By default ORBIT makes a file that you import in Rekordbox yourself. Writing straight into Rekordbox's library is off until you turn it on; ORBIT then backs the library up first, refuses while Rekordbox is open, and leaves cues you set there alone unless you say otherwise. Exported tracks also keep their file path, so they don't go missing in Rekordbox.</p>
+          </details>
+          <details>
+            <summary>How do I get the new Cue Forge?</summary>
+            <p>Open Cue Forge and press the <strong>V2</strong> button at the top right. The previous page stays available: press it again to go back.</p>
           </details>
           <details>
             <summary>Can I import playlists from Spotify, YouTube, Apple Music or TIDAL?</summary>
@@ -205,10 +286,10 @@
 
   <footer>
     <div class="container footer-inner">
-      <div>ORBIT Pure · Released under <a href="https://github.com/MeshDigital/Orbit-pure/blob/master/LICENSE">GPL-3.0</a></div>
+      <div>ORBIT · Released under <a href="https://github.com/MeshDigital/ORBIT/blob/master/LICENSE">GPL-3.0</a></div>
       <div class="footer-links">
-        <a href="https://github.com/MeshDigital/Orbit-pure">GitHub</a>
-        <a href="https://github.com/MeshDigital/Orbit-pure/releases/latest">Releases</a>
+        <a href="https://github.com/MeshDigital/ORBIT">GitHub</a>
+        <a href="https://github.com/MeshDigital/ORBIT/releases/latest">Releases</a>
         <a href="privacy.html">Privacy</a>
         <a href="terms.html">Terms</a>
       </div>

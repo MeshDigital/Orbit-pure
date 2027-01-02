@@ -1,4 +1,5 @@
 using SLSKDONET.Configuration;
+using SLSKDONET.Models;
 using SLSKDONET.Services;
 using Xunit;
 
@@ -77,4 +78,11 @@ public class SearchLoadSheddingPolicyTests
         Assert.Equal(1, profile.EffectiveVariationCap);
         Assert.Equal(200, profile.AdditionalThrottleDelayMs);
     }
+
+    [Theory]
+    [InlineData(ThrottleStatus.None, 9000)]
+    [InlineData(ThrottleStatus.Suspected, 12000)]
+    [InlineData(ThrottleStatus.Confirmed, 12000)]
+    public void Pace_SlowsOnlyWhenSoulseekHoldsSearchesBack(ThrottleStatus throttle, int expectedMs) =>
+        Assert.Equal(expectedMs, SearchLoadSheddingPolicy.PaceMs(new AppConfig(), throttle));
 }

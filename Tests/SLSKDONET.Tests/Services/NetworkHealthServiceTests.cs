@@ -76,47 +76,32 @@ public class NetworkHealthServiceTests
     }
 
     [Fact]
-    public void DetectThrottleStatus_Suspected_WhenOver80PercentZeroResults()
+    public void ManySearchesWithoutUsableFiles_AreNotAThrottle()
     {
-        // Arrange - Create 10 searches, 9 with zero results
+        // Peers answered, but every file was the wrong format or the name is rare. This used to count as
+        // throttling, so a list of hard-to-find tracks slowed the whole queue.
         _healthService.RecordConnectionStateChange("Connected, LoggedIn");
-
-        for (int i = 0; i < 9; i++)
-        {
+        for (int i = 0; i < 10; i++)
             _healthService.RecordSearch($"Query{i}", 10, 0, true);
-        }
-        _healthService.RecordSearch("Query9", 10, 1, true);  // One success
 
-        // Act
         var signal = _healthService.GetCurrentHealth();
 
-        // Assert
-        Assert.Equal(ThrottleStatus.Suspected, signal.ThrottleStatus);
-        Assert.True(signal.IsThrottled);
-        Assert.Contains("Suspected throttle", signal.DiagnosticMessage);
+        Assert.Equal(100, signal.ZeroResultPercentage);
+        Assert.Equal(ThrottleStatus.None, signal.ThrottleStatus);
     }
 
-    [Fact]
-    public void DetectThrottleStatus_Confirmed_WhenPersistsOver5Minutes()
+    [Theory]
+    [InlineData(ThrottleStatus.Suspected, "Suspected throttle")]
+    [InlineData(ThrottleStatus.Confirmed, "holds our searches back")]
+    public void RecordThrottle_IsWhatTheSignalSays(ThrottleStatus status, string message)
     {
-        // Arrange
-        long timeOffset = 0;
-        
-        // Simulate >95% zero-result searches for a period
-        for (int i = 0; i < 20; i++)
-        {
-            _healthService.RecordSearch($"Query{i}", 10, i < 19 ? 0 : 1, true);  // 19 zeros, 1 success
-            timeOffset += 15000;  // Advance time by 15 seconds per search
-        }
+        _healthService.RecordConnectionStateChange("Connected, LoggedIn");
+        _healthService.RecordThrottle(status);
 
-        // Wait for time to advance (this is a simplified test - real test would use a time mock)
-        // For now, we just verify the search records are logged
         var signal = _healthService.GetCurrentHealth();
 
-        // Assert
-        Assert.Equal(20, signal.TotalSearchCount);
-        Assert.Equal(19, signal.ZeroResultSearchCount);
-        Assert.Equal(95, signal.ZeroResultPercentage);
+        Assert.Equal((status, true, false), (signal.ThrottleStatus, signal.IsThrottled, signal.IsHealthy));
+        Assert.Contains(message, signal.DiagnosticMessage);
     }
 
     [Fact]
@@ -197,24 +182,6 @@ public class NetworkHealthServiceTests
         // Assert
         Assert.True(signal.IsHealthy);
         Assert.Contains("healthy", signal.DiagnosticMessage);
-    }
-
-    [Fact]
-    public void IsThrottled_ReturnsTrueWhenThrottleDetected()
-    {
-        // Arrange
-        for (int i = 0; i < 9; i++)
-        {
-            _healthService.RecordSearch($"Query{i}", 10, 0, true);
-        }
-        _healthService.RecordSearch("Query9", 10, 1, true);
-
-        // Act
-        var signal = _healthService.GetCurrentHealth();
-
-        // Assert
-        Assert.True(signal.IsThrottled);
-        Assert.Equal(ThrottleStatus.Suspected, signal.ThrottleStatus);
     }
 
     [Fact]

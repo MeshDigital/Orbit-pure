@@ -35,6 +35,13 @@ public class AppExceptionNoiseFilterTests
         Assert.True(result);
     }
 
+    [Theory]
+    [InlineData(SocketError.HostUnreachable, true)]    // the notice right after the PC woke up, 2026-12-31
+    [InlineData(SocketError.NetworkUnreachable, true)]
+    [InlineData(SocketError.NoBufferSpaceAvailable, false)] // too many connections: the user can do something about it
+    public void AConnectionThatNobodyWaitsForAnyMore_IsNoErrorToShow(SocketError error, bool noise) =>
+        Assert.Equal(noise, InvokeIsTransientSoulseekError(new AggregateException("not observed", new SocketException((int)error))));
+
     [Fact]
     public void IsTransientSoulseekError_UnrelatedLogicError_ReturnsFalse()
     {

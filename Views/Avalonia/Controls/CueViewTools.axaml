@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             xmlns:conv="clr-namespace:SLSKDONET.Converters"
+             xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueViewTools"
+             x:Name="Root"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <StackPanel Orientation="Horizontal" Spacing="4">
+        <Button Classes="icon small" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (minus, or mouse wheel on the waveform)">
+            <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
+        </Button>
+        <Button Classes="ghost small" Padding="4,0" Command="{Binding ZoomToFitCommand}" ToolTip.Tip="Waveform zoom. Click to show the whole track.">
+            <TextBlock Classes="mono" Text="{Binding ZoomDisplay}" Width="40" TextAlignment="Center"/>
+        </Button>
+        <Button Classes="icon small" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in (plus, or mouse wheel on the waveform)">
+            <PathIcon Data="{StaticResource ws_zoom_in_regular}" Width="14" Height="14"/>
+        </Button>
+        <ToggleButton Classes="chip" IsChecked="{Binding FollowPlayhead}" ToolTip.Tip="Follow the playhead while playing (F)">
+            <PathIcon Data="{StaticResource cf_follow}" Width="12" Height="12"/>
+        </ToggleButton>
+    </StackPanel>
+</UserControl>

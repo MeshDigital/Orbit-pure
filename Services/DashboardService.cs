@@ -328,7 +328,9 @@ public class DashboardService
             // DatabaseService doesn't have a direct "GetRecent" yet, we'll query it here or add to DatabaseService
             // For now, using AppDbContext directly for simplicity in DashboardService
             using var context = new AppDbContext();
+            // Smart playlists hold only rules and dividers only a line: here both would be a card with "0 tracks".
             var entities = await context.Projects
+                .Where(j => j.SourceType != PlaylistJob.SmartSourceType && j.SourceType != PlaylistJob.DividerSourceType)
                 .OrderByDescending(j => j.CreatedAt)
                 .Take(count)
                 .ToListAsync();

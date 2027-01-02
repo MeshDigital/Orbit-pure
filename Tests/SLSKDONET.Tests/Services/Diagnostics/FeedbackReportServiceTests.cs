@@ -106,7 +106,7 @@ public sealed class FeedbackReportServiceTests : IDisposable
             Assert.True(report.IncludesScreenshot);
             using var zip = ZipFile.OpenRead(report.ZipPath);
             var names = zip.Entries.Select(e => e.FullName).ToHashSet();
-            Assert.Equal(new HashSet<string> { "system.txt", "log-last-15-min.txt", "note.txt", "screenshot.png" }, names);
+            Assert.Equal(new HashSet<string> { "system.txt", "log-last-15-min.txt", "errors.txt", "note.txt", "screenshot.png" }, names);
 
             var log = Read(zip, "log-last-15-min.txt");
             Assert.Contains("crashed here", log);
@@ -155,7 +155,68 @@ public sealed class FeedbackReportServiceTests : IDisposable
 
         Assert.False(report.IncludesScreenshot);
         using var zip = ZipFile.OpenRead(report.ZipPath);
-        Assert.Equal(new[] { "log-last-15-min.txt", "system.txt" }, zip.Entries.Select(e => e.FullName).OrderBy(n => n));
+        Assert.Equal(new[] { "errors.txt", "log-last-15-min.txt", "system.txt" }, zip.Entries.Select(e => e.FullName).OrderBy(n => n));
+    }
+
+    [Fact]
+    public async Task CreateReport_HasEarlierErrors_AndTheLogAroundThisSessions()
+    {
+        var atNight = Now.AddHours(-14);
+        static string Error(DateTime at, string message) => $"[{at:yyyy-MM-dd HH:mm:ss.fff} ERR] Test: {message}";
+        File.WriteAllLines(Path.Combine(_logs, "run_20261010_100000_000.txt"), new[] { Error(Now.AddDays(-15), "weeks ago") });
+        File.WriteAllLines(Path.Combine(_logs, "run_20261024_220000_000.txt"), new[]
+        {
+            Line(atNight.AddMinutes(-20), "long before"),
+            Line(atNight.AddMinutes(-1), "woke up"),
+            Error(atNight, "Failed to connect to 185.98.169.23:43056 for djme"),
+            "   at The.Place()",
+            Line(atNight.AddMinutes(5), "after"),
+            Error(Now.AddHours(-3), "same"), Error(Now.AddHours(-2), "same"),
+            Line(Now.AddMinutes(-1), "just now"),
+        });
+        var service = new FeedbackReportService(NullLogger<FeedbackReportService>.Instance, new AppConfig { Username = "DJme" }) { LogDirectory = _logs, OutputDirectory = _out, Now = () => Now };
+
+        var report = await service.CreateReportAsync(new FeedbackReportRequest(null, null, new[] { atNight }));
+
+        using var zip = ZipFile.OpenRead(report.ZipPath);
+        var errors = Read(zip, "errors.txt");
+        Assert.Contains("Failed to connect to <address> for <me>", errors.Replace(":43056", ""));
+        Assert.Contains("at The.Place()", errors);
+        Assert.Contains("2 times since", errors);
+        Assert.DoesNotContain("weeks ago", errors);
+        Assert.DoesNotContain("woke up", errors);
+        Assert.True(errors.IndexOf("same", StringComparison.Ordinal) < errors.IndexOf("Failed", StringComparison.Ordinal)); // newest first
+        var log = Read(zip, "log-last-15-min.txt");
+        Assert.Contains("woke up", log);
+        Assert.Contains("just now", log);
+        Assert.Contains("(...)", log);
+        Assert.DoesNotContain("long before", log);
+        Assert.DoesNotContain("185.98", log);
+    }
+
+    [Theory]
+    [InlineData("Listening on 127.0.0.1:5000", "Listening on 127.0.0.1:5000")]
+    [InlineData("Starting v0.7.0.1", "Starting v0.7.0.1")]
+    [InlineData("Version: 11.3.0.0", "Version: 11.3.0.0")]
+    [InlineData("from 80.170.189.31, again", "from <address>, again")]
+    public void Redact_HidesAddresses_NotVersions(string line, string expected) => Assert.Equal(expected, FeedbackReportService.Redact(line));
+
+    [Fact]
+    public async Task Dialog_GitHub_OpensAFilledInIssue_AndSaysItIsPublic()
+    {
+        var opened = new List<string>();
+        var errors = new ErrorLog();
+        errors.Add(new InvalidOperationException("x"), "s", out _);
+        var vm = new FeedbackDialogViewModel(CreateService(), NullLogger.Instance, screenshotPng: null, errors)
+        {
+            Note = "Import fails\nEvery time", CopyFileToClipboard = _ => Task.FromResult(true), OpenUri = uri => { opened.Add(uri); return true; },
+        };
+        Assert.Equal((true, 0), (vm.HasErrors, errors.Unseen));
+        Assert.StartsWith("1 error since", vm.ErrorsText);
+        await vm.CreateReportAsync();
+        await vm.ShareViaGitHubAsync();
+        Assert.StartsWith("https://github.com/MeshDigital/ORBIT/issues/new?title=Import%20fails&body=", Assert.Single(opened));
+        Assert.Contains("Everyone can see", vm.StatusText);
     }
 
     [Fact]

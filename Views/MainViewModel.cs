@@ -319,6 +319,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleTopBarCommand = new RelayCommand(() => IsTopCommandBarVisible = !IsTopCommandBarVisible);
         TogglePerformanceOverlayCommand = new RelayCommand(() => IsPerformanceOverlayVisible = !IsPerformanceOverlayVisible);
         SendFeedbackCommand = new AsyncRelayCommand(() => _dialogService.ShowFeedbackDialogAsync());
+        ShowErrorsCommand = new RelayCommand(() => global::SLSKDONET.Views.Avalonia.ErrorStreamWindow.ShowOne());
 
         OpenCommandSearchCommand = new RelayCommand(OpenCommandSearch);
         CommandSearch = new SLSKDONET.ViewModels.Shell.CommandSearchViewModel(
@@ -461,14 +462,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.HistoryChanged += OnNavigationHistoryChanged;
         _navigationService.IsLabsEnabled = () => _config.LabsEnabled;
         _navigationService.LabsNavigationBlocked += OnLabsNavigationBlocked;
-        _isPlayerDeckEnabled = _config.PlayerDeckEnabled;
         PlayerViewModel.DeckLanes = _config.PlayerDeckLanes;
         _disposables.Add(_eventBus.GetEvent<PlayerDeckChangedEvent>()
-            .Subscribe(evt => Dispatcher.UIThread.Post(() =>
-            {
-                PlayerViewModel.DeckLanes = evt.Lanes;
-                IsPlayerDeckEnabled = evt.Enabled;
-            })));
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => PlayerViewModel.DeckLanes = evt.Lanes)));
         RestoreNavMenuWidth();
         _isGlassEnabled = _config.GlassEnabled;
         _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
@@ -1025,7 +1021,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
 
     /// <summary>
-    /// Shows the bottom player bar whenever a track is loaded unless hidden by the user (Ctrl+P),
+    /// The player deck shows a track: one is loaded and the deck is not hidden by the user (Ctrl+P),
     /// in zen mode, or already on the full Now Playing view.
     /// </summary>
     public bool ShowBottomPlayerDrawer =>
@@ -1239,32 +1235,18 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private bool _isPlayerDeckEnabled;
-    /// <summary>Settings: the new player deck replaces the top transport and the bottom bar.</summary>
-    public bool IsPlayerDeckEnabled
-    {
-        get => _isPlayerDeckEnabled;
-        private set
-        {
-            if (SetProperty(ref _isPlayerDeckEnabled, value)) RaisePlayerBarVisibility();
-        }
-    }
-
-    /// <summary>The player deck is on screen; the top transport steps aside, so there is one transport.</summary>
     /// <summary>The deck keeps its place on every page, also before a track is opened. Not on Now Playing, which has
     /// its own large controls, in zen mode, or when hidden with Ctrl+P. Cue Forge plays by itself and needs the height for its
     /// waveform, so an empty deck stays away there.</summary>
-    public bool ShowPlayerDeck => IsPlayerDeckEnabled && CurrentPageType != PageType.NowPlaying && !IsZenMode && PlayerViewModel.IsPlayerVisible
+    public bool ShowPlayerDeck => CurrentPageType != PageType.NowPlaying && !IsZenMode && PlayerViewModel.IsPlayerVisible
         && (PlayerViewModel.HasCurrentTrack || CurrentPageType != PageType.CueForge);
 
     /// <summary>The small transport in the top bar: only where no other play button is on screen (deck hidden with
-    /// Ctrl+P), and always with the classic player bar.</summary>
-    public bool ShowTopTransport => !IsPlayerDeckEnabled || (CurrentPageType != PageType.NowPlaying && !PlayerViewModel.IsPlayerVisible);
-
-    public bool ShowClassicPlayerBar => !IsPlayerDeckEnabled && ShowBottomPlayerDrawer;
+    /// Ctrl+P).</summary>
+    public bool ShowTopTransport => CurrentPageType != PageType.NowPlaying && !PlayerViewModel.IsPlayerVisible;
 
     /// <summary>Top bar hidden and no player bar on screen: a floating button keeps play/pause in reach.</summary>
-    public bool ShowFloatingPlayButton => !IsTopCommandBarVisible && !ShowPlayerDeck && !ShowClassicPlayerBar;
+    public bool ShowFloatingPlayButton => !IsTopCommandBarVisible && !ShowPlayerDeck;
 
     private void RaisePlayerBarVisibility()
     {
@@ -1272,7 +1254,6 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
         OnPropertyChanged(nameof(ShowPlayerDeck));
         OnPropertyChanged(nameof(ShowTopTransport));
-        OnPropertyChanged(nameof(ShowClassicPlayerBar));
         OnPropertyChanged(nameof(ShowLyricsStrip));
     }
 
@@ -1426,6 +1407,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePerformanceOverlayCommand { get; }
     /// <summary>Top-bar "Send feedback": zip of screenshot + recent logs for beta testers to send in.</summary>
     public ICommand SendFeedbackCommand { get; }
+    public ICommand ShowErrorsCommand { get; }
+    public Services.Diagnostics.ErrorLog ErrorLog => Services.Diagnostics.ErrorLog.Current;
     
     public bool IsGlobalSidebarOpen
     {
@@ -1589,6 +1572,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             new("Mini player", "small", player.ToggleMiniPlayerCommand),
             new("Theater mode", "zen fullscreen", ToggleZenModeCommand),
             new("Send feedback", "bug report", SendFeedbackCommand),
+            new("Show errors", "problems error log stream", ShowErrorsCommand),
         };
     }
 
@@ -1980,7 +1964,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
+        if (toast.OpenPage == App.ErrorsPage) ShowErrorsCommand.Execute(null);
+        else if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
         else if (toast.OpenPage != null)
         {
             IsGlobalSidebarOpen = false;
@@ -1990,7 +1975,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ShowToast(SLSKDONET.Services.ToastRequestedEvent evt, string? openPage = null, Guid? openPlaylistId = null)
     {
-        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage, evt.OpenUrl, openPlaylistId);
+        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage ?? evt.OpenPage, evt.OpenUrl, openPlaylistId);
         // Same title + type replaces the visible toast (progress updates); oldest drops off past the cap.
         ToastStack.Show(Toasts, toast, MaxVisibleToasts);
 

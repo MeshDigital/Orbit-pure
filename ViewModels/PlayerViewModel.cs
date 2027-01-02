@@ -846,6 +846,7 @@ namespace SLSKDONET.ViewModels
             {
                 _flowPlanScheduled = false;
                 PlanFlowPath();
+                ArmNextAfterQueueEdit();
             }, DispatcherPriority.Background);
         }
 

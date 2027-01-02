@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueLoopTools"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <UserControl.Styles>
+        <!-- Narrow, so the whole row fits beside the cue list on a laptop. -->
+        <Style Selector="StackPanel > Button.ghost">
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="MinWidth" Value="24"/>
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Set a loop on the track open in Cue Forge, its length, play it, delete it. -->
+    <StackPanel Orientation="Horizontal" Spacing="2">
+        <Button Classes="secondary small" Content="In" Command="{Binding Session.SetLoopInCommand}" ToolTip.Tip="Loop in at the playhead (I)"/>
+        <Button Classes="secondary small" Content="Out" Command="{Binding Session.SetLoopOutCommand}" ToolTip.Tip="Loop out at the playhead (O)"/>
+        <Border Classes="divider vertical" Height="16" Margin="4,0"/>
+        <Button Classes="ghost small" Content="1" Command="{Binding Session.SetQuickLoopCommand}" ToolTip.Tip="1-bar loop from the selected cue or playhead (resizes a selected loop)">
+            <Button.CommandParameter><x:Int32>1</x:Int32></Button.CommandParameter>
+        </Button>
+        <Button Classes="ghost small" Content="2" Command="{Binding Session.SetQuickLoopCommand}" ToolTip.Tip="2-bar loop">
+            <Button.CommandParameter><x:Int32>2</x:Int32></Button.CommandParameter>
+        </Button>
+        <Button Classes="ghost small" Content="4" Command="{Binding Session.SetQuickLoopCommand}" ToolTip.Tip="4-bar loop">
+            <Button.CommandParameter><x:Int32>4</x:Int32></Button.CommandParameter>
+        </Button>
+        <Button Classes="ghost small" Content="8" Command="{Binding Session.SetQuickLoopCommand}" ToolTip.Tip="8-bar loop">
+            <Button.CommandParameter><x:Int32>8</x:Int32></Button.CommandParameter>
+        </Button>
+        <Button Classes="ghost small" Content="16" Command="{Binding Session.SetQuickLoopCommand}" ToolTip.Tip="16-bar loop">
+            <Button.CommandParameter><x:Int32>16</x:Int32></Button.CommandParameter>
+        </Button>
+        <Button Classes="ghost small" Content="½" Command="{Binding Session.LoopHalfCommand}" ToolTip.Tip="Halve the loop (,)"/>
+        <Button Classes="ghost small" Content="×2" Command="{Binding Session.LoopDoubleCommand}" ToolTip.Tip="Double the loop (.)"/>
+        <Border Classes="divider vertical" Height="16" Margin="4,0"/>
+        <ToggleButton Classes="chip" IsChecked="{Binding IsAuditioningLoop, Mode=TwoWay}" IsEnabled="{Binding Session.HasActiveLoop}"
+                      Padding="8,0" ToolTip.Tip="Preview: play the loop over and over" AutomationProperties.Name="Preview the loop">
+            <PathIcon Data="{StaticResource cf_loop}" Width="12" Height="12"/>
+        </ToggleButton>
+        <Button Classes="icon small danger" Command="{Binding Session.ClearLoopCommand}" ToolTip.Tip="Delete the loop">
+            <PathIcon Data="{StaticResource cf_delete}" Width="14" Height="14"/>
+        </Button>
+    </StackPanel>
+</UserControl>

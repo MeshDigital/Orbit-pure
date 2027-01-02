@@ -175,6 +175,7 @@ public class ConfigManager
                 WaveformShowBeatGrid = bool.TryParse(config["Waveform:ShowBeatGrid"], out var wsbg) ? wsbg : true,
                 WaveformShowLyrics = bool.TryParse(config["Waveform:ShowLyrics"], out var wslyr) && wslyr,
                 WaveformShowVocals = !bool.TryParse(config["Waveform:ShowVocals"], out var wsvoc) || wsvoc,
+                WaveformShowCueSpots = !bool.TryParse(config["Waveform:ShowCueSpots"], out var wsspots) || wsspots,
                 WaveformGain = float.TryParse(config["Waveform:Gain"], System.Globalization.CultureInfo.InvariantCulture, out var wg) ? wg : 1.0f,
 
                 // [Library] & Upgrade Scout
@@ -290,6 +291,10 @@ public class ConfigManager
                 CueForgeLastTrackHash = string.IsNullOrWhiteSpace(config["CueForge:LastTrackHash"]) ? null : config["CueForge:LastTrackHash"],
                 CueForgeLastTrackTitle = config["CueForge:LastTrackTitle"],
                 CueForgeLastTrackArtist = config["CueForge:LastTrackArtist"],
+                CueForgeV2 = bool.TryParse(config["CueForge:V2"], out var cueForgeV2) && cueForgeV2,
+                CueForgeTracksOpen = bool.TryParse(config["CueForge:TracksOpen"], out var cfTracks) && cfTracks,
+                CueForgeOneTrack = bool.TryParse(config["CueForge:OneTrack"], out var cueForgeOne) && cueForgeOne,
+                CueForgeBoardHeight = int.TryParse(config["CueForge:BoardHeight"], out var cfbh) && cfbh is >= 160 and <= 900 ? cfbh : 0,
                 CueForgeDockHeight = int.TryParse(config["CueForge:DockHeight"], out var cfdh) && cfdh is >= 160 and <= 900 ? cfdh : 0,
 
                 // [Discover]
@@ -323,7 +328,6 @@ public class ConfigManager
                 GlassEnabled = !bool.TryParse(config["Appearance:Glass"], out var glass) || glass, // Default true
                 Theme = Enum.TryParse<AppThemeChoice>(config["Appearance:Theme"], ignoreCase: true, out var theme) && Enum.IsDefined(theme) ? theme : AppThemeChoice.Dark,
                 ReduceMotion = bool.TryParse(config["Appearance:ReduceMotion"], out var reduceMotion) && reduceMotion, // Default false
-                PlayerDeckEnabled = !bool.TryParse(config["Appearance:PlayerDeck"], out var playerDeck) || playerDeck, // Default true
                 PlayerDeckLanes = bool.TryParse(config["Appearance:PlayerDeckLanes"], out var deckLanes) && deckLanes,
 
                 // [Advanced]
@@ -465,6 +469,7 @@ public class ConfigManager
         iniContent.AppendLine($"ShowBeatGrid = {config.WaveformShowBeatGrid}");
         iniContent.AppendLine($"ShowLyrics = {config.WaveformShowLyrics}");
         iniContent.AppendLine($"ShowVocals = {config.WaveformShowVocals}");
+        iniContent.AppendLine($"ShowCueSpots = {config.WaveformShowCueSpots}");
         iniContent.AppendLine($"Gain = {config.WaveformGain.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         iniContent.AppendLine();
@@ -595,6 +600,10 @@ public class ConfigManager
         if (!string.IsNullOrWhiteSpace(config.CueForgeLastTrackArtist))
             iniContent.AppendLine($"LastTrackArtist = {config.CueForgeLastTrackArtist}");
         iniContent.AppendLine($"DockHeight = {config.CueForgeDockHeight}");
+        iniContent.AppendLine($"V2 = {config.CueForgeV2}");
+        iniContent.AppendLine($"TracksOpen = {config.CueForgeTracksOpen}");
+        iniContent.AppendLine($"OneTrack = {config.CueForgeOneTrack}");
+        iniContent.AppendLine($"BoardHeight = {config.CueForgeBoardHeight}");
 
         iniContent.AppendLine();
         iniContent.AppendLine("[Layout]");
@@ -634,7 +643,6 @@ public class ConfigManager
         iniContent.AppendLine($"Glass = {config.GlassEnabled}");
         iniContent.AppendLine($"Theme = {config.Theme}");
         iniContent.AppendLine($"ReduceMotion = {config.ReduceMotion}");
-        iniContent.AppendLine($"PlayerDeck = {config.PlayerDeckEnabled}");
         iniContent.AppendLine($"PlayerDeckLanes = {config.PlayerDeckLanes}");
 
         iniContent.AppendLine("[Advanced]");

@@ -103,11 +103,21 @@
       </Transitions>
     </Setter>
   </Style>
-  <!-- The mix's waveforms part under the mouse and close again behind it, with a little swing -->
+  <!-- Waveforms that join, part or make room for each other: one duration and one symmetrical easing, so there and
+       back look the same everywhere (the player on hover, Cue Forge between its views). Change both together. -->
   <Style Selector="controls|TransitionOverlayControl.splits-on-hover">
     <Setter Property="Transitions">
       <Transitions>
-        <DoubleTransition Property="Split" Duration="0:0:0.4" Easing="BackEaseOut"/>
+        <DoubleTransition Property="Split" Duration="0:0:0.45" Easing="CubicEaseInOut"/>
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="controls|FoldingStage.folds">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Step" Duration="0:0:0.45" Easing="CubicEaseInOut"/>
+        <DoubleTransition Property="TiltX" Duration="0:0:0.2" Easing="CubicEaseOut"/>
+        <DoubleTransition Property="TiltY" Duration="0:0:0.2" Easing="CubicEaseOut"/>
       </Transitions>
     </Setter>
   </Style>
@@ -184,7 +194,7 @@
   <Style Selector="TransitioningContentControl[(v|Motion.IsOn)=False]">
     <Setter Property="PageTransition" Value="{x:Null}"/>
   </Style>
-  <Style Selector="Border.nav-sidebar[(v|Motion.IsOn)=False], :is(Control).fade[(v|Motion.IsOn)=False], StackPanel.msg-actions[(v|Motion.IsOn)=False], Border.playlist-insertion-indicator[(v|Motion.IsOn)=False], TreeView#PlaylistTreeView TreeViewItem[(v|Motion.IsOn)=False], Panel.fadeable[(v|Motion.IsOn)=False], Border.mix-stage[(v|Motion.IsOn)=False], controls|TransitionOverlayControl.splits-on-hover[(v|Motion.IsOn)=False], ScrollViewer.lyrics-scroll[(v|Motion.IsOn)=False], Border.gap-shell[(v|Motion.IsOn)=False], Button.gap-button[(v|Motion.IsOn)=False]">
+  <Style Selector="Border.nav-sidebar[(v|Motion.IsOn)=False], :is(Control).fade[(v|Motion.IsOn)=False], StackPanel.msg-actions[(v|Motion.IsOn)=False], Border.playlist-insertion-indicator[(v|Motion.IsOn)=False], TreeView#PlaylistTreeView TreeViewItem[(v|Motion.IsOn)=False], Panel.fadeable[(v|Motion.IsOn)=False], Border.mix-stage[(v|Motion.IsOn)=False], controls|TransitionOverlayControl.splits-on-hover[(v|Motion.IsOn)=False], controls|FoldingStage.folds[(v|Motion.IsOn)=False], ScrollViewer.lyrics-scroll[(v|Motion.IsOn)=False], Border.gap-shell[(v|Motion.IsOn)=False], Button.gap-button[(v|Motion.IsOn)=False]">
     <Setter Property="Transitions" Value="{x:Null}"/>
   </Style>
   <Style Selector="SplitView[(v|Motion.IsOn)=False] /template/ Panel#PART_PaneRoot">

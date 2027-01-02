@@ -30,6 +30,7 @@ internal sealed class DownloadTestEnv : IDisposable
     public Mock<ISoulseekAdapter> Soulseek { get; } = new();
     public DownloadManager Manager { get; }
     public AppConfig Config { get; }
+    public IEventBus Bus => _provider.GetRequiredService<IEventBus>();
 
     /// <summary>The peer reliability record the download manager writes to.</summary>
     public PeerReliabilityService Peers => _provider.GetRequiredService<PeerReliabilityService>();

@@ -3320,6 +3320,19 @@ public partial class SchemaMigratorService
                 await command.ExecuteNonQueryAsync();
             }
 
+            // 56. Cue Forge's "Good, next track": the tracks whose cues you checked.
+            if (!TableExists("CueChecks"))
+            {
+                _logger.LogInformation("Patching Schema: Creating CueChecks table...");
+                command.CommandText = @"
+                    CREATE TABLE ""CueChecks"" (
+                        ""TrackUniqueHash"" TEXT NOT NULL CONSTRAINT ""PK_CueChecks"" PRIMARY KEY,
+                        ""CheckedAtUtc""    TEXT NOT NULL,
+                        ""AutoCues""        TEXT NOT NULL DEFAULT ''
+                    );";
+                await command.ExecuteNonQueryAsync();
+            }
+
             _logger.LogInformation("Schema patching completed.");
         }
         catch (Exception ex)

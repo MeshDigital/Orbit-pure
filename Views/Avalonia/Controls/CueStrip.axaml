@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             xmlns:conv="clr-namespace:SLSKDONET.Converters"
+             xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueStrip"
+             x:Name="Root"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+    <UserControl.Resources>
+        <conv:ColorToBrushConverter x:Key="HexBrush"/>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Button.pad">
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
+        <!-- The list is wider than a flyout normally may be; without this both its sides were cut off. -->
+        <Style Selector="FlyoutPresenter.wide"><Setter Property="MaxWidth" Value="640"/></Style>
+        <!-- Once you said the track is good, nothing is left to check on it. -->
+        <Style Selector="StackPanel.checked TextBlock.check"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="Button.loose:not(.selected)"><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Button.loose.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Cue Forge V2: every cue of the open track, right under its waveform. The pads, then the cues without one. -->
+    <Border Classes="panel" BorderThickness="0,1,0,0" Padding="16,4">
+        <StackPanel Spacing="4" Classes.checked="{Binding IsTrackChecked}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border x:Name="ToolSwitch" Classes="segmented" VerticalAlignment="Center" Margin="0,0,12,0"
+                        IsVisible="{Binding Stage.ShowsToolSwitch, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton x:Name="MixToolButton" Classes="chip" GroupName="cf-tool" Content="Mix" IsChecked="{Binding Stage.IsMixTool, Mode=TwoWay, FallbackValue=False}"
+                                     ToolTip.Tip="Where the two tracks meet, the technique, its length and levels"/>
+                        <RadioButton x:Name="CuesToolButton" Classes="chip" GroupName="cf-tool" Content="Cues" IsChecked="{Binding Stage.IsCuesTool, Mode=TwoWay, FallbackValue=False}"
+                                     ToolTip.Tip="This track's cues, loops, beat grid and what its waveform shows"/>
+                    </StackPanel>
+                </Border>
+                <ItemsControl x:Name="Pads" Grid.Column="1" ItemsSource="{Binding Session.HotCuePads}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HotCuePadInfo">
+                            <Button Classes="pad" Classes.empty="{Binding !IsAssigned}" Classes.selected="{Binding IsSelected}"
+                                    Command="{ReflectionBinding #Root.DataContext.Session.TriggerPadCommand}" CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding ToolTip}" ContextRequested="OnPadContextRequested">
+                                <Grid RowDefinitions="4,*">
+                                    <Border CornerRadius="6,6,0,0" IsVisible="{Binding IsAssigned}"
+                                            Background="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                                    <Grid Grid.Row="1" Margin="8,0" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                                        <TextBlock Classes="h3" Text="{Binding PadLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <StackPanel Grid.Column="1" IsVisible="{Binding IsAssigned}" VerticalAlignment="Center">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Classes="caption" Text="{Binding CueName}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Classes="caption warning check" Text="check" Margin="4,0,0,0" IsVisible="{Binding NeedsCheck}"/>
+                                            </Grid>
+                                            <TextBlock Classes="caption mono muted" Text="{Binding TimestampDisplay}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Classes="caption muted" Text="free" IsVisible="{Binding !IsAssigned}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button x:Name="AllCuesButton" Grid.Column="2" Classes="icon small" VerticalAlignment="Center" Margin="4,0,0,0"
+                        AutomationProperties.Name="Cue list" ToolTip.Tip="Every cue as a list, with their role and how sure ORBIT is">
+                    <PathIcon Data="{StaticResource icon_queue}" Width="14" Height="14"/>
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="wide">
+                            <ctrl:CueListView x:Name="Rows" Width="560" MaxHeight="440"/>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+            <ScrollViewer x:Name="LooseRow" IsVisible="{Binding Session.HasLooseCues}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="caption muted" Text="No pad" VerticalAlignment="Center" ToolTip.Tip="Memory cues and loops that aren't on a pad"/>
+                    <ItemsControl ItemsSource="{Binding Session.LooseCues}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HotCuePadInfo">
+                                <Button Classes="secondary small loose" Classes.selected="{Binding IsSelected}"
+                                        Command="{ReflectionBinding #Root.DataContext.Session.TriggerPadCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="{Binding ToolTip}" ContextRequested="OnPadContextRequested">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Border Width="4" Height="12" CornerRadius="2" VerticalAlignment="Center"
+                                                Background="{Binding Color, Converter={StaticResource HexBrush}}"/>
+                                        <TextBlock Classes="caption" Text="{Binding CueName}" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBlock Classes="caption mono muted" Text="{Binding TimestampDisplay}" VerticalAlignment="Center"/>
+                                        <TextBlock Classes="caption warning check" Text="check" IsVisible="{Binding NeedsCheck}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </StackPanel>
+    </Border>
+</UserControl>

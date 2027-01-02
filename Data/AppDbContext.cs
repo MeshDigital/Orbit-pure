@@ -48,6 +48,7 @@ public class AppDbContext : DbContext
     public DbSet<Entities.DownloadHistoryEntity> DownloadHistory { get; set; } // Download intelligence log
     public DbSet<Entities.CuePointEntity> CuePoints { get; set; } // Phase 17+: Auto-generated structural cue points
     public DbSet<Entities.CueSetProtectionEntity> CueSetProtections { get; set; } // Track-level lock for a prepared cue set
+    public DbSet<Entities.CueCheckEntity> CueChecks { get; set; } // Cue Forge: tracks whose cues you checked
     public DbSet<Entities.EngineDiagnosticEventEntity> EngineDiagnosticEvents { get; set; } // Engine Diagnostics: import/search audit trail
     public DbSet<FrequentSource> FrequentSources { get; set; }
     public DbSet<PrefetchQueueItem> PrefetchQueueItems { get; set; }

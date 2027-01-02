@@ -87,7 +87,7 @@ public sealed class DropPlacementAndGenreRulesTests
         else Drop(s, 96);
 
         Assert.Equal(new[] { ("[DROP 1]", 32.0), ("[DROP 2]", 96.0) }, Drops(s));
-        Assert.DoesNotContain(s.Cues, c => c.Name == "Intro"); // the other automatic cues still make way
+        Assert.Contains(s.Cues, c => c.Name == "Intro" && c.Source == CueSource.Auto); // and so do the other automatic cues
     }
 
     [Fact]

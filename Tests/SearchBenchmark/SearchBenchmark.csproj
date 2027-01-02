@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Search benchmark (DOCS/SEARCH_AND_ACQUIRE_OVERHAUL_PLAN.md, S0). Records Soulseek replies for a list
+    Search benchmark (DOCS/archive/plans/SEARCH_AND_ACQUIRE_OVERHAUL_PLAN.md, S0). Records Soulseek replies for a list
     of tracks once, then replays them through ORBIT's own search and matching code.
     Not part of the app build (Tests\** is excluded from SLSKDONET.csproj) or the unit test run.
     Usage: see README.md next to this file.

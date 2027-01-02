@@ -49,7 +49,7 @@
                     </ComboBox>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,4,16,4">
-                    <TextBlock Classes="caption" Text="Length" VerticalAlignment="Center"/>
+                    <TextBlock Classes="caption" Text="{Binding LengthLabel}" VerticalAlignment="Center" ToolTip.Tip="{Binding LengthTip}"/>
                     <Border Classes="segmented">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                             <RadioButton Classes="chip" GroupName="flow-bars" Content="4" IsChecked="{Binding IsBars4}" ToolTip.Tip="4 bars"/>
@@ -60,35 +60,8 @@
                     </Border>
                     <TextBlock Classes="mono muted" Text="{Binding TransitionWindowDisplay}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,4,16,4">
-                    <TextBlock Classes="caption" Text="Loop" VerticalAlignment="Center"
-                               ToolTip.Tip="Repeats a part of the outgoing track to hold it longer. Before the mix: the next track comes in later. During the mix: the next track plays on and the outgoing one stops later."/>
-                    <ComboBox Classes="small" Width="160" x:Name="LoopPicker" ItemsSource="{Binding LoopOptions}" SelectedItem="{Binding SelectedLoopOption}"
-                              ToolTip.Tip="Which part of the outgoing track repeats. Saved loops that lie before or inside the mix are listed too.">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:LoopOption">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanChooseLoopLength}">
-                        <ComboBox Classes="small" Width="72" ItemsSource="{x:Static vm:MixTransitionViewModel.LoopLengths}" SelectedItem="{Binding LoopLengthBars}"
-                                  ToolTip.Tip="Length of the loop in bars"/>
-                        <TextBlock Classes="caption" Text="bars" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasLoop}">
-                        <TextBlock Classes="caption" Text="Loop for" VerticalAlignment="Center"/>
-                        <ComboBox Classes="small" Width="104" ItemsSource="{Binding LoopHoldOptions}" SelectedItem="{Binding SelectedLoopHold}"
-                                  ToolTip.Tip="How much longer the outgoing track stays because of the loop">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:LoopHoldOption">
-                                    <TextBlock Classes="mono" Text="{Binding Label}"/>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,4,12,4">
+                <controls:MixLoopTools VerticalAlignment="Center" Margin="0,4,16,4"/>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,4,12,4" IsVisible="{Binding #Root.ShowsWaveforms}">
                     <Button Classes="icon small" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom both decks out to the same level">
                         <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
                     </Button>
@@ -174,7 +147,7 @@
             <StackPanel Margin="16,8" Spacing="12">
 
                 <!-- Overlay: A's outgoing part and B's incoming part on one tempo-corrected timeline -->
-                <StackPanel Spacing="4">
+                <StackPanel Spacing="4" IsVisible="{Binding #Root.ShowsWaveforms}">
                     <Grid ColumnDefinitions="*,Auto">
                         <WrapPanel VerticalAlignment="Center">
                             <TextBlock Classes="section" Text="OVERLAY" VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -220,7 +193,7 @@
                 <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="*,Auto">
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Classes="section accent" Text="OUT" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Classes="section accent" Text="OUT" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding #Root.ShowsWaveforms}"/>
                             <ToggleButton Classes="icon small" Margin="0,0,8,0" IsVisible="{Binding IsInCueForge}" IsChecked="{Binding OutgoingDeck.IsPlaying, Mode=OneWay}"
                                           Command="{Binding OutgoingDeck.TogglePlayCommand}" ToolTip.Tip="Play or stop only this track, from its playhead (P)">
                                 <Panel>
@@ -233,7 +206,8 @@
                                        ToolTip.Tip="{Binding OutgoingTrack.Artist}"/>
                             <TextBlock Classes="mono muted" Text="{Binding OutgoingBpm, Converter={StaticResource NumberConverter}, ConverterParameter='{}{0:0.0} BPM'}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
-                                <TextBlock Classes="caption" Text="Mix-out" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBlock Classes="caption" Text="Mix-out" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding #Root.ShowsWaveforms}"/>
+                                <TextBlock Classes="caption" Text="Mix starts at" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding !#Root.ShowsWaveforms}"/>
                                 <TextBlock Classes="mono" Text="{Binding SourceTriggerDisplay}" Width="40" TextAlignment="Right" VerticalAlignment="Center"/>
                                 <ComboBox Classes="small" Width="160" ItemsSource="{Binding OutgoingPickableCues}" SelectedItem="{Binding OutgoingMixCue}"
                                           PlaceholderText="between cues" VerticalAlignment="Center"
@@ -262,16 +236,24 @@
                                     ToolTip.Tip="Measure vocal sections for this deck (takes about a minute)"/>
                             <TextBlock Classes="caption muted" Text="Measuring vocals…" VerticalAlignment="Center" Margin="0,0,4,0"
                                        IsVisible="{Binding IsMeasuringOutgoingVocals}"/>
-                            <Button Classes="icon small" Command="{Binding ZoomOutgoingOutCommand}" ToolTip.Tip="Zoom out (this deck)">
+                            <Button Classes="icon small" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding ZoomOutgoingOutCommand}" ToolTip.Tip="Zoom out (this deck)">
                                 <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
                             </Button>
-                            <TextBlock Classes="mono muted" Width="36" TextAlignment="Center" VerticalAlignment="Center"
+                            <TextBlock Classes="mono muted" Width="36" TextAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding #Root.ShowsWaveforms}"
                                        Text="{Binding OutgoingZoomLevel, Converter={StaticResource NumberConverter}, ConverterParameter='{}{0:0.0}x'}"/>
-                            <Button Classes="icon small" Command="{Binding ZoomOutgoingInCommand}" ToolTip.Tip="{Binding ZoomInTip}">
+                            <Button Classes="icon small" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding ZoomOutgoingInCommand}" ToolTip.Tip="{Binding ZoomInTip}">
                                 <PathIcon Data="{StaticResource ws_zoom_in_regular}" Width="14" Height="14"/>
                             </Button>
-                            <Button Classes="icon small" Command="{Binding CenterOutgoingOnMixPointCommand}" ToolTip.Tip="Center on the mix-out">
+                            <Button Classes="icon small" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding CenterOutgoingOnMixPointCommand}" ToolTip.Tip="Center on the mix-out">
                                 <PathIcon Data="{StaticResource icon_target}" Width="14" Height="14"/>
+                            </Button>
+                            <Button Classes="icon small" Command="{Binding OutgoingEditor.GenerateCuesCommand}" CommandParameter="orbit"
+                                    ToolTip.Tip="Generate this track's cues again. Your own cues are kept.">
+                                <PathIcon Data="{StaticResource icon_wand}" Width="14" Height="14"/>
+                            </Button>
+                            <Button Classes="icon small" Command="{Binding OutgoingEditor.ClearCuesCommand}"
+                                    ToolTip.Tip="Remove every cue of this track, your own too. Ctrl+Z puts them back.">
+                                <PathIcon Data="{StaticResource icon_delete}" Width="14" Height="14"/>
                             </Button>
                             <Button Classes="secondary small" Margin="4,0,0,0" Command="{Binding OpenOutgoingInCueForgeCommand}"
                                     ToolTip.Tip="Open this track with every cue tool. Back returns to this transition.">
@@ -286,7 +268,6 @@
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                         <MenuItem Header="Save the mix-out as a memory cue" Command="{Binding ShareMixOutCommand}"
                                                   ToolTip.Tip="Save this mix-out as a reusable memory cue in Cue Forge. Other transitions keep their own timing."/>
-                                        <MenuItem Header="Generate cues" Command="{Binding OutgoingEditor.GenerateCuesCommand}" CommandParameter="orbit"/>
                                         <MenuItem Header="Analyse again in Cue Forge" Command="{Binding FixOutgoingInCueForgeCommand}"/>
                                     </MenuFlyout>
                                 </Button.Flyout>
@@ -295,10 +276,10 @@
                     </Grid>
 
                     <!-- In Cue Forge the track works like the Cues view's own waveform. -->
-                    <Panel IsVisible="{Binding IsInCueForge}">
+                    <Panel IsVisible="{Binding #Root.ShowsWaveforms}"><Panel IsVisible="{Binding IsInCueForge}">
                         <controls:MixDeckWaveform x:Name="OutgoingDeckWaveform" Height="128" DataContext="{Binding OutgoingDeck}"
                                                   MixBrush="{StaticResource BrushAccent}" MixFill="{StaticResource BrushAccentSubtle}"/>
-                    </Panel>
+                    </Panel></Panel>
                     <Border views:DarkScope.IsOn="True" Classes="inset" Height="112" Padding="0" ClipToBounds="True" IsVisible="{Binding !IsInCueForge}"
                             ToolTip.Tip="Drag the amber marker to move the mix-out (snaps to a cue, otherwise to the beat). Click a cue to hear it; right-click it to mix out there. Drag the background to scroll, Ctrl+wheel to zoom.">
                         <Panel>
@@ -373,7 +354,7 @@
                     </Panel>
 
                     <!-- Every cue of the track (not just the mix cues the waveform filter shows) -->
-                    <StackPanel Spacing="4" IsVisible="{Binding !IsCueEditMode}">
+                    <Panel IsVisible="{Binding #Root.ShowsWaveforms}"><StackPanel Spacing="4" IsVisible="{Binding !IsCueEditMode}">
                         <ItemsControl ItemsSource="{Binding OutgoingCueRail}" IsVisible="{Binding OutgoingHasCues}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -400,14 +381,14 @@
                         </ItemsControl>
                         <TextBlock Classes="caption" IsVisible="{Binding !OutgoingHasCues}" TextWrapping="Wrap"
                                    Text="No cues on this track yet. Generate them from this deck's More menu, or add them in Cue Forge."/>
-                    </StackPanel>
+                    </StackPanel></Panel>
                 </StackPanel>
 
                 <!-- Incoming (B): what it is, where it mixes and how the waveform is shown; then the waveform and every cue -->
                 <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="*,Auto">
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Classes="section" Foreground="{StaticResource BrushInfo}" Text="IN" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Classes="section" Foreground="{StaticResource BrushInfo}" Text="IN" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding #Root.ShowsWaveforms}"/>
                             <ToggleButton Classes="icon small" Margin="0,0,8,0" IsVisible="{Binding IsInCueForge}" IsChecked="{Binding IncomingDeck.IsPlaying, Mode=OneWay}"
                                           Command="{Binding IncomingDeck.TogglePlayCommand}" ToolTip.Tip="Play or stop only this track, from its playhead (P)">
                                 <Panel>
@@ -423,7 +404,8 @@
                                        Classes.warning="{Binding HasTempoWarning}"
                                        ToolTip.Tip="{Binding TempoSyncDisplay}"/>
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="16,0,0,0">
-                                <TextBlock Classes="caption" Text="Mix-in" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBlock Classes="caption" Text="Mix-in" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding #Root.ShowsWaveforms}"/>
+                                <TextBlock Classes="caption" Text="Mix starts at" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding !#Root.ShowsWaveforms}"/>
                                 <TextBlock Classes="mono" Text="{Binding TargetTriggerDisplay}" Width="40" TextAlignment="Right" VerticalAlignment="Center"/>
                                 <ComboBox Classes="small" Width="160" ItemsSource="{Binding IncomingPickableCues}" SelectedItem="{Binding IncomingMixCue}"
                                           PlaceholderText="between cues" VerticalAlignment="Center"
@@ -452,16 +434,24 @@
                                     ToolTip.Tip="Measure vocal sections for this deck (takes about a minute)"/>
                             <TextBlock Classes="caption muted" Text="Measuring vocals…" VerticalAlignment="Center" Margin="0,0,4,0"
                                        IsVisible="{Binding IsMeasuringIncomingVocals}"/>
-                            <Button Classes="icon small" Command="{Binding ZoomIncomingOutCommand}" ToolTip.Tip="Zoom out (this deck)">
+                            <Button Classes="icon small" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding ZoomIncomingOutCommand}" ToolTip.Tip="Zoom out (this deck)">
                                 <PathIcon Data="{StaticResource ws_zoom_out_regular}" Width="14" Height="14"/>
                             </Button>
-                            <TextBlock Classes="mono muted" Width="36" TextAlignment="Center" VerticalAlignment="Center"
+                            <TextBlock Classes="mono muted" Width="36" TextAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding #Root.ShowsWaveforms}"
                                        Text="{Binding IncomingZoomLevel, Converter={StaticResource NumberConverter}, ConverterParameter='{}{0:0.0}x'}"/>
-                            <Button Classes="icon small" Command="{Binding ZoomIncomingInCommand}" ToolTip.Tip="{Binding ZoomInTip}">
+                            <Button Classes="icon small" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding ZoomIncomingInCommand}" ToolTip.Tip="{Binding ZoomInTip}">
                                 <PathIcon Data="{StaticResource ws_zoom_in_regular}" Width="14" Height="14"/>
                             </Button>
-                            <Button Classes="icon small" Command="{Binding CenterIncomingOnMixPointCommand}" ToolTip.Tip="Center on the mix-in">
+                            <Button Classes="icon small" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding CenterIncomingOnMixPointCommand}" ToolTip.Tip="Center on the mix-in">
                                 <PathIcon Data="{StaticResource icon_target}" Width="14" Height="14"/>
+                            </Button>
+                            <Button Classes="icon small" Command="{Binding IncomingEditor.GenerateCuesCommand}" CommandParameter="orbit"
+                                    ToolTip.Tip="Generate this track's cues again. Your own cues are kept.">
+                                <PathIcon Data="{StaticResource icon_wand}" Width="14" Height="14"/>
+                            </Button>
+                            <Button Classes="icon small" Command="{Binding IncomingEditor.ClearCuesCommand}"
+                                    ToolTip.Tip="Remove every cue of this track, your own too. Ctrl+Z puts them back.">
+                                <PathIcon Data="{StaticResource icon_delete}" Width="14" Height="14"/>
                             </Button>
                             <Button Classes="secondary small" Margin="4,0,0,0" Command="{Binding OpenIncomingInCueForgeCommand}"
                                     ToolTip.Tip="Open this track with every cue tool. Back returns to this transition.">
@@ -476,7 +466,6 @@
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                         <MenuItem Header="Save the mix-in as a memory cue" Command="{Binding ShareMixInCommand}"
                                                   ToolTip.Tip="Save this mix-in as a reusable memory cue in Cue Forge. Other transitions keep their own timing."/>
-                                        <MenuItem Header="Generate cues" Command="{Binding IncomingEditor.GenerateCuesCommand}" CommandParameter="orbit"/>
                                         <MenuItem Header="Analyse again in Cue Forge" Command="{Binding FixIncomingInCueForgeCommand}"/>
                                     </MenuFlyout>
                                 </Button.Flyout>
@@ -485,10 +474,10 @@
                     </Grid>
 
                     <!-- In Cue Forge the track works like the Cues view's own waveform. -->
-                    <Panel IsVisible="{Binding IsInCueForge}">
+                    <Panel IsVisible="{Binding #Root.ShowsWaveforms}"><Panel IsVisible="{Binding IsInCueForge}">
                         <controls:MixDeckWaveform x:Name="IncomingDeckWaveform" Height="128" DataContext="{Binding IncomingDeck}"
                                                   MixBrush="{StaticResource BrushInfo}" MixFill="{StaticResource BrushInfoSubtle}"/>
-                    </Panel>
+                    </Panel></Panel>
                     <Border views:DarkScope.IsOn="True" Classes="inset" Height="112" Padding="0" ClipToBounds="True" IsVisible="{Binding !IsInCueForge}"
                             ToolTip.Tip="Drag the amber marker to move the mix-in (snaps to a cue, otherwise to the beat). Click a cue to hear it; right-click it to mix in there. Drag the background to scroll, Ctrl+wheel to zoom.">
                         <Panel>
@@ -555,7 +544,7 @@
                     </Panel>
 
                     <!-- Every cue of the track (not just the mix cues the waveform filter shows) -->
-                    <StackPanel Spacing="4" IsVisible="{Binding !IsCueEditMode}">
+                    <Panel IsVisible="{Binding #Root.ShowsWaveforms}"><StackPanel Spacing="4" IsVisible="{Binding !IsCueEditMode}">
                         <ItemsControl ItemsSource="{Binding IncomingCueRail}" IsVisible="{Binding IncomingHasCues}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -582,7 +571,7 @@
                         </ItemsControl>
                         <TextBlock Classes="caption" IsVisible="{Binding !IncomingHasCues}" TextWrapping="Wrap"
                                    Text="No cues on this track yet. Generate them from this deck's More menu, or add them in Cue Forge."/>
-                    </StackPanel>
+                    </StackPanel></Panel>
                 </StackPanel>
 
                 <!-- Why these points -->
@@ -652,7 +641,7 @@
                 Padding="16,8" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0">
             <StackPanel Spacing="4">
                 <Grid ColumnDefinitions="Auto,*,Auto">
-                    <Button Classes="secondary small" Command="{Binding TogglePreviewCommand}" Margin="0,0,12,0"
+                    <Button Classes="secondary small" Command="{Binding TogglePreviewCommand}" Margin="0,0,12,0" IsVisible="{Binding #Root.ShowsWaveforms}"
                             ToolTip.Tip="Play from the lead-in before the mix-out, through the blend, into the incoming track">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Panel>
@@ -684,7 +673,7 @@
                               ToolTip.Tip="On: the preview starts 4 bars before the bass swap, where the drop lands. Off: it starts at the lead-in. Blends without a bass swap always start at the lead-in.">
                         <TextBlock Classes="caption" Text="Start near the drop"/>
                     </CheckBox>
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,12,4" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,12,4" VerticalAlignment="Center" IsVisible="{Binding #Root.ShowsWaveforms}">
                         <Ellipse Classes="status-dot" Classes.success="{Binding IsSavedAndClean}" Classes.warning="{Binding IsDirty}"/>
                         <TextBlock Classes="caption" Text="{Binding SaveStateText}" VerticalAlignment="Center"/>
                     </StackPanel>
@@ -699,7 +688,7 @@
                     <!-- One line, cut short: a long message must not make the decks above jump. -->
                     <TextBlock Classes="caption" Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Text="{Binding StatusMessage}" ToolTip.Tip="{Binding StatusMessage}" IsVisible="{Binding !IsSaveBlocked}"/>
-                    <Button Classes="primary small" Content="Save transition" Command="{Binding SaveCommand}" Grid.Column="2" VerticalAlignment="Center"
+                    <Button Classes="primary small" Content="Save transition" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding SaveCommand}" Grid.Column="2" VerticalAlignment="Center"
                             ToolTip.Tip="Save mix-out, mix-in, length and blend for this pair. In-app MIX playback uses it."/>
                 </Grid>
             </StackPanel>

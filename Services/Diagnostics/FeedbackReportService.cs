@@ -18,21 +18,32 @@ namespace SLSKDONET.Services.Diagnostics;
 
 /// <param name="Note">What the user says happened (optional).</param>
 /// <param name="ScreenshotPng">PNG of the main window taken before the feedback dialog opened, or null.</param>
-public sealed record FeedbackReportRequest(string? Note, byte[]? ScreenshotPng);
+/// <param name="ErrorTimes">When errors were seen in this session: the log around them goes in too, however long ago.</param>
+public sealed record FeedbackReportRequest(string? Note, byte[]? ScreenshotPng, IReadOnlyList<DateTime>? ErrorTimes = null);
 
 public sealed record FeedbackReport(string ZipPath, long SizeBytes, bool IncludesScreenshot);
 
 /// <summary>
 /// Bundles what a tester's bug report needs into one zip they can send over WhatsApp or mail:
 /// a screenshot, the last <see cref="LogWindow"/> of the run logs (current and previous run, so a
-/// crash right before restarting is covered), basic system / connection info and their note.
+/// crash right before restarting is covered) and around this session's errors, the errors of the last
+/// <see cref="ErrorWindow"/>, basic system / connection info and their note.
 /// Secrets and the Windows user folder name are scrubbed from the logs, and so are the names and shared
-/// file paths of Soulseek peers (plan S13): the structured run log says which logged values are peer names
+/// file paths and IP addresses of Soulseek peers (plan S13): the structured run log says which logged values are peer names
 /// and remote files. Nothing is uploaded.
 /// </summary>
 public sealed class FeedbackReportService
 {
     public static readonly TimeSpan LogWindow = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan ErrorWindow = TimeSpan.FromDays(7);
+
+    /// <summary>How much log around an older error goes in.</summary>
+    private static readonly TimeSpan BeforeError = TimeSpan.FromMinutes(2), AfterError = TimeSpan.FromSeconds(30);
+    private const int MostErrorTimes = 10;
+
+    /// <summary>For the error list: the newest logs, the end of each, and at most this many different errors.</summary>
+    private const int ErrorLogsToScan = 12, MostErrors = 100, MostErrorLines = 40;
+    private const long MaxErrorScanBytesPerFile = 8L * 1024 * 1024;
 
     /// <summary>How much of a single run log is scanned (from the end) and how much log goes in the zip.</summary>
     private const long MaxScanBytesPerFile = 32L * 1024 * 1024;
@@ -53,6 +64,11 @@ public sealed class FeedbackReportService
 
     private static readonly Regex BearerToken = new(
         @"\bBearer\s+[A-Za-z0-9\-._~+/]+=*", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>IPv4 addresses, with or without a port; not versions such as v0.7.0.1 or this PC itself.</summary>
+    private static readonly Regex IpAddress = new(
+        @"(?<![\w.])(?!127\.0\.0\.1|0\.0\.0\.0)(?<!version[:= ]+)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.]*\d)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private readonly ILogger<FeedbackReportService> _logger;
     private readonly AppConfig _config;
@@ -93,7 +109,10 @@ public sealed class FeedbackReportService
         for (var n = 2; File.Exists(zipPath); n++)
             zipPath = Path.Combine(OutputDirectory, $"ORBIT-feedback-{stamp}-{n}.zip");
 
-        var (logText, logFiles) = CollectRecentLog(now - LogWindow, ct);
+        var hidePeers = PeerDetailsRedactor(RunLogs(ErrorLogsToScan).Select(txt => Path.ChangeExtension(txt, ".json")), ct);
+        var moments = (request.ErrorTimes ?? Array.Empty<DateTime>()).OrderDescending().Take(MostErrorTimes).ToList();
+        var (logText, logFiles) = CollectRecentLog(now - LogWindow, moments, hidePeers, ct);
+        var errors = CollectErrors(now - ErrorWindow, hidePeers, ct);
         ct.ThrowIfCancellationRequested();
 
         try
@@ -102,6 +121,7 @@ public sealed class FeedbackReportService
             {
                 WriteEntry(zip, "system.txt", BuildSystemInfo(now, logFiles));
                 WriteEntry(zip, "log-last-15-min.txt", logText.Length > 0 ? logText : "(no log lines in the last 15 minutes)");
+                WriteEntry(zip, "errors.txt", errors.Length > 0 ? errors : "(no errors in the last 7 days)");
                 if (!string.IsNullOrWhiteSpace(request.Note))
                     WriteEntry(zip, "note.txt", request.Note.Trim());
                 if (request.ScreenshotPng is { Length: > 0 } png)
@@ -123,19 +143,64 @@ public sealed class FeedbackReportService
         return new FeedbackReport(zipPath, size, request.ScreenshotPng is { Length: > 0 });
     }
 
-    private (string Text, List<string> Files) CollectRecentLog(DateTime cutoff, CancellationToken ct)
+    /// <summary>The newest run logs, oldest first: run_yyyyMMdd_HHmmss_fff.txt sorts by name.</summary>
+    private IReadOnlyList<string> RunLogs(int count) => !Directory.Exists(LogDirectory) ? Array.Empty<string>()
+        : Directory.GetFiles(LogDirectory, "run_*.txt").OrderBy(Path.GetFileName, StringComparer.Ordinal).TakeLast(count).ToList();
+
+    /// <summary>
+    /// Every different error in the logs since <paramref name="cutoff"/>, newest first, with how often it came. An error
+    /// from this morning, or from before a restart, is then in the report as well.
+    /// </summary>
+    private string CollectErrors(DateTime cutoff, Func<string, string> hidePeers, CancellationToken ct)
+    {
+        var found = new List<(DateTime At, string Text)>();
+        foreach (var file in RunLogs(ErrorLogsToScan))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.GetLastWriteTime(file) < cutoff) continue;
+            try
+            {
+                List<string>? lines = null;
+                DateTime at = default;
+                void Finish()
+                {
+                    if (lines != null) found.Add((at, string.Join(Environment.NewLine, lines)));
+                    lines = null;
+                }
+                foreach (var (stamp, line) in ReadLines(file, MaxErrorScanBytesPerFile))
+                {
+                    if (stamp is { } start)
+                    {
+                        Finish();
+                        if (start < cutoff || !(line.IndexOf(" ERR] ", StringComparison.Ordinal) is > 0 and < 30 || line.IndexOf(" FTL] ", StringComparison.Ordinal) is > 0 and < 30)) continue;
+                        (at, lines) = (start, new List<string> { line[(line.IndexOf(']') + 1)..].Trim() });
+                    }
+                    else if (lines is { Count: < MostErrorLines }) lines.Add(line);
+                }
+                Finish();
+            }
+            catch (IOException ex)
+            {
+                _logger.LogWarning(ex, "Feedback report: couldn't read errors from {File}", file);
+            }
+        }
+
+        var sb = new StringBuilder();
+        foreach (var error in found.GroupBy(f => f.Text).OrderByDescending(g => g.Max(f => f.At)).Take(MostErrors))
+        {
+            int times = error.Count();
+            sb.Append(CultureInfo.InvariantCulture, $"[{error.Max(f => f.At):yyyy-MM-dd HH:mm:ss}{(times > 1 ? $", {times} times since {error.Min(f => f.At):yyyy-MM-dd HH:mm:ss}" : "")}] ");
+            foreach (var line in error.Key.Split(Environment.NewLine)) sb.AppendLine(hidePeers(RedactAll(line)));
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    private (string Text, List<string> Files) CollectRecentLog(DateTime cutoff, IReadOnlyList<DateTime> moments, Func<string, string> hidePeers, CancellationToken ct)
     {
         var files = new List<string>();
-        if (!Directory.Exists(LogDirectory)) return (string.Empty, files);
-
-        // run_yyyyMMdd_HHmmss_fff.txt sorts chronologically by name; the previous run matters
-        // when the tester restarted after a crash.
-        var candidates = Directory.GetFiles(LogDirectory, "run_*.txt")
-            .OrderBy(Path.GetFileName, StringComparer.Ordinal)
-            .TakeLast(RunLogsToScan);
-
-        var hidePeers = PeerDetailsRedactor(candidates.Select(txt => Path.ChangeExtension(txt, ".json")), ct);
-
+        // The previous run matters when the tester restarted after a crash.
+        var candidates = RunLogs(RunLogsToScan);
         var sb = new StringBuilder();
         foreach (var file in candidates)
         {
@@ -143,7 +208,7 @@ public sealed class FeedbackReportService
             List<string> lines;
             try
             {
-                lines = ReadRecentLines(file, cutoff);
+                lines = ReadRecentLines(file, cutoff, moments);
             }
             catch (IOException ex)
             {
@@ -154,7 +219,7 @@ public sealed class FeedbackReportService
 
             files.Add(Path.GetFileName(file));
             sb.Append("===== ").Append(Path.GetFileName(file)).AppendLine(" =====");
-            foreach (var line in lines) sb.AppendLine(hidePeers(Redact(line)));
+            foreach (var line in lines) sb.AppendLine(hidePeers(RedactAll(line)));
             sb.AppendLine();
         }
 
@@ -165,41 +230,50 @@ public sealed class FeedbackReportService
     }
 
     /// <summary>
-    /// Lines logged at or after <paramref name="cutoff"/>. Continuation lines (stack traces,
+    /// Lines logged at or after <paramref name="cutoff"/>, or around one of the <paramref name="moments"/>. Continuation lines (stack traces,
     /// multi-line messages) follow the timestamped line they belong to.
     /// </summary>
-    internal static List<string> ReadRecentLines(string path, DateTime cutoff)
+    internal static List<string> ReadRecentLines(string path, DateTime cutoff, IReadOnlyList<DateTime>? moments = null)
     {
         var result = new List<string>();
+        bool including = false, skipped = false;
+        foreach (var (stamp, line) in ReadLines(path, MaxScanBytesPerFile))
+        {
+            if (stamp is { } at)
+                including = at >= cutoff || moments?.Any(m => at >= m - BeforeError && at <= m + AfterError) == true;
+            if (including)
+            {
+                if (skipped && result.Count > 0) result.Add("(...)");
+                result.Add(line);
+            }
+            skipped = !including;
+        }
+        return result;
+    }
+
+    /// <summary>The last <paramref name="maxBytes"/> of a log, each line with its time; none for a continuation line.</summary>
+    private static IEnumerable<(DateTime? At, string Line)> ReadLines(string path, long maxBytes)
+    {
         // Serilog keeps the current run's file open for writing.
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var skipPartialLine = false;
-        if (stream.Length > MaxScanBytesPerFile)
+        if (stream.Length > maxBytes)
         {
-            stream.Seek(-MaxScanBytesPerFile, SeekOrigin.End);
+            stream.Seek(-maxBytes, SeekOrigin.End);
             skipPartialLine = true;
         }
 
         using var reader = new StreamReader(stream, Encoding.UTF8);
         if (skipPartialLine) reader.ReadLine();
 
-        var including = false;
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+        while (reader.ReadLine() is { } line)
         {
             var match = TimestampPrefix.Match(line);
-            if (match.Success
-                && DateTime.TryParseExact(match.Groups[1].Value, "yyyy-MM-dd HH:mm:ss.fff",
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp))
-            {
-                including = stamp >= cutoff;
-            }
-            if (including) result.Add(line);
+            yield return (match.Success && DateTime.TryParseExact(match.Groups[1].Value, "yyyy-MM-dd HH:mm:ss.fff",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp) ? stamp : null, line);
         }
-        return result;
     }
 
-    /// <summary>Removes passwords, tokens, OAuth codes and the Windows user folder name from a log line.</summary>
     /// <summary>Log properties that hold a Soulseek peer's name.</summary>
     private static readonly HashSet<string> PeerNameProperties = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -216,7 +290,7 @@ public sealed class FeedbackReportService
         @"\\[^\\]+\.(flac|wav|aiff?|alac|ape|wv|mp3|m4a|aac|ogg|opus|wma)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private const int MostPeerDetails = 5000;
+    private const int MostPeerDetails = 20000;
 
     /// <summary>
     /// Reads the structured (compact JSON) run logs for the peer names and shared file paths they logged, and
@@ -226,7 +300,7 @@ public sealed class FeedbackReportService
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var files = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in jsonLogs)
+        foreach (var path in jsonLogs.Reverse()) // the newest first: the report is mostly about those
         {
             if (!File.Exists(path)) continue;
             try
@@ -281,8 +355,18 @@ public sealed class FeedbackReportService
         }
     }
 
+    /// <summary><see cref="Redact"/>, and the user's own Soulseek name.</summary>
+    private string RedactAll(string line)
+    {
+        line = Redact(line);
+        return _config.Username is { Length: >= 3 } me
+            ? Regex.Replace(line, $@"(?<!\w){Regex.Escape(me)}(?!\w)", "<me>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) : line;
+    }
+
+    /// <summary>Removes passwords, tokens, OAuth codes, IP addresses and the Windows user folder name from a log line.</summary>
     internal static string Redact(string line)
     {
+        line = IpAddress.Replace(line, "<address>");
         line = QuerySecret.Replace(line, "$1***");
         line = KeyValueSecret.Replace(line, "$1$2***");
         line = BearerToken.Replace(line, "Bearer ***");
@@ -313,10 +397,13 @@ public sealed class FeedbackReportService
         sb.AppendLine(inv, $"Culture:      {CultureInfo.CurrentCulture.Name} / UI {CultureInfo.CurrentUICulture.Name}");
         sb.AppendLine(inv, $"Uptime:       {now - process.StartTime:hh\\:mm\\:ss}");
         sb.AppendLine(inv, $"Memory:       {process.WorkingSet64 / (1024 * 1024)} MB working set");
+        sb.AppendLine(inv, $"Free disk:    {FreeSpace(OrbitPaths.LibraryDbPath)} (library), {FreeSpace(_config.DownloadDirectory)} (downloads)");
         sb.AppendLine(inv, $"Profile dir:  {(OrbitPaths.IsProfileOverridden ? "overridden" : "default")}");
         sb.AppendLine();
         sb.AppendLine("Connections");
         sb.AppendLine(inv, $"Soulseek connected:   {YesNo(_soulseek?.IsConnected)}");
+        sb.AppendLine(inv, $"Downloads at once:    {_config.MaxConcurrentDownloads}");
+        sb.AppendLine(inv, $"Rekordbox writing:    {YesNo(_config.EnableRekordboxDbWrite)}");
         sb.AppendLine(inv, $"Spotify signed in:    {YesNo(_spotifyAuth?.IsAuthenticated)}");
         sb.AppendLine(inv, $"Spotify API enabled:  {YesNo(_config.SpotifyUseApi)}");
         sb.AppendLine(inv, $"Spotify Client ID:    {clientIdKind}");
@@ -337,6 +424,24 @@ public sealed class FeedbackReportService
             || normalised.Contains("/bin/Release/", StringComparison.OrdinalIgnoreCase))
             return "development build";
         return "portable (zip)";
+    }
+
+    internal static string AppVersion =>
+        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0]
+        ?? "unknown version";
+
+    private string FreeSpace(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || Path.GetPathRoot(Path.GetFullPath(path)) is not { Length: > 0 } root) return "unknown";
+        try
+        {
+            return $"{new DriveInfo(root).AvailableFreeSpace / (1024 * 1024 * 1024)} GB";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _logger.LogInformation(ex, "Feedback report: couldn't read the free space of {Root}", root);
+            return "unknown";
+        }
     }
 
     private static string YesNo(bool? value) => value switch { true => "yes", false => "no", null => "unknown" };

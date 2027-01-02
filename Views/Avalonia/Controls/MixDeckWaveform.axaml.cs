@@ -74,6 +74,7 @@ public partial class MixDeckWaveform : UserControl
         {
             session.SelectedCue = cue;
             Add("Play from here", () => deck.PlayFrom(cue.Timestamp));
+            if (deck.IsLinked) Add("Meet here", () => deck.TrackMovedCommand.Execute(cue.Timestamp).Subscribe());
             Add($"{deck.MixPointLabel} here", () => deck.MoveMixPointCommand.Execute(cue.Timestamp).Subscribe());
             Add("Move playhead here", () => deck.Seek(cue.Timestamp));
             menu.Items.Add(new Separator());
@@ -85,6 +86,7 @@ public partial class MixDeckWaveform : UserControl
         }
         string At(double s) => CueForgeGrid.FormatTime(s);
         double snapped = session.SnapTime(t);
+        if (deck.IsLinked) Add($"Meet here ({At(snapped)})", () => deck.TrackMovedCommand.Execute(snapped).Subscribe());
         Add($"{deck.MixPointLabel} here ({At(snapped)})", () => deck.MoveMixPointCommand.Execute(snapped).Subscribe());
         menu.Items.Add(new Separator());
         Add($"Add cue here ({At(snapped)})", () => session.AddCueAtCommand.Execute(t).Subscribe());

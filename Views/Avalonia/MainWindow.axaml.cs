@@ -132,7 +132,6 @@ namespace SLSKDONET.Views.Avalonia
                     vm.PropertyChanged += OnMainViewModelPropertyChanged;
                     ApplyGlass(vm.IsGlassEnabled);
                     Motion.Apply(vm.IsMotionReduced);
-                    ApplyPlayerDeck(vm);
                     UpdateTitleBar();
                 }
             };
@@ -148,14 +147,6 @@ namespace SLSKDONET.Views.Avalonia
             AppGlass.Apply(enabled);
             TransparencyLevelHint = enabled ? new[] { WindowTransparencyLevel.Mica } : new[] { WindowTransparencyLevel.None };
             UpdateShellBase();
-        }
-
-        /// <summary>The deck only exists while it is switched on, so it costs nothing otherwise.</summary>
-        private void ApplyPlayerDeck(MainViewModel vm)
-        {
-            if (this.FindControl<ContentControl>("PlayerDeckHost") is not { } host) return;
-            if (!vm.IsPlayerDeckEnabled) host.Content = null;
-            else host.Content ??= new PlayerDeck { DataContext = vm.PlayerViewModel };
         }
 
         private MergedTitleBar? _mergedTitleBar;
@@ -215,9 +206,6 @@ namespace SLSKDONET.Views.Avalonia
 
             if (e.PropertyName == nameof(MainViewModel.IsMotionReduced) && sender is MainViewModel motionVm)
                 Motion.Apply(motionVm.IsMotionReduced);
-
-            if (e.PropertyName == nameof(MainViewModel.IsPlayerDeckEnabled) && sender is MainViewModel deckVm)
-                ApplyPlayerDeck(deckVm);
 
             if (e.PropertyName == nameof(MainViewModel.IsTopCommandBarVisible) && sender is MainViewModel barVm)
             {

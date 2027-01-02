@@ -23,7 +23,6 @@ public partial class App : Application
     /// hide to the tray, so the download engine keeps running unattended.
     /// </summary>
     public bool IsExitRequested { get; set; }
-    private Views.Avalonia.ErrorStreamWindow? _errorStreamWindow;
 
     public override void Initialize()
     {

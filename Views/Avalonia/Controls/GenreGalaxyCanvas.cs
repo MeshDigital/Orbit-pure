@@ -47,6 +47,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
         /// <summary>Screen-space positions computed on the most recent frame, used for
         /// hit-testing pointer clicks/hover against the (constantly moving) planets.</summary>
         private List<PositionedGenre>? _lastNodes;
+        private readonly GenreGalaxySpacing _spacing = new();
 
         public GenreGalaxyCanvas()
         {
@@ -163,6 +164,11 @@ namespace SLSKDONET.Views.Avalonia.Controls
                 var planetColor = PlanetPalette[((genre.PaletteIndex % PlanetPalette.Length) + PlanetPalette.Length) % PlanetPalette.Length];
                 nodes.Add(new PositionedGenre(genre, x, y, nodeSize, radiusX, radiusY, planetColor));
             }
+
+            var apart = nodes.Select(n => (Key: n.Genre.Name, n.X, n.Y, Radius: n.NodeSize)).ToArray();
+            _spacing.Apply(apart, (float)rect.Width, (float)rect.Height);
+            for (int i = 0; i < nodes.Count; i++)
+                nodes[i] = new PositionedGenre(nodes[i].Genre, apart[i].X, apart[i].Y, nodes[i].NodeSize, nodes[i].OrbitRadiusX, nodes[i].OrbitRadiusY, nodes[i].Color);
 
             _lastNodes = nodes;
 

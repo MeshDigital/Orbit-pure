@@ -17,6 +17,12 @@ namespace SLSKDONET.Views.Avalonia.Controls
         /// <summary>Height of the overlay of both tracks.</summary>
         public double OverlayHeight { get => GetValue(OverlayHeightProperty); set => SetValue(OverlayHeightProperty, value); }
 
+        public static readonly StyledProperty<bool> ShowsWaveformsProperty =
+            AvaloniaProperty.Register<TransitionDesigner, bool>(nameof(ShowsWaveforms), true);
+
+        /// <summary>False where the host shows the waveforms itself (Cue Forge V2): then only the settings are here.</summary>
+        public bool ShowsWaveforms { get => GetValue(ShowsWaveformsProperty); set => SetValue(ShowsWaveformsProperty, value); }
+
         public TransitionDesigner()
         {
             InitializeComponent();

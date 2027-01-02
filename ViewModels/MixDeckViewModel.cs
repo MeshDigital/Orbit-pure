@@ -26,10 +26,24 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
         Editor = editor;
         IsOutgoing = isOutgoing;
         SeekCommand = ReactiveCommand.Create<double>(Seek);
-        MoveMixPointCommand = ReactiveCommand.Create<double>(s => { Activate(); _mix.MoveMixPointExactly(IsOutgoing, s); });
+        MoveMixPointCommand = ReactiveCommand.Create<double>(s =>
+        {
+            Activate();
+            if (Lane is { } lane) lane.StartAt(s); else _mix.MoveMixPointExactly(IsOutgoing, s);
+        });
+        TrackMovedCommand = ReactiveCommand.Create<double>(s => Lane?.MeetAt(s));
+        CueClickedCommand = ReactiveCommand.Create<SLSKDONET.Models.OrbitCue>(cue =>
+        {
+            if (Lane is { } lane) lane.MeetAt(cue.Timestamp); else Session.PrelistenCueCommand.Execute(cue).Subscribe();
+        });
         TogglePlayCommand = ReactiveCommand.Create(TogglePlay);
         _mix.PropertyChanged += OnMixChanged;
+        _detail = new WaveformDetailLoader(mix.Logger, () => this.RaisePropertyChanged(nameof(Detail)));
     }
+
+    private readonly WaveformDetailLoader _detail;
+    /// <summary>This track's sound in fine steps, for when you zoom in.</summary>
+    public SLSKDONET.Services.Audio.WaveformDetail? Detail => _detail.Detail;
 
     public TrackCueEditorViewModel Editor { get; }
     public CueEditorSession Session => Editor.Session;
@@ -46,17 +60,49 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
 
     public double ZoomLevel
     {
-        get => IsOutgoing ? _mix.OutgoingZoomLevel : _mix.IncomingZoomLevel;
-        set { if (IsOutgoing) _mix.OutgoingZoomLevel = value; else _mix.IncomingZoomLevel = value; }
+        get => Lane?.Zoom ?? (IsOutgoing ? _mix.OutgoingZoomLevel : _mix.IncomingZoomLevel);
+        set { if (Lane is { } lane) lane.Zoom = value; else if (IsOutgoing) _mix.OutgoingZoomLevel = value; else _mix.IncomingZoomLevel = value; }
     }
 
     public double ScrollOffset
     {
-        get => IsOutgoing ? _mix.OutgoingViewOffset : _mix.IncomingViewOffset;
-        set { if (Math.Abs(value - ScrollOffset) > 1e-9) { if (IsOutgoing) _mix.OutgoingViewOffset = value; else _mix.IncomingViewOffset = value; } }
+        get => Lane?.Scroll ?? (IsOutgoing ? _mix.OutgoingViewOffset : _mix.IncomingViewOffset);
+        set { if (Math.Abs(value - ScrollOffset) > 1e-9) { if (Lane is { } lane) lane.Scroll = value; else if (IsOutgoing) _mix.OutgoingViewOffset = value; else _mix.IncomingViewOffset = value; } }
     }
 
-    public string MixPointLabel => IsOutgoing ? "Mix out" : "Mix in";
+    // ── Beside the open track (Cue Forge V2) ──────────────────────────────
+
+    private IMixLane? _lane;
+    /// <summary>Set while this deck stands beside the open track: one time scale, and one place where they meet.</summary>
+    internal IMixLane? Lane
+    {
+        get => _lane;
+        set { if (!ReferenceEquals(_lane, value)) { _lane = value; this.RaisePropertyChanged(string.Empty); } }
+    }
+
+    public bool IsLinked => Lane != null;
+    public double MinZoom => Lane?.MinZoom ?? 1;
+    public double MaxZoom => Lane?.MaxZoom ?? 16;
+    public double? MeetSeconds => Lane?.MeetSeconds;
+    /// <summary>The track was dragged: this moment is on the meeting line now.</summary>
+    public ReactiveCommand<double, Unit> TrackMovedCommand { get; }
+    /// <summary>A click on a cue: plays it, or beside the open track makes them meet there.</summary>
+    public ReactiveCommand<SLSKDONET.Models.OrbitCue, Unit> CueClickedCommand { get; }
+
+    internal void RaiseView()
+    {
+        foreach (var name in new[] { nameof(ZoomLevel), nameof(ScrollOffset), nameof(MinZoom), nameof(MaxZoom), nameof(MeetSeconds) })
+            this.RaisePropertyChanged(name);
+    }
+
+    /// <summary>The page's playhead in this track, for what is placed "at the playhead" here.</summary>
+    internal void ShowPlayhead(double seconds)
+    {
+        _placed = true;
+        if (Math.Abs(Editor.LastAuditionSeconds - seconds) > 1e-6) Place(seconds);
+    }
+
+    public string MixPointLabel => IsLinked ? "Mix starts" : IsOutgoing ? "Mix out" : "Mix in";
     public double? MixPointSeconds => _mix.HasLoadedPair ? MixPoint : null;
     public double MixRegionEndSeconds => IsOutgoing ? _mix.OutgoingRegionEndSeconds : _mix.IncomingRegionEndSeconds;
     public SLSKDONET.Engine.Transitions.HoldLoopSpan? MixLoop => IsOutgoing ? _mix.LoopSpan : null;
@@ -103,7 +149,17 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
 
     private bool _followPlayhead = true;
     /// <summary>The view turns the page when playback runs out of it (F).</summary>
-    public bool FollowPlayhead { get => _followPlayhead; set => this.RaiseAndSetIfChanged(ref _followPlayhead, value); }
+    public bool FollowPlayhead
+    {
+        get => Lane?.FollowsPlayhead ?? _followPlayhead;
+        set
+        {
+            _follower.Reset();
+            if (Lane is { } lane) lane.FollowsPlayhead = value; else _followPlayhead = value;
+            this.RaisePropertyChanged();
+        }
+    }
+    private readonly PlayheadFollower _follower = new();
 
     /// <summary>Moves the playhead. A playing track goes on from there once the mouse is released.</summary>
     public void Seek(double seconds)
@@ -116,6 +172,7 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
 
     private void Place(double seconds)
     {
+        _follower.Reset();
         _heard = null;
         Editor.LastAuditionSeconds = Math.Clamp(seconds, 0, Math.Max(0, TrackDuration));
         RaisePlayhead();
@@ -170,10 +227,14 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
         if (PlayerPlays && !Starting) _heard = Editor.ListenSeconds;
         else if (!IsPlaying && !_scrubbing && _heard is { } heard) Place(heard);
         double at = PlayPosition;
-        bool previewed = _mix.IsPlaying && Preview is { } p && p >= 0 && p <= TrackDuration;
+        bool previewed = _mix.IsPlaying && Lane is not { LeadsTest: true } && Preview is { } p && p >= 0 && p <= TrackDuration;
         if (FollowPlayhead && !_scrubbing && (IsPlaying || previewed) && TrackDuration > 0)
-            ScrollOffset = CueForgeGrid.FollowScroll(at / TrackDuration, ScrollOffset, ZoomLevel);
-        else FollowPlayer();
+            ScrollOffset = _follower.Follow(at / TrackDuration, ScrollOffset, ZoomLevel, IsLinked);
+        else
+        {
+            _follower.Reset();
+            FollowPlayer();
+        }
         if (IsPlaying != _shownPlaying || Math.Abs(at - _shownPosition) > 1e-6) RaisePlayhead();
         // Listening here shows on the overlay too, and once more when it stops.
         if (IsPlaying || _onOverlay) _mix.RaiseOverlayPlayhead();
@@ -186,7 +247,7 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
     {
         double? now = FollowPlayhead && !_scrubbing && !_placed && IsPlayerPlaying && TrackDuration > 0 ? PlayerSeconds / TrackDuration : null;
         if (now is { } to && _livePageFrom is { } from && InView(from) && !InView(to))
-            ScrollOffset = CueForgeGrid.FollowScroll(to, ScrollOffset, ZoomLevel);
+            ScrollOffset = IsLinked ? CueForgeGrid.FollowLinkedScroll(to, ScrollOffset, ZoomLevel) : CueForgeGrid.FollowScroll(to, ScrollOffset, ZoomLevel);
         _livePageFrom = now;
     }
 
@@ -346,6 +407,7 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
             case nameof(MixTransitionViewModel.IncomingDurationSeconds) when !IsOutgoing:
                 foreach (var name in new[] { nameof(WaveformLow), nameof(WaveformMid), nameof(WaveformHigh), nameof(TrackDuration) })
                     this.RaisePropertyChanged(name);
+                _ = _detail.ShowAsync((IsOutgoing ? _mix.OutgoingTrack : _mix.IncomingTrack)?.Model.ResolvedFilePath);
                 break;
             case nameof(MixTransitionViewModel.OutgoingRegionEndSeconds) when IsOutgoing:
             case nameof(MixTransitionViewModel.IncomingRegionEndSeconds) when !IsOutgoing:
@@ -379,6 +441,7 @@ public sealed class MixDeckViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         _mix.PropertyChanged -= OnMixChanged;
+        _detail.Dispose();
         Editor.Auditioned -= OnAuditioned;
     }
 }

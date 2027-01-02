@@ -511,19 +511,6 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>The new player deck instead of the top transport and the bottom bar. Applies at once.</summary>
-    public bool PlayerDeckEnabled
-    {
-        get => _config.PlayerDeckEnabled;
-        set
-        {
-            if (_config.PlayerDeckEnabled == value) return;
-            _config.PlayerDeckEnabled = value;
-            OnPropertyChanged();
-            SavePlayerDeck();
-        }
-    }
-
     /// <summary>The deck's mix view: 0 overlapping waveforms, 1 a lane each.</summary>
     public int PlayerDeckMixView
     {
@@ -540,7 +527,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private void SavePlayerDeck()
     {
         SaveSettings();
-        _eventBus.Publish(new PlayerDeckChangedEvent(_config.PlayerDeckEnabled, _config.PlayerDeckLanes));
+        _eventBus.Publish(new PlayerDeckChangedEvent(_config.PlayerDeckLanes));
     }
 
     /// <summary>Epic #517 (#536): enables Labs pages (Sets, Workstation, Edit Lab) and knowledge agents.</summary>

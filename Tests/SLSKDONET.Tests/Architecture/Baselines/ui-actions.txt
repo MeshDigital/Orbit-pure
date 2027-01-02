@@ -297,6 +297,7 @@ DeleteRemovedCommand
 DeleteSelectedCueCommand
 DeleteSetCommand
 DeselectAllCommand
+Details
 DiscogsToken
 DisconnectSpotifyCommand
 DismissCommand
@@ -791,7 +792,6 @@ PlayPauseAllCommand
 PlayPauseCommand
 PlayQueueItemCommand
 PlayTrackCommand
-PlayerDeckEnabled
 PlayerDeckMixView
 PlaylistName
 PlaylistUpgradeCandidateCommand
@@ -1142,7 +1142,6 @@ SoulseekUsername
 SourceInBar
 SplitClipCommand
 SpotifyUseApi
-StackTrace
 StageAllAnalyzedForAutomixCommand
 StartAnalysisCommand
 StartBar

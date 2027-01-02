@@ -48,6 +48,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private readonly IDialogService? _dialogService;
     private readonly IEventBus? _eventBus;
     private readonly Services.Rekordbox.RekordboxLibraryService? _rekordbox;
+    private Services.Rekordbox.RekordboxSendService? _rekordboxSend;
     private readonly Services.AudioAnalysis.IBeatGridEditService? _gridEditService;
     private readonly Func<Action, Task> _ui;
     private readonly CompositeDisposable _disposables = new();
@@ -309,6 +310,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref _currentPlayPosition, value);
+            this.RaisePropertyChanged(nameof(ShownPlayPosition));
             this.RaisePropertyChanged(nameof(CurrentPlayPositionDisplay));
             this.RaisePropertyChanged(nameof(CurrentBarBeatDisplay));
             if (FollowsPlayerPosition) this.RaisePropertyChanged(nameof(PlayerSeconds));
@@ -471,7 +473,9 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     }
 
     /// <summary>Caps zoom to what the waveform's sample resolution can usefully show.</summary>
-    public double MaxZoomLevel => WaveformLow is { Length: > 0 } arr
+    public double MaxZoomLevel => WaveformDetail != null && TrackDuration > 0
+        ? Math.Clamp(TrackDuration / ClosestViewSeconds, 32.0, 128.0)
+        : WaveformLow is { Length: > 0 } arr
         ? Math.Clamp(arr.Length / 40.0, 4.0, 32.0)
         : 16.0;
 
@@ -597,6 +601,20 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         }
     }
 
+    /// <summary>The same for V2's tools of one track.</summary>
+    public double PreferredBoardHeight
+    {
+        get => _config.CueForgeBoardHeight;
+        set
+        {
+            int height = (int)Math.Round(Math.Clamp(value, CueForgeResponsiveLayout.MinDockHeight, CueForgeResponsiveLayout.MaxDockHeight));
+            if (height == _config.CueForgeBoardHeight) return;
+            _config.CueForgeBoardHeight = height;
+            this.RaisePropertyChanged();
+            SaveLayoutChoice();
+        }
+    }
+
     // ── Side panel: Cue | Generate | Grid ───────────────────────────────────
     private readonly CueForgeSidePanelState _sidePanel = new();
 
@@ -631,6 +649,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _config.WaveformShowBeatGrid = ShowBeatGrid;
         _config.WaveformShowLyrics = ShowLyrics;
         _config.WaveformShowVocals = ShowVocals;
+        _config.WaveformShowCueSpots = ShowCueSpots;
         _config.WaveformGain = (float)WaveformGain;
         try { _configManager?.Save(_config); }
         catch (Exception ex) { _logger.LogWarning(ex, "CueForge: couldn't save waveform appearance preferences"); }
@@ -692,7 +711,43 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     private readonly PlaylistJob _recentlyAddedList = new() { Id = RecentlyAddedListId, SourceTitle = "Recently added" };
     private readonly PlaylistJob _allTracksList = new() { Id = AllTracksListId, SourceTitle = "All tracks" };
 
-    private static bool IsLibraryList(Guid id) => id == AllTracksListId || id == RecentlyAddedListId;
+    /// <summary>The Library's smart playlists, after the playlists in the picker. They fill themselves, so like the
+    /// library lists they have no order of their own to plan transitions in.</summary>
+    private readonly Dictionary<Guid, Library.SmartPlaylist> _smartLists = new();
+    internal Func<Task<List<Library.SmartPlaylist>>>? LoadSmartLists { get; set; }
+    internal Func<Library.SmartPlaylist, Task<List<PlaylistTrack>>>? LoadSmartListTracks { get; set; }
+
+    private bool IsLibraryList(Guid id) => id == AllTracksListId || id == RecentlyAddedListId || _smartLists.ContainsKey(id);
+
+    /// <summary>Puts the smart playlists in the picker as they are now: made, renamed or deleted in the Library meanwhile.</summary>
+    internal async Task RefreshSmartListsAsync()
+    {
+        if (LoadSmartLists is not { } load) return;
+        try
+        {
+            var lists = await load();
+            await _ui(() =>
+            {
+                foreach (var gone in Playlists.Where(p => _smartLists.ContainsKey(p.Id) && lists.All(l => l.Id != p.Id)).ToList())
+                {
+                    if (ReferenceEquals(SelectedPlaylist, gone)) SelectedPlaylist = _allTracksList;
+                    Playlists.Remove(gone);
+                    _smartLists.Remove(gone.Id);
+                }
+                foreach (var list in lists)
+                {
+                    _smartLists[list.Id] = list;
+                    string title = $"{list.Name} (smart playlist)";
+                    if (Playlists.FirstOrDefault(p => p.Id == list.Id) is { } shown) shown.SourceTitle = title;
+                    else Playlists.Add(new PlaylistJob { Id = list.Id, SourceTitle = title });
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "CueForge: failed to load the smart playlists");
+        }
+    }
 
     private PlaylistJob? _selectedPlaylist;
     public PlaylistJob? SelectedPlaylist
@@ -716,9 +771,19 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         private set => this.RaiseAndSetIfChanged(ref _browserTracks, value);
     }
 
-    private bool _isBrowserOpen = true;
-    /// <summary>The docked track browser on the left (playlist + its tracks, current one highlighted).</summary>
-    public bool IsBrowserOpen { get => _isBrowserOpen; set => this.RaiseAndSetIfChanged(ref _isBrowserOpen, value); }
+    /// <summary>The docked track browser on the left (playlist + its tracks, current one highlighted). Closed until
+    /// you open it, then as you left it, also after a restart.</summary>
+    public bool IsBrowserOpen
+    {
+        get => _config.CueForgeTracksOpen;
+        set
+        {
+            if (_config.CueForgeTracksOpen == value) return;
+            _config.CueForgeTracksOpen = value;
+            this.RaisePropertyChanged();
+            SaveLayoutChoice();
+        }
+    }
 
     /// <summary>True while the docked list's items are being replaced programmatically. The ListBox
     /// reports its transient selection back through the two-way binding during a rebuild (often
@@ -760,6 +825,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         this.RaisePropertyChanged(nameof(CurrentBrowserItem));
         this.RaisePropertyChanged(nameof(BrowserPosition));
+        this.RaisePropertyChanged(nameof(IsTrackChecked));
+        RaiseReviewStop();
     }
 
     /// <summary>
@@ -984,7 +1051,17 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         try
         {
             List<CueBrowserItem> items;
-            if (IsLibraryList(playlistId))
+            if (_smartLists.TryGetValue(playlistId, out var smart) && LoadSmartListTracks is { } loadTracks)
+            {
+                items = (await loadTracks(smart)).Where(t => !string.IsNullOrEmpty(t.TrackUniqueHash)).DistinctBy(t => t.TrackUniqueHash).Select(t => new CueBrowserItem
+                {
+                    GlobalId = t.TrackUniqueHash,
+                    Title = string.IsNullOrEmpty(t.Title) ? "Unknown" : t.Title,
+                    Artist = t.Artist ?? "",
+                    CheckAgain = CheckAgainCommand,
+                }).ToList();
+            }
+            else if (IsLibraryList(playlistId))
             {
                 items = await LoadLibraryListAsync(playlistId);
             }
@@ -1002,6 +1079,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                         PlaylistTrackId = t.Id,
                         PlaylistId = t.PlaylistId,
                         PlayMixFromHere = PlayMixFromHereCommand,
+                        CheckAgain = CheckAgainCommand,
                         MusicalKey = t.MusicalKey,
                         Energy = t.Energy,
                         Bpm = t.BPM,
@@ -1051,7 +1129,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             GlobalId = e.UniqueHash,
             Title    = string.IsNullOrEmpty(e.Title) ? "Unknown" : e.Title,
-            Artist   = e.Artist ?? ""
+            Artist   = e.Artist ?? "",
+            CheckAgain = CheckAgainCommand,
         }).ToList();
     }
 
@@ -1110,6 +1189,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             bool connectors = string.IsNullOrWhiteSpace(query)
                 && SelectedPlaylist is { } selectedList && !IsLibraryList(selectedList.Id);
             foreach (var item in _allPlaylistTracks) item.ConnectorsShown = connectors;
+            ShowChecks();
             _suppressBrowserSelection = true;
             try
             {
@@ -1118,11 +1198,13 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                 BrowserTracks = new ObservableCollection<CueBrowserItem>(filtered);
             }
             finally { _suppressBrowserSelection = false; }
+            this.RaisePropertyChanged(nameof(ReviewCount));
 
             var isLibraryList = SelectedPlaylist is { } list && IsLibraryList(list.Id);
+            var smartEmpty = SelectedPlaylist is { } open && _smartLists.TryGetValue(open.Id, out var smart) ? smart.EmptyText : null;
             BrowserStatus = filtered.Count > 0 ? ""
                 : _allPlaylistTracks.Count == 0
-                    ? (isLibraryList ? "No tracks in the library yet." : "No downloaded tracks in this playlist.")
+                    ? smartEmpty ?? (isLibraryList ? "No tracks in the library yet." : "No downloaded tracks in this playlist.")
                 : "No tracks match the filter.";
             this.RaisePropertyChanged(nameof(HasBrowserStatus));
             RaiseBrowserPosition();
@@ -1157,6 +1239,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     /// <summary>Loads this track's hot and memory cues from Rekordbox's own library (read-only).</summary>
     public ReactiveCommand<Unit, Unit> ImportRekordboxCuesCommand { get; }
+
+    /// <summary>Saves, then opens "Send to Rekordbox" for this track.</summary>
+    public ReactiveCommand<Unit, Unit> SendToRekordboxCommand { get; }
+    public bool CanSendToRekordbox => _rekordboxSend != null && _dialogService != null;
 
     /// <summary>Only offered when a Rekordbox 6/7 library and the reader are present.</summary>
     public bool CanImportRekordbox => _rekordbox?.IsAvailable == true;
@@ -1294,14 +1380,25 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     public double WaveformScroll
     {
         get => _waveformScroll;
-        set => this.RaiseAndSetIfChanged(ref _waveformScroll, CueForgeGrid.ClampScroll(value, _waveformZoom));
+        set => this.RaiseAndSetIfChanged(ref _waveformScroll, Stage is { HasFreeView: true } ? CueForgeGrid.ClampLinkedScroll(value, _waveformZoom) : CueForgeGrid.ClampScroll(value, _waveformZoom));
     }
 
     public double WaveformScrollMaximum => CueForgeGrid.MaxScroll(_waveformZoom);
 
     private bool _followPlayhead = true;
     /// <summary>Page the detail view along with playback so the playhead stays visible.</summary>
-    public bool FollowPlayhead { get => _followPlayhead; set => this.RaiseAndSetIfChanged(ref _followPlayhead, value); }
+    public bool FollowPlayhead
+    {
+        get => _followPlayhead;
+        set { _follower.Reset(); this.RaiseAndSetIfChanged(ref _followPlayhead, value); }
+    }
+    private readonly PlayheadFollower _follower = new();
+
+    private void Follow(double seconds)
+    {
+        if (FollowPlayhead && TrackDuration > 0)
+            WaveformScroll = _follower.Follow(seconds / TrackDuration, WaveformScroll, WaveformZoom, Stage is { IsLinked: true });
+    }
 
     /// <summary>Zooms around a point of the view (0..1 across), keeping that point fixed.</summary>
     public void ZoomAt(double factor, double anchor)
@@ -1683,6 +1780,12 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                cueSessions, ui: null, restoreSession: true, rekordbox: rekordbox, gridEditService: gridEditService,
                vocalActivity: vocalActivity, lyricsService: lyricsService, componentManager: componentManager)
     {
+        _rekordboxSend = serviceProvider?.GetService(typeof(Services.Rekordbox.RekordboxSendService)) as Services.Rekordbox.RekordboxSendService;
+        if (serviceProvider?.GetService(typeof(Library.SmartPlaylistViewModel)) is Library.SmartPlaylistViewModel smartLists)
+        {
+            LoadSmartLists = smartLists.LoadAsync;
+            LoadSmartListTracks = list => smartLists.LoadTracksAsync(list, libraryService);
+        }
         if (serviceProvider?.GetService(typeof(Services.Audio.NowPlayingClock)) is Services.Audio.NowPlayingClock clock)
             clock.Samples.ObserveOn(RxApp.MainThreadScheduler).Subscribe(ApplyNowPlaying).DisposeWith(_disposables);
         // Transitions between the playlist's tracks (#911): the same decision playback makes.
@@ -1701,6 +1804,13 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
                     $"You changed the transition {pair} and haven't saved it.", "Save", "Don't save"),
                 PairOpened = OnMixPairOpened,
             };
+            Stage = new CueForgeStageViewModel(this, Transitions, logger);
+            Stage.StartWithOneTrack(config.CueForgeOneTrack);
+            Stage.IsEnabled = config.CueForgeV2;
+            Stage.EnabledChanged = SaveStageChoice;
+            Stage.OneTrackChanged = on => { _config.CueForgeOneTrack = on; SaveLayoutChoice(); };
+            Stage.PropertyChanged += OnStageChanged;
+            UseCueChecks(serviceProvider?.GetService(typeof(ICueCheckStore)) as ICueCheckStore);
         }
     }
 
@@ -1711,6 +1821,52 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         IsAuditioningLoop = false;
         LeavePlayer();
         return !Session.IsDirty || await Session.SaveAsync();
+    }
+
+    /// <summary>Cue Forge V2: this track with the mix before or after it on one page. Null without transition services.</summary>
+    public CueForgeStageViewModel? Stage { get; private set; }
+
+    private void SaveStageChoice(bool on)
+    {
+        _config.CueForgeV2 = on;
+        SaveLayoutChoice();
+        if (!on) WaveformScroll = _waveformScroll; // back inside the track
+    }
+
+    private void SaveLayoutChoice()
+    {
+        try { _configManager?.Save(_config); }
+        catch (Exception ex) { _logger.LogWarning(ex, "CueForge: could not save the layout choice"); }
+    }
+
+    private void OnStageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(CueForgeStageViewModel.TestSeconds) or nameof(CueForgeStageViewModel.IsTesting))
+        {
+            this.RaisePropertyChanged(nameof(ShownPlayPosition));
+            if (Stage is { IsOpen: true, TestSeconds: { } at }) Follow(at);
+            else if (!IsPlaying) _follower.Reset();
+        }
+        else if (e.PropertyName is nameof(CueForgeStageViewModel.ArrangesTrack)) this.RaisePropertyChanged(nameof(WaveformCueClickedCommand));
+        else if (e.PropertyName is nameof(CueForgeStageViewModel.IsEnabled)) ShowChecks();
+    }
+
+    /// <summary>The playhead on the waveform: the mix test while that plays, else this track's own.</summary>
+    public double ShownPlayPosition => Stage?.TestSeconds ?? CurrentPlayPosition;
+
+    /// <summary>A click on a cue plays it; in V2's Mix tab the tracks meet there.</summary>
+    public System.Windows.Input.ICommand WaveformCueClickedCommand => Stage is { ArrangesTrack: true } ? _meetAtCueCommand ??= ReactiveCommand.Create<OrbitCue>(c => Stage?.MeetTrackAt(c.Timestamp)) : Session.PrelistenCueCommand;
+    private System.Windows.Input.ICommand? _meetAtCueCommand;
+
+    private System.Windows.Input.ICommand? _trackMovedCommand, _mixStartMovedCommand;
+    public System.Windows.Input.ICommand TrackMovedCommand => _trackMovedCommand ??= ReactiveCommand.Create<double>(s => Stage?.TrackDropped(s));
+    public System.Windows.Input.ICommand MixStartMovedCommand => _mixStartMovedCommand ??= ReactiveCommand.Create<double>(s => Stage?.StartTrackAt(s));
+
+    /// <summary>The mix test takes the speakers: listening to this track stops, and the player gets its own track back.</summary>
+    internal void StopForMixTest()
+    {
+        IsAuditioningLoop = false;
+        LeavePlayer();
     }
 
     private async Task OpenMixAtAsync(CueForgeTransitionsViewModel mix, string trackHash)
@@ -1724,7 +1880,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     {
         if (!string.Equals(TrackHash, outgoing.GlobalId, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(TrackHash, incoming.GlobalId, StringComparison.OrdinalIgnoreCase))
+        {
+            Stage?.ShowAfterNext(); // a mix picked in the list is the one out of its first track
             _ = LoadTrackAsync(outgoing.GlobalId, outgoing.Title, outgoing.Artist);
+        }
         this.RaisePropertyChanged(nameof(CurrentBrowserItem));
     }
 
@@ -1809,6 +1968,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             SnapOnDragRelease = false,
             AuditionAfterEdits = false,
         };
+        InitializeCueSpots();
+        InitializeCloseUp();
         Session.ConfirmRevert = ConfirmRevertAsync;
         Session.ActiveLoopRemoved += (_, _) => IsAuditioningLoop = false;
         // Saving is the end of the edit session: hand the player back so the playlist track that
@@ -1832,6 +1993,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         ClearCuesCommand = ReactiveCommand.Create(ClearCues, canChangeCues);
         RefreshWaveformCommand = ReactiveCommand.CreateFromTask(RefreshWaveformAsync, canRefresh);
         ImportRekordboxCuesCommand = ReactiveCommand.CreateFromTask(ImportRekordboxCuesAsync, canChangeCues);
+
+        SendToRekordboxCommand = ReactiveCommand.CreateFromTask(SendToRekordboxAsync, hasTrack);
 
         BeatJumpCommand = ReactiveCommand.Create<int>(dir => BeatJump(dir), hasTrack);
         SetDownbeatAtPlayheadCommand = ReactiveCommand.CreateFromTask(SetDownbeatAtPlayheadAsync, canAct);
@@ -1879,6 +2042,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         ToggleBrowserCommand = ReactiveCommand.Create(() => { IsBrowserOpen = !IsBrowserOpen; });
         PreviousTrackCommand = ReactiveCommand.CreateFromTask(() => StepTrackAsync(-1), hasTrack);
         NextTrackCommand = ReactiveCommand.CreateFromTask(() => StepTrackAsync(1), hasTrack);
+        InitializeReview(hasTrack);
         OpenIncomingMixTrackCommand = ReactiveCommand.CreateFromTask(async () =>
         {
             if (_incomingMixTrack is { Hash.Length: > 0 } incoming)
@@ -2108,7 +2272,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         if (track == null) return; // player stopped: keep the current draft open
         if (string.Equals(track.Hash, TrackHash, StringComparison.OrdinalIgnoreCase)) return;
         // Nor under the Mix view: it stays on its transition, so the list must too.
-        if (TrackHash is not null && (!_followsPlayer || Transitions is { IsMixView: true }))
+        if (TrackHash is not null && (!_followsPlayer || Transitions is { IsMixView: true } || Stage is { IsEditing: true }))
         {
             RefreshPlayingOtherTrack(_transport.PositionFraction, _transport.LengthSeconds);
             return;
@@ -2193,6 +2357,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         {
             _logger.LogWarning(ex, "CueForge: could not resolve audio for {Hash}", trackHash);
         }
+        if (version == _loadVersion) _ = _ui(() => { if (version == _loadVersion) _ = _detail.ShowAsync(_trackFilePath); });
         if (version != _loadVersion) return;
         if (IsAttachedToPlayer) OnPlayerPosition(_transport.PositionFraction, _transport.LengthSeconds);
         this.RaisePropertyChanged(nameof(IsPlaying));
@@ -2363,12 +2528,14 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
         this.RaisePropertyChanged(nameof(HasCuesToCheckFirst));
         this.RaisePropertyChanged(nameof(CuesToCheckFirstHeader));
+        Session.RefreshCueStrip(); // which cues say "check"
     }
 
     private void RaiseGridChanged()
     {
         this.RaisePropertyChanged(nameof(GridBpm));
         RaiseVocalStatus(); // what counts as one vocal part depends on the tempo
+        RefreshCueSpots(); // they stand on the grid
         this.RaisePropertyChanged(nameof(GridOffset));
         this.RaisePropertyChanged(nameof(GridOffsetDisplay));
         this.RaisePropertyChanged(nameof(BpmDisplay));
@@ -2727,6 +2894,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         _followsPlayer = false;
         // "Open this track" is about its cues, also when the page was left on the Mix view.
         if (Transitions is { IsMixView: true } mix) mix.IsCuesView = true;
+        if (Stage is { IsEnabled: true } stage) stage.Tool = CueForgeTool.Cues;
     }
 
     /// <summary>
@@ -2735,6 +2903,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     /// </summary>
     public async Task OnViewActivatedAsync()
     {
+        _ = RefreshSmartListsAsync(); // logs its own failures; the page needn't wait for it
+
         // A return point is only valid for the visit it was set for; a plain visit gets the
         // generic "Back to <previous page>" (see CueForgeVisitStartedEvent).
         if (DateTime.UtcNow >= _returnPointArmedUntilUtc) ReturnPoint = _previousPageReturn;
@@ -2839,7 +3009,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         return Math.Abs(playerLengthSeconds - TrackDuration) <= tolerance ? playerLengthSeconds : TrackDuration;
     }
 
-    private void OnPlayerPosition(double fraction, double lengthSeconds)
+    internal void OnPlayerPosition(double fraction, double lengthSeconds)
     {
         RefreshPlayingOtherTrack(fraction, lengthSeconds);
         if (!IsAttachedToPlayer || _isScrubbing) return;
@@ -2857,8 +3027,8 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
             SeekPlayer(loop.Timestamp);
         }
 
-        if (FollowPlayhead && _transport.IsPlaying && TrackDuration > 0)
-            WaveformScroll = CueForgeGrid.FollowScroll(CurrentPlayPosition / TrackDuration, WaveformScroll, WaveformZoom);
+        if (_transport.IsPlaying) Follow(CurrentPlayPosition);
+        else _follower.Reset();
     }
 
     private bool _isScrubbing;
@@ -3046,6 +3216,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
 
     private void SetPlayhead(double seconds)
     {
+        _follower.Reset();
         // Waveform clicks/scrubs own the transport. This also covers the incoming track while the
         // shared player is still mixing two other decks, where IsAttachedToPlayer is false.
         if (IsAttachedToPlayer || _transport.IsPlaying) _transport.MarkInterrupted();
@@ -3070,6 +3241,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     /// <summary>Takes the player if needed, seeks and plays.</summary>
     private void PlayFrom(double seconds)
     {
+        _follower.Reset();
         if (!EnsurePlayerHasTrack()) return;
 
         // Re-check before seeking: loading is asynchronous in the real player and a racing track
@@ -3096,6 +3268,7 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         else
         {
             if (!EnsurePlayerHasTrack()) return;
+            _follower.Reset();
             SeekPlayer(CurrentPlayPosition);
             _transport.Play();
         }
@@ -3188,6 +3361,30 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
     }
 
     // ── Auto-generate ──────────────────────────────────────────────────────
+
+    internal async Task SendToRekordboxAsync()
+    {
+        if (_rekordboxSend == null || _dialogService == null || _libraryService == null || TrackHash is not { } hash) return;
+        if (Session.IsDirty && !await Session.SaveAsync()) return; // the session says why it couldn't save
+        try
+        {
+            var entry = await _libraryService.FindLibraryEntryAsync(hash);
+            var track = new PlaylistTrack
+            {
+                TrackUniqueHash = hash, Title = entry?.Title ?? TrackName, Artist = entry?.Artist ?? TrackArtist, Album = entry?.Album ?? "",
+                ResolvedFilePath = entry?.FilePath ?? _trackFilePath ?? "",
+                // For the countdown cues, and for a track that is new in Rekordbox.
+                BPM = entry?.ManualBPM ?? entry?.BPM, MusicalKey = entry?.ManualKey ?? entry?.MusicalKey, Genres = entry?.Genres, Label = entry?.Label,
+                Comments = entry?.Comments, ReleaseDate = entry?.ReleaseDate, CanonicalDuration = entry?.CanonicalDuration, ActualDurationSeconds = entry?.DurationSeconds,
+            };
+            await _dialogService.ShowRekordboxSendAsync(new RekordboxSendViewModel(_rekordboxSend, null, new[] { track }, _logger));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "CueForge: opening Send to Rekordbox failed for {Hash}", hash);
+            Session.SetStatus("Couldn't open Send to Rekordbox. See the log for details.", isError: true);
+        }
+    }
 
     internal async Task ImportRekordboxCuesAsync()
     {
@@ -3512,7 +3709,10 @@ public sealed partial class CueForgeViewModel : ReactiveObject, IDisposable
         }
         _vocalCts?.Cancel();
         _lyricsCts?.Cancel();
+        _detail.Dispose();
         Session.Dispose();
+        if (Stage is not null) Stage.PropertyChanged -= OnStageChanged;
+        Stage?.Dispose();
         Transitions?.Dispose();
         _disposables.Dispose();
     }

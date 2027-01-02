@@ -650,7 +650,8 @@ namespace SLSKDONET.ViewModels
         {
             try
             {
-                var savedQueue = await _databaseService.LoadQueueAsync();
+                // Reads waveforms too: not on the UI thread, this runs while the window opens.
+                var savedQueue = await System.Threading.Tasks.Task.Run(() => _databaseService.LoadQueueAsync());
                 
                 if (!savedQueue.Any())
                     return;

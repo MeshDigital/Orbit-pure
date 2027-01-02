@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             xmlns:conv="clr-namespace:SLSKDONET.Converters"
+             xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueTempoTools"
+             x:Name="Root"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <!-- BPM from two downbeats, and tempo changes. -->
+    <StackPanel Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Classes="ghost small" Content="Mark downbeat" Command="{Binding TwoPointBpmMarkCommand}" ToolTip.Tip="Mark Bar 1, jump N bars, then mark that bar's 1"/>
+            <Button Classes="secondary small" Content="Set BPM" Command="{Binding ApplyTwoPointBpmCommand}" IsVisible="{Binding HasTwoPointBpm}" ToolTip.Tip="Set the BPM from the two marked downbeats"/>
+        </StackPanel>
+        <TextBlock Classes="caption muted" Text="{Binding TwoPointBpmStatus}" TextWrapping="Wrap"
+                   IsVisible="{Binding TwoPointBpmStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBox Classes="small" Width="56" Text="{Binding SectionBpmInput}" Watermark="BPM" VerticalAlignment="Center"/>
+            <Button Classes="ghost small" Content="Tempo from here" Command="{Binding AddTempoChangeCommand}" ToolTip.Tip="A tempo change at the playhead: from this beat to the next change, the grid runs at this BPM"/>
+            <Button Classes="ghost small" Content="Section" Command="{Binding SetSectionBpmCommand}" ToolTip.Tip="Set the BPM of the whole tempo section under the playhead"/>
+        </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding IsVariableTempo}">
+            <TextBlock Classes="caption mono" Text="{Binding TempoSectionsDisplay}" TextWrapping="Wrap"/>
+            <Button Classes="ghost small" Content="Remove change" Command="{Binding RemoveTempoChangeCommand}" HorizontalAlignment="Left" ToolTip.Tip="Remove the tempo change nearest the playhead"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

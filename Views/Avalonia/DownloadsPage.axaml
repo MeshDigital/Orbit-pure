@@ -509,12 +509,12 @@
                                                LineBrush="{StaticResource BrushAccent}" FillBrush="{StaticResource BrushAccentSubtle}"/>
                 </Grid>
             </Border>
-            <Border Grid.Column="1" Classes="card" Margin="4,0" ToolTip.Tip="Downloads in progress, out of how many may run at once (change it under the gear)">
+            <Border Grid.Column="1" Classes="card" Margin="4,0" ToolTip.Tip="Downloads in progress, out of how many may run at once (change it under the gear). Every track is searched first. Searches go out one at a time, about 9 seconds apart, so Soulseek doesn't block you.">
                 <StackPanel>
                     <TextBlock Classes="section" Text="DOWNLOADING"/>
                     <TextBlock Classes="stat-value" Text="{Binding Overview.Slots}"/>
                     <ProgressBar Classes="meter" Value="{Binding Overview.SlotsUsed, Mode=OneWay}" Maximum="1" Margin="0,4"/>
-                    <TextBlock Classes="caption" Text="{Binding Overview.Activity}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="caption" Text="{Binding Overview.Activity}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Classes="card" Margin="4,0" ToolTip.Tip="Tracks that will start by themselves. Paused ones are not counted.">
@@ -617,7 +617,16 @@
         </Border>
 
         <!-- ═══ Status banner (info / error) ════════════════════════════════════════════════ -->
-        <Border Grid.Row="3" Classes="status-banner" Classes.error="{Binding IsGlobalStatusError}"
+        <StackPanel Grid.Row="3">
+        <Border Classes="status-banner error" Margin="24,8,24,0" IsVisible="{Binding HasSearchLimit}">
+            <Grid ColumnDefinitions="Auto,*">
+                <PathIcon Grid.Column="0" Data="{StaticResource icon_alert}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                          Foreground="{StaticResource BrushError}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding SearchLimitMessage}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" Margin="8,0"/>
+            </Grid>
+        </Border>
+        <Border Classes="status-banner" Classes.error="{Binding IsGlobalStatusError}"
                 Margin="24,8,24,0" IsVisible="{Binding IsGlobalStatusBannerVisible}">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <PathIcon Grid.Column="0" Data="{StaticResource icon_info}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
@@ -631,6 +640,7 @@
                 </Button>
             </Grid>
         </Border>
+        </StackPanel>
 
         <!-- ═══ Ledger + details panel ══════════════════════════════════════════════════════ -->
         <Grid Grid.Row="4" ColumnDefinitions="*,Auto">

@@ -13,6 +13,7 @@ using DynamicData.Binding;
 using ReactiveUI;
 using Microsoft.EntityFrameworkCore;
 using SLSKDONET.Data;
+using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Configuration;
@@ -583,6 +584,19 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     public int TotalWorkerSlots => _downloadManager.TotalWorkerSlots;
     public string WorkerSlotsDisplay => $"{ActiveWorkerSlots}/{TotalWorkerSlots}";
 
+    public string SearchLimitMessage => DescribeSearchLimit(_downloadManager.SearchLimit, _downloadManager.CurrentDownloadLimit);
+    public bool HasSearchLimit => SearchLimitMessage.Length > 0;
+
+    internal static string DescribeSearchLimit(SearchLimitChangedEvent? limit, int tracksAtOnce) => limit?.Status switch
+    {
+        ThrottleStatus.Confirmed => "Soulseek isn't answering our searches, which usually means it is limiting this account for a while. "
+            + $"New searches wait and at most {CountFormat.Of(tracksAtOnce, "track")} run at once. Downloads that already run continue. "
+            + "ORBIT tests regularly and goes back to normal by itself.",
+        ThrottleStatus.Suspected => "Many searches in a row got no reply. Soulseek may be limiting this account, so ORBIT searches slower "
+            + $"and runs at most {CountFormat.Of(tracksAtOnce, "track")} at once until a search is answered.",
+        _ => string.Empty
+    };
+
     public int MaxConcurrentDownloads
     {
         get => _downloadManager.MaxActiveDownloads;
@@ -795,6 +809,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                     this.RaisePropertyChanged(nameof(ActiveWorkerSlots));
                     this.RaisePropertyChanged(nameof(WorkerSlotsDisplay));
                 }
+                else if (e.PropertyName == nameof(DownloadManager.SearchLimit))
+                {
+                    this.RaisePropertyChanged(nameof(SearchLimitMessage));
+                    this.RaisePropertyChanged(nameof(HasSearchLimit));
+                }
                 else if (e.PropertyName == nameof(DownloadManager.SoulseekConnected))
                 {
                     this.RaisePropertyChanged(nameof(IsSoulseekConnected));
@@ -915,10 +934,9 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         sharedSource
             .Filter(x => x.IsActive) // strictly downloading/searching
             .SortAndBind(out _activeDownloads, activeComparer)
-            .DisposeMany() // Dispose VMs when removed from Active? No, they might move to Completed.
-            // CAREFUL: DisposeMany() here would dispose items when filtered out.
-            // Since items move between collections, we should ONLY dispose when removed from Source.
-            // DynamicData's DisposeMany() on the SourceCache connects does that.
+            // No DisposeMany() here: a row leaves this list whenever its search or download ends, and a
+            // disposed row hears no more events, so a second search never showed. The connection
+            // above disposes rows when they leave the source.
             .Subscribe()
             .DisposeWith(_subscriptions);
 
@@ -1839,7 +1857,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
 
             GlobalSpeed = NumFormat.Speed(totalSpeedBytes);
             Overview.Tick(totalSpeedBytes);
-            Overview.Update(DownloadingCount, MaxConcurrentDownloads, SearchingCount, RemoteQueuedCount,
+            Overview.Update(DownloadingCount, _downloadManager.CurrentDownloadLimit, SearchingCount, _activeDownloads.Count(d => d.IsSearching && d.SearchSent), RemoteQueuedCount,
                 Math.Max(0, QueuedCount - RemoteQueuedCount), IsEngineHealthy, DateTime.UtcNow, TotalFailedCount + UnfindableTracks.Count);
 
             foreach (var lane in _byPeerGroups)

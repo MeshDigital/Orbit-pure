@@ -79,7 +79,7 @@ public partial class LibraryService
         try 
         {
             var entities = await _databaseService.LoadAllPlaylistJobsAsync().ConfigureAwait(false);
-            return entities.Select(EntityToPlaylistJob).OrderByDescending(j => j.CreatedAt).ToList();
+            return entities.Where(j => j.SourceType != PlaylistJob.DividerSourceType).Select(EntityToPlaylistJob).OrderByDescending(j => j.CreatedAt).ToList();
         }
         catch (Exception ex)
         {
@@ -89,8 +89,28 @@ public partial class LibraryService
     }
 
     /// <summary>A smart playlist's rules are stored as a playlist without tracks. Anywhere a playlist can be opened,
-    /// filled or exported it would only be an empty one; the Library lists it under SMART PLAYLISTS.</summary>
-    private static bool HasOwnTracks(Data.PlaylistJobEntity job) => job.SourceType != PlaylistJob.SmartSourceType;
+    /// filled or exported it would only be an empty one; the Library lists it under SMART PLAYLISTS. A line between
+    /// playlists is no playlist at all; the sidebar asks for those with <see cref="LoadPlaylistDividersAsync"/>.</summary>
+    private static bool HasOwnTracks(Data.PlaylistJobEntity job) => job.SourceType is not (PlaylistJob.SmartSourceType or PlaylistJob.DividerSourceType);
+
+    public async Task<List<PlaylistJob>> LoadPlaylistDividersAsync()
+    {
+        try
+        {
+            var entities = await _databaseService.LoadPlaylistDividersAsync().ConfigureAwait(false);
+            return entities.Select(EntityToPlaylistJob).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the lines between playlists");
+            return new List<PlaylistJob>();
+        }
+    }
+
+    public Task SavePlaylistDividerAsync(PlaylistJob divider) =>
+        _databaseService.SavePlaylistDividerAsync(divider.Id, divider.SourceTitle, divider.FolderId, divider.ManualSortOrder);
+
+    public Task DeletePlaylistDividerAsync(Guid dividerId) => _databaseService.DeletePlaylistDividerAsync(dividerId);
 
     public async Task<List<PlaylistJob>> LoadAllPlaylistJobsAsync()
     {

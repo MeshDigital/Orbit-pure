@@ -23,6 +23,13 @@ public sealed class CueBrowserItem : ReactiveObject
     /// library lists, which have no order to mix in (the menu item is then disabled).</summary>
     public System.Windows.Input.ICommand? PlayMixFromHere { get; init; }
 
+    /// <summary>Right-click "Check again": takes the mark off, so "Good, next track" stops here again.</summary>
+    public System.Windows.Input.ICommand? CheckAgain { get; init; }
+
+    private bool _isChecked;
+    /// <summary>You checked this track's cues (only shown in Cue Forge V2).</summary>
+    public bool IsChecked { get => _isChecked; internal set => this.RaiseAndSetIfChanged(ref _isChecked, value); }
+
     // What playback reads to score a pair (PlayerViewModel.ToPairTrack), so the connector matches it.
     public string? MusicalKey { get; init; }
     public double? Energy { get; init; }

@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Moq;
 using SLSKDONET.Configuration;
 using SLSKDONET.Data;
+using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Downloads;
@@ -35,6 +36,38 @@ public class ActivePlaceTests
         Assert.False(place.GiveBack());
 
         Assert.Equal(1, free.CurrentCount);
+    }
+
+    [Fact]
+    public async Task WhileSoulseekHoldsSearchesBack_FewerTracksRun_AndTheUsersNumberComesBackByItself()
+    {
+        using var env = new DownloadTestEnv();
+        env.Manager.MaxActiveDownloads = 6;
+        env.Config.StallTimeoutSeconds = 60; // these downloads send nothing; restarting one would count it twice
+        var running = 0;
+        var finish = new TaskCompletionSource();
+        env.Soulseek.Setup(s => s.DownloadAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long?>(), It.IsAny<IProgress<double>?>(),
+                It.IsAny<Action<TransferLifecycleUpdate>?>(), It.IsAny<CancellationToken>(), It.IsAny<long>(), It.IsAny<bool>()))
+            .Returns(async (string _, string _, string _, long? _, IProgress<double>? _, Action<TransferLifecycleUpdate>? lifecycle,
+                      CancellationToken ct, long _, bool _) =>
+            {
+                Interlocked.Increment(ref running);
+                lifecycle?.Invoke(new TransferLifecycleUpdate(TransferLifecyclePhase.Transferring, "Transfer started"));
+                await finish.Task.WaitAsync(ct);
+                return false;
+            });
+
+        env.Bus.Publish(new SearchLimitChangedEvent(ThrottleStatus.Confirmed, null));
+        for (var i = 0; i < 6; i++) await env.QueueAsync($"peer{i}");
+        await WaitUntilAsync(() => Volatile.Read(ref running) == 3);
+        await Task.Delay(1000); // several rounds of the scheduler
+        Assert.Equal((3, 3, 6), (Volatile.Read(ref running), env.Manager.CurrentDownloadLimit, env.Manager.MaxActiveDownloads));
+
+        env.Bus.Publish(new SearchLimitChangedEvent(ThrottleStatus.None, null));
+        await WaitUntilAsync(() => Volatile.Read(ref running) == 6);
+        Assert.Equal(6, env.Manager.CurrentDownloadLimit);
+        finish.SetResult();
     }
 
     [Fact]

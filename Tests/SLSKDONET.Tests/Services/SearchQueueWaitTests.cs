@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SLSKDONET.Configuration;
 using SLSKDONET.Data;
+using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Network;
@@ -33,10 +34,13 @@ public class SearchQueueWaitTests
             .Returns((string _, IEnumerable<string>? _, (int? Min, int? Max) _, DownloadMode _, SearchExecutionProfile? p,
                 CancellationToken ct, SearchScopeKind _) => { profile = p; return SentAfter(TimeSpan.FromSeconds(8), p, ct); });
 
+        var bus = new EventBusService();
+        var sent = new List<string>();
+        using var listening = bus.GetEvent<TrackSearchSentEvent>().Subscribe(e => sent.Add(e.TrackHash));
         using var budget = new SearchTimeBudget(TimeSpan.FromSeconds(5), CancellationToken.None);
         var found = new List<Track>();
-        await foreach (var track in CreateOrchestrator(config, soulseek.Object).SearchAsync(
-            new PlaylistTrack { Artist = "Artist", Title = "Track" }, "Artist - Track", "flac,mp3", 320, 0,
+        await foreach (var track in CreateOrchestrator(config, soulseek.Object, bus).SearchAsync(
+            new PlaylistTrack { Artist = "Artist", Title = "Track", TrackUniqueHash = "a" }, "Artist - Track", "flac,mp3", 320, 0,
             isAlbumSearch: false, timeBudget: budget, cancellationToken: budget.Token))
         {
             found.Add(track);
@@ -45,6 +49,7 @@ public class SearchQueueWaitTests
         Assert.NotEmpty(found);
         Assert.False(budget.Token.IsCancellationRequested);
         Assert.False(profile!.Interactive);
+        Assert.Equal(new[] { "a" }, sent); // the Download Center tells a sent search from a waiting one
     }
 
     [Fact]
@@ -79,9 +84,8 @@ public class SearchQueueWaitTests
         };
     }
 
-    private static SearchOrchestrationService CreateOrchestrator(AppConfig config, ISoulseekAdapter soulseek)
+    private static SearchOrchestrationService CreateOrchestrator(AppConfig config, ISoulseekAdapter soulseek, EventBusService bus)
     {
-        var bus = new EventBusService();
         return new SearchOrchestrationService(NullLogger<SearchOrchestrationService>.Instance, soulseek,
             new SearchQueryNormalizer(), new SearchNormalizationService(NullLogger<SearchNormalizationService>.Instance),
             Mock.Of<ISafetyFilterService>(), config,

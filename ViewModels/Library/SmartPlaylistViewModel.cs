@@ -56,6 +56,8 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
 
     /// <summary>Show this list's tracks (a click, or right after it was made or changed).</summary>
     public event EventHandler<SmartPlaylist>? OpenRequested;
+    /// <summary>Send this list's tracks to Rekordbox.</summary>
+    public event EventHandler<SmartPlaylist>? SendRequested;
     /// <summary>The list that was open is gone.</summary>
     public event EventHandler? OpenListDeleted;
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -157,6 +159,7 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
     private SmartPlaylist Wire(SmartPlaylist list)
     {
         list.OpenCommand = new RelayCommand(() => OpenRequested?.Invoke(this, list));
+        list.SendToRekordboxCommand = new RelayCommand(() => SendRequested?.Invoke(this, list));
         list.EditCommand = new AsyncRelayCommand(() => list.Definition != null ? EditCrateAsync(list) : EditCustomAsync(list));
         list.DeleteCommand = new AsyncRelayCommand(() => DeleteAsync(list));
         return list;
@@ -167,6 +170,17 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         list.Definition != null ? _smartCrateService.GetMatchingTrackIdsAsync(list.Definition)
         : list.Criteria != null ? _smartPlaylistService.FindMatchesAsync(list.Criteria)
         : MostPlayedQuery.GetHashesAsync());
+
+    /// <summary>The tracks that fit now and have a file, in the order the Library lists them.</summary>
+    public async Task<List<PlaylistTrack>> LoadTracksAsync(SmartPlaylist list, ILibraryService library)
+    {
+        var hashes = await FindTracksAsync(list);
+        if (hashes.Count == 0) return new List<PlaylistTrack>();
+        var tracks = await library.GetOrderedPlaylistTracksAsync(Guid.Empty, downloadedOnly: true, hashFilter: hashes,
+            sortColumn: list.Sort, sortDescending: true);
+        if (tracks.Count == 0 && library.LastTrackQueryError is { } error) throw new InvalidOperationException(error);
+        return tracks;
+    }
 
     private async Task EditCrateAsync(SmartPlaylist? existing)
     {
@@ -264,6 +278,7 @@ public class SmartPlaylist : INotifyPropertyChanged
     }
 
     public ICommand? OpenCommand { get; internal set; }
+    public ICommand? SendToRekordboxCommand { get; internal set; }
     public ICommand? EditCommand { get; internal set; }
     public ICommand? DeleteCommand { get; internal set; }
 

@@ -29,6 +29,7 @@ namespace SLSKDONET.ViewModels;
 public partial class MixTransitionViewModel : ReactiveObject, IDisposable
 {
     private readonly ILogger<MixTransitionViewModel> _logger;
+    internal ILogger Logger => _logger;
     private readonly ILibraryService _libraryService;
     private readonly IEventBus _eventBus;
     private readonly ArtworkCacheService _artworkCache;
@@ -94,8 +95,15 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             _nowPlaying = clock.Samples.ObserveOn(RxApp.MainThreadScheduler).Subscribe(ApplyNowPlaying);
         OutgoingEditor.Session.WhenAnyValue(s => s.CueRevision).Subscribe(_ => { FollowUndoneCueMove(isOutgoing: true); RefreshCueViews(); });
         IncomingEditor.Session.WhenAnyValue(s => s.CueRevision).Subscribe(_ => { FollowUndoneCueMove(isOutgoing: false); RefreshCueViews(); });
-        OutgoingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); NudgeSeconds = 0; SourceTriggerSeconds = t; };
-        IncomingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); TargetTriggerSeconds = t; };
+        foreach (var editor in new[] { OutgoingEditor, IncomingEditor })
+            editor.ClearCuesCommand.Subscribe(_ =>
+            {
+                // Ctrl+Z must bring these cues back: outside Cue Forge it only undoes cues in edit mode.
+                ActiveEditor = editor;
+                if (!IsInCueForge) IsCueEditMode = true;
+            });
+        OutgoingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); NudgeSeconds = 0; SourceTriggerSeconds = t; MatchLengthToMixPoints(); };
+        IncomingEditor.TriggerRequested += (_, t) => { RecordMixPointUndo(); TargetTriggerSeconds = t; MatchLengthToMixPoints(); };
         _protectionChangedSubscription = _eventBus.GetEvent<SLSKDONET.Events.CueSetProtectionChangedEvent>()
             .ObserveOn(RxApp.MainThreadScheduler) // published from the repository's thread
             .Subscribe(evt =>
@@ -189,10 +197,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         this.WhenAnyValue(x => x.TargetTriggerSeconds, x => x.IncomingCues)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(IncomingMixCue)));
         InitUserPresets(serviceProvider); // "My presets" (#204 D5)
-        SelectBarsCommand = ReactiveCommand.Create<int>(bars => DurationBars = bars);
+        SelectBarsCommand = ReactiveCommand.Create<int>(bars => LengthBars = bars);
         // DurationBars is also set straight on the field by the structure planner and pair loading,
         // which then raise DurationBars — follow that notification rather than every assignment.
-        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DurationBars)) RaiseBarsFlags(); };
+        PropertyChanged += (_, e) => { if (e.PropertyName is nameof(DurationBars) or nameof(LiveModel)) RaiseLength(); };
         // One beat at the outgoing tempo (falls back to 0.25 s when the BPM is unknown), so a mix
         // point that sits on a cue stays on the beat grid when nudged.
         NudgeBackCommand = ReactiveCommand.Create(() => { RecordMixPointUndo(); NudgeSeconds -= BeatSeconds(OutgoingBpm); });
@@ -243,8 +251,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         // so it can be named and placed) instead of leaving for Cue Forge.
         AddCueToOutgoingInCueForgeCommand = ReactiveCommand.Create<double>(seconds => { IsCueEditMode = true; OutgoingEditor.Session.AddCueAtCommand.Execute(seconds).Subscribe(); });
         AddCueToIncomingInCueForgeCommand = ReactiveCommand.Create<double>(seconds => { IsCueEditMode = true; IncomingEditor.Session.AddCueAtCommand.Execute(seconds).Subscribe(); });
-        SelectSourceCueCommand = ReactiveCommand.Create<double>(timestamp => { RecordMixPointUndo(); SourceTriggerSeconds = timestamp; });
-        SelectTargetCueCommand = ReactiveCommand.Create<double>(timestamp => { RecordMixPointUndo(); TargetTriggerSeconds = timestamp; });
+        SelectSourceCueCommand = ReactiveCommand.Create<double>(timestamp => { RecordMixPointUndo(); SourceTriggerSeconds = timestamp; MatchLengthToMixPoints(); });
+        SelectTargetCueCommand = ReactiveCommand.Create<double>(timestamp => { RecordMixPointUndo(); TargetTriggerSeconds = timestamp; MatchLengthToMixPoints(); });
         // Plain click (not a drag, not a cue hit) on either waveform's background — auditions
         // that exact point of the individual track so the user can find where a drop/phrase
         // actually lands before deciding where a cue belongs. Independent of the trigger point
@@ -561,18 +569,10 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public bool IsCustomMode => SelectedPreset == "Custom";
 
     // Two-way IsChecked targets for the 4/8/16/32 segmented control (compiled bindings, no converter).
-    public bool IsBars4 { get => DurationBars == 4; set { if (value) DurationBars = 4; } }
-    public bool IsBars8 { get => DurationBars == 8; set { if (value) DurationBars = 8; } }
-    public bool IsBars16 { get => DurationBars == 16; set { if (value) DurationBars = 16; } }
-    public bool IsBars32 { get => DurationBars == 32; set { if (value) DurationBars = 32; } }
-
-    private void RaiseBarsFlags()
-    {
-        this.RaisePropertyChanged(nameof(IsBars4));
-        this.RaisePropertyChanged(nameof(IsBars8));
-        this.RaisePropertyChanged(nameof(IsBars16));
-        this.RaisePropertyChanged(nameof(IsBars32));
-    }
+    public bool IsBars4 { get => LengthBars == 4; set { if (value) LengthBars = 4; } }
+    public bool IsBars8 { get => LengthBars == 8; set { if (value) LengthBars = 8; } }
+    public bool IsBars16 { get => LengthBars == 16; set { if (value) LengthBars = 16; } }
+    public bool IsBars32 { get => LengthBars == 32; set { if (value) LengthBars = 32; } }
 
     private int _durationBars = 16;
     public int DurationBars
@@ -784,6 +784,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             _nudgeSeconds = 0;
             this.RaisePropertyChanged(nameof(NudgeSeconds));
             SourceTriggerSeconds = value.Timestamp;
+            MatchLengthToMixPoints();
             StatusMessage = $"Mix-out on {value.Name} ({FormatTimestamp(value.Timestamp)})";
         }
     }
@@ -798,6 +799,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             if (!HasLoadedPair || Math.Abs(value.Timestamp - TargetTriggerSeconds) < 1e-6) return;
             RecordMixPointUndo();
             TargetTriggerSeconds = value.Timestamp;
+            MatchLengthToMixPoints();
             StatusMessage = $"Mix-in on {value.Name} ({FormatTimestamp(value.Timestamp)})";
         }
     }
@@ -841,7 +843,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public string CueFilterButtonText => MixCuesOnly ? "Mix cues only" : "All cues";
+    public string CueFilterButtonText => MixCuesOnly ? "Showing mix cues" : "Showing all cues";
 
     private void RefreshCueViews()
     {
@@ -868,6 +870,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     /// <summary>Moving the cue a mix point sits on moves the mix point with it.</summary>
     private void FollowMovedCue(bool isOutgoing, double from, double to)
     {
+        if (CueMoveFollower?.Invoke(isOutgoing, from, to) == true) return;
         if (Math.Abs((isOutgoing ? EffectiveSourceTriggerSeconds : TargetTriggerSeconds) - from) >= 0.01) return;
         if (isOutgoing) _outgoingCueMove = (from, to); else _incomingCueMove = (from, to);
         MoveMixPoint(isOutgoing, to);
@@ -935,7 +938,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     public bool CuesAreDraggable => IsCueEditMode || IsInCueForge;
 
     /// <summary>The deck button that opens the track on its own.</summary>
-    public string OpenCuesLabel => IsInCueForge ? "All cue tools" : "Cue Forge";
+    public string OpenCuesLabel => IsInCueForge ? "Open this track" : "Cue Forge";
 
     public ReactiveCommand<Unit, Unit> ShareMixOutCommand { get; }
     public ReactiveCommand<Unit, Unit> ShareMixInCommand { get; }
@@ -995,7 +998,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
     private readonly record struct MixPointState(
         double Source, double Nudge, double Target,
         float? IncomingStartGain, double? RiseStart, double? RiseEnd, double? BassSwap, double? OutgoingFadeStart,
-        SLSKDONET.Engine.Transitions.HoldLoopSettings? Loop);
+        SLSKDONET.Engine.Transitions.HoldLoopSettings? Loop, int Bars);
 
     private readonly Stack<MixPointState> _mixPointUndo = new();
 
@@ -1043,7 +1046,13 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         StatusMessage = $"{label} moved to bar {bar} · Ctrl+Z to undo";
     }
 
-    private void RecordMixPointUndo()
+    private void RecordMixPointUndo() => PushMixPointUndo(CaptureMixPoints());
+
+    private MixPointState CaptureMixPoints() => new(
+        SourceTriggerSeconds, NudgeSeconds, TargetTriggerSeconds,
+        _djFaderIncomingStartGain, _djFaderRiseStart, _djFaderRiseEnd, _djFaderBassSwap, _djFaderOutgoingFadeStart, _holdLoop, _durationBars);
+
+    private void PushMixPointUndo(MixPointState state)
     {
         if (!HasLoadedPair) return;
         if (_mixPointUndo.Count >= 50)
@@ -1052,9 +1061,7 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             _mixPointUndo.Clear();
             foreach (var s in keep) _mixPointUndo.Push(s);
         }
-        _mixPointUndo.Push(new MixPointState(
-            SourceTriggerSeconds, NudgeSeconds, TargetTriggerSeconds,
-            _djFaderIncomingStartGain, _djFaderRiseStart, _djFaderRiseEnd, _djFaderBassSwap, _djFaderOutgoingFadeStart, _holdLoop));
+        _mixPointUndo.Push(state);
         CanUndoMixPoint = true;
         _undoOrder.Add(null);
     }
@@ -1072,6 +1079,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
         _djFaderRiseEnd = state.RiseEnd;
         _djFaderBassSwap = state.BassSwap;
         _djFaderOutgoingFadeStart = state.OutgoingFadeStart;
+        _durationBars = state.Bars;
+        this.RaisePropertyChanged(nameof(DurationBars));
         ApplyLoop(state.Loop);
         CanUndoMixPoint = _mixPointUndo.Count > 0;
         StatusMessage = "Mix points, loop and fader shape restored.";
@@ -1798,6 +1807,8 @@ public partial class MixTransitionViewModel : ReactiveObject, IDisposable
             _outStructure = outStructure;
             _inStructure = inStructure;
             ApplyStructureToDecks();
+            // Cue Forge V2: saving a cue must not undo where you made the tracks meet.
+            if (InStage && (IsDirty || HasSavedTransition)) return;
             if (TransitionPresetLibrary.IsStructurePlanned(SelectedPreset) && ApplyStructurePlan(SelectedPreset))
                 TransitionPointReasoning = "Re-planned from the updated cues · " + TransitionPointReasoning;
         }

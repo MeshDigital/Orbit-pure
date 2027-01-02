@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.MixLoopTools"
+             x:DataType="vm:MixTransitionViewModel"
+             x:CompileBindings="True">
+
+    <!-- The loop that holds the outgoing track of a mix: which part, its length and for how long. -->
+    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Classes="caption" Text="Loop" VerticalAlignment="Center"
+                   ToolTip.Tip="Repeats a part of the outgoing track to hold it longer. Before the mix: the next track comes in later. During the mix: the next track plays on and the outgoing one stops later."/>
+        <ComboBox Classes="small" Width="160" x:Name="LoopPicker" ItemsSource="{Binding LoopOptions}" SelectedItem="{Binding SelectedLoopOption}"
+                  ToolTip.Tip="Which part of the outgoing track repeats. Saved loops that lie before or inside the mix are listed too.">
+            <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LoopOption">
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanChooseLoopLength}">
+            <ComboBox Classes="small" Width="72" ItemsSource="{x:Static vm:MixTransitionViewModel.LoopLengths}" SelectedItem="{Binding LoopLengthBars}"
+                      ToolTip.Tip="Length of the loop in bars"/>
+            <TextBlock Classes="caption" Text="bars" VerticalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasLoop}">
+            <TextBlock Classes="caption" Text="Loop for" VerticalAlignment="Center"/>
+            <ComboBox Classes="small" Width="104" ItemsSource="{Binding LoopHoldOptions}" SelectedItem="{Binding SelectedLoopHold}"
+                      ToolTip.Tip="How much longer the outgoing track stays because of the loop">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LoopHoldOption">
+                        <TextBlock Classes="mono" Text="{Binding Label}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

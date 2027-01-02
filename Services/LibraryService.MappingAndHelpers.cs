@@ -69,7 +69,7 @@ public partial class LibraryService
         return job;
     }
 
-    private PlaylistTrack EntityToPlaylistTrack(PlaylistTrackEntity entity)
+    internal static PlaylistTrack EntityToPlaylistTrack(PlaylistTrackEntity entity)
     {
         // TechnicalDetails.WaveformData/RmsData/LowData/MidData/HighData were dropped (dead columns,
         // never populated) — the real path is always AudioFeaturesEntity.WaveformBlob below.

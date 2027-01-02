@@ -101,7 +101,7 @@ public sealed class ThemeHeadlessTests
         Assert.Equal(Colors.Gold, ColorOf(brush));
         Use(s, AppThemeChoice.Light);
         Assert.Same(brush, ThemedBrush.Of(Colors.Gold));
-        Assert.True(ReadableText.Contrast(ColorOf(brush), Color.Parse("#ECEEF1")) >= 4.5);
+        Assert.True(ReadableText.Contrast(ColorOf(brush), Color.Parse("#C7DBD9")) >= 4.5); // a selected row
         Use(s, AppThemeChoice.Dark);
         Assert.Equal(Colors.Gold, ColorOf(brush));
     });

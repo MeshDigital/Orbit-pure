@@ -706,6 +706,17 @@ public class TransitionOverlayTests
     };
 
     [Fact]
+    public void NamesOnTheSameBeat_GetTheirOwnRow()
+    {
+        var placed = new List<(double, double, int)>();
+        Assert.Equal(0, TransitionOverlayControl.FreeRow(placed, 100, 50, 3)); // Bass swap
+        Assert.Equal(1, TransitionOverlayControl.FreeRow(placed, 102, 60, 3)); // Double drop, on the same beat
+        Assert.Equal(0, TransitionOverlayControl.FreeRow(placed, 200, 50, 3)); // further on: the bottom row again
+        Assert.Equal(-1, TransitionOverlayControl.FreeRow(placed, 120, 10, 2)); // no room left: its name is left out
+        Assert.Equal(0, TransitionOverlayControl.FreeRow(new(), 0, 10, 0)); // a low control still names one
+    }
+
+    [Fact]
     public void Split_PutsTheOutgoingTrackAbove_WithoutTouchingTheOther()
     {
         const double top = 14, height = 98; // the ruler, and the whole control

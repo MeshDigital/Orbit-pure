@@ -17,6 +17,10 @@ public class PlaylistJob : INotifyPropertyChanged
     /// <summary><see cref="SourceType"/> of a smart playlist the user made: only rules, no tracks of its own.</summary>
     public const string SmartSourceType = "Smart";
 
+    /// <summary><see cref="SourceType"/> of a line between playlists in the Library sidebar. It is stored with the
+    /// playlists for its place and folder; its title is the optional name on the line.</summary>
+    public const string DividerSourceType = "Divider";
+
     private int _successfulCount;
     private int _failedCount;
     private int _missingCount;

@@ -19,22 +19,22 @@ using Xunit;
 
 namespace SLSKDONET.HeadlessTests;
 
-/// <summary>UI uplift U3b in the real main window: the deck replaces both old transports at once, takes its
-/// height from the page, and gives everything back when it is switched off.</summary>
+/// <summary>UI uplift U3b in the real main window: the deck is the one transport on screen and takes its
+/// height from the page.</summary>
 [Collection("HeadlessMainWindow")]
 public sealed class PlayerDeckHeadlessTests
 {
     [Fact]
-    public void SwitchingTheDeckOn_LeavesOneTransport_AndTheMixStageTakesItsHeightFromThePage()
+    public void TheDeck_IsTheOnlyTransport_AndTheMixStageTakesItsHeightFromThePage()
     {
         HeadlessUiHost.Run(s =>
         {
             s.Reset();
             var player = s.MainVm.PlayerViewModel;
-            var events = s.Provider.GetRequiredService<IEventBus>();
+            Border? stage = null;
+            global::Avalonia.Animation.Transitions? transitions = null;
             try
             {
-                events.Publish(new PlayerDeckChangedEvent(false, false));
                 player.ClearQueue();
                 s.PumpUi(10); // clears the current track a moment later
                 s.Navigation.NavigateTo("Library");
@@ -42,15 +42,14 @@ public sealed class PlayerDeckHeadlessTests
                 player.IsPlayerVisible = true; // as pressing Play does
                 s.PumpUi(15);
                 Assert.True(s.MainVm.ShowBottomPlayerDrawer, $"page {s.MainVm.CurrentPageType}, zen {s.MainVm.IsZenMode}, visible {player.IsPlayerVisible}, track {player.HasCurrentTrack}");
-                Assert.Equal(2, PlayButtons(s)); // top bar and bottom bar, as before
-                Assert.Null(Find<PlayerDeck>(s));
-
-                events.Publish(new PlayerDeckChangedEvent(true, false));
-                s.PumpUi(15);
                 var deck = Find<PlayerDeck>(s);
                 Assert.NotNull(deck);
-                Assert.Null(Find<HorizontalPlayerControl>(s));
                 Assert.Equal(1, PlayButtons(s));
+
+                // One deck lives as long as the window: stop a closing animation an earlier test left on it.
+                stage = deck!.GetVisualDescendants().OfType<Border>().First(b => b.Name == "MixStage");
+                transitions = stage.Transitions;
+                stage.Transitions = null;
 
                 // Restored but not opened yet: one row, and every button inside it. Opened: the seek row joins in.
                 Set(player, nameof(PlayerViewModel.IsTrackOpen), false);
@@ -77,8 +76,6 @@ public sealed class PlayerDeckHeadlessTests
                 player.IsSyncEnabled = false;
                 s.PumpUi(5);
 
-                var stage = deck!.GetVisualDescendants().OfType<Border>().First(b => b.Name == "MixStage");
-                stage.Transitions = null;
                 var page = (Control)s.MainVm.CurrentPage!;
                 s.PumpUi(5);
                 double before = page.Bounds.Height, deckBefore = deck.Bounds.Height;
@@ -129,7 +126,8 @@ public sealed class PlayerDeckHeadlessTests
             finally
             {
                 Set(player, nameof(PlayerViewModel.IsDeckMixOpen), false);
-                events.Publish(new PlayerDeckChangedEvent(true, false));
+                s.PumpUi(2);
+                if (stage != null) stage.Transitions = transitions;
                 player.CurrentTrack = null;
                 s.PumpUi(5);
                 s.Reset();
@@ -186,6 +184,79 @@ public sealed class PlayerDeckHeadlessTests
             }
         });
     }
+
+    /// <summary>After a restart the queue is what it was: every track knows what it knew when it was queued, so tempo sync
+    /// and the automatic mixes do the same, and tracks queued from All tracks are still there.</summary>
+    [Fact]
+    public void ARestoredQueue_KnowsTheSameAsAFreshOne_AndKeepsTracksFromAllTracks() => HeadlessUiHost.Run(s =>
+    {
+        s.Reset();
+        var player = s.MainVm.PlayerViewModel;
+        var library = s.Provider.GetRequiredService<ILibraryService>();
+        var file = Path.GetTempFileName();
+        var tag = "queue-" + Guid.NewGuid().ToString("N")[..8];
+        var playlist = Guid.NewGuid();
+        var direct = new PlaylistTrackEntity
+        {
+            Id = Guid.NewGuid(), PlaylistId = playlist, TrackUniqueHash = tag + "-1", Artist = "Sub Focus", Title = "Solar System", ResolvedFilePath = file, Status = TrackStatus.Downloaded,
+            BPM = 174, MusicalKey = "8A", Energy = 0.8, ManualEnergy = 7, CanonicalDuration = 300000, PrimaryGenre = "Drum and Bass", Genres = "dnb", Rating = 4, Loudness = -9.4,
+        };
+        // Its BPM and key are only in the analysis.
+        var analysed = new PlaylistTrackEntity { Id = Guid.NewGuid(), PlaylistId = playlist, SortOrder = 1, TrackUniqueHash = tag + "-2", Artist = "Netsky", Title = "Rio", ResolvedFilePath = file, Status = TrackStatus.Downloaded };
+        var entries = new[] { 1, 2, 3 }.Select(i => new LibraryEntryEntity
+        {
+            Id = Guid.NewGuid(), UniqueHash = $"{tag}-{i}", Artist = "Wilkinson", Title = tag, FilePath = file, BPM = 172, MusicalKey = "10A", Loudness = -8,
+        }).ToArray();
+        try
+        {
+            using (var db = new AppDbContext())
+            {
+                db.LibraryEntries.AddRange(entries);
+                db.SaveChanges();
+                db.AudioFeatures.Add(new SLSKDONET.Data.Entities.AudioFeaturesEntity { TrackUniqueHash = tag + "-2", Bpm = 174.5f, Key = "A", Scale = "minor", Energy = 0.6f });
+                db.PlaylistTracks.AddRange(direct, analysed);
+                db.SaveChanges();
+            }
+            var fresh = new System.Collections.Generic.List<PlaylistTrack>();
+            s.WaitFor(Task.Run(async () =>
+            {
+                fresh.AddRange(await library.LoadPlaylistTracksAsync(playlist));
+                fresh.Add((await library.GetOrderedPlaylistTracksAsync(Guid.Empty)).Single(t => t.TrackUniqueHash == tag + "-3"));
+            }));
+            Assert.Equal(3, fresh.Count);
+            Assert.True(fresh.All(t => t.BPM > 0 && !string.IsNullOrEmpty(t.MusicalKey)));
+
+            player.ClearQueue();
+            s.PumpUi(10);
+            s.WaitFor(s.Provider.GetRequiredService<DatabaseService>().SaveQueueAsync(fresh.Select((t, i) => (t.Id, i, i == 0)).ToList()));
+            s.WaitFor((Task)typeof(PlayerViewModel).GetMethod("LoadQueueAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(player, null)!);
+            s.PumpUi(10);
+
+            Assert.Equal(fresh.Select(t => t.Id), player.Queue.Select(t => t.Id));
+            var plain = typeof(PlaylistTrack).GetProperties().Where(p => p.CanRead && p.CanWrite
+                && (p.PropertyType == typeof(string) || (Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType).IsValueType)).ToList();
+            var lost = from pair in fresh.Zip(player.Queue) from p in plain
+                       let was = p.GetValue(pair.First) let now = p.GetValue(pair.Second.Model)
+                       where !Equals(was, now) select $"{pair.First.Artist}: {p.Name} was {was ?? "empty"}, now {now ?? "empty"}";
+            Assert.True(!lost.Any(), string.Join("\n", lost));
+            foreach (var (was, now) in fresh.Select(t => new PlaylistTrackViewModel(t)).Zip(player.Queue))
+                Assert.Equal((was.CamelotDisplay, was.Energy), (now.CamelotDisplay, now.Energy)); // what picks the automatic mix
+        }
+        finally
+        {
+            player.ClearQueue();
+            player.CurrentTrack = null;
+            s.PumpUi(10);
+            using (var db = new AppDbContext())
+            {
+                db.PlaylistTracks.Where(t => t.PlaylistId == playlist).ExecuteDelete();
+                db.AudioFeatures.Where(f => f.TrackUniqueHash.StartsWith(tag)).ExecuteDelete();
+                db.LibraryEntries.Where(e => e.Title == tag).ExecuteDelete();
+            }
+            File.Delete(file);
+            s.Reset();
+        }
+    });
 
     private static void Set(PlayerViewModel player, string property, object value) =>
         typeof(PlayerViewModel).GetProperty(property)!.SetValue(player, value);
