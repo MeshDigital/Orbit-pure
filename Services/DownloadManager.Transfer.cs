@@ -80,7 +80,10 @@ public partial class DownloadManager
 
         var finalPath = ResolveFinalPath(ctx, bestMatch);
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
-        ctx.Model.ResolvedFilePath = finalPath; // Set early so UI can probe the path (will look for .part)
+        // Set early so UI can probe the path (will look for .part), but never to a file this download didn't
+        // write: the next attempt would take it for the finished download.
+        if (!File.Exists(finalPath) && ctx.Model.ReplaceFilePath == null)
+            ctx.Model.ResolvedFilePath = finalPath;
 
         // LF3 (#345): download the .part into the hidden staging folder, then commit to the final
         // path after verification — the library tree never sees a half-written file.
@@ -91,23 +94,24 @@ public partial class DownloadManager
         long startPosition = 0;
 
         // STEP 1: Check if final file already exists and is complete
-        if (File.Exists(finalPath))
+        if (File.Exists(finalPath) && !string.Equals(finalPath, ctx.Model.ReplaceFilePath, StringComparison.OrdinalIgnoreCase))
         {
             var existingFileInfo = new FileInfo(finalPath);
             if (existingFileInfo.Length == bestMatch.Size)
             {
                 _logger.LogInformation("File already exists and is complete: {Path}", finalPath);
                 ctx.Model.ResolvedFilePath = finalPath;
+                ctx.Model.ReplaceFilePath = null;
                 ctx.Progress = 100;
                 await UpdateStateAsync(ctx, PlaylistTrackState.Completed, wasAlreadyPresent: true);
                 return true;
             }
             else
             {
-                // File exists but is incomplete (corrupted?) - delete and restart
-                _logger.LogWarning("Final file exists but size mismatch (expected {Expected}, got {Actual}). Deleting and restarting.",
-                    bestMatch.Size, existingFileInfo.Length);
-                File.Delete(finalPath);
+                // Unfinished downloads live in staging, so this is another copy the user has. It stays
+                // until the new one has arrived.
+                _logger.LogWarning("A different file is already at {Path} (expected {Expected} bytes, got {Actual}). Keeping it until the download is done.",
+                    finalPath, bestMatch.Size, existingFileInfo.Length);
             }
         }
 
@@ -555,6 +559,7 @@ public partial class DownloadManager
         if (success)
         {
             // STEP 6: Atomic Rename - Only if download completed successfully
+            string? setAside = null; // the user's file that was at finalPath, now in OrbitTrash
             try
             {
                 // Brief pause to ensure all file handles are released
@@ -610,12 +615,9 @@ public partial class DownloadManager
                 }
                 else
                 {
-                    // Clean up old final file if it exists (race condition edge case)
+                    // MoveAtomicAsync overwrites, so the file that is there goes to the trash first.
                     if (File.Exists(finalPath))
-                    {
-                        _logger.LogWarning("Final file already exists, overwriting: {Path}", finalPath);
-                        // File.Delete is handled by MoveAtomicAsync logic (via WriteAtomicAsync)
-                    }
+                        setAside = Library.Files.OrbitTrash.TrashFile(finalPath, downloadDir);
 
                     // ATOMIC OPERATION: Use SafeWrite to move .part to .mp3
                     var moveSuccess = await _fileWriteService.MoveAtomicAsync(partPath, finalPath);
@@ -629,7 +631,11 @@ public partial class DownloadManager
                     _logger.LogInformation("Atomic move complete: {Part} â†’ {Final}",
                         Path.GetFileName(partPath), Path.GetFileName(finalPath));
 
+                    var committedPath = finalPath;
                     finalPath = await AdoptEmbeddedNamesAsync(ctx, bestMatch, finalPath);
+                    // Filed under another name after all: the old file's place is free again.
+                    if (ctx.Model.ReplaceFilePath == null && !string.Equals(finalPath, committedPath, StringComparison.OrdinalIgnoreCase))
+                        PutBack(ref setAside);
                 }
 
                 _eventBus.Publish(new Events.TrackDetailedStatusEvent(
@@ -651,6 +657,7 @@ public partial class DownloadManager
                             _logger.LogWarning("Strict verification failed for {Path}: {Result}", finalPath, verification);
                             _auditLogger.Log(ctx.GlobalId, $"Validation failure: Strict verification failed: {verification}", isError: true);
                             _prefetchVerifier.CleanupStagingFile(finalPath);
+                            PutBack(ref setAside);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
                             return false;
@@ -664,6 +671,7 @@ public partial class DownloadManager
                             _logger.LogWarning("Downloaded file failed audio format verification: {Path}", finalPath);
                             _auditLogger.Log(ctx.GlobalId, $"Validation failure: Downloaded file failed audio format verification: {finalPath}", isError: true);
                             File.Delete(finalPath);
+                            PutBack(ref setAside);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
                             return false;
@@ -675,6 +683,7 @@ public partial class DownloadManager
                             _logger.LogWarning("Downloaded file too small (< 10KB): {Path}", finalPath);
                             _auditLogger.Log(ctx.GlobalId, $"Validation failure: Downloaded file too small (< 10KB): {finalPath}", isError: true);
                             File.Delete(finalPath);
+                            PutBack(ref setAside);
                             await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                             if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
                             return false;
@@ -690,11 +699,15 @@ public partial class DownloadManager
                     _auditLogger.Log(ctx.GlobalId, $"File verification error for {finalPath}: {verifyEx.Message}", isError: true);
 
                     try { File.Delete(finalPath); } catch (IOException ex) { _logger.LogDebug(ex, "Best-effort failed-download file cleanup failed for {Path}", finalPath); }
+                    PutBack(ref setAside);
 
                     await UpdateStateAsync(ctx, PlaylistTrackState.Failed, DownloadFailureReason.FileVerificationFailed);
                     if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
                     return false;
                 }
+
+                TrashReplacedFile(ctx, finalPath, downloadDir, setAside);
+                setAside = null; // the new copy is good; the old one stays in the trash
 
                 ctx.Model.ChosenPeerFallbackMessage = null;
                 ctx.Model.ResolvedFilePath = finalPath;
@@ -781,6 +794,7 @@ public partial class DownloadManager
             {
                 _logger.LogError(renameEx, "Failed to perform atomic rename for {Track}", ctx.Model.Title);
                 _auditLogger.Log(ctx.GlobalId, $"Failed to perform atomic rename: {renameEx.Message}", isError: true);
+                PutBack(ref setAside);
                 await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
                     DownloadFailureReason.AtomicRenameFailed);
                 if (checkpointId != null) await _crashJournal.CompleteCheckpointAsync(checkpointId);
@@ -1012,6 +1026,44 @@ public partial class DownloadManager
     /// Where a download is filed: the naming template applied to the track's names and the chosen
     /// file (Phase 2.5), or Inbox/ in Inbox mode (LF3, #345).
     /// </summary>
+    /// <summary>Returns a file that was set aside for a download that then failed to its own place.</summary>
+    private void PutBack(ref string? trashedPath)
+    {
+        if (trashedPath == null) return;
+        try
+        {
+            _logger.LogInformation("Put the existing file back: {Path}", Library.Files.OrbitTrash.Restore(trashedPath));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not put a file back; it is still at {Path}", trashedPath);
+            _eventBus.Publish(new NotificationEvent("Your old file is in ORBIT's trash",
+                $"The download failed and the old file could not be put back. It is at {trashedPath}", NotificationType.Error));
+        }
+        trashedPath = null;
+    }
+
+    /// <summary>After a checked download: trashes the file a retry replaces, and says where the old file went.</summary>
+    private void TrashReplacedFile(DownloadContext ctx, string newPath, string downloadDir, string? setAside)
+    {
+        var old = ctx.Model.ReplaceFilePath;
+        ctx.Model.ReplaceFilePath = null;
+        try
+        {
+            if (File.Exists(old) && !string.Equals(Path.GetFullPath(old), Path.GetFullPath(newPath), StringComparison.OrdinalIgnoreCase))
+                setAside = Library.Files.OrbitTrash.TrashFile(old, downloadDir);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not move the replaced file to the trash; it stays at {Path}", old);
+        }
+
+        if (setAside == null) return;
+        _logger.LogInformation("Replaced a file with {New}; the old one is at {Trashed}", newPath, setAside);
+        _eventBus.Publish(new NotificationEvent("Old file kept",
+            $"'{ctx.Model.Artist} – {ctx.Model.Title}' was replaced. The old file is at {setAside}", NotificationType.Information));
+    }
+
     private string ResolveFinalPath(DownloadContext ctx, Track bestMatch)
     {
         var namingTrack = new Track
