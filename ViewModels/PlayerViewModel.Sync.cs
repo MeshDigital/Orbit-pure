@@ -111,7 +111,8 @@ namespace SLSKDONET.ViewModels
             bool known = _syncPair.Outgoing != null && _syncPair.Outgoing == CurrentTrack?.Model?.TrackUniqueHash
                 && _syncPair.Incoming == DeckNextTrack?.Model?.TrackUniqueHash;
             var info = DescribeSync(on, bpm, _playerService.LiveMix?.Sync,
-                CurrentTrack?.Title, DeckNextTrack?.Title, known, known ? _syncOutgoing : null, known ? _syncIncoming : null);
+                CurrentTrack?.Title, DeckNextTrack?.Title, known, known ? _syncOutgoing : null, known ? _syncIncoming : null,
+                _playerService.LiveMix?.NudgeMilliseconds ?? 0);
             SyncStatus = info.Text;
             IsInSync = info.InSync;
             HasSyncProblem = info.Problem;
@@ -123,9 +124,10 @@ namespace SLSKDONET.ViewModels
         internal readonly record struct SyncInfo(string Text, bool InSync = false, bool Problem = false, SyncSide Grid = SyncSide.None);
 
         /// <param name="mix">What the engine measured; null without a mix.</param>
+        /// <param name="nudgeMilliseconds">How far you moved the incoming track off the plan the engine measured.</param>
         /// <param name="known">The pair's analysis has been read, so a missing structure means it has none.</param>
         internal static SyncInfo DescribeSync(bool on, double? heldBpm, MixSync? mix, string? outgoingTitle, string? incomingTitle,
-            bool known, TrackStructure? outgoing, TrackStructure? incoming)
+            bool known, TrackStructure? outgoing, TrackStructure? incoming, double nudgeMilliseconds = 0)
         {
             if (!on) return new(SyncOffText);
             if (heldBpm is not { } bpm)
@@ -134,6 +136,10 @@ namespace SLSKDONET.ViewModels
                     : new($"Sync can't start: the BPM of {outgoingTitle} isn't known. Analyse it first.", Problem: true);
             string tempo = string.Create(CultureInfo.InvariantCulture, $"{bpm:0.0} BPM");
             if (incomingTitle is null) return new($"Sync holds {tempo}.");
+            // Moved by ear on purpose: not a problem to solve, but the grids no longer say the beats are together.
+            if (mix is MixSync.Bars or MixSync.Beats && Math.Abs(nudgeMilliseconds) > BeatSync.InSyncBeats * 60_000 / bpm)
+                return new(string.Create(CultureInfo.InvariantCulture,
+                    $"Nudged {nudgeMilliseconds:+0;-0} ms by ear at {tempo}: {incomingTitle} no longer follows the beat grids."));
             if (mix == MixSync.Bars) return new($"In sync at {tempo}: beats and bars line up.", InSync: true);
             if (mix == MixSync.Beats) return new($"In sync at {tempo}: the beats line up, the bars start on different beats.", InSync: true);
             if (!known) return new($"Sync holds {tempo}.");

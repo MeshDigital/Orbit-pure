@@ -35,6 +35,7 @@ namespace SLSKDONET.ViewModels
         {
             if (!_playerService.NudgeMix(milliseconds) || _playerService.LiveMix is not { } mix) return;
             RaiseNudge();
+            RefreshSync();
             if (_mixNudges == null || CurrentTrack?.Model?.TrackUniqueHash is not { Length: > 0 } outgoing) return;
             var next = Queue.FirstOrDefault(t => t.Model?.ResolvedFilePath == mix.IncomingFilePath && t != CurrentTrack);
             if (next?.Model?.TrackUniqueHash is not { Length: > 0 } incoming) return;
