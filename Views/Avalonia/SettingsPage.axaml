@@ -661,7 +661,49 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- The Upgrade Scout switches are hidden: nothing looks for better copies yet. -->
+                        <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Self-Healing Upgrade Scout bitrate threshold gain auto queue'}">
+                            <TextBlock Classes="section" Text="UPGRADE SCOUT"/>
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Find better copies of low-quality tracks"/>
+                                            <TextBlock Classes="caption" Text="Scans the library for low-bitrate or fake files and searches for higher-fidelity replacements."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding UpgradeScoutEnabled, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding UpgradeScoutEnabled}">
+                                        <Border Classes="divider"/>
+                                        <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                            <StackPanel Classes="label">
+                                                <TextBlock Classes="body" Text="Upgrade below"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <NumericUpDown Value="{Binding UpgradeMinBitrateThreshold, Mode=TwoWay}" Minimum="128" Maximum="320" Increment="32"/>
+                                                <TextBlock Classes="caption unit" Text="kbps"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                            <StackPanel Classes="label">
+                                                <TextBlock Classes="body" Text="Minimum gain"/>
+                                                <TextBlock Classes="caption" Text="Only upgrade when the bitrate improves by at least this much."/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                <NumericUpDown Value="{Binding UpgradeMinGainKbps, Mode=TwoWay}" Minimum="0" Maximum="320" Increment="32"/>
+                                                <TextBlock Classes="caption unit" Text="kbps"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                            <StackPanel Classes="label">
+                                                <TextBlock Classes="body" Text="Queue upgrades automatically"/>
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding UpgradeAutoQueueEnabled, Mode=TwoWay}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
 
                     </controls:FormColumn>
                 </ScrollViewer>
