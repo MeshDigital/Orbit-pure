@@ -422,6 +422,33 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         }
     }
 
+    private int _listRefreshVersion;
+    private SmartListView? _smartList;
+
+    /// <summary>The smart list on screen: all tracks, narrowed to the ones that fit it. Null in every other view.</summary>
+    public SmartListView? SmartList => _smartList;
+
+    /// <summary>Shows a smart list with its own remembered filters, sorting and columns.</summary>
+    public void ShowSmartList(SmartListView list)
+    {
+        SwitchToSmartPlaylistViewState(list.Id);
+        SetSmartList(list);
+        RefreshFilteredTracks();
+    }
+
+    private void SetSmartList(SmartListView? list)
+    {
+        if (ReferenceEquals(_smartList, list)) return;
+        _smartList = list;
+        this.RaisePropertyChanged(nameof(SmartList));
+        this.RaisePropertyChanged(nameof(EmptyListTitle));
+        this.RaisePropertyChanged(nameof(EmptyListText));
+    }
+
+    public string EmptyListTitle => _smartList == null ? "No tracks here yet" : "Nothing in this list yet";
+    public string EmptyListText => _smartList?.EmptyText
+        ?? "Search Soulseek and download tracks, import a playlist, or add a music folder under Library tools → Library folders.";
+
     private bool _isGridReviewFilter;
     private HashSet<string>? _gridReviewHashes;
     /// <summary>
@@ -435,6 +462,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         {
             if (_isGridReviewFilter == value) return;
             this.RaiseAndSetIfChanged(ref _isGridReviewFilter, value);
+            this.RaisePropertyChanged(nameof(HasActiveFilters));
             if (!value)
             {
                 _gridReviewHashes = null;
@@ -502,12 +530,17 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             ? new HashSet<string>(_genreIndex.GetHashes(gf), StringComparer.Ordinal)
             : null;
 
-    /// <summary>The hash filter for DB-backed lists: duplicates, grid review, liked and/or genre (intersected when combined).</summary>
+    /// <summary>The hash filter for DB-backed lists: the open smart list, duplicates, grid review, liked and/or genre (intersected when combined).</summary>
     private HashSet<string>? EffectiveHashFilter
     {
         get
         {
             HashSet<string>? result = DuplicateHashesFilter != null ? new HashSet<string>(DuplicateHashesFilter, StringComparer.Ordinal) : null;
+            if (_smartList is { } smart)
+            {
+                if (result == null) result = new HashSet<string>(smart.Hashes, StringComparer.Ordinal);
+                else result.IntersectWith(smart.Hashes);
+            }
             if (_isGridReviewFilter && _gridReviewHashes != null)
             {
                 if (result == null) result = new HashSet<string>(_gridReviewHashes, StringComparer.Ordinal);
@@ -877,7 +910,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     /// <summary>True when anything narrows the list. Drives the toolbar's "Clear" button and the
     /// "no matches" empty state (vs. the "this playlist is empty" one).</summary>
     public bool HasActiveFilters =>
-        !string.IsNullOrWhiteSpace(_searchText) || !_isFilterAll || _isFilterLiked || _isFilterNeedsReview
+        !string.IsNullOrWhiteSpace(_searchText) || !_isFilterAll || _isFilterLiked || _isFilterNeedsReview || _isGridReviewFilter
         || !string.IsNullOrEmpty(_camelotKeyFilter) || !string.IsNullOrEmpty(_qualityTierFilter)
         || !string.IsNullOrEmpty(_vocalFilter)
         || _isBouncerActive || !string.IsNullOrEmpty(_vibeFilter)
@@ -901,6 +934,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         _filterArtist = string.Empty; this.RaisePropertyChanged(nameof(FilterArtist));
         _filterTitle = string.Empty; this.RaisePropertyChanged(nameof(FilterTitle));
         _isFilterNeedsReview = false; this.RaisePropertyChanged(nameof(IsFilterNeedsReview));
+        _isGridReviewFilter = false; _gridReviewHashes = null; this.RaisePropertyChanged(nameof(IsGridReviewFilter));
         _isFilterDownloaded = false; this.RaisePropertyChanged(nameof(IsFilterDownloaded));
         _isFilterPending = false; this.RaisePropertyChanged(nameof(IsFilterPending));
         _isFilterLiked = false; _likedHashes = null; this.RaisePropertyChanged(nameof(IsFilterLiked));
@@ -983,7 +1017,7 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     // What is actually shown: your column choices, minus the least important columns when the
     // list is too narrow for them (e.g. with the context panel open) — see TrackListColumnLayout.
     private double _listWidth;
-    private TrackListColumns _columns = new(true, true, true, true, true);
+    private TrackListColumns _columns = new(true, true, true, true, true, Vocals: true);
 
     /// <summary>Set by the view whenever the track list is resized.</summary>
     public double ListWidth
@@ -994,19 +1028,26 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
 
     // Toolbar responsiveness (TrackListColumnLayout.FitToolbar): what doesn't fit moves into the
     // Filters menu instead of being clipped (the search box and chips used to be cut off mid-word).
-    private (bool TierChips, bool StatusSegment) _toolbar = (true, true);
+    private TrackListToolbar _toolbar = new(true, true, true);
     public bool ShowTierChips => _toolbar.TierChips;
     public bool ShowStatusSegment => _toolbar.StatusSegment;
+    public bool ShowGridReviewChip => _toolbar.GridReview;
+    public bool ShowDoubleDropChip => IsMixModeEnabled && _toolbar.DoubleDrop;
+    public bool ShowDoubleDropInMenu => IsMixModeEnabled && !_toolbar.DoubleDrop;
     public bool ShowTierFiltersInMenu => !_toolbar.TierChips;
     public bool IsToolbarNarrow => !_toolbar.StatusSegment;
 
     private void RefitToolbar()
     {
-        var fitted = TrackListColumnLayout.FitToolbar(_listWidth);
-        if (fitted == _toolbar) return;
+        var fitted = TrackListColumnLayout.FitToolbar(_listWidth, _isMixModeEnabled);
+        var changed = fitted != _toolbar;
         _toolbar = fitted;
+        this.RaisePropertyChanged(nameof(ShowDoubleDropChip)); // these two also follow Mix mode itself
+        this.RaisePropertyChanged(nameof(ShowDoubleDropInMenu));
+        if (!changed) return;
         this.RaisePropertyChanged(nameof(ShowTierChips));
         this.RaisePropertyChanged(nameof(ShowStatusSegment));
+        this.RaisePropertyChanged(nameof(ShowGridReviewChip));
         this.RaisePropertyChanged(nameof(ShowTierFiltersInMenu));
         this.RaisePropertyChanged(nameof(IsToolbarNarrow));
     }
@@ -1037,12 +1078,13 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         get => _isVocalsColumnVisible;
         set
         {
-            if (this.RaiseAndSetIfChanged(ref _isVocalsColumnVisible, value) == value)
-                this.RaisePropertyChanged(nameof(ShowVocalsColumn));
+            if (_isVocalsColumnVisible == value) return;
+            this.RaiseAndSetIfChanged(ref _isVocalsColumnVisible, value);
+            RefitColumns();
         }
     }
 
-    public bool ShowVocalsColumn => _isVocalsColumnVisible && _columns.Energy;
+    public bool ShowVocalsColumn => _columns.Vocals;
 
     public bool ShowEnergyColumn => _columns.Energy;
     public bool ShowFormatColumn => _columns.Format;
@@ -1050,11 +1092,12 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     public bool ShowDurationColumn => _columns.Duration;
     public bool ShowRatingColumn => _columns.Rating;
     public bool ShowPreparationColumn => _columns.Preparation;
-    public bool ShowQueueAction => _columns.QueueAction;
-    public bool ShowInsertAction => _columns.InsertAction;
     public bool ShowArtistColumn => _columns.ArtistColumn;
     /// <summary>Narrow list: the artist is shown as a second line under the title instead.</summary>
     public bool ShowArtistUnderTitle => !_columns.ArtistColumn;
+
+    /// <summary>Mix mode with room for it: transition badges show their label, not just the icon.</summary>
+    public bool ShowMixLabel => _columns.MixLabel;
 
     private void RefitColumns()
     {
@@ -1069,7 +1112,9 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
             _forensicsColumnWidth,
             _durationColumnWidth,
             _ratingColumnWidth,
-            _preparationColumnWidth);
+            _preparationColumnWidth,
+            wantVocals: _isVocalsColumnVisible,
+            wantMixLabel: _isMixModeEnabled);
         if (fitted == _columns) return;
         _columns = fitted;
         this.RaisePropertyChanged(nameof(ShowEnergyColumn));
@@ -1079,10 +1124,9 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(ShowDurationColumn));
         this.RaisePropertyChanged(nameof(ShowRatingColumn));
         this.RaisePropertyChanged(nameof(ShowPreparationColumn));
-        this.RaisePropertyChanged(nameof(ShowQueueAction));
-        this.RaisePropertyChanged(nameof(ShowInsertAction));
         this.RaisePropertyChanged(nameof(ShowArtistColumn));
         this.RaisePropertyChanged(nameof(ShowArtistUnderTitle));
+        this.RaisePropertyChanged(nameof(ShowMixLabel));
     }
     
     // ListBox Selection Binding
@@ -1460,8 +1504,12 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                  }
             };
 
+            var refresh = _listRefreshVersion;
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                // Another view (a smart list) took over while this one waited for its turn.
+                if (refresh != _listRefreshVersion) { virtualized.Dispose(); return; }
+
                 // Dispose the outgoing collection (after assignment, same as RefreshFilteredTracks):
                 // each one holds 7 app-wide event-bus subscriptions plus up to 40 pages of row
                 // ViewModels, so skipping this leaked a live collection on every playlist switch —
@@ -1478,68 +1526,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to initialize virtualized track loading");
-        }
-    }
-
-    /// <summary>
-    /// Phase 23: Loads tracks for a Smart Crate (Dynamic Playlist).
-    /// </summary>
-    public async Task LoadSmartCrateAsync(List<string> trackGlobalIds)
-    {
-        try
-        {
-             _logger.LogInformation("Loading Smart Crate with {Count} tracks", trackGlobalIds.Count);
-             
-             // Dispose existing
-            foreach (var track in CurrentProjectTracks)
-            {
-               if (track is IDisposable disposable) disposable.Dispose();
-            }
-            
-            var tracks = new ObservableCollection<PlaylistTrackViewModel>();
-            
-            // Bulk fetch library entries
-            var entries = await _libraryService.GetLibraryEntriesByHashesAsync(trackGlobalIds);
-            
-            _logger.LogInformation("Resolved {Count} library entries for crate", entries.Count);
-            
-            foreach (var entry in entries)
-            {
-                 // Create VM (in-memory only, no PlaylistTrack ID relation yet)
-                 var vm = new PlaylistTrackViewModel(
-                    new PlaylistTrack
-                    {
-                        Id = Guid.NewGuid(), // Ephemeral ID
-                        PlaylistId = Guid.Empty,
-                        TrackUniqueHash = entry.UniqueHash,
-                        Artist = entry.Artist,
-                        Title = entry.Title,
-                        Album = entry.Album,
-                        Status = TrackStatus.Downloaded, // Assume downloaded
-                        ResolvedFilePath = entry.FilePath,
-                        Format = entry.Format
-                    },
-                    _eventBus,
-                    _libraryService,
-                    _artworkCache
-                );
-                
-                // Try to sync with Global State if available in MainViewModel (for active status)
-                // Accessing MainViewModel requires traversing parents or injection.
-                // Current architecture: We don't have MainViewModel injected here directly?
-                // We do have OnGlobalTrackUpdated event handling though.
-                
-                tracks.Add(vm);
-            }
-            
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                CurrentProjectTracks = tracks;
-            });
-        }
-        catch (Exception ex)
-        {
-             _logger.LogError(ex, "Failed to load Smart Crate");
         }
     }
 
@@ -1589,10 +1575,13 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
     /// <summary>The sort a view is listed and played in. Mix follows the playlist's saved order, never
     /// the grid's temporary BPM/title sort; that sort comes back when Mix is turned off.</summary>
     internal (TrackSortColumn Column, bool Descending) ViewSortFor(Guid projectId) =>
-        IsMixModeEnabled && projectId != Guid.Empty ? (TrackSortColumn.Default, false) : (SortColumn, SortDescending);
+        IsMixModeEnabled && projectId != Guid.Empty ? (TrackSortColumn.Default, false)
+        : SortColumn == TrackSortColumn.Default && _smartList is { } smart ? (smart.Sort, true)
+        : (SortColumn, SortDescending);
 
     public void RefreshFilteredTracks()
     {
+        _listRefreshVersion++;
         var selectedProjectId = _mainViewModel?.LibraryViewModel?.SelectedProject?.Id ?? Guid.Empty;
 
         // Phase 23: Logic for In-Memory vs Database Virtualization
@@ -1864,6 +1853,8 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
                 // badge showing).
                 if (value) FlowWarningDismissed = false;
                 this.RaisePropertyChanged(nameof(ShowFlowWarningBanner));
+                RefitColumns();
+                RefitToolbar();
                 // Only downloaded tracks show while Mix mode is on, so the list must refresh on
                 // both transitions, not just hide the badges.
                 RefreshFilteredTracks();
@@ -2339,3 +2330,6 @@ public partial class TrackListViewModel : ReactiveObject, IDisposable
         }
     }
 }
+
+/// <summary>A smart list as the track list shows it: its tracks, and its own order.</summary>
+public sealed record SmartListView(Guid Id, string Name, IReadOnlyCollection<string> Hashes, TrackSortColumn Sort, string EmptyText);

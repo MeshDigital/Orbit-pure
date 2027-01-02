@@ -31,10 +31,10 @@ namespace SLSKDONET.Tests.Architecture;
 [Collection(NonParallelCollection.Name)]
 public class FreshDatabaseSchemaParityTests
 {
-    internal static DatabaseService CreateDatabaseService() =>
+    internal static DatabaseService CreateDatabaseService(SchemaMigratorService? migrator = null) =>
         new(
             NullLogger<DatabaseService>.Instance,
-            new SchemaMigratorService(NullLogger<SchemaMigratorService>.Instance),
+            migrator ?? new SchemaMigratorService(NullLogger<SchemaMigratorService>.Instance),
             new TrackRepository(NullLogger<TrackRepository>.Instance),
             new Mock<IFileWriteService>().Object);
 

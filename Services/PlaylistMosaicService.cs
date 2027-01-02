@@ -39,8 +39,13 @@ public class PlaylistMosaicService
     /// </summary>
     public int TileSize { get; } = 150;
 
-    public PlaylistMosaicService(ILogger<PlaylistMosaicService> logger, HttpClient httpClient)
+    private readonly ArtworkCacheService? _artwork;
+
+    /// <param name="artwork">Shares the saved covers on disk: a collage then also works offline and for pictures
+    /// that are files on this PC. Without it every picture is downloaded.</param>
+    public PlaylistMosaicService(ILogger<PlaylistMosaicService> logger, HttpClient httpClient, ArtworkCacheService? artwork = null)
     {
+        _artwork = artwork;
         _logger = logger;
         _httpClient = httpClient;
         _httpClient.Timeout = TimeSpan.FromSeconds(10);
@@ -219,7 +224,10 @@ public class PlaylistMosaicService
     {
         try
         {
-            var bytes = await _httpClient.GetByteArrayAsync(url);
+            var bytes = _artwork != null
+                ? await _artwork.ResolveBytesAsync(url).ConfigureAwait(false)
+                : await _httpClient.GetByteArrayAsync(url).ConfigureAwait(false);
+            if (bytes == null) return null;
             using var ms = new MemoryStream(bytes);
             return SKImage.FromEncodedData(ms);
         }

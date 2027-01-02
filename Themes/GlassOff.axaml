@@ -1,0 +1,19 @@
+<!--
+  Settings > Appearance > Glass off: solid colours for the floating layer. Views/Avalonia/AppGlass.cs adds this
+  to the application's resources, where it wins over Themes/DesignTokens.axaml. Same names, no transparency.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="ColorDeck">#212327</Color>
+      <Color x:Key="ColorFloat">#24262B</Color>
+      <Color x:Key="ColorFloatTop">#24262B</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="ColorDeck">#FFFFFF</Color>
+      <Color x:Key="ColorFloat">#FFFFFF</Color>
+      <Color x:Key="ColorFloatTop">#FFFFFF</Color>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

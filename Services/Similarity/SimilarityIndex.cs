@@ -69,6 +69,11 @@ public sealed class SimilarityIndex : IDisposable
     /// <summary>How long the in-memory index is considered fresh before a lazy reload.</summary>
     public TimeSpan IndexTtl { get; set; } = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// Reads every stored embedding. Swappable so tests can build the index without a database.
+    /// </summary>
+    internal Func<CancellationToken, Task<List<IndexEntry>>> LoadEntries { get; set; } = LoadEntriesFromDatabaseAsync;
+
     public SimilarityIndex(ILogger<SimilarityIndex> logger)
     {
         _logger = logger;
@@ -133,6 +138,67 @@ public sealed class SimilarityIndex : IDisposable
         _buckets = null;
         _embeddingLookup = null;
         _totalCount = 0;
+    }
+
+    /// <summary>
+    /// Puts one track's new embedding into the index in place, so finishing the analysis of one
+    /// track does not throw away the whole index. Throwing it away made the next caller rebuild it
+    /// from ~6,000 stored embeddings — about a second — after every analysed track, and that caller
+    /// is often the Library's track list on the UI thread.
+    ///
+    /// When no index is built yet there is nothing to update: the next build reads the database,
+    /// which already has the new embedding. Buckets that use an HNSW graph, or that would grow
+    /// past <see cref="HnswThreshold"/>, are not patched: the index is rebuilt instead.
+    /// </summary>
+    public async Task UpsertAsync(string trackHash, float[] vector, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(trackHash) || vector is not { Length: > 0 }) return;
+
+        // Waits for a build in progress: that build may have read the database before this
+        // track's embedding was saved, so it has to be patched after it finishes.
+        await _loadLock.WaitAsync(ct);
+        try
+        {
+            if (_buckets is not { } buckets || _embeddingLookup is not { } lookup) return;
+
+            lookup.TryGetValue(trackHash, out var oldVector);
+            var oldDim = oldVector?.Length;
+            var newDim = vector.Length;
+
+            buckets.TryGetValue(newDim, out var target);
+            DimensionBucket? source = oldDim is { } d && buckets.TryGetValue(d, out var s) ? s : null;
+            var targetCount = (target?.Entries.Count ?? 0) + (oldDim == newDim ? 0 : 1);
+            if (target?.Hnsw is not null || source?.Hnsw is not null || targetCount > HnswThreshold)
+            {
+                InvalidateIndex();
+                return;
+            }
+
+            // Copy on write: a query already holding the old buckets or lookup keeps a consistent view.
+            var newBuckets = new Dictionary<int, DimensionBucket>(buckets);
+            if (source is not null && oldDim != newDim)
+            {
+                var kept = source.Entries.Where(e => e.TrackHash != trackHash).ToList();
+                if (kept.Count == 0) newBuckets.Remove(source.Dimension);
+                else newBuckets[source.Dimension] = new DimensionBucket { Dimension = source.Dimension, Entries = kept };
+            }
+
+            var entries = target is null
+                ? new List<IndexEntry>()
+                : target.Entries.Where(e => e.TrackHash != trackHash).ToList();
+            entries.Add(new IndexEntry(trackHash, vector));
+            newBuckets[newDim] = new DimensionBucket { Dimension = newDim, Entries = entries };
+
+            var newLookup = new Dictionary<string, float[]>(lookup, StringComparer.Ordinal) { [trackHash] = vector };
+
+            _buckets = newBuckets;
+            _embeddingLookup = newLookup;
+            _totalCount = newLookup.Count;
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
     }
 
     /// <summary>Returns current index size (number of tracks with embeddings across all dimensions).</summary>
@@ -216,24 +282,11 @@ public sealed class SimilarityIndex : IDisposable
 
             _logger.LogInformation("[SimilarityIndex] Building in-memory embedding index…");
 
-            List<IndexEntry> entries;
-            using (var db = new AppDbContext())
-            {
-                var rows = await db.AudioAnalysis
-                    .Where(a => a.VectorEmbeddingJson != null)
-                    .Select(a => new { a.TrackUniqueHash, a.VectorEmbeddingJson })
-                    .ToListAsync(ct);
-
-                entries = rows
-                    .Select(r =>
-                    {
-                        var vec = TryDeserialize(r.VectorEmbeddingJson!);
-                        return vec is { Length: > 0 } ? new IndexEntry(r.TrackUniqueHash, vec) : null;
-                    })
-                    .Where(e => e is not null)
-                    .Select(e => e!)
-                    .ToList();
-            }
+            // SQLite's async calls run synchronously, and reading and parsing every stored
+            // embedding takes about a second. Run it on the thread pool: callers include the
+            // Library's track list on the UI thread.
+            var load = LoadEntries;
+            var entries = await Task.Run(() => load(ct), ct);
 
             await PopulateBucketsAsync(entries, ct);
             return _buckets!;
@@ -242,6 +295,25 @@ public sealed class SimilarityIndex : IDisposable
         {
             _loadLock.Release();
         }
+    }
+
+    private static async Task<List<IndexEntry>> LoadEntriesFromDatabaseAsync(CancellationToken ct)
+    {
+        using var db = new AppDbContext();
+        var rows = await db.AudioAnalysis
+            .Where(a => a.VectorEmbeddingJson != null)
+            .Select(a => new { a.TrackUniqueHash, a.VectorEmbeddingJson })
+            .ToListAsync(ct);
+
+        return rows
+            .Select(r =>
+            {
+                var vec = TryDeserialize(r.VectorEmbeddingJson!);
+                return vec is { Length: > 0 } ? new IndexEntry(r.TrackUniqueHash, vec) : null;
+            })
+            .Where(e => e is not null)
+            .Select(e => e!)
+            .ToList();
     }
 
     private async Task PopulateBucketsAsync(List<IndexEntry> entries, CancellationToken ct)

@@ -155,6 +155,40 @@ public class CueForgeViewModelEditingTests
     }
 
     [Fact]
+    public async Task WhilePlaying_YourOwnZoomAndDrag_AreNotPulledBackToTheNeedle()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        vm.PlayPauseCommand.Execute().Subscribe();
+        Assert.True(vm.IsPlaying);
+        void At(double fraction) => vm.OnPlayerPosition(fraction, player.LengthSeconds);
+        At(0.10);
+        Assert.Equal(0.10, vm.CurrentPlayPosition / vm.TrackDuration, 2); // the page really hears the player
+        vm.WaveformZoom = 8; // an eighth of the track in view
+        vm.WaveformScroll = 0.5; // you look at the second half
+        At(0.101);
+        At(0.102);
+        Assert.Equal(0.5, vm.WaveformScroll, 6);
+
+        // The needle comes by and runs out on the right: now the page turns with it.
+        At(0.55);
+        At(0.60);
+        Assert.Equal(0.5, vm.WaveformScroll, 6);
+        At(0.62);
+        double needle = vm.CurrentPlayPosition / vm.TrackDuration;
+        Assert.Equal(CueForgeGrid.FollowScroll(needle, 0.5, 8), vm.WaveformScroll, 6);
+        Assert.True(vm.WaveformScroll > 0.55);
+
+        // Off: never. On again: straight to the needle.
+        vm.WaveformScroll = 0.2;
+        vm.FollowPlayhead = false;
+        At(0.63);
+        Assert.Equal(0.2, vm.WaveformScroll, 6);
+        vm.FollowPlayhead = true;
+        At(0.631);
+        Assert.InRange(0.631, vm.WaveformScroll, vm.WaveformScroll + 1.0 / 8);
+    }
+
+    [Fact]
     public async Task WaveformSeek_DisarmsAnOtherwiseUnattachedMix_BeforePlacingTheCursor()
     {
         var (vm, _, player) = await CreateLoaded();
@@ -166,6 +200,39 @@ public class CueForgeViewModelEditingTests
         Assert.Equal(2, player.MixSuspends);
         Assert.False(player.IsPlaying);
         Assert.Equal(43.0, vm.CurrentPlayPosition);
+    }
+
+    /// <summary>The open track is mixing in: the player holds the other file, so its position used to show nowhere.</summary>
+    [Fact]
+    public async Task TheIncomingTracksPosition_ShowsOnTheOpenTrack_WithoutMovingThePlayhead()
+    {
+        var (vm, _, _) = await CreateLoaded();
+        double mine = vm.CurrentPlayPosition, length = vm.TrackDuration;
+
+        vm.ApplyNowPlaying(new SLSKDONET.Services.Audio.NowPlayingSample("other", 0.9, 200, Hash, 0.1, true));
+        Assert.Equal(length * 0.1, vm.PlayerSeconds!.Value, 3);
+        Assert.True(vm.IsPlayerPlaying);
+        Assert.Equal(mine, vm.CurrentPlayPosition);
+
+        vm.ApplyNowPlaying(new SLSKDONET.Services.Audio.NowPlayingSample("other", 0.9, 200, null, 0, true));
+        Assert.Null(vm.PlayerSeconds);
+    }
+
+    [Fact]
+    public async Task ListeningHere_MovesThePlayhead_AndThePlayersLineStaysWhereItWasPaused()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        player.CurrentFilePath = $"C:/music/{Hash}.flac"; // the mix is on the open track itself
+        player.IsPlaying = true;
+        vm.CurrentPlayPosition = 30;
+        Assert.Equal(30, vm.PlayerSeconds!.Value, 3); // one line: the player's
+
+        vm.PlaceCursorCommand.Execute(43.0).Subscribe();
+        vm.ApplyNowPlaying(new SLSKDONET.Services.Audio.NowPlayingSample(Hash, 0.1, 300, null, 0, false));
+
+        Assert.Equal(43, vm.CurrentPlayPosition, 3);
+        Assert.Equal(30, vm.PlayerSeconds!.Value, 3);
+        Assert.False(vm.IsPlayerPlaying);
     }
 
     [Fact]
@@ -352,23 +419,57 @@ public class CueForgeViewModelEditingTests
         Assert.Equal("C:/music/user-choice.mp3", player.CurrentFilePath);
     }
 
-    /// <summary>
-    /// Opening the page must show what is audible, not the track that happened to be left open:
-    /// the view model is a singleton built at startup, so the constructor's "follow the player"
-    /// branch had nothing to follow by the time the user actually opened Cue Forge.
-    /// </summary>
+    /// <summary>With no track chosen here, opening the page shows what is audible.</summary>
     [Fact]
     public async Task OpeningThePage_FollowsTheTrackThePlayerIsOn()
     {
         var (vm, _, player) = await CreateLoaded();
+        player.CurrentTrackHash = "first";
+        await vm.LoadTrackAsync("first", "First", ""); // the player's own track: Cue Forge moves along
         player.CurrentTrackHash = "playing-hash";
         player.Title = "Playing";
-        player.Artist = "Someone";
+        player.IsPlaying = true;
 
         await vm.OnViewActivatedAsync();
 
         Assert.Equal("playing-hash", vm.TrackHash);
         Assert.Equal("Playing", vm.TrackName);
+    }
+
+    /// <summary>Going to the Library and back used to swap the open track for the player's, even a
+    /// paused one, and reset the zoom.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ComingBack_KeepsTheTrackAndZoomYouLeft(bool playing)
+    {
+        var (vm, _, player) = await CreateLoaded();
+        vm.WaveformZoom = 4;
+        vm.WaveformScroll = 0.3;
+        player.CurrentTrackHash = "playing-hash";
+        player.Title = "Playing";
+        player.IsPlaying = playing;
+
+        vm.OnViewDeactivated();
+        await vm.OnViewActivatedAsync();
+
+        Assert.Equal(Hash, vm.TrackHash);
+        Assert.Equal(4, vm.WaveformZoom);
+        Assert.Equal(0.3, vm.WaveformScroll, 6);
+    }
+
+    [Fact]
+    public async Task PlayerMovingOn_LeavesATrackYouOpenedAlone_ButMovesAlongWithItsOwn()
+    {
+        var (vm, _, player) = await CreateLoaded();
+        player.CurrentTrackHash = "next";
+        player.TrackChanges.OnNext(new CueForgeTrackRef("next", "Next", ""));
+        Assert.Equal(Hash, vm.TrackHash);
+
+        await vm.LoadTrackAsync("next", "Next", "");
+        player.CurrentTrackHash = "third";
+        player.TrackChanges.OnNext(new CueForgeTrackRef("third", "Third", ""));
+        Assert.Equal("third", vm.TrackHash);
     }
 
     [Fact]
@@ -382,21 +483,21 @@ public class CueForgeViewModelEditingTests
         Assert.Equal(Hash, vm.TrackHash);
     }
 
-    /// <summary>Mix "Edit cues" / Library "Open in Cue Forge" target a specific (often not playing)
-    /// track on purpose; that must survive the page opening, but only for that visit.</summary>
+    /// <summary>Mix "Edit cues" / Library "Open in Cue Forge" target a specific track on purpose: it
+    /// stays open, also when it is the playing track and the player moves on.</summary>
     [Fact]
-    public async Task ExplicitlyOpenedTrack_IsKeptForOneVisit_ThenThePlayerWinsAgain()
+    public async Task ExplicitlyOpenedTrack_IsKept_WhenThePlayerMovesOn()
     {
         var (vm, _, player) = await CreateLoaded();
+        player.CurrentTrackHash = Hash;
+        player.IsPlaying = true;
+        vm.KeepLoadedTrack();
         player.CurrentTrackHash = "playing-hash";
-        player.Title = "Playing";
 
-        vm.KeepLoadedTrackForThisVisit();
         await vm.OnViewActivatedAsync();
+        await vm.OnViewActivatedAsync();
+
         Assert.Equal(Hash, vm.TrackHash);
-
-        await vm.OnViewActivatedAsync();
-        Assert.Equal("playing-hash", vm.TrackHash);
     }
 
     [Fact]
@@ -1608,6 +1709,30 @@ public class CueForgeGridTests
         // Regression: scroll used to be in window units, so at 4x the last half of the track was unreachable.
         Assert.Equal(0.75, CueForgeGrid.MaxScroll(4), 9);
         Assert.Equal(0.75, CueForgeGrid.ClampScroll(5, 4), 9);
+    }
+
+    [Theory]
+    [InlineData(0.95, 0.96, true)]  // zooming left it near the edge: not yet
+    [InlineData(0.95, 1.01, false)] // now it leaves
+    [InlineData(-0.2, -0.1, true)]  // out of sight by your own hand
+    [InlineData(0.5, 0.91, false)]
+    public void TheFollower_WaitsUntilTheNeedleItselfLeaves(double from, double to, bool stays)
+    {
+        foreach (bool linked in new[] { false, true })
+        {
+            var follower = new PlayheadFollower();
+            double At(double across) => 0.4 + across / 4;
+            follower.Follow(At(0.5), 0.4, 4, linked);
+            follower.Follow(At(from), 0.4 + (from - 0.5) / 4, 4, linked); // in view there; then you move the view
+            Assert.Equal(stays, follower.Follow(At(to), 0.4, 4, linked) == 0.4);
+        }
+    }
+
+    [Fact]
+    public void ALinkedTrackZoomedOut_FollowsWithoutJumpingToItsStart()
+    {
+        // Half a track wide (zoom 0.5: the view is two tracks long), standing in the right half.
+        Assert.Equal(-1, CueForgeGrid.FollowLinkedScroll(0.3, -1, 0.5), 6);
     }
 
     [Fact]

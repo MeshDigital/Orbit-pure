@@ -14,7 +14,7 @@
          InformationalVersion (the updater, About and feedback read it). It was disabled, which left
          every build at version 0.0.0.0. InternalsVisibleTo is an item further down. -->
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <Version>0.5.4</Version>
+    <Version>0.7.1</Version>
     <!-- The commit is appended to InformationalVersion ("0.4.0+abc1234", #335) so feedback reports and About
          identify the exact build; the SourceRevisionId target below fills it from git when available. -->
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
@@ -39,6 +39,7 @@
     <InternalsVisibleTo Include="SLSKDONET.Tests" />
     <InternalsVisibleTo Include="SLSKDONET.HeadlessTests" />
     <InternalsVisibleTo Include="MixBenchmark" />
+    <InternalsVisibleTo Include="SearchBenchmark" />
     <InternalsVisibleTo Include="StemBenchmark" />
     <InternalsVisibleTo Include="UiSnapshot" />
     <Compile Remove="Tests\**" />
@@ -48,6 +49,7 @@
     <AvaloniaXaml Remove="Tools\**" />
     <AvaloniaResource Remove="Tools\**" />
     <None Remove="Companions\**" />
+    <EmbeddedResource Include="Services\Data\NewDatabase.sql" LogicalName="NewDatabase.sql" />
     <EmbeddedResource Remove="Companions\**" />
     <Compile Remove="artifacts\**" />
     <EmbeddedResource Remove="External\**" />
@@ -78,7 +80,6 @@
   <ItemGroup>
     <!-- Soulseek.NET library -->
     <PackageReference Include="Avalonia.Controls.ItemsRepeater" Version="11.1.5" />
-    <PackageReference Include="Avalonia.Controls.Skia" Version="11.2.0" />
     <PackageReference Include="DynamicData" Version="9.4.1" />
     <PackageReference Include="LiteDB" Version="5.0.21" />
     <PackageReference Include="HnswLite" Version="1.0.6" />
@@ -90,10 +91,6 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
-    <!-- Pin a patched Tmds.DBus.Protocol (CVE-2026-39959) over the vulnerable 0.20.0 pulled by
-         Avalonia.FreeDesktop. Linux D-Bus only — not used by the shipped Windows build — but kept
-         clean for the dependency scanner. Remove once Avalonia is bumped. -->
-    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
     <!-- #454: DirectML is Windows-only; use CPU Microsoft.ML.OnnxRuntime for macOS (x64/arm64) and Linux. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.23.0" Condition="'$(OrbitUseDirectMl)' == 'true'" />
@@ -114,7 +111,6 @@
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />
     <PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
     <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
-    <PackageReference Include="Serilog.Enrichers.Environment" Version="3.0.1" />
 
     <!-- Configuration -->
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
@@ -148,14 +144,12 @@
     <PackageReference Include="HtmlAgilityPack" Version="1.11.60" />
 
     <!-- Avalonia UI Framework (Cross-platform) -->
-    <PackageReference Include="Avalonia" Version="11.2.8" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.2.8" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.8" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.8" />
-    <PackageReference Include="Avalonia.ReactiveUI" Version="11.2.8" />
-    <PackageReference Include="Avalonia.Diagnostics" Version="11.2.8" Condition="'$(Configuration)' == 'Debug'" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.2.8" />
-    <PackageReference Include="Avalonia.Xaml.Behaviors" Version="11.2.0.7" />
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="Avalonia.ReactiveUI" Version="11.3.9" />
+    <PackageReference Include="Avalonia.Diagnostics" Version="11.3.24" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 
   <ItemGroup>

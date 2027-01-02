@@ -3,10 +3,11 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:SLSKDONET.Views"
+        xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
         x:Class="SLSKDONET.Views.Avalonia.SplashScreen"
         x:DataType="vm:MainViewModel"
         Title="Loading ORBIT..."
-        Width="460" Height="280"
+        Width="460" Height="320"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         SystemDecorations="None"
@@ -14,12 +15,13 @@
         Background="Transparent"
         TransparencyLevelHint="Transparent">
     
-    <Border Background="{DynamicResource BrushBg2}" BorderBrush="{DynamicResource BrushBorder1}" BorderThickness="1"
+    <Border Background="{DynamicResource BrushFloat}" BorderBrush="{DynamicResource BrushFloatEdge}" BorderThickness="1"
             CornerRadius="{DynamicResource RadiusXl}" Margin="12" BoxShadow="{DynamicResource ShadowLg}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-            <TextBlock Classes="display" Text="ORBIT" HorizontalAlignment="Center" LetterSpacing="8"/>
-            <TextBlock Classes="section" Text="STARTING UP" HorizontalAlignment="Center"/>
-            <StackPanel Spacing="12" Margin="0,24,0,0">
+            <controls:OrbitMark Width="80" Height="80"/>
+            <!-- The margin balances the space after the last letter. -->
+            <TextBlock Classes="display" Text="ORBIT" HorizontalAlignment="Center" LetterSpacing="8" Margin="8,8,0,0"/>
+            <StackPanel Spacing="12" Margin="0,16,0,0">
                 <ProgressBar x:Name="StartupProgressBar" Classes="meter" Minimum="0" Maximum="100" IsIndeterminate="True" Width="280">
                     <ProgressBar.Transitions>
                         <Transitions>
@@ -27,7 +29,7 @@
                         </Transitions>
                     </ProgressBar.Transitions>
                 </ProgressBar>
-                <TextBlock x:Name="StatusTextBlock" Classes="body-sm" Text="Ready" HorizontalAlignment="Center"
+                <TextBlock x:Name="StatusTextBlock" Classes="body-sm" Text="Starting up…" HorizontalAlignment="Center"
                            TextTrimming="CharacterEllipsis" MaxWidth="340"/>
             </StackPanel>
         </StackPanel>

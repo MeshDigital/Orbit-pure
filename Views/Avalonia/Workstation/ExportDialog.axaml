@@ -4,15 +4,17 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:SLSKDONET.ViewModels.Workstation"
         mc:Ignorable="d"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Workstation.ExportDialog"
         x:DataType="vm:ExportDialogViewModel"
         x:CompileBindings="True"
         Title="Export Mix"
-        Width="520" Height="380"
+        Width="520" SizeToContent="Height" MaxHeight="640"
+        WindowStartupLocation="CenterOwner"
         CanResize="False"
-        Background="{DynamicResource BrushBg2}">
+        ExtendClientAreaToDecorationsHint="True">
 
-    <Grid Margin="24" RowDefinitions="Auto,16,Auto,16,Auto,16,Auto,16,*,16,Auto">
+    <Grid Margin="24" RowDefinitions="Auto,16,Auto,16,Auto,16,Auto,16,Auto,16,Auto">
 
         <!-- Header -->
         <TextBlock Grid.Row="0"
@@ -21,13 +23,13 @@
 
         <!-- Output path -->
         <StackPanel Grid.Row="2" Spacing="4">
-            <TextBlock Classes="section" Text="OUTPUT FILE"/>
+            <TextBlock Classes="caption" Text="Output file"/>
             <TextBox Text="{Binding OutputPath}" FontFamily="{DynamicResource FontMono}"/>
         </StackPanel>
 
         <!-- Format / quality -->
         <StackPanel Grid.Row="4" Spacing="4">
-            <TextBlock Classes="section" Text="FORMAT"/>
+            <TextBlock Classes="caption" Text="Format"/>
             <StackPanel Orientation="Horizontal" Spacing="16">
                 <ComboBox ItemsSource="{Binding AvailableFormats}"
                           SelectedItem="{Binding SelectedFormat}"
@@ -93,7 +95,7 @@
         <!-- Buttons -->
         <StackPanel Grid.Row="10" Orientation="Horizontal"
                     HorizontalAlignment="Right" Spacing="8">
-            <Button Classes="secondary"
+            <Button Classes="ghost"
                     Content="Cancel"
                     Command="{Binding CancelCommand}"/>
             <Button Classes="primary"

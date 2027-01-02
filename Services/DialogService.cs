@@ -162,11 +162,11 @@ public class DialogService : IDialogService
         });
     }
 
-    public async Task<(string Name, SLSKDONET.Models.SmartPlaylistCriteria Criteria)?> ShowCreateSmartPlaylistAsync()
+    public async Task<(string Name, SLSKDONET.Models.SmartPlaylistCriteria Criteria)?> ShowCreateSmartPlaylistAsync(string? name = null, SLSKDONET.Models.SmartPlaylistCriteria? criteria = null)
     {
         return await Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            var vm = new ViewModels.Library.CreateSmartPlaylistViewModel();
+            var vm = criteria == null ? new ViewModels.Library.CreateSmartPlaylistViewModel() : new ViewModels.Library.CreateSmartPlaylistViewModel(name ?? string.Empty, criteria);
             var dialog = new Views.Avalonia.Dialogs.CreateSmartPlaylistDialog
             {
                 DataContext = vm
@@ -352,6 +352,18 @@ public class DialogService : IDialogService
         });
     }
 
+    public async Task ShowRekordboxSendAsync(RekordboxSendViewModel vm)
+    {
+        using (vm)
+        {
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (GetOwnerWindow() is not { } owner) return;
+                await new Views.Avalonia.Dialogs.RekordboxSendDialog { DataContext = vm }.ShowDialog(owner);
+            });
+        }
+    }
+
     public async Task ShowSpectralForensicsAsync(UnifiedTrackViewModel vm)
     {
         await Dispatcher.UIThread.InvokeAsync(async () =>
@@ -381,6 +393,8 @@ public class DialogService : IDialogService
                     reports == null ? "missing" : "ok", owner == null ? "missing" : "ok");
                 return;
             }
+
+            if (!owner.IsVisible) owner.Show(); // from the error list while ORBIT is in the tray
 
             // Before the dialog opens, so the picture shows the problem rather than the dialog.
             var screenshot = CaptureWindowPng(owner);

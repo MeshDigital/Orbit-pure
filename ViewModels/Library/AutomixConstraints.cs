@@ -8,8 +8,8 @@ namespace SLSKDONET.ViewModels.Library;
 /// </summary>
 public class AutomixConstraints : ReactiveObject
 {
-    private double _minBpm  = 100;
-    private double _maxBpm  = 160;
+    private double _minBpm  = 70;
+    private double _maxBpm  = 190;
     private int    _maxTracks = 20;
     private bool   _matchKey = true;
     private int    _maxEnergyJump = 3;
@@ -39,7 +39,7 @@ public class AutomixConstraints : ReactiveObject
         set => this.RaiseAndSetIfChanged(ref _maxTracks, value);
     }
 
-    /// <summary>When true, only include harmonically compatible key transitions.</summary>
+    /// <summary>When true, keys count towards the order; when false they are ignored.</summary>
     public bool MatchKey
     {
         get => _matchKey;
@@ -55,7 +55,7 @@ public class AutomixConstraints : ReactiveObject
         set => this.RaiseAndSetIfChanged(ref _maxEnergyJump, Math.Clamp(value, 1, 9));
     }
 
-    /// <summary>"None" | "Rising" | "Wave" | "Peak" — post-pass energy shaping.</summary>
+    /// <summary>"None" | "Rising" | "Wave" | "Peak" — the energy curve the order follows.</summary>
     public string EnergyCurve
     {
         get => _energyCurve;

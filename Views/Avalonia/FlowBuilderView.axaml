@@ -48,7 +48,7 @@
     <Grid RowDefinitions="Auto,Auto,Auto,*">
 
         <!-- ── Header ─────────────────────────────────────────────────────── -->
-        <Border Grid.Row="0" Padding="16,6"
+        <Border Grid.Row="0" Padding="24,8"
                 BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel VerticalAlignment="Center" Spacing="2" IsVisible="{Binding !#FlowRoot.IsEmbedded}">
@@ -110,7 +110,7 @@
         <ProgressBar Grid.Row="1" Classes="meter" IsIndeterminate="True" IsVisible="{Binding IsLoading}"/>
 
         <!-- ── A10 order proposal (only after "Suggest flow order") ───────── -->
-        <Border Grid.Row="2" Classes="card" Margin="16,8,16,0" IsVisible="{Binding HasSuggestedFlow}">
+        <Border Grid.Row="2" Classes="card" Margin="24,8,24,0" IsVisible="{Binding HasSuggestedFlow}">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -140,7 +140,7 @@
                 <TextBlock Classes="caption" Text="{Binding StatusText}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"/>
             </StackPanel>
 
-            <Grid ColumnDefinitions="260,*" IsVisible="{Binding HasTracks}" ClipToBounds="True">
+            <Grid ColumnDefinitions="300,*" IsVisible="{Binding HasTracks}" ClipToBounds="True">
 
                 <!-- The set -->
                 <Border Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0">
@@ -201,7 +201,8 @@
                                                 </Grid>
                                             </Border>
 
-                                            <!-- Pair link to the next track: transition label (#530, #533), key, tempo -->
+                                            <!-- Pair link to the next track: transition label (#530, #533) and tempo change. The two keys
+                                                 are on the track rows right above and below, so here they only cut the label off. -->
                                             <Button Classes="pair-link"
                                                     Classes.selected="{Binding IsActiveTransition}"
                                                     IsVisible="{Binding HasBridge}"
@@ -216,10 +217,8 @@
                                                                  ToolTip.Tip="Saved: ORBIT's Mix plays this transition when these tracks are next to each other"/>
                                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding TransitionLabel}" TextTrimming="CharacterEllipsis"/>
                                                     </Grid>
-                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="6,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock Classes="mono muted" Text="{Binding Bridge.KeyRelationDisplay}"/>
-                                                        <TextBlock Classes="mono muted" Text="{Binding Bridge.BpmDeltaDisplay}"/>
-                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Classes="mono muted" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                               Text="{Binding Bridge.BpmDeltaDisplay}" ToolTip.Tip="{Binding Bridge.KeyRelationDisplay}"/>
                                                     <PathIcon Grid.Column="2" Data="{StaticResource icon_alert}" Width="12" Height="12"
                                                               Foreground="{StaticResource BrushWarning}" Margin="4,0,0,0"
                                                               IsVisible="{Binding PairNeedsAttention}"

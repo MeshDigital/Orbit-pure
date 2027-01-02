@@ -32,7 +32,8 @@ public class TransitionsEditorSlimGuardTests
     [Fact]
     public void TransitionsEditor_DoesNotExposeInlineCueEditingToggle()
     {
-        var xaml = ReadRepoFile("Views/Avalonia/Controls/FlowTransitionEditorPanel.axaml");
+        var xaml = ReadRepoFile("Views/Avalonia/Controls/FlowTransitionEditorPanel.axaml")
+                 + ReadRepoFile("Views/Avalonia/Controls/TransitionDesigner.axaml"); // shared with Cue Forge, whose own header has it
         Assert.DoesNotContain("Text=\"Edit cues\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("IsChecked=\"{Binding IsCueEditMode}\"", xaml, StringComparison.Ordinal);
     }

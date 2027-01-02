@@ -45,7 +45,7 @@
                         <TextBlock Classes="section" Text="MATCH" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Classes="mono" Text="{Binding MatchScoreText, StringFormat='{}{0}%'}"/>
                     </Grid>
-                    <ProgressBar Classes="meter thick" Minimum="0" Maximum="100" Value="{Binding MatchConfidence}"/>
+                    <ProgressBar Classes="meter neutral thick" Minimum="0" Maximum="100" Value="{Binding MatchConfidence}"/>
                     <TextBlock Classes="caption" Text="{Binding MatchReason}" TextWrapping="Wrap" IsVisible="{Binding HasMatchReason}"/>
                 </StackPanel>
             </Border>

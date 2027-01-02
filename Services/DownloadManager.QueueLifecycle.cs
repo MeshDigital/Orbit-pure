@@ -165,6 +165,8 @@ public partial class DownloadManager
 
                         existingCtx.RetryCount = 0;
                         existingCtx.NextRetryTime = null;
+                        existingCtx.Model.NextSearchAt = null; // asked for again: search at once
+                        existingCtx.Model.SearchEvenIfBlocked = true;
                         existingCtx.RetryAfterSlot = null; // Clear slot gate on explicit retry
                         existingCtx.FailureReason = null;
                         if (track.ChosenSource != null)
@@ -306,6 +308,7 @@ public partial class DownloadManager
                 SourcePlaylistName = t.SourcePlaylistName,
                 SearchRetryCount = 0, // Reset in-session counter on start
                 NotFoundRestartCount = t.NotFoundRestartCount,
+                NextSearchAt = t.NextSearchAt,
                 // Stamp playlist-level priority from cache (transient, not from DB column)
                 JobPriority = GetEffectiveJobPriority(t.PlaylistId),
                 JobManualSortOrder = _jobManualSortOrder.GetValueOrDefault(t.PlaylistId, 0),
@@ -326,6 +329,8 @@ public partial class DownloadManager
                 ctx.State = t.Status switch
                 {
                     TrackStatus.Downloaded => PlaylistTrackState.Completed,
+                    // Not found earlier and its next search is due (SearchRetrySchedule): search again.
+                    TrackStatus.Failed when t.NextSearchAt is { } due && due <= DateTime.UtcNow => PlaylistTrackState.Pending,
                     TrackStatus.Failed => PlaylistTrackState.Failed,
                     TrackStatus.Skipped => PlaylistTrackState.Cancelled,
                     TrackStatus.OnHold => IsMp3FallbackAllowed(model) ? PlaylistTrackState.Paused : PlaylistTrackState.Pending,
@@ -373,7 +378,10 @@ public partial class DownloadManager
             }
 
             if (addedContexts.Count > 0)
+            {
                 _downloads.AddRange(addedContexts);
+                foreach (var added in addedContexts) AskAgainIfRemembered(added);
+            }
         }
 
         // Issue #4 / #316: Publish outside _collectionLock so event subscribers never run under the lock.
@@ -586,6 +594,9 @@ public partial class DownloadManager
                               failureReason == DownloadFailureReason.AllResultsRejectedQuality ||
                               failureReason == DownloadFailureReason.AllResultsRejectedFormat ||
                               failureReason == DownloadFailureReason.AllResultsBlacklisted ||
+                              failureReason == DownloadFailureReason.OnlyBusyPeers ||
+                              failureReason == DownloadFailureReason.OnlyLockedFiles ||
+                              failureReason == DownloadFailureReason.SeemsBlocked ||
                               failureReason == DownloadFailureReason.DiscoveryTimeout;
 
         // If we have search attempt logs, add the best rejection details
@@ -790,7 +801,9 @@ public partial class DownloadManager
                 state: ctx.State.ToString(),
                 error: ctx.ErrorMessage,
                 completedAt: ctx.Model.CompletedAt,
-                stalledReason: ctx.Model.StalledReason
+                stalledReason: ctx.Model.StalledReason,
+                setNextSearchAt: true,
+                nextSearchAt: ctx.Model.NextSearchAt
             );
 
             // Notify UI to refresh Project Headers
@@ -1268,6 +1281,9 @@ public partial class DownloadManager
             ctx.CancellationTokenSource = new CancellationTokenSource();
             ctx.RetryCount = 0;
             ctx.NextRetryTime = null;
+            ctx.Model.NextSearchAt = null; // a manual retry searches at once
+            ctx.Model.SearchEvenIfBlocked = true;
+            ctx.Model.Mp3AskedFor = false; // a retry looks for lossless again
             ctx.FailureReason = null;
             ctx.ErrorMessage = null;
             ctx.Model.IsUserPaused = false;
@@ -1489,8 +1505,8 @@ public partial class DownloadManager
             .ToHashSet() ?? new HashSet<string>();
 
         var extension = (track.Format ?? track.GetExtension())?.Trim().TrimStart('.').ToLowerInvariant() ?? string.Empty;
+        // allowFallbackFormat comes from IsMp3FallbackAllowed: the profile, or the user asking for this track.
         var allowMp3FormatFallback = allowFallbackFormat &&
-                                     _config.EnableMp3Fallback &&
                                      string.Equals(extension, "mp3", StringComparison.OrdinalIgnoreCase);
 
         if (preferredFormats.Count > 0 && !string.IsNullOrEmpty(extension) && !preferredFormats.Contains(extension) && !allowMp3FormatFallback)
@@ -1517,15 +1533,33 @@ public partial class DownloadManager
         return true;
     }
 
-    private bool IsMp3FallbackAllowed(PlaylistTrack track)
+    private bool IsMp3FallbackAllowed(PlaylistTrack track) => track.Mp3AskedFor || ProfileAllowsMp3;
+
+    /// <summary>Whether the quality profile itself allows MP3 when no lossless copy is found.</summary>
+    public bool ProfileAllowsMp3 => SearchQualityProfiles.AllowsMp3(_config);
+
+    /// <summary>
+    /// "Get the MP3" (plan S13): searches for an MP3 of this one track at once, on a profile that only takes
+    /// lossless. Offered when the search found only other formats; never done automatically.
+    /// </summary>
+    public async Task<bool> GetTheMp3Async(string globalId)
     {
-        if (_config.EnableMp3Fallback)
-            return true;
+        var ctx = FindContextByGlobalId(globalId);
+        if (ctx == null || ctx.State is PlaylistTrackState.Completed or PlaylistTrackState.Downloading) return false;
 
-        // Legacy profile compatibility path
-        var formats = _config.PreferredFormats ?? new List<string>();
-
-        return formats.Any(f => string.Equals(f?.Trim(), "mp3", StringComparison.OrdinalIgnoreCase));
+        _logger.LogInformation("Looking for an MP3 of {Title}, as asked.", ctx.Model.Title);
+        ctx.Model.Mp3AskedFor = true;
+        ctx.Model.Status = TrackStatus.OnHold; // the MP3 lane
+        ctx.Model.NextSearchAt = null;
+        ctx.Model.NotFoundRestartCount = 0;
+        ctx.Model.IsUserPaused = false;
+        ctx.NextRetryTime = null;
+        ctx.RetryAfterSlot = null;
+        ctx.FailureReason = null;
+        ctx.ErrorMessage = null;
+        ctx.Model.Priority = 0;
+        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, "Looking for an MP3, as you asked");
+        return true;
     }
 
     /// <summary>
@@ -1551,6 +1585,9 @@ public partial class DownloadManager
         ctx.CancellationTokenSource = new CancellationTokenSource();
         ctx.RetryCount = 0;
         ctx.NextRetryTime = null;
+        ctx.Model.NextSearchAt = null; // a manual retry searches at once
+        ctx.Model.SearchEvenIfBlocked = true;
+        ctx.Model.Mp3AskedFor = false; // a retry looks for lossless again
         ctx.FailureReason = null; // Clear error message
         ctx.ErrorMessage = null;
         ctx.Model.IsUserPaused = false; // Reset user pause

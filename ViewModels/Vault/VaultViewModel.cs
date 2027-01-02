@@ -82,6 +82,7 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     private readonly RelayCommand _cancelScheduledRestoreCommand;
     private readonly AsyncRelayCommand _verifyCommand;
     private readonly AsyncRelayCommand<VaultRootRowViewModel> _chooseRootFolderCommand;
+    private readonly SLSKDONET.Services.IO.ConnectedDrives? _drives;
     private readonly Dictionary<string, string> _remap = new(StringComparer.Ordinal);
     private IReadOnlyList<VaultSnapshotOption> _snapshotChoices = Array.Empty<VaultSnapshotOption>();
     private VaultRemovedPlan? _removed;
@@ -111,12 +112,15 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
     public const int OverdueDays = 7;
 
     public VaultViewModel(VaultService vault, VaultLocalState local, IDialogService dialogs, ILogger<VaultViewModel> logger,
-        INotificationService? notifications = null, DriveCopyService? driveCopy = null)
-        : this(vault, local, dialogs, logger, notifications, () => SLSKDONET.Data.OrbitPaths.LibraryDbPath, driveCopy) { }
+        INotificationService? notifications = null, DriveCopyService? driveCopy = null, SLSKDONET.Services.IO.ConnectedDrives? drives = null)
+        : this(vault, local, dialogs, logger, notifications, () => SLSKDONET.Data.OrbitPaths.LibraryDbPath, driveCopy, drives) { }
 
     internal VaultViewModel(VaultService vault, VaultLocalState local, IDialogService dialogs, ILogger<VaultViewModel> logger,
-        INotificationService? notifications, Func<string> libraryDbPath, DriveCopyService? driveCopy = null)
+        INotificationService? notifications, Func<string> libraryDbPath, DriveCopyService? driveCopy = null,
+        SLSKDONET.Services.IO.ConnectedDrives? drives = null)
     {
+        _drives = drives;
+        RefreshDrivesCommand = new AsyncRelayCommand(RefreshDrivesAsync);
         if (driveCopy != null) DriveCopy = new DriveCopyViewModel(driveCopy, dialogs, logger);
         _vault = vault;
         _local = local;
@@ -378,8 +382,9 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
             ? "Some music folders aren't on this computer yet: choose where each goes below, then copy the music back."
             : _plan.FilesMissingLocally > 0
                 ? $"{Files(_plan.FilesMissingLocally)} missing on this computer and can be copied back."
-                : "Every backed-up music file is still on this computer.",
+                : "No backed-up music your library uses is missing on this computer.",
         _plan.FilesMissingInVault > 0 ? $"{Files(_plan.FilesMissingInVault)} listed in the Vault missing from it." : null,
+        _plan.LeftInVault > 0 ? VaultRestoreFilesResult.LeftOutText(_plan.LeftInVault) : null,
         $"Before a library restore, your current library is saved to {_plan.CurrentBackupFolder}.",
     }.Where(l => l != null));
 
@@ -387,18 +392,45 @@ public sealed class VaultViewModel : ReactiveObject, IDisposable
 
     public async Task LoadAsync()
     {
+        if (_loaded && HasNoVault) await RefreshDrivesAsync(); // one may have been plugged in since
         if (_loaded) return;
         _loaded = true;
         var last = _local.LastVaultPath;
         if (last != null) await OpenVaultAsync(last);
+        else await RefreshDrivesAsync();
         RaiseAll();
+    }
+
+    /// <summary>Connected drives to back up to. Picking one writes nothing yet; Back up does.</summary>
+    public StartSection Drives { get; } = new();
+    public AsyncRelayCommand RefreshDrivesCommand { get; }
+
+    private async Task RefreshDrivesAsync()
+    {
+        if (_drives == null) return;
+        try
+        {
+            var drives = await _drives.GetAsync();
+            var withVault = await Task.Run(() => drives.Where(d => Directory.Exists(VaultService.ResolveVaultRoot(d.Root))).ToHashSet());
+            Drives.Show(drives.Select(d => new StartOption(d.Name,
+                withVault.Contains(d) ? $"{d.SpaceText} · already has an ORBIT Vault" : d.SpaceText,
+                new AsyncRelayCommand(() => UseFolderAsync(d.Root), () => !IsBusy))));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Vault: listing the connected drives failed"); // the button to choose one still works
+        }
     }
 
     private async Task ChooseVaultAsync()
     {
-        ErrorText = null;
         var folder = await _dialogs.OpenFolderDialogAsync("Choose the backup drive or folder");
-        if (string.IsNullOrWhiteSpace(folder)) return;
+        if (!string.IsNullOrWhiteSpace(folder)) await UseFolderAsync(folder);
+    }
+
+    private async Task UseFolderAsync(string folder)
+    {
+        ErrorText = null;
         var root = VaultService.ResolveVaultRoot(folder);
         _local.RememberVault(root);
         await OpenVaultAsync(root);

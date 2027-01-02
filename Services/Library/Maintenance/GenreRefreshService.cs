@@ -39,7 +39,7 @@ public sealed record GenreRefreshScan(IReadOnlyList<string> Refuse, int NeedsInf
 /// <summary>An honest account of a refresh run (CLAUDE.md: never report success for a failure).</summary>
 /// <param name="Changed">Re-fused tracks whose audio label or resolved genre changed.</param>
 /// <param name="Unchanged">Re-fused tracks whose labels stayed the same (the evidence is now current).</param>
-/// <param name="Skipped">Tracks that had no features row any more when their chunk ran.</param>
+/// <param name="Skipped">Tracks that had no features row any more when their chunk ran, or whose CLAP labels aren't installed.</param>
 /// <param name="Failed">Tracks that couldn't be re-fused or saved.</param>
 public sealed record GenreRefreshReport(int Changed, int Unchanged, int Skipped, int Failed, bool Cancelled, TimeSpan Elapsed)
 {
@@ -48,7 +48,7 @@ public sealed record GenreRefreshReport(int Changed, int Unchanged, int Skipped,
 
 /// <summary>
 /// Brings existing rows up to the current genre engine without decoding audio (GA10 #255). Rows whose stored
-/// inputs (Discogs-400 style scores, the EffNet embedding for the Jamendo head, BPM, rhythm signature) are
+/// inputs (the CLAP embedding, or Discogs-400 style scores and the EffNet embedding for the Jamendo head; BPM, rhythm signature) are
 /// current but whose genre came from an older <see cref="GenreFusionEngine.FusionVersion"/> — or from a library
 /// genre that has changed since — are re-fused in chunks: thousands of tracks a minute on the CPU. Rows that need
 /// fresh model output are counted here and left to <see cref="StyleBackfillService"/>.
@@ -71,6 +71,7 @@ public sealed class GenreRefreshService
     private readonly IJamendoGenreHead? _jamendo;
     private readonly DiscogsStyleLabels? _styleLabels;
     private readonly Func<PersonalGenreModel?> _personalModel;
+    private readonly ClapMoodGenreScorer? _clapScorer;
 
     public GenreRefreshService(
         IDbContextFactory<AppDbContext> dbFactory,
@@ -80,8 +81,10 @@ public sealed class GenreRefreshService
         IJamendoGenreHead? jamendo = null,
         DiscogsStyleLabels? styleLabels = null,
         Genre.PersonalGenreHeadService? personalGenre = null,
-        Func<PersonalGenreModel?>? personalModel = null)
+        Func<PersonalGenreModel?>? personalModel = null,
+        ClapMoodGenreScorer? clapScorer = null)
     {
+        _clapScorer = clapScorer;
         _personalModel = personalModel ?? (() => personalGenre?.ActiveModel);
         _dbFactory = dbFactory;
         _styleBackfill = styleBackfill;
@@ -213,16 +216,19 @@ public sealed class GenreRefreshService
                     foreach (var hash in chunk)
                     {
                         if (!byHash.TryGetValue(hash, out var features)) { skipped++; continue; }
+                        var isClap = ClapMoodGenreScorer.IsClapTag(features.EmbeddingModelTag);
+                        // Without the CLAP labels only a rhythm guess is left, which is worse than what is stored.
+                        if (isClap && _clapScorer?.CanScoreGenres != true) { skipped++; continue; }
                         try
                         {
                             var before = TrackGenreResolver.Resolve(contexts.GetValueOrDefault(hash), AudioGenreOpinion.FromFeatures(features));
                             var audioBefore = features.DetectedSubGenre;
-                            var jamendo = jamendoAvailable && features.Embedding is { } embedding
+                            var jamendo = jamendoAvailable && !isClap && features.Embedding is { } embedding
                                 ? _jamendo!.PredictJamendo(embedding) ?? Array.Empty<GenreLabelScore>()
                                 : (IReadOnlyList<GenreLabelScore>)Array.Empty<GenreLabelScore>();
                             var rhythm = AudioGenreOpinion.TryDeserialize<RhythmSignature>(features.RhythmSignatureJson);
                             var after = GenreFeatureWriter.Apply(features, jamendo,
-                                GenreFeatureWriter.DiscogsVotes(features.StyleScores, keys), rhythm, contexts.GetValueOrDefault(hash), personal).Resolved;
+                                GenreFeatureWriter.DiscogsVotes(features.StyleScores, keys), rhythm, contexts.GetValueOrDefault(hash), personal, _clapScorer).Resolved;
                             fusedInChunk++;
                             // Changed = what a view shows changed: the audio label or the resolved genre.
                             if (!string.Equals(features.DetectedSubGenre, audioBefore, StringComparison.Ordinal)

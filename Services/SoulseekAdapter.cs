@@ -14,7 +14,6 @@ using System.Collections.ObjectModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
-using Open.Nat;
 
 namespace SLSKDONET.Services;
 
@@ -49,8 +48,26 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     private readonly FrequentSourceService? _frequentSourceService;
     private readonly ShareIndexService _shareIndex;
     private readonly ChatAttachmentService _chatAttachments;
-    private const int MaxConcurrentUploads = 10;
-    private int _activeUploadCount;
+    private readonly Sharing.UploadQueue _uploads;
+    private readonly Sharing.DownloadGate _gate;
+
+    /// <summary>Starts one upload; replaced in tests. Arguments: person, file as they asked for it, local path, stop token.</summary>
+    internal Func<string, string, string, CancellationToken, Task> StartUpload { get; set; }
+
+    /// <summary>Who uploads next and what peers are told about the queue (#sharing plan).</summary>
+    internal Sharing.UploadQueue Uploads => _uploads;
+
+    /// <summary>The optional word check before someone downloads from this library (Settings → Sharing).</summary>
+    public Sharing.DownloadGate Gate => _gate;
+
+    /// <summary>
+    /// The gate wants a word sent to someone: (person, chat message). DownloadGateService sends it
+    /// through the chat, so it shows in the conversation with that person.
+    /// </summary>
+    public event Action<string, string>? GateMessageToSend;
+
+    /// <summary>The download gate's clock; replaced in tests.</summary>
+    internal Func<DateTime> GateClock { get; set; } = () => DateTime.UtcNow;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
     public bool IsConnected => _client?.State.HasFlag(SoulseekClientStates.Connected) == true && 
                               !_client.State.HasFlag(SoulseekClientStates.Disconnecting);
@@ -75,10 +92,13 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     private readonly SemaphoreSlim _messageRateLimitLock = new(1, 1);
     private DateTime _messageBucketLastRefillUtc = DateTime.UtcNow;
     private double _messageBucketTokens = 1d;
-    private readonly SemaphoreSlim _upnpLock = new(1, 1);
-    private bool _upnpPortMapped;
-    private DateTime _lastUpnpAttemptUtc = DateTime.MinValue;
-    private static readonly TimeSpan UpnpAttemptCooldown = TimeSpan.FromMinutes(5);
+
+    /// <summary>Whether others can connect to us, and the state of the port on the router.</summary>
+    public Network.SoulseekReachability Reachability { get; } = new();
+
+    /// <summary>Keeps our port open on the router; replaced in tests.</summary>
+    internal Network.RouterPortKeeper RouterPort { get; set; }
+    private int? _appliedRouterPort;
 
     private readonly Network.ProtocolHardeningService _hardeningService;
     private readonly ConcurrentDictionary<string, byte> _excludedPhrases = new();
@@ -112,7 +132,27 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         _shareIndex.CountsChanged += OnShareCountsChanged;
         _chatAttachments = chatAttachments;
         _frequentSourceService = frequentSourceService;
+        RouterPort = new Network.RouterPortKeeper(new Network.UpnpRouter(), Reachability, logger);
+        _gate = new Sharing.DownloadGate(() => _config.DownloadGateEnabled, _config.IsUserTrusted, () => GateClock());
+        _uploads = new Sharing.UploadQueue(
+            () => new Sharing.UploadLimits(_config.UploadSlots, _config.UploadFilesPerPerson),
+            _gate.IsHeld);
+        _gate.Unlocked += username =>
+        {
+            _logger.LogInformation("{Username} replied with their word; their downloads start", username);
+            _uploads.LimitsChanged();
+            PublishUploadsChanged();
+        };
+        StartUpload = async (username, remoteFilename, localPath, ct) =>
+        {
+            var client = _client ?? throw new InvalidOperationException("Not connected to Soulseek.");
+            await client.UploadAsync(username, remoteFilename, localPath, cancellationToken: ct).ConfigureAwait(false);
+        };
     }
+
+    /// <summary>Soulseek.NET's total upload speed limit in KB/s; int.MaxValue is its "no limit".</summary>
+    internal static int UploadSpeedLimitFor(AppConfig config)
+        => config.UploadSpeedLimitKiBps > 0 ? config.UploadSpeedLimitKiBps : int.MaxValue;
 
     private SoulseekClient? _client;
 
@@ -126,16 +166,6 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
     private static int GetEffectiveListenPort(int configuredListenPort)
         => Math.Clamp(configuredListenPort, 1_024, 65_535);
-
-    // Was hardcoded to Math.Clamp(_config.MaxConcurrentDownloads, 1, 10) — silently overriding
-    // any user setting above 10 even though the Settings/Downloads-page slider allows up to 20
-    // and DownloadManager's own app-level semaphore allows up to 50. Soulseek.NET has no inherent
-    // limit here (library default is int.MaxValue) — 10 was an ORBIT-side ceiling that just never
-    // got raised to match the UI. This value is fixed for the lifetime of the connection —
-    // SoulseekClientOptionsPatch (used for live reconfiguration) does not include
-    // MaximumConcurrentDownloads, so a change here only takes full effect after reconnecting.
-    private int GetEffectiveMaxConcurrentDownloads()
-        => Math.Clamp(_config.MaxConcurrentDownloads, 1, 50);
 
     private void RefillSearchTokens(int capacity, int refillIntervalMs)
     {
@@ -252,52 +282,13 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         }
     }
 
-    private async Task EnsureUpnpPortMappingAsync(CancellationToken ct)
+    /// <summary>Opens, moves or closes the port on the router, to match the settings.</summary>
+    private void ApplyRouterPort(int listenPort)
     {
-        if (!_config.UseUPnP || _upnpPortMapped)
-            return;
-
-        if (DateTime.UtcNow - _lastUpnpAttemptUtc < UpnpAttemptCooldown)
-            return;
-
-        await _upnpLock.WaitAsync(ct);
-        try
-        {
-            if (!_config.UseUPnP || _upnpPortMapped)
-                return;
-
-            if (DateTime.UtcNow - _lastUpnpAttemptUtc < UpnpAttemptCooldown)
-                return;
-
-            _lastUpnpAttemptUtc = DateTime.UtcNow;
-            var listenPort = GetEffectiveListenPort(_config.ListenPort);
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
-
-            try
-            {
-                var discoverer = new NatDiscoverer();
-                var natDevice = await discoverer.DiscoverDeviceAsync(PortMapper.Upnp, timeoutCts);
-                var mapping = new Mapping(Open.Nat.Protocol.Tcp, listenPort, listenPort, 3600, "ORBIT Soulseek listener");
-                await natDevice.CreatePortMapAsync(mapping);
-
-                _upnpPortMapped = true;
-                _logger.LogInformation("UPnP port mapping established for Soulseek listener on TCP {Port}", listenPort);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                _logger.LogInformation("UPnP discovery timed out for Soulseek listener mapping (TCP {Port})", listenPort);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogInformation(ex, "UPnP mapping skipped or failed non-fatally for TCP {Port}", listenPort);
-            }
-        }
-        finally
-        {
-            _upnpLock.Release();
-        }
+        var wanted = _config.UseUPnP ? listenPort : (int?)null;
+        if (wanted is { } port) RouterPort.Start(port);
+        else if (_appliedRouterPort is not null) _ = RouterPort.StopAsync();
+        _appliedRouterPort = wanted;
     }
 
     private static int[] BuildStagedSharePublishPlan(int totalFileCount)
@@ -468,12 +459,19 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             listenPort: runtime.ListenPort,
             serverConnectionOptions: serverConnectionOptions,
             messageTimeout: messageTimeout,
+            minimumDiagnosticLevel: Soulseek.Diagnostics.DiagnosticLevel.Debug, // Reachability reads who connects
             // NOTE: Keep Soulseek search concurrency at 1 for correctness.
             // Under concurrent searches, callback payloads can be interleaved across active queries,
             // causing false "no results" decisions in discovery despite valid candidates existing.
             maximumConcurrentSearches: 1,
-            maximumConcurrentDownloads: GetEffectiveMaxConcurrentDownloads(),
-            maximumConcurrentUploads: MaxConcurrentUploads,
+            // DownloadManager's places hold downloads to the user's limit. Soulseek.NET fixes its own
+            // limit for the whole connection, so passing the user's number here kept the old one in
+            // force until the next reconnect.
+            maximumConcurrentDownloads: int.MaxValue,
+            // ORBIT's UploadQueue holds uploads to the user's slot count; Soulseek.NET's own ceiling is
+            // set to the highest count a user can choose so it never holds them back on its own.
+            maximumConcurrentUploads: Sharing.UploadQueue.MostSlots,
+            maximumUploadSpeed: UploadSpeedLimitFor(_config),
             searchResponseResolver: ResolveSearchResponseAsync,
             browseResponseResolver: ResolveBrowseResponseAsync,
             directoryContentsResolver: ResolveDirectoryContentsAsync,
@@ -486,83 +484,191 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     // Everything here answers from ShareIndexService only — never from a peer-supplied path
     // directly — so an incoming request can only ever resolve to a file we chose to share.
 
-    private Task<SearchResponse> ResolveSearchResponseAsync(string username, int token, Soulseek.SearchQuery query)
+    // The library is served only while sharing is on, and never to a blocked person. The switch used to
+    // change only the counts sent to the server: with it off, peers could still search, browse and download.
+    private bool Serves(string username) => _config.EnableLibrarySharing && !_config.IsUserBlocked(username);
+
+    internal Task<SearchResponse> ResolveSearchResponseAsync(string username, int token, Soulseek.SearchQuery query)
     {
+        if (!Serves(username))
+            return Task.FromResult<SearchResponse>(null!);
+
         var matches = _shareIndex.Search(query);
         if (matches.Count == 0)
             return Task.FromResult<SearchResponse>(null!);
 
-        var hasFreeSlot = Volatile.Read(ref _activeUploadCount) < MaxConcurrentUploads;
         var files = matches.Select(m => ShareIndexService.BuildFile(m.VirtualPath, m.Entry, basenameOnly: false));
         var response = new SearchResponse(
             _client?.Username ?? username,
             token,
-            hasFreeSlot,
+            _uploads.HasFreeSlot,
             uploadSpeed: 0,
-            queueLength: 0,
+            queueLength: _uploads.WaitingCount,
             files,
             Enumerable.Empty<Soulseek.File>());
 
         return Task.FromResult(response);
     }
 
-    private Task<BrowseResponse> ResolveBrowseResponseAsync(string username, IPEndPoint endpoint)
+    internal Task<BrowseResponse> ResolveBrowseResponseAsync(string username, IPEndPoint endpoint)
     {
+        if (!Serves(username))
+            return Task.FromResult(new BrowseResponse(Enumerable.Empty<Soulseek.Directory>(), Enumerable.Empty<Soulseek.Directory>()));
+
         var directories = _shareIndex.GetAllDirectories();
         return Task.FromResult(new BrowseResponse(directories, Enumerable.Empty<Soulseek.Directory>()));
     }
 
-    private Task<IEnumerable<Soulseek.Directory>> ResolveDirectoryContentsAsync(string username, IPEndPoint endpoint, int token, string directoryName)
+    internal Task<IEnumerable<Soulseek.Directory>> ResolveDirectoryContentsAsync(string username, IPEndPoint endpoint, int token, string directoryName)
     {
-        var directory = _shareIndex.GetDirectory(directoryName);
+        var directory = Serves(username) ? _shareIndex.GetDirectory(directoryName) : null;
         IEnumerable<Soulseek.Directory> result = directory is not null ? new[] { directory } : null!;
         return Task.FromResult(result);
     }
 
-    private Task<UserInfo> ResolveUserInfoAsync(string username, IPEndPoint endpoint)
-    {
-        var hasFreeSlot = Volatile.Read(ref _activeUploadCount) < MaxConcurrentUploads;
-        return Task.FromResult(new UserInfo("ORBIT", MaxConcurrentUploads, 0, hasFreeSlot, Array.Empty<byte>()));
-    }
+    internal Task<UserInfo> ResolveUserInfoAsync(string username, IPEndPoint endpoint)
+        => Task.FromResult(new UserInfo("ORBIT", _uploads.Slots, _uploads.WaitingCount, _uploads.HasFreeSlot, Array.Empty<byte>()));
 
-    private Task<int?> ResolvePlaceInQueueAsync(string username, IPEndPoint endpoint, string filename)
-        => Task.FromResult<int?>(0);
+    // Was always 0, telling every peer they were next however long the queue.
+    internal Task<int?> ResolvePlaceInQueueAsync(string username, IPEndPoint endpoint, string filename)
+        => Task.FromResult(_uploads.PlaceInQueue(username, filename));
 
-    private Task HandleEnqueueDownloadAsync(string username, IPEndPoint endpoint, string filename)
+    internal Task HandleEnqueueDownloadAsync(string username, IPEndPoint endpoint, string filename)
     {
-        if (_shareIndex.TryGetEntry(filename, out var shareEntry) && shareEntry is not null)
+        if (_config.IsUserBlocked(username))
+            throw new DownloadEnqueueException("Banned");
+
+        if (_config.EnableLibrarySharing && _shareIndex.TryGetEntry(filename, out var shareEntry) && shareEntry is not null)
         {
-            _ = UploadSharedFileAsync(username, filename, shareEntry);
+            var (decision, word) = _gate.Check(username);
+            if (decision == Sharing.GateDecision.Refuse)
+            {
+                _logger.LogInformation("Turned down {File} for {Username}: no reply to their word", filename, username);
+                throw new DownloadEnqueueException(Sharing.DownloadGate.RefuseReply);
+            }
+
+            var (outcome, ticket) = _uploads.Request(username, filename);
+            if (decision == Sharing.GateDecision.HoldAndSendWord && word != null)
+            {
+                _logger.LogInformation("Holding downloads for {Username} until they reply with their word", username);
+                GateMessageToSend?.Invoke(username, Sharing.DownloadGate.WordMessage(word, _config.DownloadGateMessage));
+            }
+
+            if (outcome == Sharing.UploadRequestOutcome.TooManyFiles)
+            {
+                _logger.LogInformation("Turned down {File} for {Username}: {Reply}", filename, username, Sharing.UploadQueue.TooManyFilesReply);
+                throw new DownloadEnqueueException(Sharing.UploadQueue.TooManyFilesReply);
+            }
+
+            if (ticket != null)
+            {
+                _ = RunQueuedUploadAsync(ticket, shareEntry.LocalPath, shareEntry.Size);
+                PublishUploadsChanged();
+            }
             return Task.CompletedTask;
         }
 
+        // Chat images are sent to one person on purpose, so they work with sharing off and skip the queue.
         if (_chatAttachments.TryAuthorize(filename, username, out var attachmentEntry) && attachmentEntry is not null)
         {
-            _ = UploadSharedFileAsync(username, filename, attachmentEntry);
+            _ = UploadChatAttachmentAsync(username, filename, attachmentEntry.LocalPath);
             return Task.CompletedTask;
         }
 
         throw new DownloadEnqueueException("File not shared.");
     }
 
-    private async Task UploadSharedFileAsync(string username, string virtualFilename, ShareIndexEntry entry)
+    private async Task RunQueuedUploadAsync(Sharing.UploadTicket ticket, string localPath, long size)
     {
-        if (_client == null)
-            return;
-
-        Interlocked.Increment(ref _activeUploadCount);
+        var started = false;
+        var outcome = Data.Entities.UploadHistoryEntity.Failed;
         try
         {
-            await _client.UploadAsync(username, virtualFilename, entry.LocalPath, cancellationToken: CancellationToken.None);
+            await ticket.WaitForTurnAsync().ConfigureAwait(false);
+            started = true;
+            PublishUploadsChanged();
+            await StartUpload(ticket.Username, ticket.Filename, localPath, ticket.Token).ConfigureAwait(false);
+            outcome = Data.Entities.UploadHistoryEntity.Completed;
+            _logger.LogInformation("Uploaded {File} to {Username}", ticket.Filename, ticket.Username);
+        }
+        catch (OperationCanceledException) when (ticket.Token.IsCancellationRequested)
+        {
+            outcome = started ? Data.Entities.UploadHistoryEntity.Stopped : Data.Entities.UploadHistoryEntity.Dropped;
+            _logger.LogInformation("Stopped the upload of {File} to {Username}", ticket.Filename, ticket.Username);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Upload of {File} to {Username} failed", ticket.Filename, ticket.Username);
+        }
+        finally
+        {
+            _uploads.Finish(ticket);
+            _eventBus.Publish(new UploadFinishedEvent(new Data.Entities.UploadHistoryEntity
+            {
+                PeerUsername = ticket.Username,
+                Filename = ticket.Filename,
+                SizeBytes = size,
+                RequestedAtUtc = ticket.RequestedAtUtc,
+                FinishedAtUtc = DateTime.UtcNow,
+                Outcome = outcome,
+            }));
+            PublishUploadsChanged();
+        }
+    }
+
+    public IReadOnlyList<Sharing.UploadQueueEntry> CurrentUploads() => _uploads.Snapshot();
+
+    private void PublishUploadsChanged() => _eventBus.Publish(new UploadsChangedEvent());
+
+    private async Task UploadChatAttachmentAsync(string username, string virtualFilename, string localPath)
+    {
+        try
+        {
+            await StartUpload(username, virtualFilename, localPath, CancellationToken.None).ConfigureAwait(false);
             _logger.LogInformation("Uploaded {File} to {Username}", virtualFilename, username);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Upload of {File} to {Username} failed", virtualFilename, username);
         }
-        finally
+    }
+
+    /// <summary>
+    /// Drops the held files of people who didn't reply within <see cref="Sharing.DownloadGate.HoldFor"/>.
+    /// If they ask again while their word is still good they are told to reply. Run every minute.
+    /// </summary>
+    internal void DropExpiredHolds()
+    {
+        foreach (var username in _uploads.People())
         {
-            Interlocked.Decrement(ref _activeUploadCount);
+            if (!_gate.IsHoldOver(username))
+                continue;
+
+            _logger.LogInformation("Dropped the held downloads of {Username}: no reply to their word", username);
+            _uploads.StopPerson(username);
+        }
+
+        _gate.Prune();
+    }
+
+    public async Task ApplySharingLimitsAsync(CancellationToken ct = default)
+    {
+        foreach (var blocked in _config.BlacklistedUsers.Where(u => !string.IsNullOrWhiteSpace(u)))
+            _uploads.StopPerson(blocked.Trim());
+        _uploads.LimitsChanged();
+
+        var client = _client;
+        if (client == null || !client.State.HasFlag(SoulseekClientStates.Connected))
+            return; // the limit goes in with the options at the next connect
+
+        try
+        {
+            await client.ReconfigureOptionsAsync(
+                new SoulseekClientOptionsPatch(maximumUploadSpeed: UploadSpeedLimitFor(_config)), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not apply the upload speed limit; it applies at the next connect");
         }
     }
 
@@ -697,14 +803,14 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             var client = new SoulseekClient(minorVersion: AppConfig.SoulseekMinorVersion, options: clientOptions);
             _client = client;
             _lastAppliedRuntimeNetworkConfig = runtime;
+            Reachability.Reset(runtime.ListenPort);
 
             _logger.LogInformation(
-                "Soulseek client configured: minorVersion={MinorVersion}, messageTimeout={MessageTimeout}ms, listenPort={ListenPort}, maxSearches={MaxSearches}, maxDownloads={MaxDownloads}",
+                "Soulseek client configured: minorVersion={MinorVersion}, messageTimeout={MessageTimeout}ms, listenPort={ListenPort}, maxSearches={MaxSearches}",
                 AppConfig.SoulseekMinorVersion,
                 effectiveMessageTimeout,
                 runtime.ListenPort,
-                1,
-                GetEffectiveMaxConcurrentDownloads());
+                1);
             
             // Subscribe to state changes BEFORE connecting to catch early login states
             client.StateChanged += (sender, args) =>
@@ -762,7 +868,11 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
             client.DiagnosticGenerated += (sender, args) =>
             {
-                if (!ReferenceEquals(sender, _client))
+                // The library's inner parts send most of these under their own name, so compare the client itself.
+                if (ReferenceEquals(client, _client)) Reachability.Observe(args.Message);
+
+                // The rest is about the client only; the last message worth keeping explains a dropped connection.
+                if (!ReferenceEquals(sender, _client) || args.Level > Soulseek.Diagnostics.DiagnosticLevel.Info)
                 {
                     return;
                 }
@@ -794,8 +904,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
                 if (!ReferenceEquals(sender, _client)) return;
                 if (string.IsNullOrWhiteSpace(message)) return;
 
-                var lower = message.ToLowerInvariant();
-                if (lower.Contains("banned") || lower.Contains("ban"))
+                if (IsBanMessage(message))
                 {
                     var lockoutUntil = DateTime.UtcNow.AddMinutes(30);
                     _logger.LogWarning(
@@ -803,6 +912,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
                         lockoutUntil, message);
                     _healthService.RecordConnectionKick("server-ban:" + message);
                     _eventBus.Publish(new SearchBanDetectedEvent(message, lockoutUntil));
+                    OnServerBan(lockoutUntil);
                 }
                 else
                 {
@@ -913,8 +1023,8 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
                 password,
                 ct));
 
-            await EnsureUpnpPortMappingAsync(ct);
-            
+            ApplyRouterPort(runtime.ListenPort);
+
             _logger.LogInformation("Successfully connected to Soulseek as {Username}", _config.Username);
             _eventBus.Publish(new SoulseekConnectionStatusEvent("connected", _config.Username ?? "Unknown"));
 
@@ -973,6 +1083,10 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         }
 
         var runtime = CreateRuntimeNetworkConfigSnapshot();
+        if (IsLoggedIn && _appliedRouterPort != (_config.UseUPnP ? runtime.ListenPort : null))
+            ApplyRouterPort(runtime.ListenPort);
+
+        var portChanged = _lastAppliedRuntimeNetworkConfig?.ListenPort != runtime.ListenPort;
         if (_lastAppliedRuntimeNetworkConfig == runtime)
         {
             _logger.LogDebug(
@@ -1000,6 +1114,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
         var patch = CreateRuntimeNetworkOptionsPatch(runtime);
         var changed = await client.ReconfigureOptionsAsync(patch, ct);
         _lastAppliedRuntimeNetworkConfig = runtime;
+        if (portChanged) Reachability.Reset(runtime.ListenPort);
 
         _logger.LogInformation(
             "Applied Soulseek runtime network reconfigure: changed={Changed}, connectTimeout={ConnectTimeout}ms, listenPort={ListenPort}",
@@ -1012,7 +1127,13 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
     public async Task RefreshShareStateAsync(CancellationToken ct = default)
     {
-        if (_client == null || !_config.EnableLibrarySharing)
+        if (!_config.EnableLibrarySharing)
+        {
+            await StopSharingAsync(ct);
+            return;
+        }
+
+        if (_client == null)
         {
             SharedFileCount = 0;
             return;
@@ -1075,6 +1196,32 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             IsSharing: true));
     }
 
+    // Sharing was turned off: stop what is waiting or uploading, and tell the server there is nothing
+    // to share. It used to only zero this counter, so the server kept the old count.
+    private async Task StopSharingAsync(CancellationToken ct)
+    {
+        SharedFileCount = 0;
+        _uploads.StopAll();
+
+        var client = _client;
+        if (client == null || !client.State.HasFlag(SoulseekClientStates.Connected) || !client.State.HasFlag(SoulseekClientStates.LoggedIn))
+            return;
+
+        try
+        {
+            await client.SetSharedCountsAsync(0, 0, ct).ConfigureAwait(false);
+            _eventBus.Publish(new ShareHealthUpdatedEvent(
+                SharedFolderCount: 0,
+                SharedFileCount: 0,
+                IsSharing: false,
+                Note: "Sharing is off."));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not tell the server that sharing is off");
+        }
+    }
+
     /// <summary>
     /// The share index changed (downloads finished, a Library Source was added…): tell the server
     /// the new counts right away instead of only at the next login, which is all that happened before.
@@ -1107,12 +1254,21 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
     public async Task DisconnectAsync()
     {
         TryDisconnectClient("manual async disconnect");
-        await Task.CompletedTask;
+        // Quitting waits for this, so a router that doesn't answer gets two seconds; the lease ends by itself.
+        await Task.WhenAny(CloseRouterPortAsync(), Task.Delay(TimeSpan.FromSeconds(2)));
     }
 
     public void Disconnect()
     {
         TryDisconnectClient("manual disconnect");
+        _ = CloseRouterPortAsync();
+    }
+
+    private Task CloseRouterPortAsync()
+    {
+        if (_appliedRouterPort is null) return Task.CompletedTask;
+        _appliedRouterPort = null;
+        return RouterPort.StopAsync();
     }
 
     private bool TryDisconnectClient(string reason)
@@ -1186,6 +1342,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
 
     public void Dispose()
     {
+        _closing.Cancel();
         var client = _client;
         _client = null;
 
@@ -1194,6 +1351,7 @@ public partial class SoulseekAdapter : ISoulseekAdapter, IDisposable
             SafeDisposeClient(client, "adapter dispose");
         }
 
+        RouterPort.Dispose();
         _connectLock.Dispose();
         _rateLimitLock.Dispose();
     }

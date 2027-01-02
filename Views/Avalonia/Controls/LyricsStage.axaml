@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.LyricsStage"
+             x:DataType="vm:LyricsViewModel"
+             x:CompileBindings="True">
+    <!-- The full-screen player's lyrics: big lines, the one being sung in the middle. -->
+    <UserControl.Styles>
+        <Style Selector="Button.line">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}"/>
+        </Style>
+        <Style Selector="Button.line:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BrushHover}"/>
+        </Style>
+        <Style Selector="TextBlock.lyric">
+            <Setter Property="FontSize" Value="{StaticResource TextSizeDisplay}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="TextBlock.lyric.dimmed">
+            <Setter Property="Opacity" Value="0.4"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Panel>
+        <StackPanel Spacing="12" VerticalAlignment="Center" MaxWidth="440">
+            <StackPanel Spacing="12" IsVisible="{Binding NeedsConsent}">
+                <TextBlock Classes="h1" Text="Sing along"/>
+                <TextBlock Classes="body" TextWrapping="Wrap"
+                           Text="Lyrics come from lrclib.net, a free lyrics site. ORBIT sends it the artist and title of the track you're playing, and nothing else."/>
+                <Button Classes="primary" Content="Turn on lyrics" Command="{Binding TurnOnCommand}"/>
+            </StackPanel>
+            <StackPanel Spacing="12" IsVisible="{Binding !NeedsConsent}">
+                <TextBlock Classes="h2" Text="Looking for lyrics…" IsVisible="{Binding IsLoading}"/>
+                <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding Status}" IsVisible="{Binding IsStatusAlone}"/>
+                <Button Classes="secondary" Content="Try again" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}"/>
+            </StackPanel>
+        </StackPanel>
+
+        <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasLines}">
+            <TextBlock Classes="caption" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Margin="12,0,12,8"/>
+            <!-- The mask fades lines out at the top and bottom edge. -->
+            <ScrollViewer x:Name="Scroller" Classes="lyrics-scroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden">
+                <ScrollViewer.OpacityMask>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="Transparent"/>
+                        <GradientStop Offset="0.15" Color="Black"/>
+                        <GradientStop Offset="0.85" Color="Black"/>
+                        <GradientStop Offset="1" Color="Transparent"/>
+                    </LinearGradientBrush>
+                </ScrollViewer.OpacityMask>
+                <ItemsControl x:Name="LineList" ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LyricLineViewModel">
+                            <Button Classes="line" Command="{Binding SeekCommand}" IsHitTestVisible="{Binding IsTimed}">
+                                <TextBlock Classes="lyric fade" Classes.dimmed="{Binding IsDimmed}" Text="{Binding Text}"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Panel>
+</UserControl>

@@ -14,7 +14,7 @@ public interface IDialogService
     /// Shows the "New Smart Playlist" dialog for building a criteria-based (BPM/Energy/
     /// Valence/Danceability/Rating/Liked) smart playlist. Returns null if cancelled.
     /// </summary>
-    Task<(string Name, SmartPlaylistCriteria Criteria)?> ShowCreateSmartPlaylistAsync();
+    Task<(string Name, SmartPlaylistCriteria Criteria)?> ShowCreateSmartPlaylistAsync(string? name = null, SmartPlaylistCriteria? criteria = null);
 
     /// <summary>
     /// Shows a confirmation dialog with Yes/No options.
@@ -116,6 +116,9 @@ public interface IDialogService
     Task<string?> OpenFolderDialogAsync(string title);
 
     Task ShowSuggestedFlowImpactAsync(SuggestedFlowImpactViewModel vm);
+
+    /// <summary>"Send to Rekordbox": compares, previews and sends. Disposes the view model when the window closes.</summary>
+    Task ShowRekordboxSendAsync(RekordboxSendViewModel vm);
 
     Task ShowSpectralForensicsAsync(UnifiedTrackViewModel vm);
 

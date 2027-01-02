@@ -102,25 +102,67 @@ namespace SLSKDONET.ViewModels
         /// <summary>A new track started playing.</summary>
         private void OnTrackChangedForAutoVisual()
         {
-            _autoVisualElapsedMs = 0;
-            _autoVisualLastTimeMs = -1;
+            _autoVisualLastTimeMs = -1; // the bars keep counting: a mix can move on before 32 bars are over
             if (_visualAutoChange == VisualAutoChange.EveryTrack && IsExpandedPlayerOpen) StepAutoVisual();
+            // Auto without changes of its own: the first pick for this track.
+            else if (IsMetadataDrivenVisuals && _visualAutoChange == VisualAutoChange.Off) CurrentVisualizerPreset = FittingVisuals[0];
+            RaiseShownVisual();
         }
 
-        /// <summary>Next visual: among those that fit the track when "Auto" (energy and mood) is on,
-        /// otherwise through every visual.</summary>
-        internal void StepAutoVisual()
+        /// <summary>The visuals that suit the playing track. One that isn't analysed yet counts as medium energy.</summary>
+        private VisualizerPreset[] FittingVisuals => VisualizerPresetPicker.Fitting(
+            CurrentTrack is { Energy: > 0 } track ? track.Energy : 0.5, CurrentTrack?.BPM ?? 0, CurrentTrack?.MoodTag);
+
+        /// <summary>The visual on screen; its name in the header follows it. The chosen one, except that Ambient has
+        /// its own and Auto shows its first pick when the chosen one doesn't suit the track.</summary>
+        public VisualizerPreset ShownVisualizerPreset
         {
-            if (!IsMetadataDrivenVisuals)
+            get
             {
-                CurrentVisualizerPreset = VisualizerPresetPicker.Next(VisualizerPresetPicker.Rotation, CurrentVisualizerPreset);
-                return;
+                if (IsAmbientMode) return VisualizerPreset.AmbientBreath;
+                if (!IsMetadataDrivenVisuals) return CurrentVisualizerPreset;
+                var set = FittingVisuals;
+                return Array.IndexOf(set, CurrentVisualizerPreset) >= 0 ? CurrentVisualizerPreset : set[0];
             }
-            var set = VisualizerPresetPicker.Fitting(CurrentTrack?.Energy ?? 0.5, CurrentTrack?.BPM ?? 0, CurrentTrack?.MoodTag);
-            // Auto shows the first fitting visual when the chosen one doesn't fit, so step from
-            // the one actually on screen.
-            var shown = Array.IndexOf(set, CurrentVisualizerPreset) >= 0 ? CurrentVisualizerPreset : set[0];
-            CurrentVisualizerPreset = VisualizerPresetPicker.Next(set, shown);
+        }
+
+        private void RaiseShownVisual()
+        {
+            OnPropertyChanged(nameof(ShownVisualizerPreset));
+            OnPropertyChanged(nameof(CurrentVisualizerPresetName));
+        }
+
+        /// <summary>Ambient goes first, then Auto. Leaving Ambient brings Auto back when it was on.</summary>
+        private void UpdateVisualizerEngineMode()
+        {
+            VisualizerEngineMode = IsAmbientMode ? VisualizerEngineMode.Ambient
+                : IsMetadataDrivenVisuals ? VisualizerEngineMode.MetadataDriven
+                : VisualizerEngineMode.Standard;
+            RaiseShownVisual();
+        }
+
+        /// <summary>Next visual by itself: among those that suit the track when "Auto" (energy and mood) is on,
+        /// otherwise through every visual.</summary>
+        internal void StepAutoVisual() => StepVisual(VisualizerPresetPicker.Rotation, 1);
+
+        /// <summary>The Next and Previous buttons: what's on screen always changes. They leave Ambient, and
+        /// start counting the bars again so the chosen visual gets its full time.</summary>
+        private void StepVisualByHand(int step)
+        {
+            if (IsAmbientMode)
+            {
+                _ambientModeService?.Deactivate(); // its event arrives later
+                IsAmbientMode = false;
+            }
+            _autoVisualElapsedMs = 0;
+            StepVisual(Enum.GetValues<VisualizerPreset>(), step);
+        }
+
+        private void StepVisual(VisualizerPreset[] all, int step)
+        {
+            var set = IsMetadataDrivenVisuals ? FittingVisuals : all;
+            var shown = IsAmbientMode ? CurrentVisualizerPreset : ShownVisualizerPreset;
+            CurrentVisualizerPreset = VisualizerPresetPicker.Next(set, shown, step);
         }
     }
 }

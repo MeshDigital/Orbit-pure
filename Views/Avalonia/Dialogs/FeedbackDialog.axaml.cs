@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Avalonia.Input.Platform;
 using Avalonia.Controls;
 using Avalonia.Input;
 using SLSKDONET.ViewModels.Diagnostics;
@@ -33,13 +34,11 @@ public partial class FeedbackDialog : Window
         var file = await StorageProvider.TryGetFileFromPathAsync(new Uri(path));
         if (file == null) return false;
 
-        var data = new DataObject();
-        data.Set(DataFormats.Files, new[] { file });
-        await Clipboard.SetDataObjectAsync(data);
+        await Clipboard.SetFileAsync(file);
 
         // Only claim success when the file actually landed there; otherwise the caller falls back
         // to opening the folder.
-        var formats = await Clipboard.GetFormatsAsync();
-        return Array.IndexOf(formats, DataFormats.Files) >= 0;
+        var formats = await Clipboard.GetDataFormatsAsync();
+        return formats.Contains(DataFormat.File);
     }
 }

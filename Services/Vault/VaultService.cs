@@ -45,6 +45,7 @@ public sealed class VaultService
     public const string RemovedFolder = "_Removed";
     private const string PartSuffix = ".orbit-vault-part";
     private const int SaveIndexEvery = 200;
+    private static readonly TimeSpan SaveIndexInterval = TimeSpan.FromMinutes(1);
     private const int VerifySampleSize = 25;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -89,6 +90,7 @@ public sealed class VaultService
         Directory.CreateDirectory(vaultRoot);
         var manifest = await LoadManifestAsync(vaultRoot, ct).ConfigureAwait(false) ?? new VaultManifest();
         var device = _local.Device;
+        var startedUtc = DateTime.UtcNow;
 
         // 1. Database snapshot first: the music copy can take hours, the snapshot is the part that
         //    holds cues, grids, tags and playlists, so it is never left out by a cancelled run.
@@ -121,55 +123,75 @@ public sealed class VaultService
         long bytes = 0;
         var copiedThisRun = new List<VaultFileEntry>();
 
-        foreach (var t in tracks)
+        // The list of copies is what makes the next backup skip them, so it is saved as the copying goes and
+        // also when it stops: a stopped backup carries on where it was.
+        int savedAt = 0;
+        var lastSave = System.Diagnostics.Stopwatch.StartNew();
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            progress?.Report(new VaultProgress("Copying music", done, tracks.Count, t.FilePath));
-            done++;
-            if (!File.Exists(t.FilePath)) { missing++; continue; }
-
-            var (root, relative) = AssignRoot(manifest, device.Id, folders, t.FilePath);
-            var target = VaultCopyPath(vaultRoot, root, relative);
-            var source = new FileInfo(t.FilePath);
-            long size = source.Length;
-            var modified = source.LastWriteTimeUtc;
-            var key = Key(root.Id, relative);
-
-            if (byKey.TryGetValue(key, out var known) && IsUpToDate(known, size, t.ContentHash, modified)
-                && File.Exists(target) && new FileInfo(target).Length == size)
+            foreach (var t in tracks)
             {
-                known.TrackHash = t.TrackHash;
-                known.OriginalPath = t.FilePath;
-                known.SourceModifiedUtc ??= modified; // entries from before the time was recorded
-                unchanged++;
-                continue;
-            }
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new VaultProgress("Copying music", done, tracks.Count, t.FilePath));
+                done++;
+                if (!File.Exists(t.FilePath)) { missing++; continue; }
 
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                var sha = await CopyHashedAsync(t.FilePath, target, size, ct).ConfigureAwait(false);
-                var entry = new VaultFileEntry
+                var (root, relative) = AssignRoot(manifest, device.Id, folders, t.FilePath);
+                var target = VaultCopyPath(vaultRoot, root, relative);
+                var source = new FileInfo(t.FilePath);
+                long size = source.Length;
+                var modified = source.LastWriteTimeUtc;
+                var key = Key(root.Id, relative);
+
+                if (byKey.TryGetValue(key, out var known) && IsUpToDate(known, size, t.ContentHash, modified)
+                    && File.Exists(target) && new FileInfo(target).Length == size)
                 {
-                    RootId = root.Id, RelativePath = relative, Size = size, ContentHash = t.ContentHash,
-                    TrackHash = t.TrackHash, OriginalPath = t.FilePath, CopiedUtc = DateTime.UtcNow,
-                    FileSha256 = sha, SourceModifiedUtc = modified,
-                };
-                byKey[key] = entry;
-                copiedThisRun.Add(entry);
-                copied++;
-                bytes += size;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                failed++;
-                _logger.LogWarning(ex, "Vault: copying {Path} failed", t.FilePath);
-            }
+                    known.TrackHash = t.TrackHash;
+                    known.DeviceId = device.Id;
+                    known.LastSeenUtc = startedUtc;
+                    known.OriginalPath = t.FilePath;
+                    known.SourceModifiedUtc ??= modified; // entries from before the time was recorded
+                    unchanged++;
+                    continue;
+                }
 
-            if (copied > 0 && copied % SaveIndexEvery == 0)
-                await SaveProgressAsync(vaultRoot, manifest, byKey.Values, ct).ConfigureAwait(false);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    var sha = await CopyHashedAsync(t.FilePath, target, size, ct).ConfigureAwait(false);
+                    var entry = new VaultFileEntry
+                    {
+                        RootId = root.Id, RelativePath = relative, Size = size, ContentHash = t.ContentHash,
+                        TrackHash = t.TrackHash, OriginalPath = t.FilePath, CopiedUtc = DateTime.UtcNow,
+                        FileSha256 = sha, SourceModifiedUtc = modified,
+                        DeviceId = device.Id, LastSeenUtc = startedUtc,
+                    };
+                    byKey[key] = entry;
+                    copiedThisRun.Add(entry);
+                    copied++;
+                    bytes += size;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failed++;
+                    _logger.LogWarning(ex, "Vault: copying {Path} failed", t.FilePath);
+                }
+
+                if (copied - savedAt >= SaveIndexEvery || (copied > savedAt && lastSave.Elapsed > SaveIndexInterval))
+                {
+                    await SaveProgressAsync(vaultRoot, manifest, byKey.Values, ct).ConfigureAwait(false);
+                    savedAt = copied;
+                    lastSave.Restart();
+                }
+            }
         }
+        catch
+        {
+            await TrySaveProgressAsync(vaultRoot, manifest, byKey.Values).ConfigureAwait(false);
+            throw;
+        }
+        await SaveProgressAsync(vaultRoot, manifest, byKey.Values, CancellationToken.None).ConfigureAwait(false);
 
         // 3. Re-check a sample against the checksums taken while copying: half from this run, half
         //    from older copies (those have left the OS cache, so this also catches a drive going bad).
@@ -193,6 +215,7 @@ public sealed class VaultService
             else
                 continue;
             verified++;
+            e.Damaged = !ok;
             if (!ok)
             {
                 mismatches++;
@@ -338,12 +361,15 @@ public sealed class VaultService
 
         var manifest = await LoadManifestAsync(vaultRoot, ct).ConfigureAwait(false) ?? new VaultManifest();
         var index = await LoadIndexAsync(vaultRoot, ct).ConfigureAwait(false);
-        var roots = PlanRoots(vaultRoot, manifest, index, _local.Device.Id, remap: null);
+        var leftOut = await FindLeftOutAsync(manifest, index, ct).ConfigureAwait(false);
+        var roots = PlanRoots(vaultRoot, manifest, index, _local.Device.Id, remap: null, leftOut);
         int missingInVault = index.Count(e => manifest.Roots.FirstOrDefault(r => r.Id == e.RootId) is not { } root
                                               || !File.Exists(VaultCopyPath(vaultRoot, root, e.RelativePath)));
         return new VaultRestorePlan(sTracks, cTracks, sPlaylists, cPlaylists, sCues, cCues,
             roots.Sum(r => r.MissingHere), missingInVault,
-            File.GetLastWriteTimeUtc(snapshot), LibraryDatabaseMaintenance.GetBackupDirectory(_libraryDbPath()), roots);
+            File.GetLastWriteTimeUtc(snapshot), LibraryDatabaseMaintenance.GetBackupDirectory(_libraryDbPath()), roots,
+            leftOut.Count(e => manifest.Roots.FirstOrDefault(r => r.Id == e.RootId) is { } root
+                && ResolveLocalRoot(root, _local.Device.Id, null) is { Usable: true, Path: { } local } && !File.Exists(LocalFilePath(local, e.RelativePath))));
     }
 
     /// <summary>The Vault's music folders as seen from this computer, with any folders the user chose.</summary>
@@ -351,7 +377,8 @@ public sealed class VaultService
     {
         var manifest = await LoadManifestAsync(vaultRoot, ct).ConfigureAwait(false) ?? new VaultManifest();
         var index = await LoadIndexAsync(vaultRoot, ct).ConfigureAwait(false);
-        return PlanRoots(vaultRoot, manifest, index, _local.Device.Id, remap);
+        var leftOut = await FindLeftOutAsync(manifest, index, ct).ConfigureAwait(false);
+        return PlanRoots(vaultRoot, manifest, index, _local.Device.Id, remap, leftOut);
     }
 
     /// <summary>
@@ -360,17 +387,18 @@ public sealed class VaultService
     /// and how many of its files are missing there.
     /// </summary>
     internal static List<VaultRootPlan> PlanRoots(string vaultRoot, VaultManifest manifest, IReadOnlyList<VaultFileEntry> index,
-        string deviceId, IReadOnlyDictionary<string, string>? remap)
+        string deviceId, IReadOnlyDictionary<string, string>? remap, IReadOnlySet<VaultFileEntry>? leftOut = null)
     {
         var plans = new List<VaultRootPlan>();
         foreach (var root in manifest.Roots)
         {
             var entries = index.Where(e => e.RootId == root.Id).ToList();
             if (entries.Count == 0) continue;
+            var wanted = leftOut == null ? entries : entries.Where(e => !leftOut.Contains(e)).ToList();
             var (local, usable) = ResolveLocalRoot(root, deviceId, remap);
             int missing = usable
-                ? entries.Count(e => File.Exists(VaultCopyPath(vaultRoot, root, e.RelativePath)) && !File.Exists(LocalFilePath(local!, e.RelativePath)))
-                : entries.Count;
+                ? wanted.Count(e => File.Exists(VaultCopyPath(vaultRoot, root, e.RelativePath)) && !File.Exists(LocalFilePath(local!, e.RelativePath)))
+                : wanted.Count;
             var others = root.LocalPaths.Where(kv => kv.Key != deviceId).Select(kv => kv.Value)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             plans.Add(new VaultRootPlan(root.Id, root.Name, entries.Count, missing, local, usable, others));
@@ -397,7 +425,8 @@ public sealed class VaultService
     }
 
     /// <summary>
-    /// Copies back every file the Vault has that is missing from its root's folder on this computer
+    /// Copies back every file the Vault has that the library uses (<see cref="FindLeftOutAsync"/> says
+    /// which copies are leftovers) and that is missing from its root's folder on this computer
     /// (see <see cref="ResolveLocalRoot"/>; <paramref name="remap"/> points roots at new folders, and is
     /// remembered for this device). Never overwrites a file that exists, and checks each restored copy
     /// against the checksum taken at backup. Then re-points library tracks that still point at a
@@ -410,7 +439,8 @@ public sealed class VaultService
             ?? throw new InvalidOperationException("This folder isn't an ORBIT Vault.");
         var index = await LoadIndexAsync(vaultRoot, ct).ConfigureAwait(false);
         var deviceId = _local.Device.Id;
-        int restored = 0, failed = 0, skippedRoots = 0, repointed = 0;
+        int restored = 0, failed = 0, skippedRoots = 0, repointed = 0, leftInVault = 0;
+        var leftOut = await FindLeftOutAsync(manifest, index, ct).ConfigureAwait(false);
 
         foreach (var root in manifest.Roots)
         {
@@ -427,7 +457,9 @@ public sealed class VaultService
             root.LocalPaths.TryGetValue(deviceId, out var previousHere);
             root.LocalPaths[deviceId] = local!; // remember the choice: later backups from here use it too
 
-            var todo = entries.Where(e => !File.Exists(LocalFilePath(local!, e.RelativePath))).ToList();
+            var gone = entries.Where(e => !File.Exists(LocalFilePath(local!, e.RelativePath))).ToList();
+            var todo = gone.Where(e => !leftOut.Contains(e)).ToList();
+            leftInVault += gone.Count - todo.Count;
             int done = 0;
             foreach (var e in todo)
             {
@@ -479,9 +511,110 @@ public sealed class VaultService
         repointed += await RepointArtworkAsync(ct).ConfigureAwait(false);
 
         await WriteJsonAtomicAsync(System.IO.Path.Combine(vaultRoot, ManifestFile), manifest, ct).ConfigureAwait(false);
-        var result = new VaultRestoreFilesResult(restored, failed, skippedRoots, repointed);
+        var result = new VaultRestoreFilesResult(restored, failed, skippedRoots, repointed, leftInVault);
         _logger.LogInformation("Vault: restore from {Vault}: {Summary}", vaultRoot, result.Summary);
         return result;
+    }
+
+    /// <summary>
+    /// Copies a restore leaves in the Vault because the library no longer uses them. The Vault never deletes,
+    /// so it also holds files under names they had before a rename, the lower-quality file a better one
+    /// replaced, and tracks the user removed; putting those back would fill the music folder with doubles.
+    /// <para>
+    /// A copy a library track points at is always wanted. Another copy of a track is left out when the
+    /// library has that track's file under its current name (in the Vault or on disk); if the library's own
+    /// file is nowhere, the most recently used copy is wanted. A copy of a track not in the library is left
+    /// out only when this computer itself backed it up and so must have removed it since: on a new
+    /// computer, with an empty library, or for music another computer put here, everything is wanted.
+    /// </para>
+    /// </summary>
+    internal async Task<HashSet<VaultFileEntry>> FindLeftOutAsync(VaultManifest manifest, IReadOnlyList<VaultFileEntry> index, CancellationToken ct)
+    {
+        var leftOut = new HashSet<VaultFileEntry>();
+        var deviceId = _local.Device.Id;
+        List<LibraryTrack> tracks;
+        List<string> folders;
+        await using (var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))
+        {
+            // Every row counts, also one marked "file missing": that is a track to get back, not a removed one.
+            tracks = await db.LibraryEntries.AsNoTracking().Select(e => new LibraryTrack(e.UniqueHash, e.FilePath, null)).ToListAsync(ct).ConfigureAwait(false);
+            folders = await db.LibraryFolders.AsNoTracking().Select(f => f.FolderPath).ToListAsync(ct).ConfigureAwait(false);
+        }
+        // The library about to replace this one at the next start decides, not the one on its way out.
+        if (ReadScheduledLibrary() is { } scheduled) tracks = scheduled;
+
+        var scratch = Scratch(manifest); // AssignRoot adds roots; planning must not
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var t in tracks)
+        {
+            fileOf[t.TrackHash] = t.FilePath;
+            if (string.IsNullOrEmpty(t.FilePath)) continue;
+            paths.Add(Slashes(t.FilePath));
+            if (!Path.IsPathFullyQualified(t.FilePath)) continue; // another computer's kind of path
+            var (root, relative) = AssignRoot(scratch, deviceId, folders, t.FilePath);
+            keys.Add(Key(root.Id, relative));
+        }
+        bool IsUsed(VaultFileEntry e) => keys.Contains(Key(e.RootId, e.RelativePath)) || paths.Contains(Slashes(e.OriginalPath));
+
+        bool knowsItsLibrary = tracks.Count > 0 && manifest.Devices.Any(d => d.Id == deviceId && d.LastBackupUtc != null);
+        foreach (var copies in index.GroupBy(e => e.TrackHash, StringComparer.Ordinal))
+        {
+            var unused = copies.Where(e => !IsUsed(e)).ToList();
+            if (unused.Count == 0) continue;
+            bool inLibrary = fileOf.TryGetValue(copies.Key, out var file);
+            if (!inLibrary && knowsItsLibrary && unused.All(e => BackedUpBy(e, deviceId, manifest)))
+            {
+                leftOut.UnionWith(unused);
+                continue;
+            }
+            bool hasCurrent = unused.Count < copies.Count() || (inLibrary && File.Exists(file));
+            var keep = hasCurrent || copies.Key.Length == 0 ? null : unused.MaxBy(e => e.LastSeenUtc ?? e.CopiedUtc);
+            if (copies.Key.Length > 0) leftOut.UnionWith(unused.Where(e => !ReferenceEquals(e, keep)));
+        }
+        return leftOut;
+    }
+
+    private static string Slashes(string path) => path.Replace('\\', '/').Normalize(System.Text.NormalizationForm.FormC);
+
+    private static VaultManifest Scratch(VaultManifest manifest) =>
+        JsonSerializer.Deserialize<VaultManifest>(JsonSerializer.Serialize(manifest, Json), Json) ?? new VaultManifest();
+
+    /// <summary>Whether this device put the copy in the Vault. Entries from before that was recorded: their
+    /// original was in this device's folder for that root.</summary>
+    private static bool BackedUpBy(VaultFileEntry e, string deviceId, VaultManifest manifest)
+    {
+        if (e.DeviceId != null) return e.DeviceId == deviceId;
+        return manifest.Roots.FirstOrDefault(r => r.Id == e.RootId) is { } root
+            && root.LocalPaths.TryGetValue(deviceId, out var local) && !string.IsNullOrEmpty(local)
+            && Slashes(e.OriginalPath).StartsWith(Slashes(Path.TrimEndingDirectorySeparator(local)).TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The tracks of the snapshot scheduled to replace the library at the next start, or null when
+    /// none is scheduled (or it can't be read: then the current library decides).</summary>
+    private List<LibraryTrack>? ReadScheduledLibrary()
+    {
+        var marker = VaultPendingRestore.MarkerPath(_libraryDbPath());
+        if (!File.Exists(marker)) return null;
+        try
+        {
+            var snapshot = File.ReadAllText(marker).Trim();
+            if (!File.Exists(snapshot)) return null;
+            using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = snapshot, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT UniqueHash, COALESCE(FilePath, '') FROM LibraryEntries;";
+            using var r = cmd.ExecuteReader();
+            var list = new List<LibraryTrack>();
+            while (r.Read()) list.Add(new LibraryTrack(r.GetString(0), r.GetString(1), null));
+            return list;
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Vault: couldn't read the library scheduled to be restored");
+            return null;
+        }
     }
 
     // ── album art and other app data that isn't in library.db ─────────────
@@ -728,7 +861,7 @@ public sealed class VaultService
         // Also live: any copy a current library file maps to (AssignRoot on a scratch manifest copy, so
         // planning never adds roots to the real one).
         var (tracks, folders) = await LoadLibraryAsync(ct).ConfigureAwait(false);
-        var scratch = JsonSerializer.Deserialize<VaultManifest>(JsonSerializer.Serialize(manifest, Json), Json) ?? new VaultManifest();
+        var scratch = Scratch(manifest);
         var liveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in tracks)
         {
@@ -776,7 +909,8 @@ public sealed class VaultService
             var hash = await HashHexAsync(copy, ct).ConfigureAwait(false);
             if (e.FileSha256 != null)
             {
-                if (string.Equals(hash, e.FileSha256, StringComparison.OrdinalIgnoreCase)) ok++;
+                e.Damaged = !string.Equals(hash, e.FileSha256, StringComparison.OrdinalIgnoreCase);
+                if (!e.Damaged) ok++;
                 else
                 {
                     damaged++;
@@ -797,6 +931,7 @@ public sealed class VaultService
             if (string.Equals(hash, await HashHexAsync(original!.FullName, ct).ConfigureAwait(false), StringComparison.OrdinalIgnoreCase))
             {
                 e.FileSha256 = hash;
+                e.Damaged = false;
                 e.SourceModifiedUtc ??= original.LastWriteTimeUtc;
                 added++;
                 ok++;
@@ -804,6 +939,7 @@ public sealed class VaultService
             else if (e.SourceModifiedUtc != null)
             {
                 damaged++; // same file, same time, different bytes: the copy changed
+                e.Damaged = true;
                 if (problems.Count < 50) problems.Add($"Damaged: {e.RelativePath}");
             }
             else
@@ -951,12 +1087,12 @@ public sealed class VaultService
     private static string Key(string rootId, string relative) => rootId + "|" + relative;
 
     /// <summary>
-    /// Whether the Vault's copy is still the file on disk: same size and audio hash, and the source
+    /// Whether the Vault's copy is still the file on disk: not found damaged, same size and audio hash, and the source
     /// hasn't been rewritten since (a tag edit). Entries from before the time was recorded count as
     /// current rather than re-copying the whole library once after an upgrade.
     /// </summary>
     internal static bool IsUpToDate(VaultFileEntry? known, long size, string? contentHash, DateTime sourceModifiedUtc) =>
-        known != null
+        known is { Damaged: false }
         && known.Size == size
         && string.Equals(known.ContentHash ?? "", contentHash ?? "", StringComparison.Ordinal)
         && (known.SourceModifiedUtc is not DateTime m || Math.Abs((sourceModifiedUtc - m).TotalSeconds) < 2);
@@ -1202,6 +1338,20 @@ public sealed class VaultService
     {
         await WriteJsonAtomicAsync(Path.Combine(vaultRoot, IndexFile), index.OrderBy(e => e.RootId).ThenBy(e => e.RelativePath, StringComparer.Ordinal).ToList(), ct).ConfigureAwait(false);
         await WriteJsonAtomicAsync(Path.Combine(vaultRoot, ManifestFile), manifest, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Saves the list of copies after a stop or failure. The drive may be gone; the original
+    /// problem is what the user hears about, so a failure here is only logged.</summary>
+    private async Task TrySaveProgressAsync(string vaultRoot, VaultManifest manifest, IEnumerable<VaultFileEntry> index)
+    {
+        try
+        {
+            await SaveProgressAsync(vaultRoot, manifest, index, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Vault: couldn't save the list of copies after the backup stopped");
+        }
     }
 
     private static async Task WriteJsonAtomicAsync<T>(string path, T value, CancellationToken ct)

@@ -13,5 +13,7 @@ public enum TrackSortColumn
     Artist,
     Title,
     Bpm,
-    Duration
+    Duration,
+    /// <summary>How often a track was played: the order of the "Most played" list, not a column.</summary>
+    PlayCount
 }

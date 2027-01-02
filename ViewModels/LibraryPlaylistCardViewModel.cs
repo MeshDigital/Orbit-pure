@@ -39,6 +39,11 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
     public Guid Id => _playlist.Id;
     public string Name => _playlist.SourceTitle;
     public string? CoverImageUrl => _playlist.DisplayArtUrl;
+
+    /// <summary>No cover anywhere: a coloured tile with the first letter, the same colour every time.</summary>
+    public Avalonia.Media.IBrush FallbackArtBrush => Utils.ArtworkFallback.GetBrush(Name);
+    public string FallbackArtLetter => Utils.ArtworkFallback.GetLetter(Name);
+
     public int TrackCount => _playlist.TotalTracks;
 
     public string TrackCountText => $"{TrackCount} track{(TrackCount != 1 ? "s" : "")}";
@@ -203,6 +208,8 @@ public class LibraryPlaylistCardViewModel : ReactiveObject, IDisposable
     private void OnPlaylistPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         this.RaisePropertyChanged(nameof(Name));
+        this.RaisePropertyChanged(nameof(FallbackArtBrush));
+        this.RaisePropertyChanged(nameof(FallbackArtLetter));
         this.RaisePropertyChanged(nameof(CoverImageUrl));
         this.RaisePropertyChanged(nameof(CoverBitmap));
         this.RaisePropertyChanged(nameof(TrackCount));

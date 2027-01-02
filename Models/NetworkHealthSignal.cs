@@ -10,10 +10,10 @@ public enum ThrottleStatus
     /// <summary>Network is healthy, no throttle detected</summary>
     None,
     
-    /// <summary>Suspected throttle: >80% of recent searches return 0 results</summary>
+    /// <summary>Many searches in a row got no reply, and none was answered before to test with</summary>
     Suspected,
     
-    /// <summary>Confirmed throttle: >95% of searches return 0 results for extended period (5+ min)</summary>
+    /// <summary>A search that was answered before gets no reply either, or Soulseek announced a ban</summary>
     Confirmed
 }
 

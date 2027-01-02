@@ -35,16 +35,17 @@ public static class RecordingRelevance
 
     // Words that name another version of a track. "Original Mix" and "Extended Mix" are not here:
     // they are the track itself, and DJs often want the extended one.
-    private static readonly string[] VersionWords =
+    private static readonly HashSet<string> VersionWords = new(StringComparer.Ordinal)
     {
         "remix", "remixes", "rmx", "vip", "edit", "re-edit", "bootleg", "mashup", "mash-up", "mixed",
         "dub", "flip", "instrumental", "acapella", "acappella", "acoustic", "rework", "refix",
         "remake", "cover", "live", "megamix",
     };
 
-    private static readonly Regex VersionWord = new(
-        @"(?<![\w-])(?:" + string.Join("|", VersionWords.Select(Regex.Escape)) + @")(?![\w-])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    // A match timeout measures wall-clock time, so on a busy computer it fires on ordinary file
+    // names, and an exception here stops the live search. NonBacktracking is linear: no timeout needed.
+    private static readonly Regex Word = new(
+        @"[\w-]+", RegexOptions.NonBacktracking | RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout);
 
     /// <summary>Sets <see cref="Track.RelevanceFactor"/> and <see cref="Track.RelevanceNote"/> on every result.</summary>
     public static void Apply(string? query, IReadOnlyList<Track> results)
@@ -83,19 +84,12 @@ public static class RecordingRelevance
     internal static string? UnaskedVersionWord(IReadOnlySet<string> asked, Track result)
     {
         var stem = Path.GetFileNameWithoutExtension((result.Filename ?? string.Empty).Split('\\', '/')[^1]);
-        foreach (Match m in VersionWord.Matches(Normalize($"{result.Title} {stem}")))
-        {
-            var word = m.Value.ToLowerInvariant();
-            if (!asked.Contains(word)) return word;
-        }
-        return null;
+        return VersionWordsIn($"{result.Title} {stem}").FirstOrDefault(word => !asked.Contains(word));
     }
 
     /// <summary>The version words the search itself contains: those are what the user asked for.</summary>
     internal static IReadOnlySet<string> AskedVersionWords(string? query) =>
-        VersionWord.Matches(Normalize(query ?? string.Empty))
-            .Select(m => m.Value.ToLowerInvariant())
-            .ToHashSet(StringComparer.Ordinal);
+        VersionWordsIn(query ?? string.Empty).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The length (seconds) shared by the largest group of results within
@@ -126,9 +120,11 @@ public static class RecordingRelevance
         return known[bestLo + bestCount / 2];
     }
 
-    private static string Normalize(string text) =>
-        Regex.Replace(text.Replace('_', ' ').Replace('.', ' '), @"\s+", " ",
-            RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    // Whole words only ("dubstep" is not "dub"); "_" separates words in scene-style names.
+    private static IEnumerable<string> VersionWordsIn(string text) =>
+        Word.Matches(text.Replace('_', ' '))
+            .Select(m => m.Value.ToLowerInvariant())
+            .Where(VersionWords.Contains);
 
     private static string Clock(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
 }

@@ -559,4 +559,46 @@ public class TransitionPlannerLongRunUpTests
 
         Assert.Equal(new[] { 16, 32 }, bars);
     }
+
+    /// <summary>
+    /// A drop cue that isn't on the first beat of a grid bar (1 in 10 automatic ones, nearly half of
+    /// those set by hand). The mix was moved to the nearest bar line, so the bass swapped one or two
+    /// beats beside the drop. In the audio the bass comes in at the cue, not at that bar line.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 0, 1)]
+    [InlineData(true, 0, -2)]
+    [InlineData(true, 1, 0)]
+    [InlineData(true, 2, -1)]
+    [InlineData(false, 1, 2)]
+    public void DropsOffTheBarLine_StillLandTogetherOnTheSwap(bool doubleDrop, int outBeats, int inBeats)
+    {
+        double beat = Bar / 4;
+        var outgoing = Dnb() with { Drop2 = AtBar(96) + outBeats * beat };
+        var incoming = Dnb() with { Drop1 = AtBar(32) + inBeats * beat };
+
+        var plan = TransitionPlanner.Plan(outgoing, incoming, compatibility: 80, allowDoubleDrop: doubleDrop);
+
+        Assert.Equal(doubleDrop ? PlannedTransitionKind.DropSync : PlannedTransitionKind.DropHandover, plan.Kind);
+        double runUp = plan.RunUpBars!.Value * Bar;
+        Assert.Equal(outgoing.Drop2!.Value, plan.SourceTriggerSeconds + runUp, 3);
+        Assert.Equal(incoming.Drop1!.Value, plan.TargetTriggerSeconds + runUp, 3);
+    }
+
+    /// <summary>The incoming track is sped up to match, so 16 of the outgoing track's bars are more of
+    /// its own seconds than they are at its own tempo.</summary>
+    [Theory]
+    [InlineData(168)]
+    [InlineData(180)]
+    public void DropLandsOnTheSwap_WhenTheTemposDiffer(double inBpm)
+    {
+        double inBar = 240.0 / inBpm;
+        var incoming = Dnb() with { Bpm = inBpm, Drop1 = Downbeat + 32 * inBar, Drop2 = Downbeat + 96 * inBar };
+
+        var plan = TransitionPlanner.Plan(Dnb(), incoming, compatibility: 80, allowDoubleDrop: true);
+
+        Assert.Equal(PlannedTransitionKind.DropSync, plan.Kind);
+        double heardAt = (incoming.Drop1!.Value - plan.TargetTriggerSeconds) / (Bpm / inBpm);
+        Assert.Equal(plan.RunUpBars!.Value * Bar, heardAt, 2);
+    }
 }

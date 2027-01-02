@@ -22,7 +22,7 @@
                 <Border Width="72" Height="72" CornerRadius="{StaticResource RadiusMd}" ClipToBounds="True"
                         Background="{Binding FallbackArtBrush}" VerticalAlignment="Top">
                     <Panel>
-                        <TextBlock Classes="h2" Text="{Binding FallbackArtLetter}" Foreground="{StaticResource BrushText0}"
+                        <TextBlock Classes="h2" Text="{Binding FallbackArtLetter}" Foreground="{StaticResource BrushOnCover}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <Image Source="{Binding Artwork.Image}" Stretch="UniformToFill"
                                IsVisible="{Binding Artwork.Image, Converter={x:Static ObjectConverters.IsNotNull}}"/>

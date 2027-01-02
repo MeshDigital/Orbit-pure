@@ -395,17 +395,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                                 features.MoodAggressive = Math.Clamp(aggressive, 0f, 1f);
                             }
 
-                            if (_clapScorer is { HasLinearGenreHead: true } or { HasGenrePrototypes: true })
-                            {
-                                var genres = _clapScorer.ScoreGenres(clapEmb, features.Bpm);
-                                if (genres.Count > 0)
-                                {
-                                    var top = genres.MaxBy(kv => kv.Value);
-                                    features.DetectedSubGenre = top.Key;
-                                    features.SubGenreConfidence = Math.Clamp(top.Value, 0f, 1f);
-                                    features.GenreDistributionJson = System.Text.Json.JsonSerializer.Serialize(genres);
-                                }
-                            }
+                            // The genre waits for step 5b: it needs this run's BPM and the drums.
                         }
                     }
 
@@ -637,11 +627,16 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
                     Path.GetFileName(filePath), features.Bpm, features.DownbeatOffsetSeconds);
 
             // If Rekordbox has analysed this exact audio, its grid (real downbeats included) wins.
-            if (engines.Has(AnalysisEngine.Tempo)
-                && _rekordbox?.IsAvailable == true
-                && await _rekordbox.GetBeatGridAsync(filePath, cancellationToken).ConfigureAwait(false) is { } rbGrid
-                && BeatGridFitter.ApplyRekordboxGrid(features, rbGrid, rawTicks))
+            var rbGrid = engines.Has(AnalysisEngine.Tempo) && _rekordbox?.IsAvailable == true
+                ? await _rekordbox.GetBeatGridAsync(filePath, cancellationToken).ConfigureAwait(false)
+                : null;
+            if (rbGrid is not null && BeatGridFitter.ApplyRekordboxGrid(features, rbGrid, rawTicks))
                 _logger.LogDebug("[AudioAnalysis] Using Rekordbox's beat grid for {File}: {Bpm:F2} BPM", Path.GetFileName(filePath), features.Bpm);
+
+            // A grid can have the right tempo and still sit half a beat off; the drums decide.
+            if (engines.Has(AnalysisEngine.Tempo) && mono.Length > 0 && !userOwnsGrid
+                && HalfBeatGridCorrector.Correct(features, rbGrid, mono, pcmSampleRate) is var halfBeat and not HalfBeatOutcome.NotChecked)
+                _logger.LogDebug("[AudioAnalysis] Half-beat check for {File}: {Outcome}", Path.GetFileName(filePath), halfBeat);
 
             // Restore a user-owned grid that the raw detection/fit above was not allowed to change.
             if (userOwnsGrid)
@@ -827,7 +822,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             : null;
 
         // Fusion + metadata-first resolution, written the same way the genre refresh (GA10 #255) writes it.
-        var written = GenreFeatureWriter.Apply(features, jamendo, discogs, rhythm, genreContext, _personalGenre?.ActiveModel);
+        var written = GenreFeatureWriter.Apply(features, jamendo, discogs, rhythm, genreContext, _personalGenre?.ActiveModel, _clapScorer);
         if (written.Fused is null) return;
         var resolved = written.Resolved;
 
@@ -924,7 +919,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
             "genre_discogs400-discogs-effnet-1.json",
         };
 
-        // Bundled with ORBIT, or downloaded again from Settings → Components.
+        // Bundled with ORBIT, or downloaded again from Settings → Advanced → Components.
         var missing = expected
             .Select(name => SLSKDONET.Services.Components.ModelFiles.Find(name))
             .Where(p => !File.Exists(p))

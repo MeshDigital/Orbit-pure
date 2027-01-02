@@ -18,6 +18,9 @@ public class SmartCrateEditorViewModel : ReactiveObject
     private readonly SmartCrateService _smartCrateService;
     private readonly ILogger<SmartCrateEditorViewModel> _logger;
     private readonly SmartCrateDefinitionEntity? _existingEntity;
+    /// <summary>What the crate already asks for, including rules this editor has no field for (instrumental only).</summary>
+    private readonly SmartCrateRules _rules = new();
+    private readonly string? _loadedGenre;
 
     private string _name = string.Empty;
     public string Name
@@ -104,8 +107,10 @@ public class SmartCrateEditorViewModel : ReactiveObject
                 var rules = JsonSerializer.Deserialize<SmartCrateRules>(existing.RulesJson);
                 if (rules != null)
                 {
+                    _rules = rules;
                     Mood = rules.Mood;
-                    SubGenre = rules.SubGenre;
+                    // A crate made from the genre list stores the genre itself; show its name.
+                    SubGenre = _loadedGenre = rules.GetGenreKey()?.DisplayName ?? rules.SubGenre;
                     MinBpm = rules.MinBpm;
                     MaxBpm = rules.MaxBpm;
                     MinEnergy = Utils.EnergyScale.Lowest(rules.MinEnergy);
@@ -129,15 +134,17 @@ public class SmartCrateEditorViewModel : ReactiveObject
         ErrorMessage = null;
         try
         {
-            var rules = new SmartCrateRules
+            var rules = _rules;
+            rules.Mood = string.IsNullOrWhiteSpace(Mood) ? null : Mood;
+            if (SubGenre != _loadedGenre)
             {
-                Mood = string.IsNullOrWhiteSpace(Mood) ? null : Mood,
-                SubGenre = string.IsNullOrWhiteSpace(SubGenre) ? null : SubGenre,
-                MinBpm = MinBpm,
-                MaxBpm = MaxBpm,
-                MinEnergy = MinEnergy / 10.0,
-                MaxEnergy = MaxEnergy / 10.0
-            };
+                rules.SetGenreKey(null);
+                rules.SubGenre = string.IsNullOrWhiteSpace(SubGenre) ? null : SubGenre;
+            }
+            rules.MinBpm = MinBpm;
+            rules.MaxBpm = MaxBpm;
+            rules.MinEnergy = MinEnergy / 10.0;
+            rules.MaxEnergy = MaxEnergy / 10.0;
 
             if (_existingEntity != null)
             {

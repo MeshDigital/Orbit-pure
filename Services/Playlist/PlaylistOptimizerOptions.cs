@@ -1,7 +1,7 @@
 namespace SLSKDONET.Services.Playlist;
 
 /// <summary>
-/// Energy curve shape applied as a post-ordering pass to the optimized playlist.
+/// Energy curve shape the optimized playlist should follow.
 /// </summary>
 public enum EnergyCurvePattern
 {
@@ -21,7 +21,7 @@ public enum EnergyCurvePattern
 /// <summary>
 /// Configuration passed to <see cref="PlaylistOptimizer"/> to control weighting and constraints.
 /// </summary>
-public sealed class PlaylistOptimizerOptions
+public sealed record PlaylistOptimizerOptions
 {
     // ── Edge weight coefficients ───────────────────────────────────────────
     /// <summary>
@@ -67,17 +67,23 @@ public sealed class PlaylistOptimizerOptions
     public string? EndTrackHash { get; init; }
 
     /// <summary>
-    /// Maximum BPM jump allowed between consecutive tracks.
+    /// Maximum tempo jump between consecutive tracks, in BPM at 128 after half/double-time folding.
     /// Pairs exceeding this threshold are given a large penalty rather than being excluded
     /// (exclusion would make some playlists unsolvable).
-    /// Default 20 BPM.
+    /// Default 7.68 = 6 %, the most the player can tempo-match.
     /// </summary>
-    public double MaxBpmJump { get; init; } = 20.0;
+    public double MaxBpmJump { get; init; } = 128.0 * AudioPlayerService.MaxTempoSyncRatio;
 
     /// <summary>
     /// Additional cost applied when <see cref="MaxBpmJump"/> is exceeded.
     /// </summary>
     public double BpmJumpPenalty { get; init; } = 10.0;
+
+    /// <summary>Largest energy step (1–10 scale) without <see cref="EnergyJumpPenalty"/>. Default 9: no limit.</summary>
+    public int MaxEnergyJump { get; init; } = 9;
+
+    /// <summary>Additional cost applied when <see cref="MaxEnergyJump"/> is exceeded.</summary>
+    public double EnergyJumpPenalty { get; init; } = 10.0;
 
     // ── Section transition matching ────────────────────────────────────────
     /// <summary>
@@ -106,10 +112,10 @@ public sealed class PlaylistOptimizerOptions
     /// </summary>
     public double DoubleDropPreferenceWeight { get; init; } = 1.25;
 
-    // ── Post-pass ──────────────────────────────────────────────────────────
-    /// <summary>
-    /// Desired energy curve shape applied after the greedy ordering pass.
-    /// Only affects position of tracks when there is flexibility; it does not override harmonic flow.
-    /// </summary>
+    // ── Energy curve ───────────────────────────────────────────────────────
+    /// <summary>Desired energy curve over the set, weighed against key and tempo in the same search.</summary>
     public EnergyCurvePattern EnergyCurve { get; init; } = EnergyCurvePattern.None;
+
+    /// <summary>Cost per energy point (1–10) a track is away from the curve at its place.</summary>
+    public double EnergyCurveWeight { get; init; } = 4.0;
 }

@@ -4,3 +4,4 @@
 logs/*.json filter=lfs diff=lfs merge=lfs -text
 *.pb filter=lfs diff=lfs merge=lfs -text
 Tools/githooks/* text eol=lf
+*.gz binary

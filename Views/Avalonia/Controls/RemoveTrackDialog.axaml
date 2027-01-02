@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="440" d:DesignHeight="280"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Controls.RemoveTrackDialog"
         Title="Remove Track"
         SizeToContent="WidthAndHeight"
@@ -11,7 +12,7 @@
         CanResize="False"
         SystemDecorations="Full">
 
-    <Border Padding="24" Background="{DynamicResource BrushBg2}">
+    <Border Padding="24">
         <StackPanel Spacing="16">
 
             <StackPanel Spacing="8">
@@ -30,7 +31,7 @@
                     Padding="12,8">
                 <StackPanel Spacing="2">
                     <TextBlock Name="RemoveFromPlaylistTitle" Classes="body" FontWeight="SemiBold" Text="Remove from playlist"/>
-                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                    <TextBlock Classes="help"
                                Text="Keeps the file and its entry in All Tracks. Only removes it from this playlist."/>
                 </StackPanel>
             </Button>
@@ -43,13 +44,13 @@
                     Classes="danger">
                 <StackPanel Spacing="2">
                     <TextBlock Classes="body" FontWeight="SemiBold" Text="Delete from library and disk"/>
-                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                    <TextBlock Classes="help"
                                Text="Permanently deletes the file and removes it from every playlist and your download history."/>
                 </StackPanel>
             </Button>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
-                <Button Name="CancelButton" Classes="secondary" Content="Cancel" MinWidth="88" HorizontalContentAlignment="Center"/>
+                <Button Name="CancelButton" Classes="ghost" Content="Cancel" MinWidth="88" HorizontalContentAlignment="Center"/>
             </StackPanel>
         </StackPanel>
     </Border>

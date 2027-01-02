@@ -414,7 +414,10 @@ public class PlaylistTrackEntity
 
     // Phase 21: Failure Escalation
     public int SearchRetryCount { get; set; } = 0;
-    public int NotFoundRestartCount { get; set; } = 0;
+    public int NotFoundRestartCount { get; set; } = 0; // searches in a row without a match
+
+    /// <summary>UTC time before which no automatic search runs for this track (SearchRetrySchedule).</summary>
+    public DateTime? NextSearchAt { get; set; }
 
     // Configured in AppDbContext via Fluent API
     public virtual AudioFeaturesEntity? AudioFeatures { get; set; }

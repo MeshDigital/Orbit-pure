@@ -68,6 +68,9 @@ public static class LibraryDatabaseMaintenance
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>When the weekly clean-up last ran; null when it never did.</summary>
+    public static DateTime? ReadLastVacuum(string? dbPath = null) => ReadMarker(Path.Combine(GetBackupDirectory(dbPath), VacuumMarker));
+
     public static void WriteMarker(string markerPath, DateTime nowUtc)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);

@@ -10,6 +10,13 @@ public partial class FlowBuilderPage : UserControl
         InitializeComponent();
     }
 
+    protected override void OnAttachedToVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (this.FindControl<FlowBuilderView>("FlowView")?.DataContext is SLSKDONET.ViewModels.FlowBuilderViewModel vm)
+            _ = vm.OnPageShownAsync();
+    }
+
     private void InitializeComponent()
     {
         AvaloniaXamlLoader.Load(this);

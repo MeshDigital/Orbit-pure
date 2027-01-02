@@ -58,8 +58,8 @@ internal static class AudioMixEvaluator
         double tgtBpm = decision.IncomingBpm > 0 ? decision.IncomingBpm : (incoming.BPM ?? inFeatures?.Bpm ?? 0);
         if (srcBpm <= 0 || tgtBpm <= 0) return null;
 
-        double overlapSec = Math.Clamp(decision.Model.DurationBeats * 60.0 / Math.Max(1.0, srcBpm), 2.0, 32.0);
-        double tempoRatio = AudioPlayerService.TempoSyncRatio(tgtBpm, srcBpm);
+        double overlapSec = Math.Max(2.0, decision.Model.DurationBeats * 60.0 / srcBpm);
+        double tempoRatio = AudioPlayerService.TempoSyncRatio(srcBpm, tgtBpm); // (outgoing, incoming), as the player
         if (tempoRatio <= 0) tempoRatio = 1.0;
 
         float outGain = AudioPlayerService.ComputeDeckGain(loudnessNormalizationEnabled, targetLufs, outFeatures?.LoudnessLUFS);
@@ -293,8 +293,8 @@ internal static class AudioMixEvaluator
     {
         int startFrame = (int)(frames * 0.15);
         int endFrame = (int)(frames * 0.85);
-        const double hopMs = 2.0;
-        int hop = Math.Max(1, (int)Math.Round(sampleRate * (hopMs / 1000.0)));
+        int hop = Math.Max(1, (int)Math.Round(sampleRate * 0.002));
+        double hopMs = hop * 1000.0 / sampleRate; // the real hop: 2 ms exactly would smear a long overlap
         int bins = (endFrame - startFrame) / hop;
         if (bins < 128 || beatSec <= 0.1) return (0, 0);
 
@@ -406,6 +406,47 @@ internal static class AudioMixEvaluator
     /// <paramref name="speed"/> (default 1.04, +4% DJ pitch fader) on pure sine tones from 1 kHz to 16 kHz.
     /// Reports exact high-frequency attenuation (dB) and worst in-band aliasing spur (dB below signal).
     /// </summary>
+    /// <summary>Two click tracks at different tempos, mixed over 32 bars as the player does: the clicks must
+    /// stay together, so a wrong playback speed or a cut-off overlap shows here before any library is scored.</summary>
+    public static bool RunClickPairCheck()
+    {
+        bool allOk = true;
+        foreach (var (outBpm, inBpm) in new[] { (172.0, 174.0), (174.0, 172.0), (174.0, 87.0) })
+        {
+            var files = new[] { WriteClicks(outBpm), WriteClicks(inBpm) };
+            try
+            {
+                var decision = new PlaybackTransitionDecision(PlaybackTransitionPath.Planned,
+                    SLSKDONET.Services.Timeline.TransitionPresetLibrary.Build("Blend", durationBarsOverride: 32), "Blend",
+                    30 * 60.0 / outBpm, 0, inBpm, outBpm, null, null, null, null);
+                var score = EvaluatePair(
+                    new PlaylistTrackEntity { Title = $"{outBpm}", ResolvedFilePath = files[0] },
+                    new PlaylistTrackEntity { Title = $"{inBpm}", ResolvedFilePath = files[1] }, decision, null, null);
+                bool ok = score is { KickOffsetMs: <= 5, KickCorrelation: >= 0.9 };
+                allOk &= ok;
+                Console.WriteLine($"  click pair {outBpm:0} -> {inBpm:0} BPM: offset {score?.KickOffsetMs:0.0} ms, match {score?.KickCorrelation:0.00}  {(ok ? "ok" : "WRONG")}");
+            }
+            finally
+            {
+                foreach (var file in files) File.Delete(file);
+            }
+        }
+        return allOk;
+    }
+
+    private static string WriteClicks(double bpm)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mixbench-{Guid.NewGuid():N}.wav");
+        using var writer = new WaveFileWriter(path, new WaveFormat(BusRate, 16, 1));
+        double beat = 60.0 / bpm * BusRate;
+        for (int i = 0; i < 90 * BusRate; i++)
+        {
+            double t = i % beat / BusRate; // a short 60 Hz kick on every beat
+            writer.WriteSample((float)(0.8 * Math.Exp(-t * 30) * Math.Sin(2 * Math.PI * 60 * t)));
+        }
+        return path;
+    }
+
     public static void RunVariSpeedMeasurement(double speed = 1.04)
     {
         const int sr = 44100;

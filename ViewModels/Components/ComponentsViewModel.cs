@@ -173,7 +173,7 @@ public sealed class ComponentRowViewModel : ReactiveObject
 }
 
 /// <summary>
-/// Every dependency ORBIT uses (Settings → Components and the setup wizard's Downloads step): download what
+/// Every dependency ORBIT uses (Settings → Advanced → Components and the setup wizard's Downloads step): download what
 /// you want, when you want, with checksum-verified files in ORBIT's own folder.
 /// </summary>
 public sealed class ComponentsViewModel : ReactiveObject, IDisposable

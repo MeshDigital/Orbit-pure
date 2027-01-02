@@ -8,27 +8,27 @@ namespace SLSKDONET.Tests.Setup;
 public class QuickTourViewModelTests
 {
     [Fact]
-    public void CoversTheNineMainAreas()
+    public void CoversTheMainMenu()
     {
-        Assert.Equal(9, QuickTourViewModel.AllSteps.Count);
-        Assert.Equal(new[] { "Search", "Import", "Downloads", "Library", "Cue Forge", "Analysis", "Auto-Mix", "Edit Lab", "Settings" },
+        Assert.Equal(8, QuickTourViewModel.AllSteps.Count);
+        Assert.Equal(new[] { "Library", "Cue Forge", "Get music", "Auto-Mix", "Users", "Labs", "Analysis", "Settings" },
             QuickTourViewModel.AllSteps.Select(s => s.Title));
     }
 
     [Fact]
-    public void AllVisible_WalksNineSteps_AndFinishMarksCompleted()
+    public void AllVisible_WalksEveryStep_AndFinishMarksCompleted()
     {
         var state = new FakeSetupState();
         var tour = new QuickTourViewModel(state, NullLogger.Instance);
         Assert.True(tour.Start(_ => true));
-        Assert.Equal("1 / 9", tour.PositionText);
-        Assert.Equal("NavSearch", tour.CurrentTarget);
+        Assert.Equal("1 / 8", tour.PositionText);
+        Assert.Equal("NavLibrary", tour.CurrentTarget);
 
-        for (var i = 0; i < 8; i++) tour.Next();
-        Assert.Equal("9 / 9", tour.PositionText);
+        for (var i = 0; i < 7; i++) tour.Next();
+        Assert.Equal("8 / 8", tour.PositionText);
         Assert.Equal("Finish", tour.NextLabel);
         tour.Back();
-        Assert.Equal("8 / 9", tour.PositionText);
+        Assert.Equal("7 / 8", tour.PositionText);
         tour.Next();
         tour.Next();
 
@@ -48,11 +48,11 @@ public class QuickTourViewModelTests
         tour.PropertyChanged += (_, _) => { target = tour.CurrentTarget; _ = tour.Current; };
 
         Assert.True(tour.Start(_ => true));
-        Assert.Equal("NavSearch", target);
+        Assert.Equal("NavLibrary", target);
 
         tour.Close(completed: false);
         Assert.True(tour.Start(_ => true)); // again, from Settings
-        Assert.Equal("NavSearch", target);
+        Assert.Equal("NavLibrary", target);
     }
 
     /// <summary>The tour said "Flow Builder" while the sidebar said "Auto-Mix".</summary>
@@ -73,12 +73,12 @@ public class QuickTourViewModelTests
     public void HiddenTargets_AreSkipped_AndFallbackTargetIsUsed()
     {
         var tour = new QuickTourViewModel(new FakeSetupState(), NullLogger.Instance);
-        // Collapsed EXPERIMENTAL group and no sidebar Settings: only the top-bar gear is visible for Settings.
-        var hidden = new[] { "NavCueForge", "NavEditLab", "NavFlowBuilder", "NavSettings" };
+        // Labs off, two entries hidden and no menu Settings: only the top-bar gear is visible for Settings.
+        var hidden = new[] { "NavCueForge", "NavLabs", "NavFlowBuilder", "NavSettings" };
         Assert.True(tour.Start(name => !hidden.Contains(name)));
-        Assert.Equal(6, tour.Count);
-        Assert.Equal("1 / 6", tour.PositionText);
-        for (var i = 0; i < 5; i++) tour.Next();
+        Assert.Equal(5, tour.Count);
+        Assert.Equal("1 / 5", tour.PositionText);
+        for (var i = 0; i < 4; i++) tour.Next();
         Assert.Equal("Settings", tour.Title);
         Assert.Equal("TopBarSettings", tour.CurrentTarget);
     }
@@ -114,11 +114,11 @@ public class QuickTourViewModelTests
         var tour = new QuickTourViewModel(new FakeSetupState(), NullLogger.Instance);
         Assert.Equal(0.0, tour.Progress); // nothing started yet
         tour.Start(_ => true);
-        Assert.Equal(1.0 / 9, tour.Progress, 3); // 1 / 9
+        Assert.Equal(1.0 / 8, tour.Progress, 3); // 1 / 8
         tour.Next();
-        Assert.Equal(2.0 / 9, tour.Progress, 3); // 2 / 9
-        for (var i = 0; i < 7; i++) tour.Next();
-        Assert.Equal(1.0, tour.Progress, 3); // 9 / 9
+        Assert.Equal(2.0 / 8, tour.Progress, 3); // 2 / 8
+        for (var i = 0; i < 6; i++) tour.Next();
+        Assert.Equal(1.0, tour.Progress, 3); // 8 / 8
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class QuickTourViewModelTests
         tour.Start(_ => true);
         tour.Back();
         Assert.Equal(0, tour.Index);
-        Assert.Equal("NavSearch", tour.CurrentTarget);
+        Assert.Equal("NavLibrary", tour.CurrentTarget);
     }
 
     [Fact]

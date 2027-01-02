@@ -1,12 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Controls.PromptDialog"
         Title="{Binding PromptTitle}" Width="400" Height="200"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource BrushBg2}" TransparencyLevelHint="AcrylicBlur"
         ExtendClientAreaToDecorationsHint="True">
 
-    <Border Padding="24" Background="{DynamicResource BrushBg2}">
+    <Border Padding="24">
         <StackPanel Spacing="12">
             <TextBlock Classes="h2" Text="{Binding PromptTitle}"/>
             <TextBlock Classes="body-sm" Text="{Binding Message}" TextWrapping="Wrap"/>

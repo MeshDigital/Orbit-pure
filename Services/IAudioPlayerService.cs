@@ -46,6 +46,10 @@ namespace SLSKDONET.Services
         /// decoder's (where playback continues from).</summary>
         double OutputDelaySeconds => 0;
 
+        /// <summary>Seconds a loop has added so far to the time the playing track has been on: the shown position
+        /// goes round with the loop, position plus this runs on. 0 without a loop.</summary>
+        double LoopedSeconds => 0;
+
         /// <summary>Re-reads the delay saved for the configured output device.</summary>
         void RefreshOutputDelay() { }
 
@@ -54,6 +58,12 @@ namespace SLSKDONET.Services
 
         /// <summary>How long the scheduled mix lasts (seconds); null when none.</summary>
         double? ScheduledMixDurationSeconds => null;
+
+        /// <summary>The mix that is armed or playing, as the engine will really play it; null when none.</summary>
+        SLSKDONET.Services.Audio.LiveMixPlan? LiveMix => null;
+
+        /// <summary>Raised when <see cref="LiveMix"/> may have changed; read it again. From any thread.</summary>
+        event EventHandler? LiveMixChanged { add { } remove { } }
 
         /// <summary>Undoes a mix that is playing: the current track plays on from
         /// <paramref name="outgoingSeconds"/> and the mix is scheduled again. False when none is playing.</summary>
@@ -95,7 +105,7 @@ namespace SLSKDONET.Services
         /// <summary>Raised once when the active crossfade finishes.</summary>
         event EventHandler? CrossfadeEnded;
 
-        /// <summary>Raised when a deck's configured output (Settings → Audio Output) could not be
+        /// <summary>Raised when a deck's configured output (Settings → Playback) could not be
         /// opened and the deck plays on a fallback device instead — e.g. the incoming deck of a
         /// mix on an ASIO driver that only allows one stream. Raised from a non-UI thread.</summary>
         event EventHandler<OutputFallbackEventArgs>? OutputFellBack;
@@ -110,6 +120,16 @@ namespace SLSKDONET.Services
         /// <summary>Speed the current track plays at (1 = its own tempo): changed by the pitch fader,
         /// tempo matching in a mix and the mix target tempo.</summary>
         double CurrentPlaybackSpeed => 1.0;
+
+        /// <summary>Sync: every next track within reach keeps the tempo that is playing, and a mix starts where the
+        /// beats of both tracks meet. Off: a track is matched during the mix and then returns to its own tempo.</summary>
+        bool SyncEnabled { get => false; set { } }
+
+        /// <summary>The tempo Sync holds, as heard; null while it is off or the playing track's BPM isn't known.</summary>
+        double? SyncBpm => null;
+
+        /// <summary>The beat grids of the playing and the preloaded track, for <see cref="SyncEnabled"/>; null when unknown.</summary>
+        void SetSyncGrids(string nextFilePath, SLSKDONET.Engine.Transitions.SyncGrid? outgoing, SLSKDONET.Engine.Transitions.SyncGrid? incoming) { }
 
         /// <summary>Re-applies the mix target tempo setting to what is playing.</summary>
         void ApplyTargetTempo() { }

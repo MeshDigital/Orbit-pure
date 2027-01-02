@@ -50,27 +50,10 @@ namespace SLSKDONET.ViewModels
         }
 
         /// <summary>
-        /// Expands/collapses the inline Mix editor in the Now Playing screen. Loads the actual
-        /// current→next pair into the shared MixTransitionVm on every expand (not just the first
-        /// time) so re-opening after the track has advanced always reflects the real upcoming
-        /// hop rather than whatever pair happened to be loaded last.
-        /// </summary>
-        private void ToggleMixPanel()
-        {
-            IsMixPanelExpanded = !IsMixPanelExpanded;
-            if (IsMixPanelExpanded) LoadCurrentPairIntoMixPanel();
-        }
-
-        /// <summary>
         /// Surfaces the transition settings for the current→next pair immediately after starting
         /// playback of a Mix-mode playlist (see the PlayAlbumRequestEvent handler below), instead
         /// of leaving the user to discover the MIX module — and that it does anything — on their
-        /// own. Does both of this app's two separate "show the Mix editor" routes: expands the
-        /// inline module for whenever the player is docked in the vertical sidebar, AND opens the
-        /// CONTEXT sidepanel's own "Mix" tab (the same route a badge click uses) since starting
-        /// playback also switches the player to the bottom bar by default — the inline module
-        /// lives inside the vertical PlayerControl view, which isn't the visible surface in that
-        /// dock mode, so relying on it alone would silently show nothing.
+        /// own. Opens the side panel's "Mix" tab (the same route a badge click uses).
         ///
         /// Public so LibraryViewModel can also call it when the "+ Mix" toggle is switched on
         /// mid-playback (not just at the moment Play is first pressed) — turning Mix on should
@@ -79,7 +62,6 @@ namespace SLSKDONET.ViewModels
         /// </summary>
         public void ShowMixPanelForCurrentPair()
         {
-            IsMixPanelExpanded = true;
             LoadCurrentPairIntoMixPanel();
 
             var nextIndex = PeekNextIndex();
@@ -189,6 +171,8 @@ namespace SLSKDONET.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
+                // Cue Forge's own track ended; the playlist stays paused.
+                if (IsAuditioning) { PauseAudition(); return; }
                 IsPlaying = false;
                 
                 // Auto-play next track if available
@@ -509,6 +493,7 @@ namespace SLSKDONET.ViewModels
         
         private void PlayTrackAtIndex(int index)
         {
+            EndAudition();
             if (!_resuming)
             {
                 ClearResumePoint(); // the user chose other playback: the old return point is stale
@@ -517,9 +502,10 @@ namespace SLSKDONET.ViewModels
             // A queued track that is missing or fails to open is skipped rather than ending
             // playback there. Bounded to one pass over the queue so a queue of nothing but broken
             // files can't loop forever.
+            var failed = new List<UnplayableTrack>();
             for (int attempts = 0; attempts < Math.Max(1, Queue.Count); attempts++)
             {
-                if (index < 0 || index >= Queue.Count) return;
+                if (index < 0 || index >= Queue.Count) break;
 
                 var track = Queue[index];
                 SetNowPlayingState(index, track);
@@ -533,21 +519,25 @@ namespace SLSKDONET.ViewModels
                 else
                 {
                     Serilog.Log.Warning("[Player] Queued track has no file on disk, skipping: {Artist} - {Title} ({Path})", track.Artist, track.Title, filePath);
+                    ShowPlaybackError(FileMissingText);
                 }
 
                 if (loaded)
                 {
                     SchedulePreloadNext();
+                    ReportUnplayable(failed, playing: true);
                     return;
                 }
+                failed.Add(new UnplayableTrack(track.Title ?? "Unknown", Missing: string.IsNullOrEmpty(filePath) || !System.IO.File.Exists(filePath)));
 
                 if (IsShuffling || RepeatMode == RepeatMode.One ||
                     NextPlayableIndex(index + 1, wrap: RepeatMode == RepeatMode.All) is not int next || next == index)
                 {
-                    return;
+                    break;
                 }
                 index = next;
             }
+            ReportUnplayable(failed, playing: false);
         }
 
         /// <summary>
@@ -559,6 +549,7 @@ namespace SLSKDONET.ViewModels
         {
             CurrentQueueIndex = index;
             CurrentTrack = track;
+            StartListening(track);
             IsPlayerVisible = true;
             ConsumeShufflePick(index);
 
@@ -585,7 +576,7 @@ namespace SLSKDONET.ViewModels
             // preload — a plan that lands after SchedulePreloadNext would pick the wrong deck.
             RememberFlowHistory(track);
             PlanFlowPath();
-            if (MixTransitionVm != null && !MixTransitionVm.IsDirty && (IsMixPanelExpanded || IsMixSessionActive))
+            if (MixTransitionVm != null && !MixTransitionVm.IsDirty && IsMixSessionActive)
             {
                 LoadCurrentPairIntoMixPanel();
             }
@@ -715,6 +706,7 @@ namespace SLSKDONET.ViewModels
             if (version != _transitionAttachVersion) return;
             // Previous during this mix goes back to just before the outgoing track's drop.
             _mixOutgoingStructure = (outgoing.Model?.TrackUniqueHash, decision.OutgoingStructure);
+            _mixIncomingStructure = (preloadedPath, decision.IncomingStructure);
 
             if (decision.Path == SLSKDONET.Services.Transitions.PlaybackTransitionPath.Planned && decision.Plan is { } plan)
             {
@@ -742,12 +734,16 @@ namespace SLSKDONET.ViewModels
                     _playerService.SetPendingTransitionForNext(
                         preloadedPath, decision.Model, decision.IncomingBpm, decision.SourceTriggerSeconds, decision.TargetTriggerSeconds,
                         decision.PresetName, decision.OutgoingBpm, decision.Enhanced);
+                    _ = PushSyncGridsAsync();
                 });
             }
             else
             {
-                Dispatcher.UIThread.Post(() => _playerService.SetPendingTransitionForNext(
-                    preloadedPath, null, null, null, null, null, null, null));
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _playerService.SetPendingTransitionForNext(preloadedPath, null, null, null, null, null, null, null);
+                    _ = PushSyncGridsAsync();
+                });
             }
         }
 
@@ -767,6 +763,7 @@ namespace SLSKDONET.ViewModels
             else
             {
                 _playerService.SetPendingTransitionForNext(path, null, null, null, null, null, null);
+                _ = PushSyncGridsAsync();
             }
         }
 
@@ -783,7 +780,7 @@ namespace SLSKDONET.ViewModels
             _playerService.CancelPreload();
             // The engine's Pause() is a toggle. Calling it on a paused player started playback on every click.
             if (_playerService.IsPlaying) _playerService.Pause();
-            IsPlaying = false;
+            IsPlaying = AuditionIsPlaying = false;
             _preloadedQueueIndex = null;
             UpcomingTransitionPresetName = null;
             RefreshTransportCanExecute();

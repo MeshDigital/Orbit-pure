@@ -102,8 +102,7 @@ public class ConfigManager
                 MaxSearchAttempts = int.TryParse(config["Download:MaxSearchAttempts"], out var msa) ? msa : 3,
                 AutoRetryFailedDownloads = !bool.TryParse(config["Download:AutoRetryFailedDownloads"], out var arf) || arf, // Default true
                 MaxDownloadRetries = int.TryParse(config["Download:MaxDownloadRetries"], out var mdr) ? mdr : 2,
-                EnableMp3Fallback = !bool.TryParse(config["Download:EnableMp3Fallback"], out var emf) || emf, // Default true
-                MaxQueueWaitTimeMinutes = int.TryParse(config["Download:MaxQueueWaitTimeMinutes"], out var mqw) ? mqw : 60,
+                LongestPeerWaitMinutes = int.TryParse(config["Download:LongestPeerWaitMinutes"], out var lpw) ? lpw : 360,
 
 
                 // [Spotify]
@@ -127,6 +126,7 @@ public class ConfigManager
                 SearchResponseLimit = int.TryParse(config["Search:SearchResponseLimit"], out var srl) ? srl : 100,
                 SearchFileLimit = int.TryParse(config["Search:SearchFileLimit"], out var sfl) ? sfl : 100,
                 MaxPeerQueueLength = int.TryParse(config["Search:MaxPeerQueueLength"], out var mpql) ? mpql : 50,
+                FreeSlotIgnoresQueueLimit = !bool.TryParse(config["Search:FreeSlotIgnoresQueueLimit"], out var fsiq) || fsiq,
                 MaxConcurrentSearches = int.TryParse(config["Search:MaxConcurrentSearches"], out var mcs) ? mcs : 3,
                 MaxDiscoveryLanes = int.TryParse(config["Search:MaxDiscoveryLanes"], out var mdl) ? mdl : 5,
                 MaxSearchVariations = int.TryParse(config["Search:MaxSearchVariations"], out var msv) ? msv : 2,
@@ -175,12 +175,17 @@ public class ConfigManager
                 WaveformShowBeatGrid = bool.TryParse(config["Waveform:ShowBeatGrid"], out var wsbg) ? wsbg : true,
                 WaveformShowLyrics = bool.TryParse(config["Waveform:ShowLyrics"], out var wslyr) && wslyr,
                 WaveformShowVocals = !bool.TryParse(config["Waveform:ShowVocals"], out var wsvoc) || wsvoc,
+                WaveformShowCueSpots = !bool.TryParse(config["Waveform:ShowCueSpots"], out var wsspots) || wsspots,
                 WaveformGain = float.TryParse(config["Waveform:Gain"], System.Globalization.CultureInfo.InvariantCulture, out var wg) ? wg : 1.0f,
 
                 // [Library] & Upgrade Scout
                 LibraryColumnOrder = config["Library:ColumnOrder"] ?? "",
                 LibraryNavigationCollapsed = bool.TryParse(config["Library:NavigationCollapsed"], out var navCollapsed) && navCollapsed,
                 LibraryNavigationAutoHideEnabled = bool.TryParse(config["Library:NavigationAutoHideEnabled"], out var navAutoHideEnabled) && navAutoHideEnabled,
+                LibraryStartView = Enum.TryParse<LibraryStartView>(config["Library:StartView"], ignoreCase: true, out var startView) && Enum.IsDefined(startView)
+                    ? startView
+                    : LibraryStartView.AllTracks,
+                LibraryLastOpenedPlaylistId = Guid.TryParse(config["Library:LastOpenedPlaylistId"], out var lastOpened) ? lastOpened : null,
                 LibraryNavigationAutoHideActivationToggleCount = int.TryParse(config["Library:NavigationAutoHideActivationToggleCount"], out var navAutoHideActivationCount)
                     ? Math.Max(2, navAutoHideActivationCount)
                     : 3,
@@ -191,11 +196,28 @@ public class ConfigManager
                 UpgradeMinGainKbps = int.TryParse(config["Library:UpgradeMinGainKbps"], out var umgk) ? umgk : 128,
                 UpgradeAutoQueueEnabled = bool.TryParse(config["Library:UpgradeAutoQueueEnabled"], out var uaqe) && uaqe,
                 EnableLibrarySharing = !bool.TryParse(config["Library:EnableLibrarySharing"], out var els) || els, // Default true
+                UploadSlots = int.TryParse(config["Library:UploadSlots"], out var uslots) ? uslots : 10,
+                UploadFilesPerPerson = int.TryParse(config["Library:UploadFilesPerPerson"], out var ufpp) ? ufpp : 100,
+                UploadSpeedLimitKiBps = int.TryParse(config["Library:UploadSpeedLimitKiBps"], out var uspeed) ? Math.Max(0, uspeed) : 0,
+                BlacklistedUsers = (config["Library:BlockedUsers"] ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+                DownloadGateEnabled = bool.TryParse(config["Library:DownloadGate"], out var dgate) && dgate,
+                DownloadGateMessage = Services.Sharing.DownloadGate.NormaliseMessage(config["Library:DownloadGateMessage"]),
+                TrustedUsers = (config["Library:TrustedUsers"] ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
 
                 // [Playback]
                 PlaybackCrossfadeEnabled = bool.TryParse(config["Playback:CrossfadeEnabled"], out var pce) && pce,
                 PlaybackCrossfadeSeconds = double.TryParse(config["Playback:CrossfadeSeconds"], out var pcs) ? pcs : 3.0,
                 AutoMixAllowDoubleDrop = bool.TryParse(config["Playback:AutoMixAllowDoubleDrop"], out var amdd) && amdd,
+                MixStartOrder = Enum.TryParse<MixStartOrder>(config["Playback:MixStartOrder"], ignoreCase: true, out var mixStart) && Enum.IsDefined(mixStart)
+                    ? mixStart
+                    : MixStartOrder.Ask,
+                PlaybackSyncEnabled = bool.TryParse(config["Playback:SyncEnabled"], out var pse) && pse,
                 MixTargetTempoEnabled = bool.TryParse(config["Playback:MixTargetTempoEnabled"], out var mtte) && mtte,
                 MixTargetBpm = double.TryParse(config["Playback:MixTargetBpm"], NumberStyles.Float, CultureInfo.InvariantCulture, out var mtb) && mtb is >= 60 and <= 200 ? mtb : 174.0,
                 PlaybackPitch = double.TryParse(config["Playback:Pitch"], out var pp) ? pp : 1.0,
@@ -233,6 +255,9 @@ public class ConfigManager
                 WindowX = double.TryParse(config["Window:X"], out var wx) ? wx : double.NaN,
                 WindowY = double.TryParse(config["Window:Y"], out var wy) ? wy : double.NaN,
                 WindowMaximized = bool.TryParse(config["Window:Maximized"], out var wm) && wm,
+                MiniPlayerX = double.TryParse(config["Window:MiniPlayerX"], out var miniX) ? miniX : double.NaN,
+                MiniPlayerY = double.TryParse(config["Window:MiniPlayerY"], out var miniY) ? miniY : double.NaN,
+                MiniPlayerShade = bool.TryParse(config["Window:MiniPlayerShade"], out var miniShade) && miniShade,
                 CloseToTray = !bool.TryParse(config["Window:CloseToTray"], out var ctt) || ctt, // Default true
 
                 // [Dashboard]
@@ -262,14 +287,21 @@ public class ConfigManager
                 GenreDropRules = config["Cues:GenreDropRules"]?.Trim() ?? "",
 
                 // [CueForge] — the track Cue Forge reopens when the player isn't on anything.
+                MixPreviewStartsNearSwap = !bool.TryParse(config["CueForge:MixPreviewStartsNearSwap"], out var mpsn) || mpsn,
                 CueForgeLastTrackHash = string.IsNullOrWhiteSpace(config["CueForge:LastTrackHash"]) ? null : config["CueForge:LastTrackHash"],
                 CueForgeLastTrackTitle = config["CueForge:LastTrackTitle"],
                 CueForgeLastTrackArtist = config["CueForge:LastTrackArtist"],
+                CueForgeV2 = bool.TryParse(config["CueForge:V2"], out var cueForgeV2) && cueForgeV2,
+                CueForgeTracksOpen = bool.TryParse(config["CueForge:TracksOpen"], out var cfTracks) && cfTracks,
+                CueForgeOneTrack = bool.TryParse(config["CueForge:OneTrack"], out var cueForgeOne) && cueForgeOne,
+                CueForgeBoardHeight = int.TryParse(config["CueForge:BoardHeight"], out var cfbh) && cfbh is >= 160 and <= 900 ? cfbh : 0,
                 CueForgeDockHeight = int.TryParse(config["CueForge:DockHeight"], out var cfdh) && cfdh is >= 160 and <= 900 ? cfdh : 0,
 
                 // [Discover]
                 DiscoverUseBeatport = !bool.TryParse(config["Discover:UseBeatport"], out var dub) || dub,
-                ContextPanelWidth = int.TryParse(config["Layout:ContextPanelWidth"], out var cpw) ? cpw : 400,
+                // 400 was the fixed default every profile saved, so it means "never dragged" too.
+                ContextPanelWidth = int.TryParse(config["Layout:ContextPanelWidth"], out var cpw) && cpw != 400 ? cpw : 0,
+                NavMenuWidth = int.TryParse(config["Layout:NavMenuWidth"], out var nmw) ? nmw : 72,
                 DiscoverUseDeezer = !bool.TryParse(config["Discover:UseDeezer"], out var dud) || dud,
 
                 // [Enrichment]
@@ -291,6 +323,12 @@ public class ConfigManager
 
                 // [Privacy]
                 EnableKeyboardTelemetry = bool.TryParse(config["Privacy:EnableKeyboardTelemetry"], out var ekt) && ekt,
+
+                // [Appearance]
+                GlassEnabled = !bool.TryParse(config["Appearance:Glass"], out var glass) || glass, // Default true
+                Theme = Enum.TryParse<AppThemeChoice>(config["Appearance:Theme"], ignoreCase: true, out var theme) && Enum.IsDefined(theme) ? theme : AppThemeChoice.Dark,
+                ReduceMotion = bool.TryParse(config["Appearance:ReduceMotion"], out var reduceMotion) && reduceMotion, // Default false
+                PlayerDeckLanes = bool.TryParse(config["Appearance:PlayerDeckLanes"], out var deckLanes) && deckLanes,
 
                 // [Advanced]
                 EnableNetworkActivityMonitor = !bool.TryParse(config["Advanced:EnableNetworkActivityMonitor"], out var enam) || enam, // Default true
@@ -356,8 +394,7 @@ public class ConfigManager
         iniContent.AppendLine($"MaxSearchAttempts = {config.MaxSearchAttempts}");
         iniContent.AppendLine($"AutoRetryFailedDownloads = {config.AutoRetryFailedDownloads}");
         iniContent.AppendLine($"MaxDownloadRetries = {config.MaxDownloadRetries}");
-        iniContent.AppendLine($"EnableMp3Fallback = {config.EnableMp3Fallback}");
-        iniContent.AppendLine($"MaxQueueWaitTimeMinutes = {config.MaxQueueWaitTimeMinutes}");
+        iniContent.AppendLine($"LongestPeerWaitMinutes = {config.LongestPeerWaitMinutes}");
 
 
         iniContent.AppendLine();
@@ -372,6 +409,7 @@ public class ConfigManager
         iniContent.AppendLine($"SearchResponseLimit = {config.SearchResponseLimit}");
         iniContent.AppendLine($"SearchFileLimit = {config.SearchFileLimit}");
         iniContent.AppendLine($"MaxPeerQueueLength = {config.MaxPeerQueueLength}");
+        iniContent.AppendLine($"FreeSlotIgnoresQueueLimit = {config.FreeSlotIgnoresQueueLimit}");
         iniContent.AppendLine($"MaxConcurrentSearches = {config.MaxConcurrentSearches}");
         iniContent.AppendLine($"MaxDiscoveryLanes = {config.MaxDiscoveryLanes}");
         iniContent.AppendLine($"MaxSearchVariations = {config.MaxSearchVariations}");
@@ -431,6 +469,7 @@ public class ConfigManager
         iniContent.AppendLine($"ShowBeatGrid = {config.WaveformShowBeatGrid}");
         iniContent.AppendLine($"ShowLyrics = {config.WaveformShowLyrics}");
         iniContent.AppendLine($"ShowVocals = {config.WaveformShowVocals}");
+        iniContent.AppendLine($"ShowCueSpots = {config.WaveformShowCueSpots}");
         iniContent.AppendLine($"Gain = {config.WaveformGain.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         iniContent.AppendLine();
@@ -448,6 +487,8 @@ public class ConfigManager
         iniContent.AppendLine($"ColumnOrder = {config.LibraryColumnOrder}");
         iniContent.AppendLine($"NavigationCollapsed = {config.LibraryNavigationCollapsed}");
         iniContent.AppendLine($"NavigationAutoHideEnabled = {config.LibraryNavigationAutoHideEnabled}");
+        iniContent.AppendLine($"StartView = {config.LibraryStartView}");
+        iniContent.AppendLine($"LastOpenedPlaylistId = {config.LibraryLastOpenedPlaylistId?.ToString() ?? string.Empty}");
         iniContent.AppendLine($"NavigationAutoHideActivationToggleCount = {Math.Max(2, config.LibraryNavigationAutoHideActivationToggleCount)}");
         iniContent.AppendLine($"UseNewPlaylistSurface = {config.UseNewPlaylistSurface}");
         iniContent.AppendLine($"UpgradeScoutEnabled = {config.UpgradeScoutEnabled}");
@@ -456,12 +497,21 @@ public class ConfigManager
         iniContent.AppendLine($"UpgradeMinGainKbps = {config.UpgradeMinGainKbps}");
         iniContent.AppendLine($"UpgradeAutoQueueEnabled = {config.UpgradeAutoQueueEnabled}");
         iniContent.AppendLine($"EnableLibrarySharing = {config.EnableLibrarySharing}");
+        iniContent.AppendLine($"UploadSlots = {config.UploadSlots}");
+        iniContent.AppendLine($"UploadFilesPerPerson = {config.UploadFilesPerPerson}");
+        iniContent.AppendLine($"UploadSpeedLimitKiBps = {config.UploadSpeedLimitKiBps}");
+        iniContent.AppendLine($"BlockedUsers = {string.Join(",", config.BlacklistedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
+        iniContent.AppendLine($"DownloadGate = {config.DownloadGateEnabled}");
+        iniContent.AppendLine($"DownloadGateMessage = {Services.Sharing.DownloadGate.NormaliseMessage(config.DownloadGateMessage)}");
+        iniContent.AppendLine($"TrustedUsers = {string.Join(",", config.TrustedUsers.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()))}");
 
         iniContent.AppendLine();
         iniContent.AppendLine("[Playback]");
         iniContent.AppendLine($"CrossfadeEnabled = {config.PlaybackCrossfadeEnabled}");
         iniContent.AppendLine($"CrossfadeSeconds = {config.PlaybackCrossfadeSeconds}");
         iniContent.AppendLine($"AutoMixAllowDoubleDrop = {config.AutoMixAllowDoubleDrop}");
+        iniContent.AppendLine($"MixStartOrder = {config.MixStartOrder}");
+        iniContent.AppendLine($"SyncEnabled = {config.PlaybackSyncEnabled}");
         iniContent.AppendLine($"MixTargetTempoEnabled = {config.MixTargetTempoEnabled}");
         iniContent.AppendLine(FormattableString.Invariant($"MixTargetBpm = {config.MixTargetBpm}"));
         iniContent.AppendLine($"Pitch = {config.PlaybackPitch}");
@@ -503,6 +553,9 @@ public class ConfigManager
         iniContent.AppendLine($"X = {config.WindowX}");
         iniContent.AppendLine($"Y = {config.WindowY}");
         iniContent.AppendLine($"Maximized = {config.WindowMaximized}");
+        iniContent.AppendLine($"MiniPlayerX = {config.MiniPlayerX}");
+        iniContent.AppendLine($"MiniPlayerY = {config.MiniPlayerY}");
+        iniContent.AppendLine($"MiniPlayerShade = {config.MiniPlayerShade}");
         iniContent.AppendLine($"CloseToTray = {config.CloseToTray}");
 
         iniContent.AppendLine();
@@ -539,6 +592,7 @@ public class ConfigManager
         // this Save, so it never survived a restart.
         iniContent.AppendLine();
         iniContent.AppendLine("[CueForge]");
+        iniContent.AppendLine($"MixPreviewStartsNearSwap = {config.MixPreviewStartsNearSwap}");
         if (!string.IsNullOrWhiteSpace(config.CueForgeLastTrackHash))
             iniContent.AppendLine($"LastTrackHash = {config.CueForgeLastTrackHash}");
         if (!string.IsNullOrWhiteSpace(config.CueForgeLastTrackTitle))
@@ -546,10 +600,15 @@ public class ConfigManager
         if (!string.IsNullOrWhiteSpace(config.CueForgeLastTrackArtist))
             iniContent.AppendLine($"LastTrackArtist = {config.CueForgeLastTrackArtist}");
         iniContent.AppendLine($"DockHeight = {config.CueForgeDockHeight}");
+        iniContent.AppendLine($"V2 = {config.CueForgeV2}");
+        iniContent.AppendLine($"TracksOpen = {config.CueForgeTracksOpen}");
+        iniContent.AppendLine($"OneTrack = {config.CueForgeOneTrack}");
+        iniContent.AppendLine($"BoardHeight = {config.CueForgeBoardHeight}");
 
         iniContent.AppendLine();
         iniContent.AppendLine("[Layout]");
         iniContent.AppendLine($"ContextPanelWidth = {config.ContextPanelWidth}");
+        iniContent.AppendLine($"NavMenuWidth = {config.NavMenuWidth}");
         iniContent.AppendLine();
         iniContent.AppendLine("[Discover]");
         iniContent.AppendLine($"UseBeatport = {config.DiscoverUseBeatport}");
@@ -580,6 +639,12 @@ public class ConfigManager
         iniContent.AppendLine($"EnableKeyboardTelemetry = {config.EnableKeyboardTelemetry}");
 
         iniContent.AppendLine();
+        iniContent.AppendLine("[Appearance]");
+        iniContent.AppendLine($"Glass = {config.GlassEnabled}");
+        iniContent.AppendLine($"Theme = {config.Theme}");
+        iniContent.AppendLine($"ReduceMotion = {config.ReduceMotion}");
+        iniContent.AppendLine($"PlayerDeckLanes = {config.PlayerDeckLanes}");
+
         iniContent.AppendLine("[Advanced]");
         iniContent.AppendLine($"EnableNetworkActivityMonitor = {config.EnableNetworkActivityMonitor}");
         iniContent.AppendLine($"LabsEnabled = {config.LabsEnabled}");

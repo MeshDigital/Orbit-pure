@@ -23,11 +23,6 @@
             <Setter Property="BorderBrush" Value="{StaticResource BrushAccentBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.2"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="Button.PreviewAction:pointerover">
             <Setter Property="Background" Value="{StaticResource BrushAccentDim}"/>
@@ -119,8 +114,8 @@
                                ToolTip.Tip="Drag a cue line to move it (snaps to the grid) • click a cue to edit it below • right-click → add a cue • click elsewhere to audition • Use as mix point sets the transition"
                                Text="Edit cues: drag a cue line to move it · click to edit · right-click → add · click elsewhere to audition"/>
                     <TextBlock IsVisible="{Binding !IsCueEditMode}" FontSize="10" Foreground="{StaticResource BrushText1}" TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="Click a cue (line or chip) to set the trigger point · click elsewhere to audition that spot · drag to pan · right-click → add a cue here"
-                               Text="Click a cue to set the trigger point · click elsewhere to audition · drag to pan · right-click → add cue"/>
+                               ToolTip.Tip="Click a cue line to hear it · click a cue button below to mix there · click elsewhere to audition that spot · drag to pan · right-click → add a cue here"
+                               Text="Click a cue line to hear it · cue buttons below set the mix point · click elsewhere to audition · drag to pan"/>
                 </Panel>
             </Border>
 

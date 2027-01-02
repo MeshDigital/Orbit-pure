@@ -46,15 +46,17 @@ public class XamlCommandParameterTypeTests
     [Fact]
     public void CueForge_NumericCommandParameters_AreTyped()
     {
-        var path = FindRepoFile(Path.Combine("Views", "Avalonia", "CueForgePage.axaml"));
-        var xaml = File.ReadAllText(path);
+        // The tools are controls of their own, shared by both looks of the page or V2's alone.
+        var tools = new[] { "CueLoopTools", "CueLayerTools", "CueShowTools", "CueViewTools", "CueGridTools", "CueTempoTools", "CueRulesPanel", "CueListView", "CueStrip", "CueWorkbench", "CueForgeStageBar" };
+        var xaml = File.ReadAllText(FindRepoFile(Path.Combine("Views", "Avalonia", "CueForgePage.axaml")))
+                 + string.Concat(tools.Select(t => File.ReadAllText(FindRepoFile(Path.Combine("Views", "Avalonia", "Controls", t + ".axaml")))));
 
         // Waveform gain (double), beat jump (int), Drop 1 / Drop 2 (int) and quick-loop lengths (int) must never fall
         // back to XAML string literals: ReactiveCommand's explicit ICommand.Execute rejects them.
         Assert.DoesNotMatch(new Regex(@"CommandParameter=""-?\d+(?:\.\d+)?"""), xaml);
         // 19 since the Generate tab: the grid strip's duplicate beat-jump buttons are gone (the toolbar keeps them).
         Assert.Equal(19, Regex.Matches(xaml, @"<x:Int32>-?\d+</x:Int32>").Count);
-        Assert.Equal(3, Regex.Matches(xaml, @"<x:Double>\d+(?:\.\d+)?</x:Double>").Count);
+        Assert.Equal(6, Regex.Matches(xaml, @"<x:Double>\d+(?:\.\d+)?</x:Double>").Count); // the layer menu and V2's Show row
     }
 
     private static string FindRepoFile(string relative)

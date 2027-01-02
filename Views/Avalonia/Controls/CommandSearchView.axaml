@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shell="clr-namespace:SLSKDONET.ViewModels.Shell"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CommandSearchView"
+             x:DataType="shell:CommandSearchViewModel"
+             x:CompileBindings="True"
+             IsVisible="{Binding IsOpen, FallbackValue=False}">
+
+    <!-- The title bar's search (Ctrl+K). It opens over the box that was clicked; a click beside it closes it. -->
+    <Border x:Name="Backdrop" Background="{StaticResource BrushScrimSoft}" PointerPressed="OnBackdropPressed">
+        <Border Classes="dialog" Padding="8" MaxWidth="640" Margin="16,4,16,16"
+                HorizontalAlignment="Stretch" VerticalAlignment="Top">
+            <Grid RowDefinitions="Auto,Auto,Auto">
+                <TextBox x:Name="SearchInput" Classes="search" Text="{Binding Query, Mode=TwoWay}"
+                         Watermark="Search the library, Soulseek or a command"
+                         AutomationProperties.Name="Search the library, Soulseek or a command"/>
+                <ListBox x:Name="Results" Classes="rows" Grid.Row="1" Margin="0,8,0,0" MaxHeight="440"
+                         ItemsSource="{Binding Items}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Search results">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="shell:CommandSearchItem">
+                            <Grid ColumnDefinitions="Auto,Auto,*" MinHeight="32" Background="Transparent" Tapped="OnResultTapped">
+                                <Panel Width="16" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource icon_chevron_right}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsCommand}"/>
+                                    <PathIcon Data="{StaticResource icon_library}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsLibrary}"/>
+                                    <PathIcon Data="{StaticResource icon_download}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsSoulseek}"/>
+                                    <PathIcon Data="{StaticResource icon_music}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" IsVisible="{Binding IsTrack}"/>
+                                </Panel>
+                                <TextBlock Grid.Column="1" Classes="body" Text="{Binding Title}" MaxWidth="400" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Detail}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="2" Classes="caption" Margin="8,8,8,0" Text="Up and Down to choose, Enter to open, Esc to close"/>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

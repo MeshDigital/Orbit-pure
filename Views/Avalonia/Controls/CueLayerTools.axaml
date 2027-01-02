@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueLayerTools"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <!-- What the waveform of the track open in Cue Forge shows. -->
+    <StackPanel Spacing="8">
+        <TextBlock Classes="section" Text="WAVEFORM LAYERS"/>
+        <!-- One column in the classic flyout, side by side in the wide V2 tab. -->
+        <WrapPanel ItemWidth="160">
+            <CheckBox Content="Energy curve" IsChecked="{Binding ShowEnergyCurve}"/>
+            <CheckBox Content="Onset density" IsChecked="{Binding ShowOnsetDensity}"/>
+            <CheckBox Content="Phrase sections" IsChecked="{Binding ShowPhraseSections}"/>
+            <CheckBox Content="Beat grid" IsChecked="{Binding ShowBeatGrid}"/>
+            <CheckBox Content="Vocals lane" IsChecked="{Binding ShowVocals}"/>
+            <CheckBox Content="Lyrics lane" IsChecked="{Binding ShowLyrics}"/>
+        </WrapPanel>
+        <Border Classes="divider" Margin="0,4"/>
+        <TextBlock Classes="section" Text="VERTICAL GAIN"/>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Classes="ghost small" Content="Fit" Command="{Binding SetWaveformGainCommand}">
+                <Button.CommandParameter><x:Double>1</x:Double></Button.CommandParameter>
+            </Button>
+            <Button Classes="ghost small" Content="150%" Command="{Binding SetWaveformGainCommand}">
+                <Button.CommandParameter><x:Double>1.5</x:Double></Button.CommandParameter>
+            </Button>
+            <Button Classes="ghost small" Content="200%" Command="{Binding SetWaveformGainCommand}">
+                <Button.CommandParameter><x:Double>2</x:Double></Button.CommandParameter>
+            </Button>
+        </StackPanel>
+        <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="Gain changes only the display, not the audio or analysis."/>
+    </StackPanel>
+</UserControl>

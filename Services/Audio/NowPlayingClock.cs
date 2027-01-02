@@ -20,6 +20,9 @@ public readonly record struct NowPlayingSample(
 {
     public static NowPlayingSample Nothing => new(null, 0, 0, null, 0, false);
 
+    /// <summary>Seconds a loop has added so far to the current track (see IAudioPlayerService.LoopedSeconds).</summary>
+    public double LoopedSeconds { get; init; }
+
     /// <summary>Where <paramref name="trackHash"/> is in its own file (0–1). Null when the player isn't
     /// on that track, as the current track or the one mixing in.</summary>
     public double? FractionOf(string? trackHash)
@@ -96,6 +99,6 @@ public sealed class NowPlayingClock
                 p => p.IsPlaying,
                 (current, position, lengthMs, incoming, incomingPosition, playing) => new NowPlayingSample(
                     current?.GlobalId, position, lengthMs / 1000.0,
-                    incoming?.GlobalId, incomingPosition, playing))
+                    incoming?.GlobalId, incomingPosition, playing) { LoopedSeconds = player.LoopedSeconds })
             .Sample(Interval);
 }

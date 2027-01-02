@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
              xmlns:vmVault="clr-namespace:SLSKDONET.ViewModels.Vault"
              mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="760"
              x:Class="SLSKDONET.Views.Avalonia.VaultPage"
@@ -15,14 +16,13 @@
          → Everything: status callouts → Vault card → Restore card (preview first, then act)
          → Selected playlists: drive card → playlists card. -->
 
-    <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <Grid RowDefinitions="Auto,*">
         <StackPanel Margin="{StaticResource PaddingPage}" Spacing="16" MaxWidth="880" HorizontalAlignment="Left">
 
             <!-- Header: title left, one primary action right -->
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Spacing="4">
-                    <TextBlock Classes="h1" Text="Backup"/>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock Classes="subtitle" Text="{Binding LastBackupText}" VerticalAlignment="Center" IsVisible="{Binding ShowVault}"/>
                         <Border Classes="fact warning" IsVisible="{Binding IsBackupOverdue}" VerticalAlignment="Center">
@@ -99,7 +99,7 @@
                     <!-- Copies of tracks no longer in the library (#656): kept unless the user says otherwise -->
                     <StackPanel Spacing="4" Margin="0,4,0,0" IsVisible="{Binding ShowRemovedSection}">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="caption" Text="{Binding RemovedText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock Classes="help" Text="{Binding RemovedText}" VerticalAlignment="Center"/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasRemoved}">
                                 <Button Classes="secondary small" Content="Move to _Removed" Command="{Binding MoveRemovedCommand}"
                                         ToolTip.Tip="Move them out of Music/ into the Vault's _Removed folder. Nothing is deleted."/>
@@ -117,7 +117,7 @@
                             <TextBlock Classes="caption" Text="Move copies of removed tracks to _Removed on every backup"/>
                         </CheckBox>
                     </StackPanel>
-                    <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0"
+                    <TextBlock Classes="help" Margin="0,4,0,0"
                                Text="Backed up: your music, the library snapshot (tags, cues, grids, waveforms, playlists), album art, Edit Lab projects and acoustic fingerprints. Not backed up: ORBIT's settings and logins (they hold passwords), separated stems and caches ORBIT rebuilds."/>
                 </StackPanel>
             </Border>
@@ -131,7 +131,7 @@
                                 Command="{Binding PlanRestoreCommand}"
                                 ToolTip.Tip="Reads the Vault and your library; changes nothing."/>
                     </Grid>
-                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                    <TextBlock Classes="help"
                                Text="See the difference first. Copying back missing music never overwrites a file; restoring the library replaces it at the next start, after saving the current one."/>
                     <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSnapshotChoice}">
                         <TextBlock Classes="caption" Text="Library snapshot" VerticalAlignment="Center"/>
@@ -215,7 +215,7 @@
                         </Grid>
                         <TextBlock Classes="body-sm mono" Text="{Binding DriveText}" TextTrimming="PrefixCharacterEllipsis"
                                    ToolTip.Tip="{Binding DriveText}"/>
-                        <TextBlock Classes="caption" TextWrapping="Wrap"
+                        <TextBlock Classes="help"
                                    Text="Each playlist gets a folder with its songs and a playlist file that phones, MP3 players and other computers open. Copying again only adds what's new or changed; nothing on the drive is deleted. The drive remembers its playlists for next time."/>
                     </StackPanel>
                 </Border>
@@ -233,7 +233,7 @@
                                      Text="{Binding Search}" IsVisible="{Binding HasPlaylists}"/>
                         </Grid>
                         <TextBlock Classes="caption" Text="Loading playlists…" IsVisible="{Binding IsLoading}"/>
-                        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasNoPlaylists}"
+                        <TextBlock Classes="help" IsVisible="{Binding HasNoPlaylists}"
                                    Text="No playlists yet. Make one in the Library, then copy it here."/>
                         <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasPlaylists}">
                             <ItemsControl ItemsSource="{Binding Rows}">
@@ -253,7 +253,7 @@
                         <Border Classes="fact warning" HorizontalAlignment="Left" IsVisible="{Binding PlanTooBig}">
                             <TextBlock Text="Not enough space on the drive"/>
                         </Border>
-                        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasHint}" Text="{Binding HintText}"/>
+                        <TextBlock Classes="help" IsVisible="{Binding HasHint}" Text="{Binding HintText}"/>
                         <CheckBox IsChecked="{Binding RekordboxFile}" IsVisible="{Binding HasPlaylists}"
                                   ToolTip.Tip="CDJs don't read this file directly: import it into Rekordbox, then use Rekordbox's Export to device.">
                             <TextBlock Classes="caption" Text="Also write a Rekordbox file (PIONEER/rekordbox.xml) for preparing a DJ USB"/>
@@ -263,15 +263,19 @@
             </StackPanel>
             </Panel>
         </StackPanel>
-    </ScrollViewer>
 
-    <!-- No Vault yet: centred on the page, like Intake's start -->
-    <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoVault}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
-        <PathIcon Data="{StaticResource icon_history}"/>
+    <!-- No Vault yet: centred in the room below the header -->
+    <StackPanel Grid.Row="1" Classes="empty-state wide" IsVisible="{Binding ShowNoVault}">
+        <PathIcon Data="{StaticResource icon_drive}"/>
         <TextBlock Classes="h3" Text="Choose a backup drive"/>
-        <TextBlock Classes="caption" TextWrapping="Wrap" TextAlignment="Center"
+        <TextBlock Classes="help" TextAlignment="Center"
                    Text="ORBIT makes an &quot;ORBIT Vault&quot; folder on it: your music laid out by library folder, plus a snapshot of your library database with every cue, grid, tag and playlist. Plain files you can open without ORBIT. A backup never deletes anything in the Vault."/>
         <Button Classes="primary" Content="Choose drive or folder…" Command="{Binding ChooseVaultCommand}" HorizontalAlignment="Center"/>
+        <ctrl:StartOptionsList DataContext="{Binding Drives}" Header="CONNECTED DRIVES" Icon="{StaticResource icon_drive}"
+                               ActionText="Use this drive" MinWidth="480"/>
+        <Button Classes="ghost small" Content="Look for drives again" Command="{Binding RefreshDrivesCommand}"
+                ToolTip.Tip="Just plugged one in? This lists it."/>
     </StackPanel>
-    </Panel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

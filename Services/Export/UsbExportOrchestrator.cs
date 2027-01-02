@@ -59,7 +59,11 @@ public sealed class UsbExportOrchestrator
     ///   FilesAndXml mode → root of USB/folder (e.g. D:\ or /Volumes/USB1).
     ///   XmlOnly mode → full target XML file path.
     /// </param>
-    public async Task ExportAsync(
+    /// <returns>
+    /// The tracks that were left out (not downloaded, file gone or unreadable), one line each, for the caller to show.
+    /// The rest of the playlist is exported in order. Throws when not one track is usable.
+    /// </returns>
+    public async Task<IReadOnlyList<string>> ExportAsync(
         string playlistName,
         IReadOnlyList<PlaylistTrack> tracks,
         string destinationRoot,
@@ -74,14 +78,20 @@ public sealed class UsbExportOrchestrator
             "Starting {Mode} export of '{Playlist}' ({Count} tracks) → {Dest}",
             mode, playlistName, tracks.Count, destinationRoot);
 
-        // Validate sources before creating directories or copying anything. The XML writer will
+        // Check sources before creating directories or copying anything. The XML writer will
         // validate the effective export paths again (USB destination paths in FilesAndXml mode).
-        await TrackExportPreflight.ValidateAsync(tracks, ct);
+        var scan = await TrackExportPreflight.ScanAsync(tracks, ct);
+        if (scan.ValidTracks.Count == 0 && scan.Problems.Count > 0)
+            throw new TrackExportValidationException(scan.Problems);
+        foreach (var problem in scan.Problems)
+            _logger.LogWarning("Left out of the export of '{Playlist}': {Problem}", playlistName, problem);
+        tracks = scan.ValidTracks;
 
         if (mode == ExportMode.FilesAndXml)
             await ExportFilesAndXmlAsync(playlistName, tracks, destinationRoot, progress, ct, folderId, confirmOverwrite, layoutMode);
         else
             await ExportXmlOnlyAsync(playlistName, tracks, destinationRoot, progress, ct, folderId, confirmOverwrite);
+        return scan.Problems;
     }
 
     // ─── Copy a selection ────────────────────────────────────────────────────

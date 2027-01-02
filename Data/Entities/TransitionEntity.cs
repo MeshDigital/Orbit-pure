@@ -74,6 +74,10 @@ public class TransitionEntity
     public float? EqHighCrossoverHz { get; set; }
     public int? LoopBars { get; set; }
     public int? LoopRepeats { get; set; }
+    /// <summary>"Before" / "During" for a loop that holds the outgoing track (see PlaylistTrackTransition.HoldLoop).</summary>
+    public string? LoopPlacement { get; set; }
+    public double? LoopStartSeconds { get; set; }
+    public double? LoopEndSeconds { get; set; }
 
     // Per-pair overrides of the cue-timed fader shape's points (shares of the window, 0–1).
     // Null = use the preset's own point. See DjFaderShape / PlaylistTrackTransition.ToTransitionModel.

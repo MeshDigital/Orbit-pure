@@ -21,7 +21,13 @@ public class PlaylistCardViewModel : ReactiveObject
 
     public Guid Id => _playlist.Id;
     public string Name => _playlist.SourceTitle;
+    public string PlayName => $"Play {Name}";
     public string? CoverImageUrl => _playlist.DisplayArtUrl;
+
+    /// <summary>No cover anywhere: a coloured tile with the first letter, the same colour every time.</summary>
+    public Avalonia.Media.IBrush FallbackArtBrush => Utils.ArtworkFallback.GetBrush(Name);
+    public string FallbackArtLetter => Utils.ArtworkFallback.GetLetter(Name);
+
     public int TrackCount => _playlist.TotalTracks;
 
     private Bitmap? _coverBitmap;

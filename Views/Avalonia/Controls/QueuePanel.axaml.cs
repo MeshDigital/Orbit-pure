@@ -85,12 +85,8 @@ public partial class QueuePanel : UserControl
                     // Show ghost
                     _dragAdorner.ShowGhost(item, this);
                     
-                    // Create drag data
-                    var data = new DataObject();
-                    data.Set(DragContext.QueueTrackFormat, track.GlobalId);
-                    
                     // Start drag operation
-                    await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+                    await DragContext.StartAsync(e, DragContext.QueueTrackFormat, track.GlobalId, DragDropEffects.Move);
                     
                     // Clean up
                     _dragAdorner.HideGhost();
@@ -110,9 +106,9 @@ public partial class QueuePanel : UserControl
     private void OnDragOver(object? sender, DragEventArgs e)
     {
         // Accept tracks from queue (for reordering) or library (for adding)
-        if (e.Data.Contains(DragContext.QueueTrackFormat) || e.Data.Contains(DragContext.LibraryTrackFormat))
+        if (e.DataTransfer.Contains(DragContext.QueueTrackFormat) || e.DataTransfer.Contains(DragContext.LibraryTrackFormat))
         {
-            e.DragEffects = e.Data.Contains(DragContext.QueueTrackFormat) 
+            e.DragEffects = e.DataTransfer.Contains(DragContext.QueueTrackFormat)
                 ? DragDropEffects.Move 
                 : DragDropEffects.Copy;
         }
@@ -123,7 +119,7 @@ public partial class QueuePanel : UserControl
         }
         
         // Calculate insertion point and show visual feedback (only for queue reordering)
-        if (e.Data.Contains(DragContext.QueueTrackFormat))
+        if (e.DataTransfer.Contains(DragContext.QueueTrackFormat))
         {
             var listBox = this.FindDescendantOfType<ListBox>();
             if (listBox != null)
@@ -143,14 +139,14 @@ public partial class QueuePanel : UserControl
         bool isFromLibrary = false;
         
         // Check if it's from library or queue
-        if (e.Data.Contains(DragContext.LibraryTrackFormat))
+        if (e.DataTransfer.Contains(DragContext.LibraryTrackFormat))
         {
-            trackHash = e.Data.Get(DragContext.LibraryTrackFormat) as string;
+            trackHash = e.DataTransfer.TryGetValue(DragContext.LibraryTrackFormat);
             isFromLibrary = true;
         }
-        else if (e.Data.Contains(DragContext.QueueTrackFormat))
+        else if (e.DataTransfer.Contains(DragContext.QueueTrackFormat))
         {
-            trackHash = e.Data.Get(DragContext.QueueTrackFormat) as string;
+            trackHash = e.DataTransfer.TryGetValue(DragContext.QueueTrackFormat);
             isFromLibrary = false;
         }
 
@@ -166,8 +162,8 @@ public partial class QueuePanel : UserControl
             // Adding from library - find the track and add to queue
             var mainWindow = this.VisualRoot as MainWindow;
             var mainViewModel = mainWindow?.DataContext as MainViewModel;
-            var track = mainViewModel?.AllGlobalTracks
-                .FirstOrDefault(t => t.GlobalId == trackHash);
+            var track = DragContext.Payload<PlaylistTrackViewModel>(e, DragContext.LibraryTrackFormat)
+                ?? mainViewModel?.AllGlobalTracks.FirstOrDefault(t => t.GlobalId == trackHash);
             
             if (track != null)
             {

@@ -113,7 +113,7 @@ namespace SLSKDONET.ViewModels
                     // regardless of whether audio was playing, competing with the real-time audio
                     // thread for CPU and causing exactly the "performance drops while playing and
                     // analysing" symptom. Now follows playback state directly.
-                    _analysisQueueService?.SetStealthMode(value);
+                    _analysisQueueService?.SetStealthMode(value || AuditionIsPlaying);
                     RefreshTransportCanExecute();
                 }
             }
@@ -370,6 +370,9 @@ namespace SLSKDONET.ViewModels
         /// <summary>Output delay (Bluetooth) the shown <see cref="Position"/> trails the decoder by, in seconds.</summary>
         public double OutputDelaySeconds => _playerService.OutputDelaySeconds;
 
+        /// <summary>See <see cref="IAudioPlayerService.LoopedSeconds"/>.</summary>
+        public double LoopedSeconds => _playerService.LoopedSeconds;
+
         /// <summary>Where the decoder is (seconds): ahead of the shown <see cref="Position"/> by
         /// <see cref="OutputDelaySeconds"/>. Use it to time actions on the audio, such as a loop jump.</summary>
         public double DecoderPositionSeconds => _playerService.Time / 1000.0;
@@ -393,6 +396,7 @@ namespace SLSKDONET.ViewModels
             (ClearQueueCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (MixNowCommand as RelayCommand)?.RaiseCanExecuteChanged();
             OnPropertyChanged(nameof(CanMixNow));
+            RefreshDeckNextTrack();
         }
 
         private double _crossfadeProgressPercent;
@@ -447,16 +451,6 @@ namespace SLSKDONET.ViewModels
         public bool CanMixNow =>
             IsMixSessionActive && IsPlaying && !IsCrossfading && _preloadedQueueIndex.HasValue;
 
-        private bool _isMixPanelExpanded;
-        /// <summary>Whether the inline Mix editor (dual waveform, preset picker, trigger
-        /// controls — the same content the CONTEXT sidepanel's "Mix" tab hosts) is expanded
-        /// within the Now Playing screen itself. See <see cref="ToggleMixPanelCommand"/>.</summary>
-        public bool IsMixPanelExpanded
-        {
-            get => _isMixPanelExpanded;
-            set => SetProperty(ref _isMixPanelExpanded, value);
-        }
-
         private int _currentQueueIndex = -1;
         public int CurrentQueueIndex
         {
@@ -487,6 +481,8 @@ namespace SLSKDONET.ViewModels
                     ResetAndLoadBeatGrid(value);
                     Lyrics?.SetTrack(value?.Model);
                     OnTrackChangedForAutoVisual();
+                    IsDeckOnIncomingTrack = false;
+                    if (value is null) IsTrackOpen = false;
                     RefreshTransportCanExecute();
                 }
             }
@@ -727,7 +723,7 @@ namespace SLSKDONET.ViewModels
             set
             {
                 if (SetProperty(ref _currentVisualizerPreset, value))
-                    OnPropertyChanged(nameof(CurrentVisualizerPresetName));
+                    RaiseShownVisual();
             }
         }
 
@@ -747,11 +743,7 @@ namespace SLSKDONET.ViewModels
             set
             {
                 if (SetProperty(ref _isAmbientMode, value))
-                {
-                    VisualizerEngineMode = value
-                        ? VisualizerEngineMode.Ambient
-                        : VisualizerEngineMode.Standard;
-                }
+                    UpdateVisualizerEngineMode();
             }
         }
 
@@ -912,12 +904,12 @@ namespace SLSKDONET.ViewModels
             get => _isMetadataDrivenVisuals;
             set
             {
-                if (SetProperty(ref _isMetadataDrivenVisuals, value) && !_isAmbientMode)
-                {
-                    VisualizerEngineMode = value
-                        ? VisualizerEngineMode.MetadataDriven
-                        : VisualizerEngineMode.Standard;
-                }
+                if (value == _isMetadataDrivenVisuals) return;
+                // On: Auto's first pick for this track. Off: the visual on screen stays.
+                var pick = value ? FittingVisuals[0] : IsAmbientMode ? CurrentVisualizerPreset : ShownVisualizerPreset;
+                SetProperty(ref _isMetadataDrivenVisuals, value);
+                CurrentVisualizerPreset = pick;
+                UpdateVisualizerEngineMode();
             }
         }
 
@@ -1042,6 +1034,7 @@ namespace SLSKDONET.ViewModels
                 if (SetProperty(ref _pitch, value))
                 {
                     _playerService.Pitch = value;
+                    RefreshSync();
                     PersistPlaybackSettings(c => c.PlaybackPitch = value);
                 }
             }
@@ -1241,12 +1234,6 @@ namespace SLSKDONET.ViewModels
         /// navigating back to the Library page and re-finding the pair.</summary>
         public ICommand OpenMixTransitionCommand { get; }
 
-        /// <summary>Expands/collapses the inline Mix editor in the Now Playing screen itself
-        /// (see <see cref="IsMixPanelExpanded"/>) instead of requiring a trip to the separate
-        /// CONTEXT-sidepanel "Mix" tab. Loads the current→next pair into the shared
-        /// <see cref="MixTransitionVm"/> on expand.</summary>
-        public ICommand ToggleMixPanelCommand { get; }
-
         // Entertainment Engine Commands
         public ICommand ToggleAmbientModeCommand { get; }
         public ICommand ToggleFlowModeCommand { get; }
@@ -1258,7 +1245,7 @@ namespace SLSKDONET.ViewModels
 
         /// <summary>"Spectrum Bars", "Circular Wave"… for the fullscreen player's preset label.</summary>
         public string CurrentVisualizerPresetName =>
-            System.Text.RegularExpressions.Regex.Replace(CurrentVisualizerPreset.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
+            System.Text.RegularExpressions.Regex.Replace(ShownVisualizerPreset.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
 
         // Phase 5C: UI Throttling
         private DateTime _lastTimeUpdate = DateTime.MinValue;
@@ -1272,9 +1259,9 @@ namespace SLSKDONET.ViewModels
         public static (string Title, string Message) DescribeOutputFallback(OutputFallbackEventArgs e) => e.ConfiguredIsAsio
             ? ("Mix played on another output",
                $"The ASIO driver ({e.Configured}) plays one stream at a time, so the next track went to {e.Actual}. " +
-               "For mixing, choose WASAPI in Settings → Audio Output.")
+               "For mixing, choose WASAPI in Settings → Playback.")
             : ("Audio output fell back",
-               $"{e.Configured} couldn't be opened, so playback uses {e.Actual}. Check Settings → Audio Output.");
+               $"{e.Configured} couldn't be opened, so playback uses {e.Actual}. Check Settings → Playback.");
 
         /// <summary>Shows <see cref="DescribeOutputFallback"/> once per configured output; true when shown.</summary>
         internal bool ReportOutputFallback(OutputFallbackEventArgs e)
@@ -1324,6 +1311,8 @@ namespace SLSKDONET.ViewModels
                 _playerService.CrossfadeSeconds = _config.PlaybackCrossfadeSeconds;
                 _pitch = _config.PlaybackPitch;
                 _playerService.Pitch = _config.PlaybackPitch;
+                _playerService.SyncEnabled = _config.PlaybackSyncEnabled;
+                RefreshSync(); // remembered as on: say so before anything plays
                 _isListeningEqEnabled = _config.ListeningEqEnabled;
                 _listeningEqLowDb = Math.Clamp(_config.ListeningEqLowDb, -12.0, 12.0);
                 _listeningEqMidDb = Math.Clamp(_config.ListeningEqMidDb, -12.0, 12.0);
@@ -1510,6 +1499,7 @@ namespace SLSKDONET.ViewModels
                         // queue. "Playing Album" already fired before this event was processed, so
                         // without this the user sees that toast and then silence with zero clue why.
                         Serilog.Log.Warning("[PlayerViewModel] PlayAlbumRequestEvent had {Count} track(s) but none had a file that still exists on disk", evt.Tracks.Count());
+                        ReportUnplayable(evt.Tracks.Select(t => new UnplayableTrack(t.Title ?? "Unknown", Missing: true)).ToList(), playing: false);
                     }
                 });
             }).DisposeWith(_disposables);
@@ -1525,7 +1515,8 @@ namespace SLSKDONET.ViewModels
             Observable.FromEventPattern(h => _playerService.PausableChanged += h, h => _playerService.PausableChanged -= h)
                 .Subscribe(_ => Dispatcher.UIThread.Post(() =>
                 {
-                    IsPlaying = _playerService.IsPlaying;
+                    if (IsAuditioning) AuditionIsPlaying = _playerService.IsPlaying;
+                    else IsPlaying = _playerService.IsPlaying;
                     _ambientModeService?.NotifyPlaybackState(_playerService.IsPlaying);
                 }))
                 .DisposeWith(_disposables);
@@ -1560,12 +1551,21 @@ namespace SLSKDONET.ViewModels
                 }))
                 .DisposeWith(_disposables);
 
+            Observable.FromEventPattern(h => _playerService.LiveMixChanged += h, h => _playerService.LiveMixChanged -= h)
+                .Subscribe(_ => Dispatcher.UIThread.Post(RefreshLiveMix))
+                .DisposeWith(_disposables);
+
+            _eventBus.GetEvent<TrackAnalysisUpdatedEvent>()
+                .Subscribe(e => Dispatcher.UIThread.Post(() => OnSyncTrackAnalysed(e.TrackGlobalId)))
+                .DisposeWith(_disposables);
+
             Observable.FromEventPattern<double>(h => _playerService.CrossfadeProgressChanged += h, h => _playerService.CrossfadeProgressChanged -= h)
                 .Sample(TimeSpan.FromMilliseconds(50))
                 .ObserveOn(RxApp.MainThreadScheduler)
                 .Subscribe(e =>
                 {
                     CrossfadeProgressPercent = e.EventArgs * 100.0;
+                    UpdateLiveMixPosition();
                     if (IncomingTrack is not null) IncomingPosition = _playerService.IncomingPosition;
                 })
                 .DisposeWith(_disposables);
@@ -1590,7 +1590,12 @@ namespace SLSKDONET.ViewModels
             Observable.FromEventPattern<float>(h => _playerService.PositionChanged += h, h => _playerService.PositionChanged -= h)
                 .Sample(TimeSpan.FromMilliseconds(50)) // 20fps for progress markers
                 .ObserveOn(RxApp.MainThreadScheduler)
-                .Subscribe(e => Position = e.EventArgs)
+                .Subscribe(e =>
+                {
+                    if (IsAuditioning) { AuditionPosition = e.EventArgs; return; }
+                    Position = e.EventArgs;
+                    UpdateLiveMixPosition();
+                })
                 .DisposeWith(_disposables);
 
             Observable.FromEventPattern<long>(h => _playerService.TimeChanged += h, h => _playerService.TimeChanged -= h)
@@ -1598,8 +1603,10 @@ namespace SLSKDONET.ViewModels
                 .ObserveOn(RxApp.MainThreadScheduler)
                 .Subscribe(e =>
                 {
+                    if (IsAuditioning) return;
                     CurrentTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs);
                     OnPlaybackTimeForAutoVisual(e.EventArgs);
+                    OnPlaybackTimeForPlayCount(e.EventArgs);
                     RefreshPlaybackSpeed();
                 })
                 .DisposeWith(_disposables);
@@ -1611,6 +1618,7 @@ namespace SLSKDONET.ViewModels
                 .ObserveOn(RxApp.MainThreadScheduler)
                 .Subscribe(e =>
                 {
+                    if (IsAuditioning) return;
                     _elapsedSecondsSinceStart = e.EventArgs / 1000.0;
                     Lyrics?.SetPosition(_elapsedSecondsSinceStart);
                     if (_beatGridSeconds is { Length: > 0 } beats)
@@ -1621,6 +1629,7 @@ namespace SLSKDONET.ViewModels
             Observable.FromEventPattern<long>(h => _playerService.LengthChanged += h, h => _playerService.LengthChanged -= h)
                 .Subscribe(e => Dispatcher.UIThread.Post(() => 
                 {
+                    if (IsAuditioning) { AuditionLengthMs = e.EventArgs; return; }
                     LengthMs = e.EventArgs;
                     TotalTimeStr = SLSKDONET.Utils.NumFormat.DurationMs(e.EventArgs);
                 }))
@@ -1633,6 +1642,7 @@ namespace SLSKDONET.ViewModels
                 .ObserveOn(RxApp.MainThreadScheduler)
                 .Subscribe(e =>
                 {
+                    if (IsAuditioning) return;
                     VuLeft = e.EventArgs.Left;
                     VuRight = e.EventArgs.Right;
 
@@ -1709,7 +1719,6 @@ namespace SLSKDONET.ViewModels
             AddCurrentTrackToProjectCommand = new RelayCommand(AddCurrentTrackToProject);
             PlayQueueItemCommand = new RelayCommand<PlaylistTrackViewModel>(PlayQueueItem);
             OpenMixTransitionCommand = new RelayCommand<PlaylistTrackViewModel>(OpenMixTransition);
-            ToggleMixPanelCommand = new RelayCommand(ToggleMixPanel);
 
             // Entertainment Engine Commands
             ToggleAmbientModeCommand = new RelayCommand(() =>
@@ -1786,18 +1795,8 @@ namespace SLSKDONET.ViewModels
                     IsExpandedPlayerOpen = false;
                 }
             });
-            CycleVisualizerPresetCommand = ReactiveCommand.Create(() =>
-            {
-                var values = Enum.GetValues<VisualizerPreset>();
-                int next = ((int)CurrentVisualizerPreset + 1) % values.Length;
-                CurrentVisualizerPreset = (VisualizerPreset)next;
-            });
-            PreviousVisualizerPresetCommand = ReactiveCommand.Create(() =>
-            {
-                var values = Enum.GetValues<VisualizerPreset>();
-                int prev = ((int)CurrentVisualizerPreset - 1 + values.Length) % values.Length;
-                CurrentVisualizerPreset = (VisualizerPreset)prev;
-            });
+            CycleVisualizerPresetCommand = ReactiveCommand.Create(() => StepVisualByHand(1));
+            PreviousVisualizerPresetCommand = ReactiveCommand.Create(() => StepVisualByHand(-1));
             ToggleExpandedQueueCommand = new RelayCommand(() => IsExpandedQueueVisible = !IsExpandedQueueVisible);
 
             
@@ -1821,6 +1820,7 @@ namespace SLSKDONET.ViewModels
                  DebounceSaveQueue();
              }
              OnPropertyChanged(nameof(IsQueueEmpty));
+             OnPropertyChanged(nameof(CanPlay));
              OnPropertyChanged(nameof(ShowExpandedQueue));
              OnPropertyChanged(nameof(UpNextPreview));
              OnPropertyChanged(nameof(HasUpNext));
@@ -1935,11 +1935,15 @@ namespace SLSKDONET.ViewModels
                 IsQueueOpen = false;
                 _rightPanelService.IsPanelOpen = false;
                 _navigationService.NavigateTo("Player");
+                var opened = _navigationService.CurrentPage;
 
-                await Task.Delay(PlayerNavigationSettleDelay).ConfigureAwait(false);
+                // Stays on the UI thread: NavigateTo changes pages and collections.
+                await Task.Delay(PlayerNavigationSettleDelay);
 
-                var currentPageName = _navigationService.CurrentPage?.GetType().Name;
-                if (!string.Equals(currentPageName, "NowPlayingPage", StringComparison.Ordinal))
+                // Home only when the player page didn't open, not when the user already went on to another page.
+                var current = _navigationService.CurrentPage;
+                if (ReferenceEquals(current, opened)
+                    && !string.Equals(current?.GetType().Name, "NowPlayingPage", StringComparison.Ordinal))
                 {
                     _navigationService.NavigateTo("Home");
                 }

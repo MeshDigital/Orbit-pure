@@ -48,6 +48,7 @@ public partial class App
             var config = configDispatcher.GetCurrent() ?? new AppConfig();
             string profile = config.RankingProfile ?? "Balanced";
             ResultSorter.SetConfig(config);
+            Views.Avalonia.AppTheme.Apply(config.Theme); // before the first window, so nothing flashes
             Serilog.Log.Information("Loaded ranking strategy: {Profile}", profile);
 
             var splashScreen = new SLSKDONET.Views.Avalonia.SplashScreen();
@@ -170,6 +171,10 @@ public partial class App
                 }
                 Serilog.Log.Information("Background initialization completed");
                 _ = Task.Run(RunMaintenanceTasksAsync);
+                // Load the playlists now, so the first Library visit shows the whole sidebar and the
+                // chosen start view at once instead of popping them in after the page appears.
+                // LoadProjectsAsync logs its own failures; the page retries on its first visit.
+                _ = Services.GetRequiredService<LibraryViewModel>().EnsureProjectsLoadedAsync();
             });
         }
         catch (OperationCanceledException)
@@ -290,6 +295,9 @@ public partial class App
 
         try
         {
+            // First: the tray builds its menu once at the start, with the mini player in it.
+            if (mainVm != null)
+                Services.GetRequiredService<Services.Shell.MiniPlayerController>().Start(mainWindow, mainVm.PlayerViewModel);
             Services.GetRequiredService<Services.Shell.TrayIconController>().Start(mainWindow);
         }
         catch (Exception shellEx)
@@ -307,6 +315,8 @@ public partial class App
         services.GetRequiredService<Services.AudioAnalysis.BeatGridRecomputeService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.CueLayoutRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.PhraseBarMigrationService>().StartIfPending();
+        services.GetRequiredService<Services.AudioAnalysis.PhraseSourceRepairService>().StartIfPending();
+        services.GetRequiredService<Services.AudioAnalysis.HalfBeatGridRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.MusicStartBackfillService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.BpmSplitRepairService>().StartIfPending();
         services.GetRequiredService<Services.AudioAnalysis.GridConfidenceBackfillService>().StartIfPending();
@@ -326,6 +336,8 @@ public partial class App
         _ = services.GetRequiredService<RoomChatService>();
         _ = services.GetRequiredService<NotificationCenterService>();
         _ = services.GetRequiredService<PeerVerificationChallengeService>();
+        _ = services.GetRequiredService<SLSKDONET.Services.Sharing.DownloadGateService>();
+        _ = services.GetRequiredService<SLSKDONET.Services.Sharing.UploadHistoryService>();
 
         try
         {

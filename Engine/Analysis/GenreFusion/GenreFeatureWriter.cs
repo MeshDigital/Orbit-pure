@@ -24,13 +24,19 @@ public static class GenreFeatureWriter
         IReadOnlyList<GenreLabelScore>? discogs,
         RhythmSignature? rhythm,
         TrackGenreContext? genreContext,
-        PersonalGenreModel? personal = null)
+        PersonalGenreModel? personal = null,
+        ClapMoodGenreScorer? clapScorer = null)
     {
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(jamendo);
 
         var head = PersonalInput(personal, features);
-        var fused = GenreFusionEngine.Fuse(new GenreFusionInput(jamendo, features.Bpm, discogs, rhythm, head));
+        // A CLAP row is judged on its stored embedding, with the BPM it has now. Style scores still on such a row
+        // are left over from an older analysis by the retired model.
+        var clap = ClapMoodGenreScorer.IsClapTag(features.EmbeddingModelTag) && features.Embedding is { } embedding
+            ? clapScorer?.ScoreGenreBuckets(embedding, features.Bpm)
+            : null;
+        var fused = GenreFusionEngine.Fuse(new GenreFusionInput(jamendo, features.Bpm, discogs, rhythm, head, clap));
         if (fused is null)
         {
             // No audio opinion: the stored labels stay as they are, and a trusted library genre still gets its

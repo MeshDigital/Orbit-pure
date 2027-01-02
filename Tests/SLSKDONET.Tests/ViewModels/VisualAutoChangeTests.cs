@@ -123,6 +123,90 @@ public sealed class VisualAutoChangeTests : IDisposable
         Assert.Equal(fitting.Length, seen.Distinct().Count());
     }
 
+    private static PlaylistTrackViewModel Track(string hash, double? energy, double bpm = 174) =>
+        new(new PlaylistTrack { Id = Guid.NewGuid(), TrackUniqueHash = hash, BPM = bpm, Energy = energy });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void NextAndPrevious_AlwaysChangeWhatIsOnScreen(bool auto, bool ambient)
+    {
+        var player = CreatePlayer();
+        player.CurrentTrack = Track("loud", 0.9);
+        player.IsMetadataDrivenVisuals = auto;
+        player.IsAmbientMode = ambient;
+
+        for (var i = 0; i < 4; i++)
+        {
+            var (shown, name) = (player.ShownVisualizerPreset, player.CurrentVisualizerPresetName);
+            player.CycleVisualizerPresetCommand.Execute().Subscribe();
+            Assert.NotEqual(shown, player.ShownVisualizerPreset);
+            Assert.NotEqual(name, player.CurrentVisualizerPresetName);
+            Assert.False(player.IsAmbientMode);
+            if (i == 0) continue; // the first Next also left Ambient
+            player.PreviousVisualizerPresetCommand.Execute().Subscribe();
+            Assert.Equal(shown, player.ShownVisualizerPreset);
+            player.CycleVisualizerPresetCommand.Execute().Subscribe();
+        }
+        Assert.Equal(auto, player.IsMetadataDrivenVisuals);
+    }
+
+    [Fact]
+    public void Auto_ComesBackAfterAmbient()
+    {
+        var player = CreatePlayer();
+        player.CurrentTrack = Track("loud", 0.9);
+        player.IsMetadataDrivenVisuals = true;
+        player.IsAmbientMode = true;
+        Assert.Equal("Ambient Breath", player.CurrentVisualizerPresetName);
+
+        player.IsAmbientMode = false;
+
+        Assert.Equal(VisualizerEngineMode.MetadataDriven, player.VisualizerEngineMode);
+        Assert.Equal(VisualizerPreset.StarBurst, player.ShownVisualizerPreset);
+    }
+
+    [Fact]
+    public void Auto_FollowsTheTrack_AndNamesWhatItShows()
+    {
+        var player = CreatePlayer();
+        player.IsMetadataDrivenVisuals = true;
+        player.CurrentTrack = Track("loud", 0.9);
+        Assert.Equal("Star Burst", player.CurrentVisualizerPresetName);
+
+        player.CurrentTrack = Track("not analysed", null);
+        Assert.Equal(VisualizerPresetPicker.Fitting(0.5, 174, null)[0], player.ShownVisualizerPreset);
+
+        player.CurrentTrack.Energy = 0.7; // the analysis finished
+        Assert.Contains(player.ShownVisualizerPreset, VisualizerPresetPicker.Fitting(0.7, 174, null));
+
+        player.CurrentTrack = Track("loud again", 0.9);
+        player.IsMetadataDrivenVisuals = false;
+        Assert.Equal(VisualizerPreset.StarBurst, player.ShownVisualizerPreset); // off: the picture stays
+    }
+
+    [Fact]
+    public void Bars_KeepCounting_WhenAMixMovesOnBeforeTheyAreOver()
+    {
+        var player = CreatePlayer();
+        player.VisualAutoChangeMode = VisualAutoChange.Every32Bars; // 64 s at 120 BPM
+        player.IsExpandedPlayerOpen = true;
+        player.CurrentTrack = Track("one", 0.5, 120);
+        var start = player.ShownVisualizerPreset;
+        long t = 0;
+        Play(player, ref t, 40);
+
+        player.CurrentTrack = Track("two", 0.5, 120);
+        t = 30_000; // mixed in partway
+        Play(player, ref t, 20);
+        Assert.Equal(start, player.ShownVisualizerPreset);
+        Play(player, ref t, 10);
+
+        Assert.NotEqual(start, player.ShownVisualizerPreset);
+    }
+
     [Fact]
     public async Task TheChoice_IsSaved_AndRestoredAfterARestart()
     {

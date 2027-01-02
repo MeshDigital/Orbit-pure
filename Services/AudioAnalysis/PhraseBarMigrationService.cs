@@ -106,7 +106,9 @@ public sealed class PhraseBarMigrationService
                     if (p.BarCount > 0 || p.StartBar > 0) continue; // already migrated
                     p.StartBar = PhraseBarIndexing.SecondsToBar(p.StartTimeSeconds, bpm, downbeat);
                     p.BarCount = PhraseBarIndexing.DurationToBars(p.EndTimeSeconds - p.StartTimeSeconds, bpm);
-                    p.Source = string.IsNullOrWhiteSpace(f.PhraseSegmentsSource) ? "Heuristic" : f.PhraseSegmentsSource;
+                    // Rows from before the bar model are always ORBIT's own sections. The JSON column's source
+                    // says nothing about them: a Rekordbox import was only ever kept in that column.
+                    if (string.IsNullOrWhiteSpace(p.Source)) p.Source = "Heuristic";
                     converted++;
                 }
                 await context.SaveChangesAsync(ct).ConfigureAwait(false);

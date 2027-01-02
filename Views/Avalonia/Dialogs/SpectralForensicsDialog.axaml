@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SLSKDONET.ViewModels.Downloads"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Dialogs.SpectralForensicsDialog"
         x:DataType="vm:UnifiedTrackViewModel"
         x:CompileBindings="True"
@@ -9,8 +10,7 @@
         MinWidth="480" MinHeight="380"
         WindowStartupLocation="CenterOwner"
         CanResize="True"
-        SystemDecorations="Full"
-        Background="{StaticResource BrushBg2}">
+        SystemDecorations="Full">
 
     <!-- Layout: header (section label + track) · verdict strip (semantic tint) ·
          SPECTRAL | DYNAMICS fact cards · actions. Was built in code-behind with ~25 raw hex colours. -->

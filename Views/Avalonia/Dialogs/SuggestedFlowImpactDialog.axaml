@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SLSKDONET.ViewModels"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Dialogs.SuggestedFlowImpactDialog"
         x:DataType="vm:SuggestedFlowImpactViewModel"
         x:CompileBindings="True"
@@ -9,8 +10,7 @@
         MinWidth="640" MinHeight="420"
         WindowStartupLocation="CenterOwner"
         CanResize="True"
-        SystemDecorations="Full"
-        Background="{StaticResource BrushBg2}">
+        SystemDecorations="Full">
 
     <!-- Layout: title + summary · STYLE COUNTS (current / proposed / delta, mono) |
          AFFECTED TRANSITIONS (scrolling list) · Close. Was built in code-behind with raw hex. -->
@@ -72,7 +72,7 @@
                                                 <TextBlock Classes="body-sm" FontWeight="SemiBold" Text="{Binding EdgeLabel}"
                                                            TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Classes="caption accent" Text="{Binding StyleChangeLabel}"/>
-                                                <TextBlock Classes="caption" Text="{Binding Reason}" TextWrapping="Wrap"/>
+                                                <TextBlock Classes="help" Text="{Binding Reason}"/>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>

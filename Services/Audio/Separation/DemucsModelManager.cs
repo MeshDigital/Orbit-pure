@@ -116,7 +116,7 @@ public sealed class DemucsModelManager
 
     /// <summary>
     /// The files that make up the model set, in the order they are run. Looked up each time: a model downloaded
-    /// from Settings → Components is used straight away (it used to take a restart).
+    /// from Settings → Advanced → Components is used straight away (it used to take a restart).
     /// </summary>
     public IReadOnlyList<DemucsModelFile> Files => _fixedFiles ?? (_folders is null ? ResolveDefaultSet() : ResolveSet(_folders));
 
@@ -159,7 +159,7 @@ public sealed class DemucsModelManager
     public string? UnusableReason() => CheckIntegrity() switch
     {
         DemucsModelIntegrity.Missing =>
-            "The stem separation model isn't installed. Download it in Settings → Components (Stem separation).",
+            "The stem separation model isn't installed. Download it in Settings → Advanced → Components (Stem separation).",
         DemucsModelIntegrity.Mismatch =>
             $"A stem separation model file in {Path.GetDirectoryName(ModelPath)} doesn't match the expected file (it may be corrupt or replaced), so it was not loaded. Download it again.",
         _ => null,

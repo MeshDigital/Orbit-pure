@@ -7,7 +7,7 @@
              x:Class="SLSKDONET.Views.Avalonia.Maintenance.ExactDuplicatesView"
              x:DataType="vmMaintenance:ExactDuplicatesViewModel">
 
-    <Border Classes="dialog" Background="{DynamicResource BrushBg2}" Padding="24" CornerRadius="8"
+    <Border Classes="dialog"
             MinWidth="720" MaxWidth="960" MaxHeight="760" Margin="16">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 

@@ -361,6 +361,16 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             await _downloadManager.HardRetryTrack(GlobalId),
             this.WhenAnyValue(x => x.IsFailed, x => x.IsStalled, (f, s) => f || s));
 
+        // Plan S13: only other formats were found and the profile takes only lossless: offer the MP3 for this track.
+        GetMp3Command = ReactiveCommand.CreateFromTask(
+            async () => { await _downloadManager.GetTheMp3Async(GlobalId); },
+            this.WhenAnyValue(x => x.State, x => x.FailureEnum, (_, _) => CanGetMp3));
+
+        // Plan S12: leave this peer's queue; the next saved source, or a new search, takes over.
+        TryAnotherSourceCommand = ReactiveCommand.Create(
+            () => { _downloadManager.TryAnotherSource(GlobalId); },
+            this.WhenAnyValue(x => x.State, s => s == PlaylistTrackState.Queued));
+
         ForceStartCommand = ReactiveCommand.CreateFromTask(async () => 
             await _downloadManager.ForceStartTrack(GlobalId),
             this.WhenAnyValue(x => x.State, s => s == PlaylistTrackState.Pending || s == PlaylistTrackState.Stalled || s == PlaylistTrackState.Paused));
@@ -388,8 +398,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         _eventBus.GetEvent<TrackProgressChangedEvent>()
             .Where(e => IsSameTrackId(e.TrackGlobalId))
             .Sample(TimeSpan.FromMilliseconds(250)) // Throttle: ~4 events/sec to prevent UI thread starvation
+            .Timestamp() // before ObserveOn: a busy UI thread handles several at once, and the speed needs when they came
             .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(OnProgressChanged)
+            .Subscribe(e => OnProgressChanged(e.Value, e.Timestamp.UtcDateTime))
             .DisposeWith(_disposables);
 
         _eventBus.GetEvent<TrackMetadataUpdatedEvent>()
@@ -445,6 +456,12 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                 RemoteQueuePosition = e.Position;
                 this.RaisePropertyChanged(nameof(StatusText));
             })
+            .DisposeWith(_disposables);
+
+        _eventBus.GetEvent<TrackSearchSentEvent>()
+            .Where(e => IsSameTrackId(e.TrackHash))
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(_ => SearchSent = true)
             .DisposeWith(_disposables);
 
         // Fix: Subscribe to granular search status events for live console updates
@@ -567,6 +584,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
             {
                 var previousState = _state;
                 this.RaiseAndSetIfChanged(ref _state, value);
+                QueuedSince = value == PlaylistTrackState.Queued ? QueuedSince ?? DateTime.UtcNow : null;
 
                 if (value == PlaylistTrackState.Downloading)
                 {
@@ -584,6 +602,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
                 if (value == PlaylistTrackState.Searching)
                 {
+                    SearchSent = false;
                     EnsureSearchStarted();
                 }
                 else if (previousState == PlaylistTrackState.Searching && value != PlaylistTrackState.Searching)
@@ -664,15 +683,15 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     // Fix: Added StatusColor property for UI binding
     public Avalonia.Media.IBrush StatusColor => State switch
     {
-        PlaylistTrackState.Completed => Avalonia.Media.Brushes.LimeGreen,
-        PlaylistTrackState.Failed => Avalonia.Media.Brushes.OrangeRed,
-        PlaylistTrackState.Cancelled => Avalonia.Media.Brushes.Gray,
-        PlaylistTrackState.Downloading => Avalonia.Media.Brushes.Cyan,
-        PlaylistTrackState.Queued => Avalonia.Media.Brushes.CornflowerBlue,
-        PlaylistTrackState.Searching => Avalonia.Media.Brushes.Yellow,
-        PlaylistTrackState.Stalled => Avalonia.Media.Brushes.Orange,
-        PlaylistTrackState.WaitingForConnection => Avalonia.Media.Brushes.DarkGray,
-        _ => Avalonia.Media.Brushes.LightGray
+        PlaylistTrackState.Completed => Utils.ThemedBrush.Of(Avalonia.Media.Colors.LimeGreen),
+        PlaylistTrackState.Failed => Utils.ThemedBrush.Of(Avalonia.Media.Colors.OrangeRed),
+        PlaylistTrackState.Cancelled => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Gray),
+        PlaylistTrackState.Downloading => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Cyan),
+        PlaylistTrackState.Queued => Utils.ThemedBrush.Of(Avalonia.Media.Colors.CornflowerBlue),
+        PlaylistTrackState.Searching => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Yellow),
+        PlaylistTrackState.Stalled => Utils.ThemedBrush.Of(Avalonia.Media.Colors.Orange),
+        PlaylistTrackState.WaitingForConnection => Utils.ThemedBrush.Of(Avalonia.Media.Colors.DarkGray),
+        _ => Utils.ThemedBrush.Of(Avalonia.Media.Colors.LightGray)
     };
 
     // Fix: Detailed tooltip text
@@ -710,6 +729,10 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
 
     // Phase 11: Specific activity flags
     public bool IsSearching => State == PlaylistTrackState.Searching;
+
+    private bool _searchSent;
+    /// <summary>This track's search has gone out. Until then it waits its turn: searches go out one at a time.</summary>
+    public bool SearchSent { get => _searchSent; private set => this.RaiseAndSetIfChanged(ref _searchSent, value); }
     public bool IsDownloading => State == PlaylistTrackState.Downloading;
     
     // Phase 11.1: UI Helper flags
@@ -1300,7 +1323,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     }
 
     public string PreparationStatus => IsPrepared ? "Prepared" : "Raw";
-    public Avalonia.Media.IBrush PreparationColor => IsPrepared ? Avalonia.Media.Brushes.DodgerBlue : Avalonia.Media.Brushes.Gray;
+    public Avalonia.Media.IBrush PreparationColor => IsPrepared ? Utils.ThemedBrush.Of(Avalonia.Media.Colors.DodgerBlue) : Utils.ThemedBrush.Of(Avalonia.Media.Colors.Gray);
 
     public WaveformAnalysisData WaveformData => new WaveformAnalysisData
     {
@@ -1322,6 +1345,19 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     public ICommand RemoveFromQueueCommand { get; }
     public ICommand RetryCommand { get; }
     public ICommand ForceStartCommand { get; }
+    public ICommand TryAnotherSourceCommand { get; }
+    public ICommand GetMp3Command { get; }
+
+    /// <summary>
+    /// Offer "Get the MP3": the search found only other formats, and the profile takes only lossless, so it
+    /// would never try MP3 by itself (plan decision 3).
+    /// </summary>
+    public bool CanGetMp3 => State == PlaylistTrackState.Failed
+        && FailureEnum == DownloadFailureReason.AllResultsRejectedFormat
+        && !SearchQualityProfiles.AllowsMp3(_config);
+
+    /// <summary>When this track entered a peer's queue, for "Waiting · place N · M min".</summary>
+    public DateTime? QueuedSince { get; private set; }
     public ICommand ForceDownloadIgnoreGuardsCommand { get; }
     public ICommand SearchAgainCommand { get; }
     public ICommand BumpToTopCommand { get; }
@@ -1338,7 +1374,9 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
     private long _totalBytes;
     private long _bytesReceived;
     private double _currentSpeed;
+    private const double ShortestSpeedSample = 0.1; // seconds
     private DateTime _lastProgressTime;
+    private long _speedFromBytes;
     public DateTime LastActivity { get; private set; } = DateTime.UtcNow;
 
     // Speed history ring-buffer: last 30 samples for sparkline display
@@ -1937,7 +1975,7 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
         }
     }
 
-    private void OnProgressChanged(TrackProgressChangedEvent e)
+    private void OnProgressChanged(TrackProgressChangedEvent e, DateTime receivedAt)
     {
         if (!IsSameTrackId(e.TrackGlobalId)) return;
         // Progress is sampled, so the last sample can arrive after the end.
@@ -1955,14 +1993,14 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
          Progress = e.Progress;
          _totalBytes = e.TotalBytes;
          
-         // Speed Calc
-         var now = DateTime.UtcNow;
-         if (_lastProgressTime != DateTime.MinValue)
+         // Speed Calc. Samples too close together are added to the next one: dividing by almost no
+         // time once showed a peak of 34 GB/s.
+         var seconds = _lastProgressTime == DateTime.MinValue ? 0 : (receivedAt - _lastProgressTime).TotalSeconds;
+         if (_lastProgressTime == DateTime.MinValue || seconds < 0 || seconds >= ShortestSpeedSample)
          {
-             var seconds = (now - _lastProgressTime).TotalSeconds;
              if (seconds > 0)
              {
-                 var bytesDiff = e.BytesReceived - _bytesReceived;
+                 var bytesDiff = e.BytesReceived - _speedFromBytes;
                  if (bytesDiff > 0)
                  {
                      var instantSpeed = bytesDiff / seconds;
@@ -1974,10 +2012,11 @@ public partial class UnifiedTrackViewModel : ReactiveObject, IDisplayableTrack, 
                      DownloadSpeed = (long)_currentSpeed;
                  }
              }
+             _speedFromBytes = e.BytesReceived;
+             _lastProgressTime = receivedAt;
          }
          _bytesReceived = e.BytesReceived;
-         _lastProgressTime = now;
-         LastActivity = now;
+         LastActivity = DateTime.UtcNow;
          
          // Raise all display properties (safe at 4Hz via .Sample())
          this.RaisePropertyChanged(nameof(StatusText));

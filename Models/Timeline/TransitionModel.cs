@@ -124,4 +124,7 @@ public class TransitionModel
     /// <summary>How many extra times the loop repeats beyond its first play-through, for
     /// <see cref="TransitionType.DoubleDrop"/> — 1 or 2.</summary>
     public int LoopRepeats { get; set; } = 1;
+
+    /// <summary>The loop the outgoing track is held in, with any technique; null without one.</summary>
+    public SLSKDONET.Engine.Transitions.HoldLoopSettings? HoldLoop { get; set; }
 }

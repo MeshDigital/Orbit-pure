@@ -7,7 +7,8 @@
              x:Class="SLSKDONET.Views.Avalonia.Controls.MultiSelectionInspectorPanel"
              x:DataType="vm:LibraryMultiSelectionInspectorViewModel">
 
-    <!-- 3+ library tracks selected: what the selection is, and the bulk actions. -->
+    <!-- 3+ library tracks selected: what the selection is, and the two actions that act on that.
+         Play, queue, playlist and clear are on the selection bar under the list; not twice on one screen. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16" Spacing="16">
             <StackPanel Spacing="2">
@@ -47,9 +48,6 @@
                     <Button Classes="primary small" Content="Analyse all" Command="{Binding AnalyseAllCommand}"
                             ToolTip.Tip="Queue BPM, key, cue and genre/mood analysis for the selection"/>
                     <Button Classes="secondary small" Content="Edit tags…" Command="{Binding EditTagsCommand}"/>
-                    <Button Classes="secondary small" Content="Add to playlist…" Command="{Binding AddToPlaylistCommand}"/>
-                    <Button Classes="secondary small" Content="Add to queue" Command="{Binding AddToQueueCommand}"/>
-                    <Button Classes="ghost small" Content="Clear selection" Command="{Binding ClearSelectionCommand}"/>
                 </WrapPanel>
             </StackPanel>
         </StackPanel>

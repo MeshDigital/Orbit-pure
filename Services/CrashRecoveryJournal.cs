@@ -51,6 +51,13 @@ public class DownloadCheckpointState
     public string PartFilePath { get; set; } = string.Empty;
     public string FinalPath { get; set; } = string.Empty;
     public long BytesDownloaded { get; set; }
+
+    // What the file was chosen on, so after a restart the same peer can be asked for it again
+    // without a new search (plan S11). 0 / null in checkpoints written before these existed.
+    public int Bitrate { get; set; }
+    public int? SampleRate { get; set; }
+    public string? Format { get; set; }
+    public int? Length { get; set; }
 }
 
 public class TagWriteCheckpointState

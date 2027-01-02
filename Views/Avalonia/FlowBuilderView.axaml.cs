@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
+using SLSKDONET.Services;
 using SLSKDONET.ViewModels;
 
 namespace SLSKDONET.Views.Avalonia;
@@ -42,14 +43,12 @@ public partial class FlowBuilderView : UserControl
         var card = visual.DataContext as FlowTrackCardViewModel;
         if (card == null) return;
 
-        var data = new DataObject();
-        data.Set("FlowCard", card);
-        await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+        await DragContext.StartAsync(e, DragContext.FlowCardFormat, "", DragDropEffects.Move, card);
     }
 
     private void OnCardDragOver(object? sender, DragEventArgs e)
     {
-        bool canDrop = e.Data.Contains("FlowCard");
+        bool canDrop = e.DataTransfer.Contains(DragContext.FlowCardFormat);
         e.DragEffects = canDrop ? DragDropEffects.Move : DragDropEffects.None;
 
         // MoveCardToIndex already worked when a drop landed, but nothing showed WHERE it would
@@ -78,10 +77,9 @@ public partial class FlowBuilderView : UserControl
             border.Classes.Remove("drag-over");
         }
 
-        if (!e.Data.Contains("FlowCard")) return;
         if (sender is not Visual visual) return;
 
-        var source = e.Data.Get("FlowCard") as FlowTrackCardViewModel;
+        var source = DragContext.Payload<FlowTrackCardViewModel>(e, DragContext.FlowCardFormat);
         var target = visual.DataContext as FlowTrackCardViewModel;
         if (source == null || target == null || source == target) return;
 

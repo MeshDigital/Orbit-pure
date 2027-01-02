@@ -48,10 +48,12 @@ public class AppDbContext : DbContext
     public DbSet<Entities.DownloadHistoryEntity> DownloadHistory { get; set; } // Download intelligence log
     public DbSet<Entities.CuePointEntity> CuePoints { get; set; } // Phase 17+: Auto-generated structural cue points
     public DbSet<Entities.CueSetProtectionEntity> CueSetProtections { get; set; } // Track-level lock for a prepared cue set
+    public DbSet<Entities.CueCheckEntity> CueChecks { get; set; } // Cue Forge: tracks whose cues you checked
     public DbSet<Entities.EngineDiagnosticEventEntity> EngineDiagnosticEvents { get; set; } // Engine Diagnostics: import/search audit trail
     public DbSet<FrequentSource> FrequentSources { get; set; }
     public DbSet<PrefetchQueueItem> PrefetchQueueItems { get; set; }
     public DbSet<Entities.PrivateMessageEntity> PrivateMessages { get; set; } // Social: 1:1 Soulseek chat
+    public DbSet<Entities.UploadHistoryEntity> UploadHistory { get; set; } // Sharing: files people got from this library
     public DbSet<Entities.RoomMessageEntity> RoomMessages { get; set; } // Social: Soulseek chat rooms
     public DbSet<Entities.RekordboxExportCueSyncEntity> RekordboxExportCueSync { get; set; } // Rekordbox export: three-way cue merge tracking
     public DbSet<Entities.MetadataLookupCacheEntity> MetadataLookupCache { get; set; } // Enrichment: cached provider lookups

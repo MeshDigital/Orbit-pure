@@ -23,10 +23,31 @@ public sealed class CueBrowserItem : ReactiveObject
     /// library lists, which have no order to mix in (the menu item is then disabled).</summary>
     public System.Windows.Input.ICommand? PlayMixFromHere { get; init; }
 
+    /// <summary>Right-click "Check again": takes the mark off, so "Good, next track" stops here again.</summary>
+    public System.Windows.Input.ICommand? CheckAgain { get; init; }
+
+    private bool _isChecked;
+    /// <summary>You checked this track's cues (only shown in Cue Forge V2).</summary>
+    public bool IsChecked { get => _isChecked; internal set => this.RaiseAndSetIfChanged(ref _isChecked, value); }
+
     // What playback reads to score a pair (PlayerViewModel.ToPairTrack), so the connector matches it.
     public string? MusicalKey { get; init; }
     public double? Energy { get; init; }
     public double? Bpm { get; init; }
+
+    private bool _isPlaying;
+    /// <summary>The player is playing this track, or mixing it in.</summary>
+    public bool IsPlaying { get => _isPlaying; private set => this.RaiseAndSetIfChanged(ref _isPlaying, value); }
+
+    private double _playingPercent;
+    public double PlayingPercent { get => _playingPercent; private set => this.RaiseAndSetIfChanged(ref _playingPercent, value); }
+
+    /// <summary>How far the player is in this track (0–1), or null when it isn't playing it.</summary>
+    internal void ShowPlaying(double? fraction)
+    {
+        IsPlaying = fraction != null;
+        PlayingPercent = Math.Round((fraction ?? 0) * 100, 1); // the bar is short: no need to redraw it 30 times a second
+    }
 
     private CueTransitionConnector? _nextTransition;
     /// <summary>How playback goes from this track to the next one in the playlist; null until

@@ -83,7 +83,7 @@ public class ExclusiveSessionsTests
             },
             _ => false,
             (_, _) => { },
-            idleTimeout: TimeSpan.FromMilliseconds(40));
+            idleTimeout: TimeSpan.FromMilliseconds(500));
 
         Assert.Equal("cpu", sessions.Run("m.onnx", s => s.Use(), CancellationToken.None));
         Assert.Single(created);

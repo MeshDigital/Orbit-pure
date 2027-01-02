@@ -95,7 +95,7 @@ public sealed class TieredTrackComparer : IComparer<Track>
         bool isLossless  = IsLossless(candidate);
         bool highBitrate = candidate.Bitrate >= 256;
         bool freeSlot    = candidate.HasFreeUploadSlot;
-        bool shortQueue  = candidate.QueueLength < 20;
+        bool shortQueue  = PeerAvailability.FilesAhead(candidate) < 20;
 
         // QualityFirst tier (Epic #543 / #546: DjReady removed — Soulseek results carry no BPM/Key)
         if ((isLossless || highBitrate) && freeSlot)  return TrackTier.Diamond;
@@ -140,7 +140,7 @@ public sealed class TieredTrackComparer : IComparer<Track>
     private static double GetAvailabilityScore(Track t)
     {
         double slotScore  = t.HasFreeUploadSlot ? 1.0 : 0.3;
-        double queueScore = 1.0 - Math.Clamp(t.QueueLength / 50.0, 0.0, 1.0);
+        double queueScore = 1.0 - Math.Clamp(PeerAvailability.FilesAhead(t) / 50.0, 0.0, 1.0);
         return (slotScore * 0.6) + (queueScore * 0.4);
     }
 

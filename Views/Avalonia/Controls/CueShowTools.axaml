@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             xmlns:conv="clr-namespace:SLSKDONET.Converters"
+             xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueShowTools"
+             x:Name="Root"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <WrapPanel Orientation="Horizontal" LineSpacing="4">
+        <StackPanel x:Name="CueSpotGroup" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasCueSpots}">
+            <ToggleButton Classes="chip" IsChecked="{Binding ShowCueSpots}"
+                          ToolTip.Tip="Show the good places for a cue under the waveform: the drops, 32 and 16 bars before them, and where each section starts">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <PathIcon Data="{StaticResource icon_target}" Width="12" Height="12"/>
+                    <TextBlock Text="Cue spots"/>
+                </StackPanel>
+            </ToggleButton>
+            <Button Classes="icon small" Command="{Binding PreviousCueSpotCommand}" ToolTip.Tip="Previous cue spot (Shift+N)">
+                <PathIcon Data="{StaticResource icon_chevron_left}" Width="12" Height="12"/>
+            </Button>
+            <Button Classes="icon small" Command="{Binding NextCueSpotCommand}" ToolTip.Tip="Next cue spot (N). Then A puts a cue there.">
+                <PathIcon Data="{StaticResource icon_chevron_right}" Width="12" Height="12"/>
+            </Button>
+            <Border Classes="divider vertical" Height="20" Margin="8,0" IsVisible="{Binding !Stage.IsEnabled, FallbackValue=True}"/>
+        </StackPanel>
+        <ToggleButton Classes="chip" IsChecked="{Binding ShowVocals}" Margin="0,0,8,0"
+                      ToolTip.Tip="Show where the singing is, under the waveform">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <PathIcon Data="{StaticResource icon_mic}" Width="12" Height="12"/>
+                <TextBlock Text="Vocals"/>
+            </StackPanel>
+        </ToggleButton>
+        <TextBlock Classes="caption" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding VocalStatus}"/>
+        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasVocals}">
+            <Button Classes="icon small" Command="{Binding PreviousVocalCommand}" ToolTip.Tip="Previous vocal part (Shift+V)">
+                <PathIcon Data="{StaticResource icon_chevron_left}" Width="12" Height="12"/>
+            </Button>
+            <Button Classes="icon small" Command="{Binding NextVocalCommand}" ToolTip.Tip="Next vocal part (V)">
+                <PathIcon Data="{StaticResource icon_chevron_right}" Width="12" Height="12"/>
+            </Button>
+            <Button Classes="ghost small" Content="Mark in/out" Command="{Binding MarkVocalsCommand}"
+                    ToolTip.Tip="Memory cues [VOX IN] and [VOX OUT] around every vocal part. Your other cues stay; Ctrl+Z undoes."/>
+        </StackPanel>
+        <Button Classes="secondary small" Content="Measure" Command="{Binding MeasureVocalsCommand}"
+                IsVisible="{Binding CanMeasureVocals}" ToolTip.Tip="Finds where the vocals are; takes about a minute"/>
+        <Button Classes="secondary small" Content="Get the stem model" Command="{Binding GetStemModelCommand}"
+                IsVisible="{Binding NeedsStemModel}" ToolTip.Tip="Finding vocals needs a stem separation model: download one in Settings → Advanced → Components"/>
+        <Border Classes="divider vertical" Height="20" Margin="8,0" IsVisible="{Binding !Stage.IsEnabled, FallbackValue=True}"/>
+        <ToggleButton Classes="chip" IsChecked="{Binding ShowLyrics}" Content="Lyrics" Margin="0,0,8,0"
+                      ToolTip.Tip="Show the lyrics under the waveform, in time. Right-click a line to put a cue on it."/>
+        <TextBlock Classes="caption" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding LyricsStatus}"
+                   IsVisible="{Binding ShowLyrics}"/>
+        <Button Classes="secondary small" Content="Turn on lyrics" Command="{Binding EnableLyricsCommand}"
+                IsVisible="{Binding IsLyricsOfferVisible}"/>
+        <Button Classes="secondary small" Content="Try again" Command="{Binding RetryLyricsCommand}"
+                IsVisible="{Binding CanRetryLyrics}"/>
+        <!-- V2 has no Layers menu: what the waveform shows is chosen right here. -->
+        <StackPanel x:Name="LayerStrip" Orientation="Horizontal" Spacing="4" IsVisible="{Binding Stage.IsEnabled, FallbackValue=False}">
+            <ToggleButton Classes="chip" Content="Energy" IsChecked="{Binding ShowEnergyCurve}" ToolTip.Tip="Energy curve"/>
+            <ToggleButton Classes="chip" Content="Onsets" IsChecked="{Binding ShowOnsetDensity}" ToolTip.Tip="Onset density"/>
+            <ToggleButton Classes="chip" Content="Phrases" IsChecked="{Binding ShowPhraseSections}" ToolTip.Tip="Phrase sections"/>
+            <ToggleButton Classes="chip" Content="Grid" IsChecked="{Binding ShowBeatGrid}" ToolTip.Tip="Beat grid"/>
+            <TextBlock Classes="caption" Text="Height" VerticalAlignment="Center" Margin="8,0,0,0"
+                       ToolTip.Tip="How tall the waveform is drawn; changes only the display"/>
+            <Button Classes="ghost small" Content="Fit" Command="{Binding SetWaveformGainCommand}">
+                <Button.CommandParameter><x:Double>1</x:Double></Button.CommandParameter>
+            </Button>
+            <Button Classes="ghost small" Content="150%" Command="{Binding SetWaveformGainCommand}">
+                <Button.CommandParameter><x:Double>1.5</x:Double></Button.CommandParameter>
+            </Button>
+            <Button Classes="ghost small" Content="200%" Command="{Binding SetWaveformGainCommand}">
+                <Button.CommandParameter><x:Double>2</x:Double></Button.CommandParameter>
+            </Button>
+        </StackPanel>
+    </WrapPanel>
+</UserControl>

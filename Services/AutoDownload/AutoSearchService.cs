@@ -235,7 +235,7 @@ public class AutoSearchService
             var baseQuery = string.IsNullOrWhiteSpace(normalizedQuery)
                 ? NormalizeQuery(track)
                 : normalizedQuery;
-            var filteredQuery = _searchHelper.BuildFilteredQuery(track, baseQuery, enforceFormatFilters: true);
+            var filteredQuery = _searchHelper.BuildFilteredQuery(baseQuery);
             var allowedFormats = ResolveAllowedExtensions(track);
             var minBitrate = ResolveMinBitrate(track);
             var maxCandidates = Math.Max(1, _config.AutoDownloadMaxCandidatesToScore);
@@ -291,7 +291,7 @@ public class AutoSearchService
             var minBitrate = ResolveMinBitrate(track);
             var maxCandidates = Math.Max(1, _config.AutoDownloadMaxCandidatesToScore);
             var templates = BuildTemplateQueries(track, normalizedQuery)
-                .Select(q => _searchHelper.BuildFilteredQuery(track, q, enforceFormatFilters: true))
+                .Select(q => _searchHelper.BuildFilteredQuery(q))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -385,7 +385,7 @@ public class AutoSearchService
             AllowedExtensions = allowedFormats,
             MinBitrateKbps = ResolveMinBitrate(track),
             MinFileSizeBytes = _config.AutoDownloadMinFileSizeBytes,
-            AllowMp3Fallback = _config.EnableMp3Fallback && track.Status == TrackStatus.OnHold,
+            AllowMp3Fallback = (track.Mp3AskedFor || SearchQualityProfiles.AllowsMp3(_config)) && track.Status == TrackStatus.OnHold,
             ExcludedPhrasesCsv = _config.AutoDownloadExcludedPhrases,
             OnExcludedPhraseRejected = phrase =>
                 _logger.LogInformation("[AutoSearch] Rejected candidate for '{Artist} - {Title}' due to excluded phrase '{Phrase}'",
@@ -399,7 +399,7 @@ public class AutoSearchService
                 Score = MatchScorer.ScoreCandidate(track, candidate, options)
             })
             .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.Candidate.QueueLength)
+            .ThenBy(x => PeerAvailability.FilesAhead(x.Candidate))
             .First();
 
         var effectiveScore = ApplyMetadataConfidenceAdjustments(track, best.Score);

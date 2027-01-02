@@ -42,6 +42,24 @@ public class CueForgeWaveformControl : Control
         AvaloniaProperty.Register<CueForgeWaveformControl, ObservableCollection<PhraseSegment>?>(nameof(PhraseSegments));
     public ObservableCollection<PhraseSegment>? PhraseSegments { get => GetValue(PhraseSegmentsProperty); set => SetValue(PhraseSegmentsProperty, value); }
 
+    public static readonly StyledProperty<double?> PlayerPositionProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, double?>(nameof(PlayerPosition));
+    /// <summary>Where the app's player is in this track (seconds), or null when it is on another one. Its own
+    /// line, beside the playhead you place and listen from here.</summary>
+    public double? PlayerPosition { get => GetValue(PlayerPositionProperty); set => SetValue(PlayerPositionProperty, value); }
+
+    public static readonly StyledProperty<bool> IsPlayerPlayingProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, bool>(nameof(IsPlayerPlaying));
+    /// <summary>False: the player is paused there, and its line is drawn faint.</summary>
+    public bool IsPlayerPlaying { get => GetValue(IsPlayerPlayingProperty); set => SetValue(IsPlayerPlayingProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> PlayerBrushProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, IBrush?>(nameof(PlayerBrush));
+    public IBrush? PlayerBrush { get => GetValue(PlayerBrushProperty); set => SetValue(PlayerBrushProperty, value); }
+
+    /// <summary>Opacity of the player's line while the player is paused.</summary>
+    internal const double PausedPlayerOpacity = 0.5;
+
     public static readonly StyledProperty<double> CurrentPlayPositionProperty =
         AvaloniaProperty.Register<CueForgeWaveformControl, double>(nameof(CurrentPlayPosition));
     public double CurrentPlayPosition { get => GetValue(CurrentPlayPositionProperty); set => SetValue(CurrentPlayPositionProperty, value); }
@@ -118,6 +136,11 @@ public class CueForgeWaveformControl : Control
     public static readonly StyledProperty<int> SnapBeatsProperty =
         AvaloniaProperty.Register<CueForgeWaveformControl, int>(nameof(SnapBeats), 1);
     public int SnapBeats { get => GetValue(SnapBeatsProperty); set => SetValue(SnapBeatsProperty, value); }
+
+    public static readonly StyledProperty<SLSKDONET.Services.Audio.WaveformDetail?> DetailProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, SLSKDONET.Services.Audio.WaveformDetail?>(nameof(Detail));
+    /// <summary>The same sound in fine steps, drawn once you zoom in past what the stored waveform can show.</summary>
+    public SLSKDONET.Services.Audio.WaveformDetail? Detail { get => GetValue(DetailProperty); set => SetValue(DetailProperty, value); }
 
     public static readonly StyledProperty<byte[]?> WaveformLowProperty =
         AvaloniaProperty.Register<CueForgeWaveformControl, byte[]?>(nameof(WaveformLow));
@@ -239,6 +262,186 @@ public class CueForgeWaveformControl : Control
         AvaloniaProperty.Register<CueForgeWaveformControl, IBrush?>(nameof(OutroRegionEdge));
     public IBrush? OutroRegionEdge { get => GetValue(OutroRegionEdgeProperty); set => SetValue(OutroRegionEdgeProperty, value); }
 
+    // ── Mix point (Cue Forge's Mix view; null elsewhere) ──────────────────
+
+    /// <summary>Where this track mixes out or in: a line with a handle in the strip under the waveform.</summary>
+    public static readonly StyledProperty<double?> MixPointSecondsProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, double?>(nameof(MixPointSeconds));
+    public double? MixPointSeconds { get => GetValue(MixPointSecondsProperty); set => SetValue(MixPointSecondsProperty, value); }
+
+    /// <summary>End of the part that overlaps the other track.</summary>
+    public static readonly StyledProperty<double> MixRegionEndSecondsProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, double>(nameof(MixRegionEndSeconds));
+    public double MixRegionEndSeconds { get => GetValue(MixRegionEndSecondsProperty); set => SetValue(MixRegionEndSecondsProperty, value); }
+
+    /// <summary>The part that repeats around the mix (start, end and how often), or null.</summary>
+    public static readonly StyledProperty<SLSKDONET.Engine.Transitions.HoldLoopSpan?> MixLoopProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, SLSKDONET.Engine.Transitions.HoldLoopSpan?>(nameof(MixLoop));
+    public SLSKDONET.Engine.Transitions.HoldLoopSpan? MixLoop { get => GetValue(MixLoopProperty); set => SetValue(MixLoopProperty, value); }
+
+    public static readonly StyledProperty<string?> MixPointLabelProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, string?>(nameof(MixPointLabel));
+    public string? MixPointLabel { get => GetValue(MixPointLabelProperty); set => SetValue(MixPointLabelProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> MixBrushProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, IBrush?>(nameof(MixBrush));
+    public IBrush? MixBrush { get => GetValue(MixBrushProperty); set => SetValue(MixBrushProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> MixFillProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, IBrush?>(nameof(MixFill));
+    public IBrush? MixFill { get => GetValue(MixFillProperty); set => SetValue(MixFillProperty, value); }
+
+    /// <summary>Fired on release with the new, already snapped, mix point (seconds).</summary>
+    public static readonly StyledProperty<System.Windows.Input.ICommand?> MixPointMovedCommandProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, System.Windows.Input.ICommand?>(nameof(MixPointMovedCommand));
+    public System.Windows.Input.ICommand? MixPointMovedCommand { get => GetValue(MixPointMovedCommandProperty); set => SetValue(MixPointMovedCommandProperty, value); }
+
+    // ── Two tracks on one time scale (Cue Forge V2) ─────────────────────────
+
+    public static readonly StyledProperty<bool> IsLinkedProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, bool>(nameof(IsLinked));
+    /// <summary>Shown beside another track on the same time scale: the view may run past the track's own start and
+    /// end, and a short track may take less than the full width.</summary>
+    public bool IsLinked { get => GetValue(IsLinkedProperty); set => SetValue(IsLinkedProperty, value); }
+
+    public static readonly StyledProperty<double> MinZoomProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, double>(nameof(MinZoom), 1.0);
+    public double MinZoom { get => GetValue(MinZoomProperty); set => SetValue(MinZoomProperty, value); }
+
+    public static readonly StyledProperty<double?> MeetSecondsProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, double?>(nameof(MeetSeconds));
+    /// <summary>Where this track meets the other one; null without a pair.</summary>
+    public double? MeetSeconds { get => GetValue(MeetSecondsProperty); set => SetValue(MeetSecondsProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> MeetBrushProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, IBrush?>(nameof(MeetBrush));
+    public IBrush? MeetBrush { get => GetValue(MeetBrushProperty); set => SetValue(MeetBrushProperty, value); }
+
+    public static readonly StyledProperty<bool> DragMovesTrackProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, bool>(nameof(DragMovesTrack));
+    /// <summary>The meeting line gets a grip: dragging that slides the track under the line. The rest of the
+    /// waveform works as everywhere else: a click or drag moves the playhead.</summary>
+    public bool DragMovesTrack { get => GetValue(DragMovesTrackProperty); set => SetValue(DragMovesTrackProperty, value); }
+
+    public static readonly StyledProperty<System.Windows.Input.ICommand?> TrackMovedCommandProperty =
+        AvaloniaProperty.Register<CueForgeWaveformControl, System.Windows.Input.ICommand?>(nameof(TrackMovedCommand));
+    /// <summary>Gets the moment of this track (seconds) that was dropped on the meeting line.</summary>
+    public System.Windows.Input.ICommand? TrackMovedCommand { get => GetValue(TrackMovedCommandProperty); set => SetValue(TrackMovedCommandProperty, value); }
+
+    private double _slide;       // seconds the track is moved while dragging it
+    private double _dragMeet;    // what would meet if it were dropped now
+    private readonly PlayerPen _meetPen = new(), _mixPen = new(); // by colour: the theme fills it in after loading
+
+    private bool CanMoveTrack => DragMovesTrack && MeetSeconds != null && TrackMovedCommand != null;
+
+    private const double GripSize = 24;
+    private static readonly Geometry GripArrows = StreamGeometry.Parse("M -3,-4 L -7,0 L -3,4 M 3,-4 L 7,0 L 3,4 M -7,0 L 7,0");
+
+    private double GripMiddle(double height) => RulerHeight + (height - RulerHeight - PhraseMapHeight) / 2;
+
+    /// <summary>The middle of the grip, for a test's pointer.</summary>
+    public Point GripPoint => new(MeetSeconds is { } at ? TimeToX(at, Bounds.Width) : 0, GripMiddle(Bounds.Height));
+
+    private bool OnGrip(Point pt) => CanMoveTrack && TrackDuration > 0
+        && Math.Abs(pt.X - TimeToX(MeetSeconds!.Value, Bounds.Width)) <= GripSize / 2 + 2
+        && Math.Abs(pt.Y - GripMiddle(Bounds.Height)) <= GripSize / 2 + 2;
+
+    private void SlideTrack(Point pt, KeyModifiers mods)
+    {
+        double w = Bounds.Width, meet = MeetSeconds!.Value;
+        double line = TimeToX(meet - _slide, w);
+        _slide = (pt.X - _pressPoint.X) / w / Zoom * TrackDuration;
+        _dragMeet = SnapMixPoint(Math.Clamp(meet - _slide, 0, TrackDuration), line, mods);
+        _slide = meet - _dragMeet;
+        _readoutX = line;
+        var bar = CueForgeGrid.FormatBarBeat(_dragMeet, EffectiveBpm, GridOffset);
+        _readout = new FormattedText($"{CueForgeGrid.FormatTime(_dragMeet)}  {bar}".TrimEnd(),
+            CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTypeface, 11, LabelTextBrush);
+        InvalidateStaticThrottled();
+    }
+
+    /// <summary>One line through both tracks: it stands still while a track is dragged under it.</summary>
+    private void DrawMeetingLine(DrawingContext ctx, Size size)
+    {
+        if (MeetSeconds is not { } at || _meetPen.For(MeetBrush) is not { } pen) return;
+        double x = TimeToX(at - _slide, size.Width);
+        if (x < 0 || x > size.Width) return;
+        ctx.DrawLine(pen, new Point(x, 0), new Point(x, size.Height));
+        if (!CanMoveTrack) return;
+        double middle = GripMiddle(size.Height);
+        ctx.DrawRectangle(ReadoutBgBrush, pen, new Rect(x - GripSize / 2, middle - GripSize / 2, GripSize, GripSize), 4, 4);
+        using (ctx.PushTransform(Matrix.CreateTranslation(x, middle)))
+            ctx.DrawGeometry(null, pen, GripArrows);
+    }
+
+    private double KeepInView(double scroll, double zoom) =>
+        IsLinked ? CueForgeGrid.ClampLinkedScroll(scroll, zoom) : CueForgeGrid.ClampScroll(scroll, zoom);
+
+    private FormattedText? _mixLabel;
+    private double _dragMixTime;
+    private bool _mixTipShown, _gripTipShown;
+
+    private double MixHandleWidth => (_mixLabel?.Width ?? 0) + 12;
+
+    private bool OnMixHandle(Point pt)
+    {
+        if (MixPointSeconds is not { } at || MixPointMovedCommand is null || pt.Y < Bounds.Height - PhraseMapHeight) return false;
+        double x = MixHandleX(TimeToX(at, Bounds.Width), Bounds.Width);
+        return pt.X >= x - 4 && pt.X <= x + MixHandleWidth + 4;
+    }
+
+    // The label sits right of the line, or left of it at the right edge; off-screen it isn't there.
+    private double MixHandleX(double lineX, double width) => lineX + MixHandleWidth > width && lineX <= width ? lineX - MixHandleWidth : lineX;
+
+    /// <summary>Drawn over the cached layer, so dragging it never redraws the waveform.</summary>
+    private void DrawMixPoint(DrawingContext ctx, Size size)
+    {
+        if (MixPointSeconds is not { } at || TrackDuration <= 0) return;
+        bool dragging = _drag == DragKind.MixPoint && _dragMoved;
+        double shift = dragging ? _dragMixTime - at : 0;
+        double x = TimeToX(at + shift, size.Width), end = TimeToX(MixRegionEndSeconds + shift, size.Width);
+        double left = Math.Max(0, x), right = Math.Min(size.Width, end), bottom = size.Height - PhraseMapHeight;
+        if (right > left && MixFill is { } fill) ctx.FillRectangle(fill, new Rect(left, RulerHeight, right - left, bottom - RulerHeight));
+        if (_mixPen.For(MixBrush) is not { } mixPen || MixBrush is not { } brush) return;
+        if (MixLoop is { } loop && !dragging) // it follows once the mix point is dropped
+        {
+            double l0 = TimeToX(loop.Start, size.Width), l1 = TimeToX(loop.End, size.Width);
+            if (l1 > 0 && l0 < size.Width)
+            {
+                double from = Math.Max(0, l0), to = Math.Min(size.Width, l1);
+                if (MixFill is { } loopFill) ctx.FillRectangle(loopFill, new Rect(from, RulerHeight, to - from, bottom - RulerHeight));
+                ctx.FillRectangle(brush, new Rect(from, RulerHeight, to - from, 3));
+                if (l0 >= 0) ctx.FillRectangle(brush, new Rect(l0, RulerHeight, 3, 12));
+                if (l1 <= size.Width) ctx.FillRectangle(brush, new Rect(l1 - 3, RulerHeight, 3, 12));
+                var text = GetText($"Loop, plays {loop.Repeats + 1} times", UiTypeface, 10, LabelTextBrush);
+                if (to - from > text.Width + 12)
+                {
+                    ctx.FillRectangle(LabelBgBrush, new Rect(from + 6, RulerHeight + 5, text.Width + 6, text.Height + 2), 2);
+                    ctx.DrawText(text, new Point(from + 9, RulerHeight + 6));
+                }
+            }
+        }
+        if (end >= 0 && end <= size.Width) ctx.DrawLine(mixPen, new Point(end, bottom - 8), new Point(end, bottom));
+        if (x < 0 || x > size.Width) return;
+        ctx.DrawLine(mixPen, new Point(x, RulerHeight), new Point(x, size.Height));
+        double h = MixHandleX(x, size.Width);
+        ctx.FillRectangle(brush, new Rect(h, bottom, MixHandleWidth, PhraseMapHeight), 2);
+        if (_mixLabel != null) ctx.DrawText(_mixLabel, new Point(h + 6, bottom + (PhraseMapHeight - _mixLabel.Height) / 2));
+    }
+
+    private double SnapMixPoint(double t, double x, KeyModifiers mods)
+    {
+        if ((mods & KeyModifiers.Shift) != 0) return Math.Clamp(t, 0, TrackDuration);
+        // A cue under the pointer wins over the grid.
+        double best = HitRadius, at = double.NaN;
+        foreach (var cue in Cues ?? Enumerable.Empty<OrbitCue>())
+            if (Math.Abs(TimeToX(cue.Timestamp, Bounds.Width) - x) is var d && d <= best) { best = d; at = cue.Timestamp; }
+        return double.IsNaN(at) ? ApplySnap(t, mods) : at;
+    }
+
+    /// <summary>The cue or loop under a point, for the context menu.</summary>
+    public OrbitCue? CueAt(Point p) => HitTest(p).Cue;
+
     /// <summary>Shown while hovering a cue flag.</summary>
     public const string CueFlagTip = "Click to play from here · drag to move";
 
@@ -257,7 +460,7 @@ public class CueForgeWaveformControl : Control
 
     private static readonly IBrush RulerBrush = new SolidColorBrush(Color.FromArgb(255, 18, 19, 22)).ToImmutable();
     private static readonly IBrush RulerTextBrush = new SolidColorBrush(Color.FromArgb(200, 168, 173, 181)).ToImmutable();
-    private static readonly IBrush LabelBgBrush = new SolidColorBrush(Color.FromArgb(200, 15, 16, 18)).ToImmutable();
+    internal static readonly IBrush LabelBgBrush = new SolidColorBrush(Color.FromArgb(200, 15, 16, 18)).ToImmutable();
     private static readonly IBrush LabelTextBrush = new SolidColorBrush(Color.FromArgb(255, 232, 234, 237)).ToImmutable();
     private static readonly IBrush FlagTextBrush = new SolidColorBrush(Color.FromArgb(255, 15, 16, 18)).ToImmutable();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)).ToImmutable();
@@ -312,7 +515,7 @@ public class CueForgeWaveformControl : Control
 
     // ── Drag state ─────────────────────────────────────────────────────────
 
-    private enum DragKind { None, Scrub, Cue, LoopStart, LoopEnd, PhraseBoundary, Cursor }
+    private enum DragKind { None, Scrub, Cue, LoopStart, LoopEnd, PhraseBoundary, Cursor, MixPoint, Pan, Track }
     private int _dragPhraseIndex = -1;
     private double _dragPhraseTime;
     private DragKind _drag;
@@ -321,6 +524,7 @@ public class CueForgeWaveformControl : Control
     private Point _pressPoint;
     private FormattedText? _readout;
     private double _readoutX;
+    private double _panFrom;
     private DateTime _lastInvalidate = DateTime.MinValue;
     private DateTime _lastScrubSeek = DateTime.MinValue;
     private const double ThrottleMs = 33.0;
@@ -334,13 +538,13 @@ public class CueForgeWaveformControl : Control
     // ── Coordinate mapping ─────────────────────────────────────────────────
 
     private double EffectiveBpm => GridBpm > 0 ? GridBpm : Bpm;
-    private double Zoom => Math.Max(1.0, ZoomLevel);
+    private double Zoom => Math.Max(IsLinked ? 0.02 : 1.0, ZoomLevel);
 
     private double TimeToX(double seconds, double width) =>
-        TrackDuration <= 0 ? 0 : (seconds / TrackDuration - ScrollOffset) * Zoom * width;
+        TrackDuration <= 0 ? 0 : ((seconds + _slide) / TrackDuration - ScrollOffset) * Zoom * width;
 
     private double XToTime(double x, double width) =>
-        width <= 0 ? 0 : (x / width / Zoom + ScrollOffset) * TrackDuration;
+        width <= 0 ? 0 : (x / width / Zoom + ScrollOffset) * TrackDuration - _slide;
 
     /// <summary>Track time (seconds) under a point in this control — used by the page's context menu.</summary>
     public double TimeAt(Point p) => Math.Clamp(XToTime(p.X, Bounds.Width), 0, Math.Max(0, TrackDuration));
@@ -369,9 +573,11 @@ public class CueForgeWaveformControl : Control
             // DPI-scaled bitmap was drawn, stretched (cues/ruler 1.5x off, end of track missing).
             ctx.DrawImage(_staticBitmap, CueForgeOverviewControl.PixelRect(_staticBitmap), new Rect(size));
 
+        DrawMixPoint(ctx, size);
+        DrawMeetingLine(ctx, size);
         DrawPlayhead(ctx, size);
 
-        if (_readout != null && _drag is DragKind.Cue or DragKind.LoopStart or DragKind.LoopEnd or DragKind.PhraseBoundary or DragKind.Cursor)
+        if (_readout != null && _drag is DragKind.Track or DragKind.MixPoint or DragKind.Cue or DragKind.LoopStart or DragKind.LoopEnd or DragKind.PhraseBoundary or DragKind.Cursor)
         {
             double w = _readout.Width + 12, h = _readout.Height + 6;
             double x = Math.Clamp(_readoutX + 8, 0, Math.Max(0, size.Width - w));
@@ -384,23 +590,41 @@ public class CueForgeWaveformControl : Control
     private void DrawPlayhead(DrawingContext ctx, Size size)
     {
         if (TrackDuration <= 0) return;
+        DrawLine(ctx, size, CurrentPlayPosition, PlayheadBrush, PlayheadPen);
+        // On top: when both are at the same place, it is the player you hear.
+        if (PlayerPosition is not { } player || _playerPen.For(PlayerBrush) is not { } pen) return;
+        using (ctx.PushOpacity(IsPlayerPlaying ? 1 : PausedPlayerOpacity))
+        {
+            double x = TimeToX(player, size.Width);
+            if (x >= 0 && x <= size.Width) ctx.DrawLine(PlayerPen.Edge, new Point(x, RulerHeight), new Point(x, size.Height - PhraseMapHeight));
+            DrawLine(ctx, size, player, PlayerBrush!, pen);
+        }
+    }
+
+    private readonly PlayerPen _playerPen = new();
+
+    /// <summary>A play line with its head, or an arrow at the edge it is beyond, low on the waveform: in the ruler it covered a bar number.</summary>
+    private void DrawLine(DrawingContext ctx, Size size, double seconds, IBrush brush, IPen pen)
+    {
         double bottom = size.Height - PhraseMapHeight;
-        double x = TimeToX(CurrentPlayPosition, size.Width);
+        double x = TimeToX(seconds, size.Width);
         if (x < 0)
         {
-            using (ctx.PushTransform(Matrix.CreateTranslation(2, RulerHeight / 2)))
-                ctx.DrawGeometry(PlayheadBrush, null, EdgeArrowLeft);
+            ctx.FillRectangle(LabelBgBrush, new Rect(0, bottom - 18, 12, 16), 2);
+            using (ctx.PushTransform(Matrix.CreateTranslation(2, bottom - 10)))
+                ctx.DrawGeometry(brush, null, EdgeArrowLeft);
             return;
         }
         if (x > size.Width)
         {
-            using (ctx.PushTransform(Matrix.CreateTranslation(size.Width - 2, RulerHeight / 2)))
-                ctx.DrawGeometry(PlayheadBrush, null, EdgeArrowRight);
+            ctx.FillRectangle(LabelBgBrush, new Rect(size.Width - 12, bottom - 18, 12, 16), 2);
+            using (ctx.PushTransform(Matrix.CreateTranslation(size.Width - 2, bottom - 10)))
+                ctx.DrawGeometry(brush, null, EdgeArrowRight);
             return;
         }
-        ctx.DrawLine(PlayheadPen, new Point(x, 0), new Point(x, bottom));
+        ctx.DrawLine(pen, new Point(x, 0), new Point(x, bottom));
         using (ctx.PushTransform(Matrix.CreateTranslation(x, 0)))
-            ctx.DrawGeometry(PlayheadBrush, null, PlayheadHead);
+            ctx.DrawGeometry(brush, null, PlayheadHead);
     }
 
     private void EnsureStaticBitmap(Size size)
@@ -447,6 +671,9 @@ public class CueForgeWaveformControl : Control
         _staticDirty = false;
     }
 
+    /// <summary>Once a stored point is wider than two pixels it is just a block: time to draw the real detail.</summary>
+    public static bool NeedsDetail(double width, double zoom, int storedPoints) => storedPoints > 0 && width * zoom / storedPoints > 2;
+
     /// <summary>Writes background + onset tint + RGB waveform columns into a pixel buffer.</summary>
     private void RenderWavePixels(int w, int h, double scale)
     {
@@ -467,6 +694,12 @@ public class CueForgeWaveformControl : Control
         bool hasWave = low is { Length: > 1 } && mid is { Length: > 0 } && high is { Length: > 0 } &&
                        mid.Length == low.Length && high.Length == low.Length && dur > 0;
         int n = hasWave ? low!.Length : 0;
+        double pointsPerSecond = hasWave ? n / dur : 0;
+        if (hasWave && Detail is { } detail && NeedsDetail(w, Zoom, n))
+        {
+            (low, mid, high) = (detail.Low, detail.Mid, detail.High);
+            pointsPerSecond = SLSKDONET.Services.Audio.WaveformDetail.PointsPerSecond;
+        }
         double centerY = h * 0.5;
         double maxHalf = h * 0.47;
 
@@ -491,7 +724,7 @@ public class CueForgeWaveformControl : Control
             int top = 0, bottom = -1, wavePixel = 0;
             if (hasWave && frac0 >= 0 && frac0 <= 1)
             {
-                double i0f = t0 / dur * n, i1f = t1 / dur * n;
+                double i0f = t0 * pointsPerSecond, i1f = t1 * pointsPerSecond;
                 // Preserve the strongest event in each collapsed column. Averaging here erased
                 // kick transients and the exact bass-return edge that makes a drop recognizable.
                 var column = WaveformColumnSampler.Sample(low!, mid!, high!, i0f, i1f);
@@ -982,8 +1215,18 @@ public class CueForgeWaveformControl : Control
     {
         base.OnPointerPressed(e);
         var props = e.GetCurrentPoint(this).Properties;
-        if (!props.IsLeftButtonPressed || TrackDuration <= 0) return;
         var pt = e.GetPosition(this);
+        if (props.IsMiddleButtonPressed && _drag == DragKind.None && TrackDuration > 0)
+        {
+            // Middle button: take hold of the waveform and pull it along.
+            _drag = DragKind.Pan;
+            _pressPoint = pt;
+            _panFrom = ScrollOffset;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+        if (!props.IsLeftButtonPressed || TrackDuration <= 0 || _drag == DragKind.Pan) return;
         _pressPoint = pt;
         _dragMoved = false;
 
@@ -993,6 +1236,15 @@ public class CueForgeWaveformControl : Control
             _drag = DragKind.Cursor;
             e.Pointer.Capture(this);
             PlaceCursor(TimeAt(pt), Bounds.Width);
+            e.Handled = true;
+            return;
+        }
+
+        if (OnMixHandle(pt))
+        {
+            _drag = DragKind.MixPoint;
+            _dragMixTime = MixPointSeconds!.Value;
+            e.Pointer.Capture(this);
             e.Handled = true;
             return;
         }
@@ -1010,6 +1262,15 @@ public class CueForgeWaveformControl : Control
             }
             double at = TimeAt(pt);
             if (PhraseSelectedCommand?.CanExecute(at) == true) PhraseSelectedCommand.Execute(at);
+            e.Handled = true;
+            return;
+        }
+
+        if (OnGrip(pt))
+        {
+            _drag = DragKind.Track;
+            _dragMeet = MeetSeconds!.Value;
+            e.Pointer.Capture(this);
             e.Handled = true;
             return;
         }
@@ -1072,6 +1333,20 @@ public class CueForgeWaveformControl : Control
                     ToolTip.SetTip(this, "Click or drag in the bar ruler to place the cursor without playing");
                     return;
                 }
+                bool onMix = OnMixHandle(pt);
+                if (onMix != _mixTipShown)
+                {
+                    _mixTipShown = onMix;
+                    ToolTip.SetTip(this, onMix ? $"{MixPointLabel}: drag to move · snaps to cues and the grid, Shift = free" : null);
+                }
+                if (onMix) { Cursor = HandleCursor; return; }
+                bool onGrip = OnGrip(pt);
+                if (onGrip != _gripTipShown)
+                {
+                    _gripTipShown = onGrip;
+                    ToolTip.SetTip(this, onGrip ? "Drag to slide this track under the line · snaps to cues and the grid, Shift = free" : null);
+                }
+                if (onGrip) { Cursor = HandleCursor; return; }
                 var (kind, _) = HitTest(pt);
                 Cursor = kind == DragKind.None ? ScrubCursor : HandleCursor;
                 SetHoverTip(kind != DragKind.None);
@@ -1083,6 +1358,28 @@ public class CueForgeWaveformControl : Control
 
             case DragKind.Cursor:
                 PlaceCursor(TimeAt(pt), w);
+                return;
+
+            case DragKind.Pan:
+                if (w > 0) ScrollOffset = KeepInView(_panFrom - (pt.X - _pressPoint.X) / w / Zoom, Zoom);
+                return;
+
+            case DragKind.Track:
+                if (!_dragMoved && Math.Abs(pt.X - _pressPoint.X) < MarkerGesture<OrbitCue>.DragThresholdPixels) return;
+                _dragMoved = true;
+                SlideTrack(pt, e.KeyModifiers);
+                return;
+            case DragKind.MixPoint:
+                if (!_dragMoved && Math.Abs(pt.X - _pressPoint.X) < MarkerGesture<OrbitCue>.DragThresholdPixels) return;
+                _dragMoved = true;
+                // From where it was, not from under the pointer: the handle is wider than the line.
+                double raw = MixPointSeconds!.Value + (pt.X - _pressPoint.X) / w / Zoom * TrackDuration;
+                _dragMixTime = SnapMixPoint(raw, TimeToX(raw, w), e.KeyModifiers);
+                _readoutX = TimeToX(_dragMixTime, w);
+                var mixBar = CueForgeGrid.FormatBarBeat(_dragMixTime, EffectiveBpm, GridOffset);
+                _readout = new FormattedText($"{CueForgeGrid.FormatTime(_dragMixTime)}  {mixBar}".TrimEnd(),
+                    CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTypeface, 11, LabelTextBrush);
+                InvalidateVisual();
                 return;
 
             case DragKind.PhraseBoundary:
@@ -1228,6 +1525,21 @@ public class CueForgeWaveformControl : Control
             if (at is { } p) Seek(TimeAt(p), force: true);
             ScrubbingChanged?.Invoke(this, false);
         }
+        else if (kind == DragKind.Track)
+        {
+            _slide = 0;
+            if (!commit) { }
+            else if (moved)
+            {
+                if (TrackMovedCommand?.CanExecute(_dragMeet) == true) TrackMovedCommand.Execute(_dragMeet);
+            }
+            else if (at is { } clicked) Seek(TimeAt(clicked), force: true);
+            InvalidateStaticCache();
+        }
+        else if (kind == DragKind.MixPoint)
+        {
+            if (commit && moved && MixPointMovedCommand?.CanExecute(_dragMixTime) == true) MixPointMovedCommand.Execute(_dragMixTime);
+        }
         else if (kind == DragKind.Cursor)
         {
             if (at is { } p && PlaceCursorCommand?.CanExecute(TimeAt(p)) == true) PlaceCursorCommand.Execute(TimeAt(p));
@@ -1257,13 +1569,14 @@ public class CueForgeWaveformControl : Control
         if (scrollMode)
         {
             double delta = Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y) ? e.Delta.X : e.Delta.Y;
-            ScrollOffset = CueForgeGrid.ClampScroll(ScrollOffset - delta * window * 0.15, zoom);
+            ScrollOffset = KeepInView(ScrollOffset - delta * window * 0.15, zoom);
         }
         else
         {
             double anchor = e.GetPosition(this).X / Bounds.Width;
-            double newZoom = Math.Clamp(zoom * Math.Pow(1.2, e.Delta.Y), 1.0, Math.Max(1.0, MaxZoom));
-            double scroll = CueForgeGrid.ZoomAround(ScrollOffset, zoom, newZoom, anchor);
+            double newZoom = Math.Clamp(zoom * Math.Pow(1.2, e.Delta.Y), MinZoom, Math.Max(MinZoom, MaxZoom));
+            double scroll = IsLinked ? KeepInView(ScrollOffset + anchor / zoom - anchor / newZoom, newZoom)
+                : CueForgeGrid.ZoomAround(ScrollOffset, zoom, newZoom, anchor);
             ZoomLevel = newZoom;
             ScrollOffset = scroll;
         }
@@ -1295,9 +1608,25 @@ public class CueForgeWaveformControl : Control
             if (change.NewValue is ObservableCollection<PhraseSegment> fresh) fresh.CollectionChanged += OnPhrasesCollectionChanged;
         }
 
-        if (change.Property == CurrentPlayPositionProperty)
+        if (change.Property == CurrentPlayPositionProperty || change.Property == PlayerPositionProperty ||
+            change.Property == IsPlayerPlayingProperty || change.Property == PlayerBrushProperty)
         {
             InvalidateVisual(); // playhead only — never rebuilds the cache
+            return;
+        }
+
+        if (change.Property == MixBrushProperty || change.Property == MixPointLabelProperty)
+        {
+            _mixLabel = string.IsNullOrEmpty(MixPointLabel) ? null : new FormattedText(MixPointLabel, CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, new Typeface(UiTypeface.FontFamily, FontStyle.Normal, FontWeight.SemiBold), 10, FlagTextBrush);
+            InvalidateVisual();
+            return;
+        }
+        if (change.Property == MeetSecondsProperty || change.Property == MeetBrushProperty) { InvalidateVisual(); return; }
+
+        if (change.Property == MixPointSecondsProperty || change.Property == MixRegionEndSecondsProperty || change.Property == MixLoopProperty || change.Property == MixFillProperty)
+        {
+            InvalidateVisual();
             return;
         }
 
@@ -1314,7 +1643,7 @@ public class CueForgeWaveformControl : Control
             change.Property == SelectedPhraseIndexProperty ||
             change.Property == CompareDownbeatProperty || change.Property == MusicStartSecondsProperty ||
             change.Property == TrackDurationProperty || change.Property == BackgroundProperty ||
-            change.Property == WaveformLowProperty || change.Property == WaveformMidProperty ||
+            change.Property == DetailProperty || change.Property == WaveformLowProperty || change.Property == WaveformMidProperty ||
             change.Property == WaveformHighProperty || change.Property == EnergyCurveProperty ||
             change.Property == OnsetDensityCurveProperty ||
             change.Property == ShowEnergyCurveProperty || change.Property == ShowOnsetDensityProperty ||

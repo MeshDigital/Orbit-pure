@@ -134,6 +134,7 @@ public sealed class TransitionRepositoryAdapterTests
             DjFaderRiseEnd = 0.875,
             DjFaderBassSwap = 0.5,
             DjFaderOutgoingFadeStart = 0.625,
+            HoldLoop = new(SLSKDONET.Engine.Transitions.HoldLoopPlacement.During, 4, 3, 61.5, 69),
         });
 
         var loaded = await repo.GetTransitionAsync(outgoing.Id, incoming.Id);
@@ -144,6 +145,7 @@ public sealed class TransitionRepositoryAdapterTests
         Assert.Equal(0.5, loaded.DjFaderBassSwap);
         Assert.Equal(0.625, loaded.DjFaderOutgoingFadeStart);
         Assert.True(loaded.HasDjFaderOverrides);
+        Assert.Equal(new(SLSKDONET.Engine.Transitions.HoldLoopPlacement.During, 4, 3, 61.5, 69), loaded.HoldLoop);
 
         // A second save with cleared points writes the nulls back.
         loaded.DjFaderBassSwap = null;

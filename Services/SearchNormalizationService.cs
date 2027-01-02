@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Models;
@@ -271,6 +273,53 @@ public class SearchNormalizationService
         var desperateQuery = BuildDesperateQuery(target, standardQuery);
 
         return new SearchPlan(target, strictQuery, standardQuery, desperateQuery);
+    }
+
+    /// <summary>
+    /// The queries an automatic search sends for one track, at most two: artist and full title, then
+    /// artist and the title without remix, version or "feat." text (and without accents), only when
+    /// that sends different words. Measured 2026-12-21: more variations, word orders, wildcards or an
+    /// artist-only query found no extra tracks, while about half of all searches repeated earlier
+    /// words. The matcher still checks every file against the full original title.
+    /// </summary>
+    public IReadOnlyList<string> PlanTrackQueries(string? artist, string? title)
+    {
+        var (normalizedArtist, normalizedTitle) = NormalizeForSoulseek(artist ?? string.Empty, title ?? string.Empty);
+        var full = JoinNonEmpty(normalizedArtist, normalizedTitle);
+        var shortTitle = BuildRelaxedTitle(Regex.Replace(normalizedTitle, @"\s*[\(\[][^\(\)\[\]]*[\)\]]", " "));
+        var shortened = StripDiacritics(JoinNonEmpty(normalizedArtist, Regex.Replace(shortTitle, @"\s+", " ").Trim()));
+
+        var planned = new List<string>(2);
+        foreach (var query in new[] { full, shortened })
+        {
+            var key = NetworkKey(query);
+            if (key.Length > 0 && planned.All(p => NetworkKey(p) != key))
+                planned.Add(query);
+        }
+        return planned;
+    }
+
+    /// <summary>
+    /// What the network matches a query on: case, word order and one-character words don't count
+    /// (Soulseek.NET drops those, so a lone " - " never reaches the server). Two queries with the same
+    /// key are the same search.
+    /// </summary>
+    public static string NetworkKey(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return string.Empty;
+        var words = query.ToLowerInvariant()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(word => word.Length > 1)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        return string.Join(' ', words);
+    }
+
+    private static string StripDiacritics(string text)
+    {
+        var decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+        var kept = decomposed.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark);
+        return new string(kept.ToArray()).Normalize(System.Text.NormalizationForm.FormC);
     }
 
     public TargetMetadata ExtractTargetMetadata(string rawInput)

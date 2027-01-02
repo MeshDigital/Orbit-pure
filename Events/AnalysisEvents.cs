@@ -5,6 +5,8 @@ namespace SLSKDONET.Models;
 
 // Audio Analysis Pipeline (Phase 3 Integration + Phase 1 Progress)
 public record TrackAnalysisCompletedEvent(string TrackGlobalId, bool Success, string? ErrorMessage = null) { public Guid? DatabaseId { get; init; } }
+/// <summary>The player counted a play: enough of the track was really heard.</summary>
+public record TrackPlayedEvent(string TrackGlobalId, int PlayCount, DateTime PlayedAtUtc);
 public record TrackAnalysisStartedEvent(string TrackGlobalId, string FileName) { public Guid? DatabaseId { get; init; } }
 
 // Phase 24: Stem Workspace Communication

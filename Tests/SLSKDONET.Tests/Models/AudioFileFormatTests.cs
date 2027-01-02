@@ -64,6 +64,7 @@ public class AudioFileFormatTests
     [InlineData(320, false, false)]  // status segment too; search narrows
     public void Toolbar_MovesWhatDoesNotFitIntoTheFiltersMenu(double width, bool tierChips, bool statusSegment)
     {
-        Assert.Equal((tierChips, statusSegment), TrackListColumnLayout.FitToolbar(width));
+        var toolbar = TrackListColumnLayout.FitToolbar(width);
+        Assert.Equal((tierChips, statusSegment), (toolbar.TierChips, toolbar.StatusSegment));
     }
 }

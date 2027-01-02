@@ -16,12 +16,6 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="16,2"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.12"/>
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
-                </Transitions>
-            </Setter>
         </Style>
 
         <Style Selector="UserControl:pointerover Border.gap-shell">
@@ -52,12 +46,6 @@
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
             <Setter Property="RenderTransform">
                 <ScaleTransform ScaleX="1" ScaleY="1"/>
-            </Setter>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.14"/>
-                    <ThicknessTransition Property="Margin" Duration="0:0:0.14"/>
-                </Transitions>
             </Setter>
         </Style>
 

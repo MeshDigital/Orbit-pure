@@ -24,13 +24,14 @@ namespace SLSKDONET.Services.Audio
         /// (instead of a fixed triangular crossfade), starting each track at its own suggested or
         /// saved trigger point rather than "near the literal end of A / literal start of B". See
         /// <see cref="ISurgicalProcessingService"/>'s TransitionModel overload.
+        /// <paramref name="startAtSeconds"/> is where in the rendered preview playback begins.
         /// </summary>
         Task StartTransitionPreviewAsync(
             string trackATitle, string trackAFilePath, double sourceTriggerSeconds,
             string trackBTitle, string trackBFilePath, double targetTriggerSeconds,
             SLSKDONET.Models.Timeline.TransitionModel model, double projectBpm,
             CancellationToken ct = default,
-            double leadInSeconds = 0, double tailSeconds = 0, double incomingPlaybackRate = 1.0);
+            double leadInSeconds = 0, double tailSeconds = 0, double incomingPlaybackRate = 1.0, double startAtSeconds = 0);
 
         void StopPreview();
 
@@ -67,12 +68,14 @@ namespace SLSKDONET.Services.Audio
         public event EventHandler? PreviewStopped;
 
         private readonly SLSKDONET.Configuration.AppConfig? _config;
+        private readonly IAudioPlayerService? _player;
 
-        public TransitionPreviewPlayer(ILogger<TransitionPreviewPlayer> logger, ISurgicalProcessingService surgicalService, SLSKDONET.Configuration.AppConfig? config = null)
+        public TransitionPreviewPlayer(ILogger<TransitionPreviewPlayer> logger, ISurgicalProcessingService surgicalService, SLSKDONET.Configuration.AppConfig? config = null, IAudioPlayerService? player = null)
         {
             _logger = logger;
             _surgicalService = surgicalService;
             _config = config;
+            _player = player;
         }
 
         public async Task StartTransitionPreviewAsync(
@@ -97,7 +100,7 @@ namespace SLSKDONET.Services.Audio
             string trackBTitle, string trackBFilePath, double targetTriggerSeconds,
             SLSKDONET.Models.Timeline.TransitionModel model, double projectBpm,
             CancellationToken ct = default,
-            double leadInSeconds = 0, double tailSeconds = 0, double incomingPlaybackRate = 1.0)
+            double leadInSeconds = 0, double tailSeconds = 0, double incomingPlaybackRate = 1.0, double startAtSeconds = 0)
         {
             _logger.LogInformation("🎧 Starting preset-aware Transition Preview: {TrackA} -> {TrackB} ({Preset}), A@{SourceT}s B@{TargetT}s, B rate {Rate:0.000}x",
                 trackATitle, trackBTitle, model.Type, sourceTriggerSeconds, targetTriggerSeconds, incomingPlaybackRate);
@@ -105,10 +108,10 @@ namespace SLSKDONET.Services.Audio
             string previewPath = await _surgicalService.RenderTransitionPreviewAsync(
                 trackAFilePath, sourceTriggerSeconds, trackBFilePath, targetTriggerSeconds, model, projectBpm, ct, leadInSeconds, tailSeconds, incomingPlaybackRate).ConfigureAwait(false);
 
-            await PlayRenderedPreviewAsync(previewPath, ct).ConfigureAwait(false);
+            await PlayRenderedPreviewAsync(previewPath, ct, startAtSeconds).ConfigureAwait(false);
         }
 
-        private async Task PlayRenderedPreviewAsync(string previewPath, CancellationToken ct)
+        private async Task PlayRenderedPreviewAsync(string previewPath, CancellationToken ct, double startAtSeconds = 0)
         {
             await _gate.WaitAsync(ct).ConfigureAwait(false);
             try
@@ -116,18 +119,23 @@ namespace SLSKDONET.Services.Audio
                 DisposePlaybackResources(deleteRenderedFile: true, stopOutput: true);
 
                 _reader = PlayableAudio.Open(previewPath, out _);
+                if (startAtSeconds > 0 && startAtSeconds < _reader.TotalTime.TotalSeconds)
+                    _reader.CurrentTime = TimeSpan.FromSeconds(startAtSeconds); // a WAV: exact
+                ISampleProvider source = _player is { } player
+                    ? new PlayerVolumeSampleProvider(_reader, () => player.Volume)
+                    : _reader;
                 // The Settings output device (shared mode), not always the Windows default.
                 try
                 {
                     _output = AudioOutputProvider.CreatePreviewDevice(_config?.AudioOutputMode, _config?.AudioOutputDeviceName);
-                    _output.Init(_reader);
+                    _output.Init(source);
                 }
                 catch (Exception ex)
                 {
                     _output?.Dispose();
                     _logger.LogWarning(ex, "Transition preview: could not open output device {Device}; using the OS default", _config?.AudioOutputDeviceName ?? "(default)");
                     _output = AudioOutputProvider.CreateDefaultFallbackDevice(100);
-                    _output.Init(_reader);
+                    _output.Init(source);
                 }
                 _output.PlaybackStopped += OnPlaybackStopped;
                 _output.Play();

@@ -1,7 +1,8 @@
 """Writes THIRD-PARTY-NOTICES.md: the hand-kept part below, then every NuGet package ORBIT and its companions
 resolve, with the licence, copyright and link each package itself states.
 
-Run from the repository root after `dotnet restore` (and after building the companions):
+Run from the repository root after `dotnet restore -p:Configuration=Release` (and after building the companions), so
+packages that only Debug uses are left out:
 
     python Tools/packaging/generate-third-party-notices.py
 """
@@ -46,6 +47,12 @@ def field(text: str, name: str) -> str:
     return m.group(1).strip().replace("|", "/").replace("\n", " ") if m else ""
 
 
+# Terms a package's licence field leaves out; added behind it.
+EXTRA_TERMS = {
+    "Soulseek": " (+ Section 7 Additional Terms: unique client version identifier, notice/branding preservation, non-endorsement)",
+}
+
+
 def main() -> None:
     root = os.environ.get("NUGET_PACKAGES") or os.path.expanduser("~/.nuget/packages")
     packages = {}
@@ -65,6 +72,7 @@ def main() -> None:
         if licence.lower().endswith((".txt", ".md")) or licence == "LICENSE":
             licence = f"{licence} in the package"
         licence = licence or field(text, "licenseUrl") or "not stated"
+        licence += EXTRA_TERMS.get(name, "")
         rows.append(f"| {name} | {version} | {licence} | {field(text, 'copyright')} | {field(text, 'projectUrl')} |")
     with open("THIRD-PARTY-NOTICES.md", "w", encoding="utf-8", newline="\n") as f:
         f.write(HEADER + "\n".join(rows) + "\n")

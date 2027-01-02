@@ -91,9 +91,10 @@ public partial class DownloadManager
             message.Contains("not authorized", StringComparison.OrdinalIgnoreCase) ||
             message.Contains("access denied", StringComparison.OrdinalIgnoreCase))
         {
+            // Only this peer refuses us, so another one can still have the file.
             return new TransferFailureDisposition(
                 DownloadFailureReason.RemoteAccessDenied,
-                AllowHedgeFailover: false,
+                AllowHedgeFailover: true,
                 Delay: null,
                 OperatorMessage: "peer denied transfer access");
         }
@@ -111,6 +112,15 @@ public partial class DownloadManager
                 Delay: null,
                 OperatorMessage: "file read error",
                 ResetPartAndRetry: true);
+        }
+
+        if (message.Contains("not shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return new TransferFailureDisposition(
+                DownloadFailureReason.PeerRejected,
+                AllowHedgeFailover: true,
+                Delay: null,
+                OperatorMessage: "peer no longer shares this file");
         }
 
         if (typeName.Contains("TransferRejectedException", StringComparison.OrdinalIgnoreCase) ||

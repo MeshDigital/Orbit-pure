@@ -4,6 +4,7 @@ using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
 using SLSKDONET.Models;
 using SLSKDONET.Services.Audio;
+using SLSKDONET.Utils;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -39,6 +40,7 @@ internal sealed class ExistingEntryInfo
     public string Format { get; set; } = string.Empty;
     public int Bitrate { get; set; }
     public int QualityScore { get; set; }
+    public int? DurationSeconds { get; set; }
 }
 
 /// <summary>
@@ -298,12 +300,13 @@ public class LibraryFolderScannerService
         // ── Phase 2: reading tags & checking files ─────────────────────────────
         var pathComparer = GetPathComparer();
         HashSet<string> existingPaths;
-        Dictionary<string, ExistingEntryInfo> existingByHash;
+        // By artist + title; one entry per version (length) of the track the library has.
+        Dictionary<string, List<ExistingEntryInfo>> existingByIdentity;
         using (var readContext = new AppDbContext())
         {
             var existingEntries = await readContext.LibraryEntries
                 .AsNoTracking()
-                .Select(e => new { e.FilePath, e.UniqueHash, e.Format, e.Bitrate })
+                .Select(e => new { e.FilePath, e.UniqueHash, e.Format, e.Bitrate, e.DurationSeconds })
                 .ToListAsync(ct).ConfigureAwait(false);
 
             existingPaths = existingEntries
@@ -311,20 +314,20 @@ public class LibraryFolderScannerService
                 .Where(p => !string.IsNullOrWhiteSpace(p))
                 .ToHashSet(pathComparer);
 
-            existingByHash = existingEntries
+            existingByIdentity = existingEntries
                 .Where(e => !string.IsNullOrWhiteSpace(e.UniqueHash))
-                .GroupBy(e => e.UniqueHash, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.First())
+                .GroupBy(e => TrackVersionHash.IdentityOf(e.UniqueHash), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(
-                    e => e.UniqueHash,
-                    e => new ExistingEntryInfo
+                    g => g.Key,
+                    g => g.Select(e => new ExistingEntryInfo
                     {
                         UniqueHash = e.UniqueHash,
                         FilePath = e.FilePath,
                         Format = e.Format ?? string.Empty,
                         Bitrate = e.Bitrate,
-                        QualityScore = ComputeQualityScore(e.Format, e.Bitrate, 0, 0)
-                    },
+                        QualityScore = ComputeQualityScore(e.Format, e.Bitrate, 0, 0),
+                        DurationSeconds = e.DurationSeconds
+                    }).ToList(),
                     StringComparer.OrdinalIgnoreCase);
         }
 
@@ -373,7 +376,31 @@ public class LibraryFolderScannerService
         {
             if (!keepCheckedAfterCancel && ct.IsCancellationRequested) break;
 
-            if (existingByHash.TryGetValue(entry.UniqueHash, out var existing))
+            if (!existingByIdentity.TryGetValue(entry.UniqueHash, out var versions))
+                existingByIdentity[entry.UniqueHash] = versions = new List<ExistingEntryInfo>(1);
+
+            // Same name, other length: another version. It never takes over the track it shares a name
+            // with (the cues and grid there belong to the other audio); it is added as its own track when
+            // the caller asks for that.
+            var existing = versions.FirstOrDefault(v => TrackVersionHash.SameLength(v.DurationSeconds, entry.DurationSeconds));
+            if (existing == null && versions.Count > 0)
+            {
+                var versionHash = TrackVersionHash.ForVersion(entry.UniqueHash, entry.DurationSeconds ?? 0);
+                if (request.AddOtherVersions && !versions.Any(v => string.Equals(v.UniqueHash, versionHash, StringComparison.OrdinalIgnoreCase)))
+                {
+                    entry.UniqueHash = versionHash;
+                }
+                else
+                {
+                    result.DuplicateOf[entry.FilePath] = versions[0].UniqueHash;
+                    state.Duplicates++;
+                    state.Processed++;
+                    reporter.Report(() => state.Snapshot(LibraryImportPhase.Adding, Path.GetFileName(entry.FilePath)));
+                    continue;
+                }
+            }
+
+            if (existing != null)
             {
                 var candidateScore = TryExtractScore(entry.QualityDetails) ?? ComputeQualityScore(entry.Format, entry.Bitrate, 0, 0);
                 if (candidateScore > existing.QualityScore && await TryUpgradeExistingEntryAsync(existing, entry, candidateScore, CancellationToken.None).ConfigureAwait(false))
@@ -384,20 +411,25 @@ public class LibraryFolderScannerService
                     existing.Bitrate = entry.Bitrate;
                     existing.QualityScore = candidateScore;
                 }
+                else
+                {
+                    result.DuplicateOf[entry.FilePath] = existing.UniqueHash;
+                }
                 state.Duplicates++;
                 state.Processed++;
                 reporter.Report(() => state.Snapshot(LibraryImportPhase.Adding, Path.GetFileName(entry.FilePath)));
                 continue;
             }
 
-            existingByHash[entry.UniqueHash] = new ExistingEntryInfo
+            versions.Add(new ExistingEntryInfo
             {
                 UniqueHash = entry.UniqueHash,
                 FilePath = entry.FilePath,
                 Format = entry.Format,
                 Bitrate = entry.Bitrate,
-                QualityScore = TryExtractScore(entry.QualityDetails) ?? ComputeQualityScore(entry.Format, entry.Bitrate, 0, 0)
-            };
+                QualityScore = TryExtractScore(entry.QualityDetails) ?? ComputeQualityScore(entry.Format, entry.Bitrate, 0, 0),
+                DurationSeconds = entry.DurationSeconds
+            });
             batch.Add(entry);
 
             if (batch.Count >= request.BatchSize)
@@ -893,7 +925,7 @@ public class LibraryFolderScannerService
         try
         {
             using var context = new AppDbContext();
-            var entry = await context.LibraryEntries.FirstOrDefaultAsync(e => e.UniqueHash == candidate.UniqueHash, ct);
+            var entry = await context.LibraryEntries.FirstOrDefaultAsync(e => e.UniqueHash == existing.UniqueHash, ct);
             if (entry == null) return false;
 
             var currentPath = NormalizePath(entry.FilePath);
@@ -944,7 +976,7 @@ public class LibraryFolderScannerService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to auto-upgrade duplicate {Hash}", candidate.UniqueHash);
+            _logger.LogWarning(ex, "Failed to auto-upgrade duplicate {Hash}", existing.UniqueHash);
             return false;
         }
     }

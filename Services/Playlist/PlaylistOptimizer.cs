@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Data;
 using SLSKDONET.Data.Entities;
+using SLSKDONET.Engine.Transitions;
 using SLSKDONET.Models;
 using SLSKDONET.Services.Similarity;
 
@@ -30,24 +31,23 @@ public sealed class PlaylistOptimizationResult
     /// Number of tracks that had no audio features stored and were appended at the end.
     /// </summary>
     public int UnanalyzedTrackCount { get; init; }
+
+    /// <summary>The analysed BPM of every track that has one, as the ordering used it.</summary>
+    public IReadOnlyDictionary<string, double> BpmByHash { get; init; } = new Dictionary<string, double>();
 }
 
 /// <summary>
 /// Graph-based playlist optimizer that orders tracks for maximum harmonic and energy coherence.
 ///
-/// Algorithm: Greedy Nearest-Neighbour on a complete directed graph.
-///   Nodes  = tracks
-///   Edges  = cost(a,b) = camelotDist(a,b)*wH + bpmDiff(a,b)*wT + energyDiff(a,b)*wE + jumpPenalty
+/// The order is the cheapest path <see cref="FlowOrder"/> finds through the cost of every pair:
+///   cost(a,b) = camelotDist(a,b)*wH + tempoDiff(a,b)*wT + energyDiff(a,b)*wE + jumpPenalties
 ///
-/// Complexity: O(n²) — ideal for playlists up to ~500 tracks without any perceptible lag.
-/// For n > 500 consider chunking or replacing with 2-opt refinement in a follow-up sprint.
-///
-/// After the greedy pass an optional energy-curve post-pass re-sorts the track list to
-/// produce Rising / Wave / Peak shapes while preserving as much harmonic continuity as possible.
+/// An energy curve (Rising / Wave / Peak) is a cost on each track's place in the set, so key and tempo
+/// still count while the curve is followed.
 /// </summary>
 public sealed class PlaylistOptimizer
 {
-    // The O(n²) greedy pass is fine up to ~500 tracks (see class doc comment); past that it's an
+    // The O(n²) cost table is fine up to ~500 tracks (see class doc comment); past that it's an
     // uncapped, synchronous, previously-uncancellable loop that could freeze the UI. Same failure
     // contract as PlaylistIntelligenceService.MaxReorderTracks.
     public const int MaxOptimizeTracks = 500;
@@ -106,22 +106,20 @@ public sealed class PlaylistOptimizer
         if (unanalyzed.Count > 0)
             _logger.LogWarning("[PlaylistOptimizer] {Count} track(s) have no audio features and will be appended.", unanalyzed.Count);
 
-        // Pre-warm section vector cache so the O(n²) greedy loop can call
+        // Pre-warm section vector cache so building the cost table can call
         // TransitionCostCached synchronously without async overhead.
         if (_sectionVectors != null && options.SectionTransitionWeight > 0)
             await _sectionVectors.PreloadAsync(analyzed, cancellationToken);
 
         // Same pre-warm strategy for genre embeddings — fetch the whole lookup once so the
-        // synchronous greedy loop below can do plain dictionary reads.
+        // synchronous cost table can do plain dictionary reads.
         IReadOnlyDictionary<string, float[]>? embeddings = null;
         if (_similarityIndex != null && options.GenreWeight > 0)
             embeddings = await _similarityIndex.GetEmbeddingLookupAsync(cancellationToken);
 
-        var ordered = GreedyOrder(analyzed, features, options, _sectionVectors, embeddings, cancellationToken);
-
-        // Apply optional energy-curve post-pass.
-        if (options.EnergyCurve != EnergyCurvePattern.None && ordered.Count > 2)
-            ordered = ApplyEnergyCurve(ordered, features, options.EnergyCurve);
+        // Off the caller's thread: the button that starts this is on the UI thread.
+        var ordered = await Task.Run(
+            () => FindOrder(analyzed, features, options, _sectionVectors, embeddings, cancellationToken), cancellationToken);
 
         double totalCost = ComputePathCost(ordered, features, options, _sectionVectors, embeddings);
 
@@ -131,157 +129,65 @@ public sealed class PlaylistOptimizer
             OrderedHashes = result,
             TotalCost = totalCost,
             UnanalyzedTrackCount = unanalyzed.Count,
+            BpmByHash = features.ToDictionary(f => f.Key, f => (double)f.Value.Bpm),
         };
     }
 
-    // ── Greedy ordering ────────────────────────────────────────────────────
+    // ── Ordering ───────────────────────────────────────────────────────────
 
-    private List<string> GreedyOrder(
+    private static List<string> FindOrder(
         List<string> hashes,
         Dictionary<string, AudioFeaturesEntity> features,
         PlaylistOptimizerOptions options,
-        SectionVectorService? sectionVectors = null,
-        IReadOnlyDictionary<string, float[]>? embeddings = null,
-        CancellationToken cancellationToken = default)
+        SectionVectorService? sectionVectors,
+        IReadOnlyDictionary<string, float[]>? embeddings,
+        CancellationToken cancellationToken)
     {
-        if (hashes.Count == 0) return hashes;
+        int n = hashes.Count;
+        if (n < 2) return hashes;
 
-        var remaining = new HashSet<string>(hashes);
-        var path = new List<string>(hashes.Count);
-
-        // Choose the starting node.
-        string current = ChooseStartNode(hashes, features, options, embeddings);
-        path.Add(current);
-        remaining.Remove(current);
-
-        while (remaining.Count > 0)
+        var cost = new double[n, n];
+        for (int i = 0; i < n; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            // Find the unvisited track with the lowest edge cost from current.
-            string? best = null;
-            double bestCost = double.MaxValue;
-
-            var currentFeature = features[current];
-            foreach (var candidate in remaining)
-            {
-                double cost = EdgeCost(currentFeature, features[candidate], options, embeddings);
-
-                if (sectionVectors != null)
-                {
-                    if (options.SectionTransitionWeight > 0)
-                    {
-                        double transitionMismatch = 1.0 - sectionVectors.TransitionScoreCached(current, candidate);
-                        cost += transitionMismatch * options.SectionTransitionWeight;
-                    }
-
-                    if (options.PreferDoubleDropFriendlySequences)
-                    {
-                        double dropBonus = sectionVectors.DropSimilarityCached(current, candidate);
-                        cost -= dropBonus * options.DoubleDropPreferenceWeight;
-                    }
-                }
-
-                if (cost < bestCost)
-                {
-                    bestCost = cost;
-                    best = candidate;
-                }
-            }
-
-            current = best!;
-            path.Add(current);
-            remaining.Remove(current);
+            for (int j = 0; j < n; j++)
+                if (i != j) cost[i, j] = PairCost(hashes[i], hashes[j], features, options, sectionVectors, embeddings);
         }
 
-        return path;
+        int start = options.StartTrackHash is { } first ? hashes.IndexOf(first) : -1;
+        var energy = hashes.Select(h => EnergyOf(features[h])).ToArray();
+        return FlowOrder.Order(cost, start, EnergyCurveCost(energy, options), cancellationToken).Select(i => hashes[i]).ToList();
     }
-
-    private static string ChooseStartNode(
-        List<string> hashes,
-        Dictionary<string, AudioFeaturesEntity> features,
-        PlaylistOptimizerOptions options,
-        IReadOnlyDictionary<string, float[]>? embeddings = null)
-    {
-        // If caller specified a start track and it exists in our set, honour it.
-        if (options.StartTrackHash != null && features.ContainsKey(options.StartTrackHash))
-            return options.StartTrackHash;
-
-        // Otherwise start with the track that has the lowest average edge cost to all others
-        // (the most "central" track — best DJ introduction point).
-        return hashes.MinBy(h =>
-        {
-            var f = features[h];
-            return hashes
-                .Where(other => other != h)
-                .Average(other => EdgeCost(f, features[other], options, embeddings));
-        }) ?? hashes[0];
-    }
-
-    // ── Energy curve post-pass ─────────────────────────────────────────────
 
     /// <summary>
-    /// Re-orders the greedy path to match a desired energy shape.
-    /// Strategy: bucket tracks into energy terciles (low/mid/high) then
-    /// interleave according to the pattern, keeping same-bucket tracks in their
-    /// greedy-derived relative order to preserve harmonic flow.
+    /// What it costs to play each track at each place in the set, given the wanted energy curve. The curve is part
+    /// of the search: sorting on energy afterwards threw the key and tempo order away (AC5).
     /// </summary>
-    private static List<string> ApplyEnergyCurve(
-        List<string> path,
-        Dictionary<string, AudioFeaturesEntity> features,
-        EnergyCurvePattern pattern)
+    internal static double[,]? EnergyCurveCost(double[] energy, PlaylistOptimizerOptions options)
     {
-        int n = path.Count;
+        int n = energy.Length;
+        if (options.EnergyCurve == EnergyCurvePattern.None || n < 3) return null;
 
-        // Sort the path into energy buckets (1-10 scale; 0 treated as 5).
-        var withEnergy = path
-            .Select(h => (Hash: h, Energy: features[h].EnergyScore == 0 ? 5 : features[h].EnergyScore))
-            .ToList();
-
-        int tercile = n / 3;
-
-        return pattern switch
+        var ascending = energy.OrderBy(e => e).ToArray();
+        int split = options.EnergyCurve switch
         {
-            EnergyCurvePattern.Rising => withEnergy
-                .OrderBy(x => x.Energy)
-                .Select(x => x.Hash)
-                .ToList(),
-
-            EnergyCurvePattern.Wave => BuildWave(withEnergy),
-
-            EnergyCurvePattern.Peak => BuildPeak(withEnergy),
-
-            _ => path,
+            EnergyCurvePattern.Wave => n / 2 + n % 2,
+            EnergyCurvePattern.Peak => n * 2 / 3,
+            _ => n, // Rising
         };
+        var target = options.EnergyCurve == EnergyCurvePattern.Wave
+            // Up over every other track and down over the ones in between, so both halves span low to high.
+            ? ascending.Where((_, i) => i % 2 == 0).Concat(ascending.Where((_, i) => i % 2 == 1).Reverse()).ToArray()
+            : ascending.Take(split).Concat(ascending.Skip(split).Reverse()).ToArray();
+
+        var cost = new double[n, n];
+        for (int track = 0; track < n; track++)
+            for (int place = 0; place < n; place++)
+                cost[track, place] = Math.Abs(energy[track] - target[place]) * options.EnergyCurveWeight;
+        return cost;
     }
 
-    /// <summary>Builds a low → high → low wave shape via merge of sorted halves.</summary>
-    private static List<string> BuildWave(List<(string Hash, int Energy)> tracks)
-    {
-        var ascending = tracks.OrderBy(x => x.Energy).ToList();
-        int mid = ascending.Count / 2;
-
-        // First half goes up, second half comes down.
-        var rising = ascending.Take(mid + ascending.Count % 2).ToList();
-        var falling = ascending.Skip(mid + ascending.Count % 2).OrderByDescending(x => x.Energy).ToList();
-
-        return rising.Concat(falling).Select(x => x.Hash).ToList();
-    }
-
-    /// <summary>Builds a steady → spike → steady peak shape.</summary>
-    private static List<string> BuildPeak(List<(string Hash, int Energy)> tracks)
-    {
-        int n = tracks.Count;
-        int peakStart = n * 2 / 3;
-
-        var sorted = tracks.OrderBy(x => x.Energy).ToList();
-
-        // Low-to-mid tracks fill first 2/3, high-energy tracks fill last 1/3.
-        var body = sorted.Take(peakStart).ToList();
-        var spike = sorted.Skip(peakStart).OrderByDescending(x => x.Energy).ToList();
-
-        return body.Concat(spike).Select(x => x.Hash).ToList();
-    }
+    private static double EnergyOf(AudioFeaturesEntity f) => f.EnergyScore == 0 ? 5 : f.EnergyScore; // mid when unset
 
     // ── Cost functions ─────────────────────────────────────────────────────
 
@@ -297,13 +203,16 @@ public sealed class PlaylistOptimizer
     {
         double harmonic = CamelotDistance(a.CamelotKey, b.CamelotKey) * opts.HarmonicWeight;
 
-        double bpmDiff = Math.Abs(a.Bpm - b.Bpm);
+        // 87 and 174 are one tempo. The difference is relative, counted as BPM at 128, so the same mix costs the same
+        // at 87 and at 174. An unknown tempo costs half a jump: never a free bridge between two far tempos.
+        bool tempoKnown = a.Bpm > 0 && b.Bpm > 0;
+        double bpmDiff = TempoFold.RelativeDifference(a.Bpm, b.Bpm) * 128.0;
         double tempo = (bpmDiff / opts.TempoBpmDivisor) * opts.TempoWeight;
-        double jumpPenalty = bpmDiff > opts.MaxBpmJump ? opts.BpmJumpPenalty : 0;
+        double jumpPenalty = !tempoKnown ? opts.BpmJumpPenalty / 2 : bpmDiff > opts.MaxBpmJump ? opts.BpmJumpPenalty : 0;
 
-        double aEnergy = a.EnergyScore == 0 ? 5 : a.EnergyScore; // default to mid if unset
-        double bEnergy = b.EnergyScore == 0 ? 5 : b.EnergyScore;
-        double energy = Math.Abs(aEnergy - bEnergy) * opts.EnergyWeight;
+        double energyDiff = Math.Abs(EnergyOf(a) - EnergyOf(b));
+        double energy = energyDiff * opts.EnergyWeight;
+        if (energyDiff > opts.MaxEnergyJump) energy += opts.EnergyJumpPenalty;
 
         // Genre/style dissimilarity — only contributes when both tracks have an embedding;
         // unanalyzed tracks stay neutral (0 extra cost) rather than being penalized.
@@ -327,19 +236,21 @@ public sealed class PlaylistOptimizer
     {
         double cost = 0;
         for (int i = 0; i < path.Count - 1; i++)
-        {
-            cost += EdgeCost(features[path[i]], features[path[i + 1]], opts, embeddings);
+            cost += PairCost(path[i], path[i + 1], features, opts, sectionVectors, embeddings);
 
-            if (sectionVectors != null)
-            {
-                if (opts.SectionTransitionWeight > 0)
-                    cost += (1.0 - sectionVectors.TransitionScoreCached(path[i], path[i + 1])) * opts.SectionTransitionWeight;
+        return cost;
+    }
 
-                if (opts.PreferDoubleDropFriendlySequences)
-                    cost -= sectionVectors.DropSimilarityCached(path[i], path[i + 1]) * opts.DoubleDropPreferenceWeight;
-            }
-        }
-
+    /// <summary><see cref="EdgeCost"/> plus how well A's outro and drops fit B's.</summary>
+    private static double PairCost(string a, string b, Dictionary<string, AudioFeaturesEntity> features,
+        PlaylistOptimizerOptions opts, SectionVectorService? sectionVectors, IReadOnlyDictionary<string, float[]>? embeddings)
+    {
+        double cost = EdgeCost(features[a], features[b], opts, embeddings);
+        if (sectionVectors == null) return cost;
+        if (opts.SectionTransitionWeight > 0)
+            cost += (1.0 - sectionVectors.TransitionScoreCached(a, b)) * opts.SectionTransitionWeight;
+        if (opts.PreferDoubleDropFriendlySequences)
+            cost -= sectionVectors.DropSimilarityCached(a, b) * opts.DoubleDropPreferenceWeight;
         return cost;
     }
 

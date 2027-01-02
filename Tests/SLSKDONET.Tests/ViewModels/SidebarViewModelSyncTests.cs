@@ -92,12 +92,12 @@ public class SidebarViewModelSyncTests
         Assert.Equal(SidebarTab.Inspector, sut.ActiveTab);
         Assert.Equal("inspector-hash", similarVm.SeedTrackHash);
 
-        sut.SwitchToSimilarityCommand.Execute().Subscribe();
+        sut.ActiveTabIndex = 1;
 
         Assert.Equal(SidebarTab.Similarity, sut.ActiveTab);
         Assert.Same(similarVm, rightPanel.CurrentPanelVm);
 
-        sut.SwitchToInspectorCommand.Execute().Subscribe();
+        sut.ActiveTabIndex = 0;
 
         Assert.Equal(SidebarTab.Inspector, sut.ActiveTab);
         Assert.Same(inspectorTrack, rightPanel.CurrentPanelVm);
@@ -228,7 +228,7 @@ public class SidebarViewModelSyncTests
         Assert.Equal(SidebarTab.Inspector, sut.ActiveTab);
         Assert.Equal("wrapper-selected-hash", similarVm.SeedTrackHash);
 
-        sut.SwitchToSimilarityCommand.Execute().Subscribe();
+        sut.ActiveTabIndex = 1;
 
         Assert.Equal(SidebarTab.Similarity, sut.ActiveTab);
         Assert.Same(similarVm, rightPanel.CurrentPanelVm);

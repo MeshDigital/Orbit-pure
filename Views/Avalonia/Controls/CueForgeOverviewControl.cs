@@ -43,6 +43,24 @@ public class CueForgeOverviewControl : Control
         AvaloniaProperty.Register<CueForgeOverviewControl, int>(nameof(Revision));
     public int Revision { get => GetValue(RevisionProperty); set => SetValue(RevisionProperty, value); }
 
+    public static readonly StyledProperty<double?> PlayerPositionProperty =
+        AvaloniaProperty.Register<CueForgeOverviewControl, double?>(nameof(PlayerPosition));
+    /// <summary>Where the app's player is in this track (seconds), or null when it is on another one. Its own
+    /// line, beside the playhead you place and listen from here.</summary>
+    public double? PlayerPosition { get => GetValue(PlayerPositionProperty); set => SetValue(PlayerPositionProperty, value); }
+
+    public static readonly StyledProperty<bool> IsPlayerPlayingProperty =
+        AvaloniaProperty.Register<CueForgeOverviewControl, bool>(nameof(IsPlayerPlaying));
+    /// <summary>False: the player is paused there, and its line is drawn faint.</summary>
+    public bool IsPlayerPlaying { get => GetValue(IsPlayerPlayingProperty); set => SetValue(IsPlayerPlayingProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> PlayerBrushProperty =
+        AvaloniaProperty.Register<CueForgeOverviewControl, IBrush?>(nameof(PlayerBrush));
+    public IBrush? PlayerBrush { get => GetValue(PlayerBrushProperty); set => SetValue(PlayerBrushProperty, value); }
+
+    /// <summary>Opacity of the player's line while the player is paused.</summary>
+    internal const double PausedPlayerOpacity = 0.5;
+
     public static readonly StyledProperty<double> CurrentPlayPositionProperty =
         AvaloniaProperty.Register<CueForgeOverviewControl, double>(nameof(CurrentPlayPosition));
     public double CurrentPlayPosition { get => GetValue(CurrentPlayPositionProperty); set => SetValue(CurrentPlayPositionProperty, value); }
@@ -128,7 +146,13 @@ public class CueForgeOverviewControl : Control
         double px = Math.Clamp(CurrentPlayPosition / TrackDuration, 0, 1) * size.Width;
         ctx.FillRectangle(PlayedBrush, new Rect(0, 0, px, size.Height));
         ctx.DrawLine(PlayheadPen, new Point(px, 0), new Point(px, size.Height));
+        if (PlayerPosition is not { } player || _playerPen.For(PlayerBrush) is not { } pen) return;
+        double at = Math.Clamp(player / TrackDuration, 0, 1) * size.Width;
+        using (ctx.PushOpacity(IsPlayerPlaying ? 1 : PausedPlayerOpacity))
+            ctx.DrawLine(pen, new Point(at, 0), new Point(at, size.Height));
     }
+
+    private readonly PlayerPen _playerPen = new();
 
     private void EnsureBitmap(Size size)
     {
@@ -334,7 +358,7 @@ public class CueForgeOverviewControl : Control
             _dirty = true;
             InvalidateVisual();
         }
-        else if (change.Property == CurrentPlayPositionProperty || change.Property == ZoomLevelProperty || change.Property == ScrollOffsetProperty)
+        else if (change.Property == PlayerBrushProperty || change.Property == PlayerPositionProperty || change.Property == IsPlayerPlayingProperty || change.Property == CurrentPlayPositionProperty || change.Property == ZoomLevelProperty || change.Property == ScrollOffsetProperty)
         {
             InvalidateVisual();
         }

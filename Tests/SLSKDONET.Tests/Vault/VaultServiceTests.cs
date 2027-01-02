@@ -340,6 +340,186 @@ public sealed class VaultServiceTests : IDisposable
 
     // ── restore to another folder / another computer ────────────────────────
 
+    // ── a backup repairs, resumes, and a restore brings back only what the library uses ──
+
+    private void EditLibrary(Action<AppDbContext> edit)
+    {
+        using var db = new AppDbContext(_options);
+        edit(db);
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task DamagedCopy_IsReplacedByTheNextBackup()
+    {
+        Track("A/One.flac");
+        Track("A/Two.flac");
+        await _service.BackupAsync(Vault);
+        var copy = File.ReadAllBytes(CopyOf("A/One.flac"));
+        copy[5] ^= 0xFF; // same size, as a rotting drive leaves it
+        File.WriteAllBytes(CopyOf("A/One.flac"), copy);
+        Assert.Equal(1, (await _service.VerifyVaultAsync(Vault)).Damaged);
+        Assert.Equal(1, (await _service.EstimateAsync(Vault)).Files);
+
+        var again = await _service.BackupAsync(Vault);
+
+        Assert.Equal((1, 1), (again.Copied, again.Unchanged));
+        Assert.True((await _service.VerifyVaultAsync(Vault)).IsHealthy);
+    }
+
+    [Fact]
+    public async Task DamagedCopy_FoundByTheBackupsOwnCheck_IsReplacedByTheNextOne()
+    {
+        Track("A/One.flac");
+        await _service.BackupAsync(Vault);
+        var copy = File.ReadAllBytes(CopyOf("A/One.flac"));
+        copy[5] ^= 0xFF;
+        File.WriteAllBytes(CopyOf("A/One.flac"), copy);
+
+        var found = await _service.BackupAsync(Vault);
+        Assert.False(found.IsHealthy);
+        Assert.Contains("the next backup copies them again", found.Summary);
+        var repaired = await _service.BackupAsync(Vault);
+
+        Assert.Equal(1, repaired.Copied);
+        Assert.True(repaired.IsHealthy);
+    }
+
+    [Fact]
+    public async Task StoppedBackup_CarriesOnWhereItWas()
+    {
+        for (int i = 0; i < 20; i++) Track($"A/{i:00}.flac");
+        using var cts = new System.Threading.CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _service.BackupAsync(Vault, new StopAt(cts, 10), cts.Token));
+
+        var again = await _service.BackupAsync(Vault);
+
+        Assert.Equal((10, 10), (again.Copied, again.Unchanged));
+    }
+
+    private sealed class StopAt(System.Threading.CancellationTokenSource cts, int done) : IProgress<VaultProgress>
+    {
+        public void Report(VaultProgress v) { if (v.Phase == "Copying music" && v.Done == done) cts.Cancel(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RenamedFile_DoesNotComeBackUnderItsOldName(bool backedUpAgain)
+    {
+        var old = Track("A/One.flac");
+        await _service.BackupAsync(Vault);
+        var now = Path.Combine(_music, "A", "Better name.flac");
+        File.Move(old, now);
+        EditLibrary(db => db.LibraryEntries.Single().FilePath = now);
+        if (backedUpAgain) await _service.BackupAsync(Vault);
+
+        var plan = await _service.PlanRestoreAsync(Vault);
+        var result = await _service.RestoreMissingFilesAsync(Vault);
+
+        Assert.Equal((0, 1), (plan.FilesMissingLocally, plan.LeftInVault));
+        Assert.Equal((0, 1), (result.Restored, result.LeftInVault));
+        Assert.False(File.Exists(old));
+
+        if (!backedUpAgain) return;
+        File.Delete(now); // the renamed file itself still comes back
+        Assert.Equal(1, (await _service.RestoreMissingFilesAsync(Vault)).Restored);
+        Assert.True(File.Exists(now));
+        Assert.False(File.Exists(old));
+    }
+
+    [Fact]
+    public async Task RenamedFile_LostBeforeTheNextBackup_StillComesBack()
+    {
+        var old = Track("A/One.flac");
+        await _service.BackupAsync(Vault);
+        File.Delete(old);
+        EditLibrary(db => db.LibraryEntries.Single().FilePath = Path.Combine(_music, "A", "Better name.flac")); // nowhere to be found
+
+        Assert.Equal(1, (await _service.RestoreMissingFilesAsync(Vault)).Restored);
+    }
+
+    [Fact]
+    public async Task TrackMarkedFileMissing_ComesBack()
+    {
+        var lost = Track("A/One.flac");
+        await _service.BackupAsync(Vault);
+        File.Delete(lost);
+        Track("A/Two.flac");
+        EditLibrary(db =>
+        {
+            var e = db.LibraryEntries.Single(x => x.FilePath == lost);
+            e.AvailabilityState = TrackAvailabilityState.Ghost;
+            e.FilePath = "";
+        });
+
+        Assert.Equal(1, (await _service.RestoreMissingFilesAsync(Vault)).Restored);
+        Assert.True(File.Exists(lost));
+    }
+
+    [Fact]
+    public async Task RemovedTrack_DoesNotComeBack_ButAnEmptyLibraryGetsEverything()
+    {
+        var gone = Track("A/One.flac");
+        Track("A/Two.flac");
+        await _service.BackupAsync(Vault);
+        File.Delete(gone);
+        EditLibrary(db => db.LibraryEntries.Remove(db.LibraryEntries.Single(e => e.FilePath == gone)));
+
+        var result = await _service.RestoreMissingFilesAsync(Vault);
+        Assert.Equal((0, 1), (result.Restored, result.LeftInVault));
+        Assert.Contains("stays only in the backup", result.Summary);
+        Assert.False(File.Exists(gone));
+
+        EditLibrary(db => db.LibraryEntries.RemoveRange(db.LibraryEntries)); // the library itself was lost
+        Assert.Equal(1, (await _service.RestoreMissingFilesAsync(Vault)).Restored);
+        Assert.True(File.Exists(gone));
+    }
+
+    [Fact]
+    public async Task MusicAnotherComputerBackedUp_IsStillOffered()
+    {
+        Track("A/Mine.flac");
+        await _service.BackupAsync(Vault);
+        var other = new VaultService(new Factory(_options),
+            new VaultLocalState(Path.Combine(_root, "AppData", "other-device.json"), NullLogger<VaultLocalState>.Instance),
+            NullLogger<VaultService>.Instance, () => _dbPath);
+        var theirs = Track("A/Theirs.flac");
+        await other.BackupAsync(Vault);
+        File.Delete(theirs);
+        EditLibrary(db => db.LibraryEntries.Remove(db.LibraryEntries.Single(e => e.FilePath == theirs)));
+        // The other computer keeps the same folder in the Vault's own copy of this root.
+        var homes = (await _service.PlanRootsAsync(Vault, null)).ToDictionary(r => r.RootId, _ => _music);
+
+        await _service.RestoreMissingFilesAsync(Vault, homes);
+
+        Assert.True(File.Exists(theirs));
+    }
+
+    [Fact]
+    public async Task RestoringAnOlderLibrary_BringsBackTheTracksItHas()
+    {
+        var gone = Track("A/One.flac");
+        Track("A/Two.flac");
+        await _service.BackupAsync(Vault);
+        File.Delete(gone);
+        EditLibrary(db => db.LibraryEntries.Remove(db.LibraryEntries.Single(e => e.FilePath == gone)));
+        // The Vault's snapshot (still with the track) is waiting for the next start.
+        var snapshot = Path.Combine(Vault, VaultService.SnapshotFile);
+        using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = snapshot, Pooling = false }.ToString()))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "ALTER TABLE LibraryEntries ADD COLUMN FilePath TEXT; INSERT INTO LibraryEntries VALUES ('h-A/One.flac', $p);";
+            cmd.Parameters.AddWithValue("$p", gone);
+            cmd.ExecuteNonQuery();
+        }
+        _service.ScheduleDatabaseRestore(Vault);
+
+        Assert.Equal(1, (await _service.RestoreMissingFilesAsync(Vault)).Restored);
+        Assert.True(File.Exists(gone));
+    }
+
     [Fact]
     public void ResolveLocalRoot_AnotherComputersPathOrAGoneDrive_IsNotUsable()
     {

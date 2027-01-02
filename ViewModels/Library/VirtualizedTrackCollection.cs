@@ -123,6 +123,7 @@ public class VirtualizedTrackCollection : IList<PlaylistTrackViewModel>, IList, 
         _disposables.Add(_eventBus.GetEvent<TrackStateChangedEvent>().Subscribe(evt => DispatchToViewModel(evt.TrackGlobalId, vm => vm.OnStateChanged(evt))));
         _disposables.Add(_eventBus.GetEvent<TrackProgressChangedEvent>().Subscribe(evt => DispatchToViewModel(evt.TrackGlobalId, vm => vm.OnProgressChanged(evt))));
         _disposables.Add(_eventBus.GetEvent<Models.TrackMetadataUpdatedEvent>().Subscribe(evt => QueueRowRefresh(evt.TrackGlobalId, reloadTechnical: true)));
+        _disposables.Add(_eventBus.GetEvent<Models.TrackPlayedEvent>().Subscribe(evt => DispatchToViewModel(evt.TrackGlobalId, vm => vm.ApplyPlay(evt.PlayCount, evt.PlayedAtUtc))));
         _disposables.Add(_eventBus.GetEvent<Models.TrackAnalysisStartedEvent>().Subscribe(evt => DispatchToViewModel(evt.TrackGlobalId, vm => vm.OnAnalysisStarted(evt))));
         _disposables.Add(_eventBus.GetEvent<Models.TrackAnalysisFailedEvent>().Subscribe(evt => DispatchToViewModel(evt.TrackGlobalId, vm => vm.OnAnalysisFailed(evt))));
         // TrackAnalysisUpdatedEvent was published on every successful analysis (AnalysisQueueService)

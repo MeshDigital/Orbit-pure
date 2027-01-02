@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using SLSKDONET.Engine.Transitions;
@@ -42,13 +43,22 @@ internal sealed class MixBusDeck
 /// <summary>
 /// Sample-accurate scheduled transition plan executed inside <see cref="AutoMixBusSampleProvider.Read"/> (#600 MX1).
 /// </summary>
-internal sealed class ScheduledMixTransition
+internal sealed record ScheduledMixTransition
 {
     public required MixBusDeck Incoming { get; init; }
-    /// <summary>Exact outgoing rendered frame at which the incoming deck's first sample enters the mix.</summary>
+    /// <summary>Exact outgoing rendered frame at which the incoming deck's first sample enters the mix.
+    /// Only right while the outgoing speed stays the same; <see cref="StartSourceSeconds"/> wins when set.</summary>
     public required long StartFrame { get; init; }
-    /// <summary>Duration of the transition in output frames.</summary>
+    /// <summary>Where the mix starts in the outgoing file, in that file's own seconds. The bus follows the
+    /// deck through the file, so a speed change on the way doesn't move the start.</summary>
+    public double? StartSourceSeconds { get; init; }
+    /// <summary>Outgoing speed the length was worked out for, when it is a number of its beats. The bus
+    /// stretches the mix to the speed the deck really has when it starts.</summary>
+    public double? PlannedSpeed { get; init; }
+    /// <summary>Duration of the transition in output frames, <see cref="HeldFrames"/> included.</summary>
     public required long DurationFrames { get; init; }
+    /// <summary>Frames a loop during the mix keeps the outgoing track on longer.</summary>
+    public long HeldFrames { get; init; }
     /// <summary>Optional preset-driven TransitionRegion; null uses equal-power cos/sin crossfade.</summary>
     public TransitionRegion? Region { get; init; }
     public string? PresetName { get; init; }
@@ -85,6 +95,10 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     private ScheduledMixTransition? _scheduled;
     private bool _transitionActive;
     private long _activeRenderedFrames;
+    // Where each deck is in its own file. Followed here, at the speed of every block, because the reader
+    // itself runs ahead (it is read in chunks) and rendered frames say nothing once the speed has changed.
+    private double _activeSourceSeconds;
+    private double _incomingSourceSeconds;
     private long _transitionStartFrame;
     private float _masterVolume = 1f;
     private volatile bool _isPaused;
@@ -92,10 +106,30 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     private double _targetPlaybackSpeed = 1.0;
     private long _speedRampTotalFrames;
     private long _speedRampRemainingFrames;
-    private double _speedRampStartSpeed = 1.0;
+    // Speed as a share of the rest speed when the glide began, so moving the pitch fader works at once during it.
+    private double _speedRampStartRatio = 1.0;
 
-    /// <summary>Duration over which a tempo-matched incoming deck ramps to its rest speed (<see cref="MixBusDeck.GetRestSpeed"/>) after a mix completes.</summary>
-    internal const double SpeedRampBackSeconds = 16.0;
+    /// <summary>Seconds of glide per 1 % of tempo, back to a tempo-matched track's rest speed (<see cref="MixBusDeck.GetRestSpeed"/>)
+    /// after a mix. Speed and pitch move together, so 6 % (a semitone) needs far longer than 1 % to go unnoticed.</summary>
+    internal const double GlideSecondsPerPercent = 8.0;
+    internal const double MinGlideSeconds = 16.0;
+    internal const double MaxGlideSeconds = 48.0;
+
+    /// <summary>How long the glide from <paramref name="startRatio"/> × rest speed back to rest speed takes.</summary>
+    internal static double GlideSeconds(double startRatio) =>
+        Math.Clamp(Math.Abs(startRatio - 1) * 100 * GlideSecondsPerPercent, MinGlideSeconds, MaxGlideSeconds);
+
+    /// <summary>True while the playing track glides back to its own tempo.</summary>
+    public bool IsGliding
+    {
+        get { lock (_gate) return _speedRampRemainingFrames > 0; }
+    }
+
+    /// <summary>The playing track's rest speed has changed: glide to it, so nobody hears a jump. After a mix this happens by itself.</summary>
+    public void GlideToRestSpeed()
+    {
+        lock (_gate) { if (_active != null && !_transitionActive) StartGlideLocked(_active); }
+    }
 
     /// <summary>User's target playback speed (matches <c>AudioPlayerService.Pitch</c>).</summary>
     public double TargetPlaybackSpeed
@@ -188,6 +222,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
             _transitionActive = false;
             _speedRampRemainingFrames = 0;
             _activeRenderedFrames = Math.Max(0, initialRenderedFrames);
+            _activeSourceSeconds = SourceSecondsLocked(_active, _activeRenderedFrames);
             if (_active == null)
             {
                 _limiter.Reset();
@@ -210,7 +245,33 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         lock (_gate)
         {
             _activeRenderedFrames = Math.Max(0, frames);
+            _activeSourceSeconds = SourceSecondsLocked(_active, _activeRenderedFrames);
         }
+    }
+
+    private static double SpeedOf(MixBusDeck? deck) => Math.Max(0.01, deck?.GetSpeed?.Invoke() ?? 1.0);
+
+    /// <summary>How much of its file <paramref name="deck"/> plays in <paramref name="frames"/> at its present speed.</summary>
+    private double SourceSecondsLocked(MixBusDeck? deck, long frames) => frames * SpeedOf(deck) / WaveFormat.SampleRate;
+
+    private long FramesUntilStartLocked(MixBusDeck active, ScheduledMixTransition plan) =>
+        plan.StartSourceSeconds is double start
+            ? (long)Math.Round((start - _activeSourceSeconds) / SpeedOf(active) * WaveFormat.SampleRate)
+            : plan.StartFrame - _activeRenderedFrames;
+
+    /// <summary>The plan at the speed the outgoing deck really has, so a mix of 16 bars stays 16 bars.</summary>
+    private static ScheduledMixTransition AtSpeed(ScheduledMixTransition plan, double speed)
+    {
+        if (plan.PlannedSpeed is not double planned || planned <= 0 || Math.Abs(planned - speed) < 1e-6) return plan;
+        double stretch = planned / speed;
+        return plan with
+        {
+            PlannedSpeed = speed,
+            DurationFrames = Math.Max(1, (long)Math.Round(plan.DurationFrames * stretch)),
+            HeldFrames = (long)Math.Round(plan.HeldFrames * stretch),
+            DurationSeconds = plan.DurationSeconds * stretch,
+            BeatDurationSeconds = plan.BeatDurationSeconds * stretch,
+        };
     }
 
     public void ScheduleTransition(ScheduledMixTransition? plan)
@@ -228,8 +289,10 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         {
             _scheduled?.Incoming.Fx?.Reset();
             _scheduled = null;
+            // Preloading the next track cancels what was planned before it. That must not stop the glide back:
+            // the track then stayed at the previous one's tempo. A mix cut short did pause its glide.
+            if (_transitionActive && _active != null) StartGlideLocked(_active);
             _transitionActive = false;
-            _speedRampRemainingFrames = 0;
             if (_active == null)
             {
                 _limiter.Reset();
@@ -282,19 +345,21 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                 // up to StartFrame first so the incoming deck starts on the EXACT scheduled sample.
                 if (!_transitionActive && _scheduled != null)
                 {
-                    if (_activeRenderedFrames < _scheduled.StartFrame)
+                    long framesUntilStart = FramesUntilStartLocked(_active, _scheduled);
+                    if (framesUntilStart > 0)
                     {
-                        long framesUntilStart = _scheduled.StartFrame - _activeRenderedFrames;
                         if (framesUntilStart < blockFrames)
                             blockFrames = (int)framesUntilStart;
                     }
                     else
                     {
-                        // Exact StartFrame reached: activate transition now.
+                        // Exact start reached: activate transition now.
+                        _scheduled = AtSpeed(_scheduled, SpeedOf(_active));
                         _transitionActive = true;
                         _transitionStartFrame = _activeRenderedFrames;
                         _speedRampRemainingFrames = 0;
                         _scheduled.Incoming.PrepareBeforeStart?.Invoke();
+                        _incomingSourceSeconds = SourceSecondsLocked(_scheduled.Incoming, Math.Max(0, _scheduled.Incoming.InitialFrameOffset));
                         ConfigureTransitionStagesLocked(_active, _scheduled);
                         startedEvent = _scheduled;
                     }
@@ -318,11 +383,12 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                             ? Math.Clamp(elapsedFrames / (double)_scheduled.DurationFrames, 0.0, 1.0)
                             : 1.0;
 
-                        ApplyBlockAutomation(_active, _scheduled.Incoming, _scheduled.Region, progress);
+                        var (outProgress, inProgress) = Progress(_scheduled, progress);
+                        ApplyBlockAutomation(_active, _scheduled.Incoming, _scheduled.Region, outProgress, inProgress);
                         if (_scheduled.Enhanced is { } enhanced)
                             // The plan's seconds are the outgoing file's; pitch and "Mix now" change how long the
                             // window really takes, so follow its progress like the base shape does.
-                            ApplyEnhancedAutomation(_active, _scheduled.Incoming, enhanced, progress * enhanced.Primary.DurationSeconds);
+                            ApplyEnhancedAutomation(_active, _scheduled.Incoming, enhanced, inProgress * enhanced.Primary.DurationSeconds);
 
                         int samplesToRead = blockFrames * Channels;
                         EnsureScratch(samplesToRead);
@@ -343,6 +409,8 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
                         else
                         {
                             _activeRenderedFrames += framesProduced;
+                            _activeSourceSeconds += SourceSecondsLocked(_active, outRead / Channels);
+                            _incomingSourceSeconds += SourceSecondsLocked(_scheduled.Incoming, inRead / Channels);
                             framesWritten += framesProduced;
 
                             // Outgoing ran out mid-transition OR transition reached its end sample.
@@ -359,6 +427,7 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
 
                     int samplesToRead = blockFrames * Channels;
                     int read = _active.Source.Read(buffer, writeOffset, samplesToRead);
+                    _activeSourceSeconds += SourceSecondsLocked(_active, read / Channels);
                     if (read < samplesToRead)
                     {
                         buffer.AsSpan(writeOffset + read, samplesToRead - read).Clear();
@@ -453,8 +522,19 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         }
 
         double progress = 1.0 - (_speedRampRemainingFrames / (double)_speedRampTotalFrames);
-        double speed = _speedRampStartSpeed + ((rest - _speedRampStartSpeed) * progress);
-        active.SetSpeed(speed);
+        double eased = progress * progress * (3 - (2 * progress)); // starts and ends gently
+        active.SetSpeed(rest * (_speedRampStartRatio + ((1 - _speedRampStartRatio) * eased)));
+    }
+
+    private void StartGlideLocked(MixBusDeck deck)
+    {
+        _speedRampRemainingFrames = 0;
+        if (deck.GetSpeed == null || deck.SetSpeed == null) return;
+        double ratio = deck.GetSpeed() / RestSpeedLocked(deck);
+        if (Math.Abs(ratio - 1) <= 1e-4) return;
+        _speedRampStartRatio = ratio;
+        _speedRampTotalFrames = Math.Max(1L, (long)Math.Round(GlideSeconds(ratio) * WaveFormat.SampleRate));
+        _speedRampRemainingFrames = _speedRampTotalFrames;
     }
 
     private (MixBusDeck Outgoing, MixBusDeck Incoming) FinishTransitionLocked()
@@ -473,39 +553,46 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
         incoming.Fx?.Reset();
         incoming.Gain.Volume = _masterVolume * incoming.LoudnessGain;
 
-        if (incoming.GetSpeed != null && incoming.SetSpeed != null)
-        {
-            double currentSpeed = incoming.GetSpeed();
-            if (Math.Abs(currentSpeed - RestSpeedLocked(incoming)) > 1e-4)
-            {
-                _speedRampStartSpeed = currentSpeed;
-                _speedRampTotalFrames = Math.Max(1L, (long)Math.Round(SpeedRampBackSeconds * WaveFormat.SampleRate));
-                _speedRampRemainingFrames = _speedRampTotalFrames;
-            }
-            else
-            {
-                _speedRampRemainingFrames = 0;
-            }
-        }
-        else
-        {
-            _speedRampRemainingFrames = 0;
-        }
+        StartGlideLocked(incoming);
 
         _active = incoming;
         _scheduled = null;
         _transitionActive = false;
         _activeRenderedFrames = Math.Max(0, incoming.InitialFrameOffset) + incomingFramesRendered;
+        _activeSourceSeconds = _incomingSourceSeconds;
 
         return (outgoing, incoming);
     }
 
-    private void ApplyBlockAutomation(MixBusDeck outgoing, MixBusDeck incoming, TransitionRegion? region, double t)
+    /// <summary>
+    /// How far each track is through its fades at <paramref name="t"/> (0–1 of the whole mix). A loop makes the
+    /// mix longer. With a cue-timed shape the incoming track and the bass swap keep their moment, so the drops
+    /// stay together; the outgoing track waits where its fade begins and fades once the extra time is over.
+    /// Other shapes simply take longer.
+    /// </summary>
+    internal static (double Outgoing, double Incoming) Progress(ScheduledMixTransition plan, double t)
+    {
+        if (plan.HeldFrames <= 0 || plan.HeldFrames >= plan.DurationFrames || plan.Region?.EqConfig.DjShape is not { } shape) return (t, t);
+        double held = plan.HeldFrames / (double)plan.DurationFrames, own = 1 - held;
+        double fade = Math.Clamp(shape.OutgoingFadeStart, 0, 1) * own;
+        double outgoing = t < fade ? t : t < fade + held ? fade : t - held;
+        return (Math.Min(1, outgoing / own), Math.Min(1, t / own));
+    }
+
+    private void ApplyBlockAutomation(MixBusDeck outgoing, MixBusDeck incoming, TransitionRegion? region, double t, double incomingT)
     {
         if (region != null)
         {
             long samplePos = region.StartSample + (long)Math.Round(t * (region.EndSample - region.StartSample));
             var auto = _transitionEngine.CalculateAutomation(region, samplePos);
+            if (incomingT != t)
+            {
+                // Everything but the outgoing fader follows the incoming track: the bass changes hands for both at once.
+                float outgoingGain = auto.OutgoingGain;
+                auto = _transitionEngine.CalculateAutomation(region,
+                    region.StartSample + (long)Math.Round(incomingT * (region.EndSample - region.StartSample)));
+                auto.OutgoingGain = outgoingGain;
+            }
 
             bool hasRealEcho = region.Type == TransitionType.EchoOut && outgoing.Fx?.Mode == TransitionFxMode.EchoOut;
             bool hasRealFilterOut = region.Type == TransitionType.FilterSweep && outgoing.Fx?.Mode == TransitionFxMode.FilterSweepLowPass;
@@ -596,6 +683,120 @@ internal sealed class AutoMixBusSampleProvider : ISampleProvider
     {
         if (_mixScratch.Length < samples)
             _mixScratch = new float[samples];
+    }
+
+    /// <summary>Points in the curves of <see cref="SampleShape"/> (even spacing, both ends included).</summary>
+    internal const int ShapePoints = 129;
+
+    /// <summary>
+    /// What <paramref name="plan"/> does to both decks, for drawing. Runs this bus's own automation on
+    /// two silent decks instead of repeating its formulas: echo-out and the filter sweeps play other
+    /// fades than <see cref="TransitionEngine"/> returns, and enhanced plans move the bass afterwards.
+    /// Allocates; never call it on the audio thread.
+    /// </summary>
+    public static MixShape SampleShape(ScheduledMixTransition plan)
+    {
+        const int probeRate = 8000;
+        var bus = new AutoMixBusSampleProvider(probeRate);
+        var outgoing = SilentDeck(bus.WaveFormat);
+        var incoming = SilentDeck(bus.WaveFormat);
+        // The echo's delay line isn't heard here, so keep its buffer tiny.
+        bus.ConfigureTransitionStagesLocked(outgoing, new ScheduledMixTransition
+        {
+            Incoming = incoming, StartFrame = 0, DurationFrames = 1, Region = plan.Region,
+            FilterStartHz = plan.FilterStartHz, FilterEndHz = plan.FilterEndHz,
+            FilterSweepRising = plan.FilterSweepRising, BeatDurationSeconds = 0.001,
+        });
+
+        void MoveTo(double t)
+        {
+            var (outProgress, inProgress) = Progress(plan, t);
+            bus.ApplyBlockAutomation(outgoing, incoming, plan.Region, outProgress, inProgress);
+            if (plan.Enhanced is { } enhanced)
+                ApplyEnhancedAutomation(outgoing, incoming, enhanced, inProgress * enhanced.Primary.DurationSeconds);
+        }
+
+        var outGain = new float[ShapePoints];
+        var inGain = new float[ShapePoints];
+        for (int i = 0; i < ShapePoints; i++)
+        {
+            MoveTo(i / (double)(ShapePoints - 1));
+            outGain[i] = outgoing.Gain.Volume;
+            inGain[i] = incoming.Gain.Volume;
+        }
+
+        var handovers = new List<MixHandover>();
+        // Who has more of something at t: +1 outgoing, -1 incoming, 0 neither.
+        int Leader(double t, Func<MixBusDeck, float> level)
+        {
+            MoveTo(t);
+            float d = level(outgoing) - level(incoming);
+            return d > 1e-4f ? 1 : d < -1e-4f ? -1 : 0;
+        }
+        IEnumerable<(double Share, int To)> Changes(Func<MixBusDeck, float> level)
+        {
+            int leader = Leader(0, level);
+            for (int i = 1; i < ShapePoints; i++)
+            {
+                double hi = i / (double)(ShapePoints - 1);
+                int now = Leader(hi, level);
+                if (now == 0 || now == leader) continue;
+                if (leader == 0) { leader = now; continue; }
+                double lo = (i - 1) / (double)(ShapePoints - 1);
+                for (int k = 0; k < 24; k++)
+                {
+                    double mid = (lo + hi) / 2;
+                    if (Leader(mid, level) == now) hi = mid; else lo = mid;
+                }
+                leader = now;
+                yield return (hi, now);
+            }
+        }
+
+        if (plan.Region is { Type: TransitionType.Cut })
+        {
+            foreach (var (share, _) in Changes(d => d.Gain.Volume)) handovers.Add(new MixHandover(share, "Cut"));
+        }
+        else if (outgoing.Eq!.Active)
+        {
+            var crossed = new List<string>();
+            double crossedAt = 0.5;
+            foreach (var (share, to) in Changes(d => d.Eq!.LowGain))
+            {
+                // A swap is over within a beat or so; a cross takes the whole window.
+                MoveTo(Math.Max(0, share - 0.02));
+                float before = outgoing.Eq.LowGain;
+                MoveTo(Math.Min(1, share + 0.02));
+                bool swap = Math.Abs(before - outgoing.Eq.LowGain) > 0.25f;
+                if (swap || plan.Enhanced != null) handovers.Add(new MixHandover(share, to < 0 ? "Bass swap" : "Bass back"));
+                else { crossed.Add("low"); crossedAt = share; }
+            }
+            if (plan.Enhanced == null) // its mid/high moves are vocal ducks, not handovers
+            {
+                foreach (var (share, _) in Changes(d => d.Eq!.MidGain)) { crossed.Add("mid"); crossedAt = share; }
+                foreach (var (share, _) in Changes(d => d.Eq!.HighGain)) { crossed.Add("high"); crossedAt = share; }
+            }
+            if (crossed.Count > 0) handovers.Add(new MixHandover(crossedAt, "EQ " + string.Join("/", crossed) + " cross"));
+        }
+        handovers.Sort((a, b) => a.Share.CompareTo(b.Share));
+        return new MixShape(outGain, inGain, handovers);
+    }
+
+    private static MixBusDeck SilentDeck(WaveFormat format)
+    {
+        var fx = new TransitionFxSampleProvider(new SilenceProvider(format).ToSampleProvider());
+        return new MixBusDeck { Source = fx, Gain = new VolumeSampleProvider(fx), Eq = new EqLevels(), Fx = fx };
+    }
+
+    /// <summary>EQ knobs without a filter, for <see cref="SampleShape"/>.</summary>
+    private sealed class EqLevels : IThreeBandEq
+    {
+        public bool Active { get; set; }
+        public float LowGain { get; set; } = 1f;
+        public float MidGain { get; set; } = 1f;
+        public float HighGain { get; set; } = 1f;
+        public float LowCrossoverHz { get; set; }
+        public float HighCrossoverHz { get; set; }
     }
 
     /// <summary>Builds a <see cref="TransitionRegion"/> from a saved/planned <see cref="TransitionModel"/>.</summary>

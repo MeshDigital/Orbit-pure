@@ -305,7 +305,7 @@ public sealed class AudioStepViewModel : SetupStepViewModel
         ? "Switched off on this PC (see THIS PC above). BPM, key and cues still work."
         : Models.Missing.Count == 0
         ? "Genre, mood, embeddings and cue confidence are ready."
-        : "Missing: " + string.Join(", ", Models.Missing) + ". Download them again on the next step or in Settings → Components. BPM, key and cues still work without them.";
+        : "Missing: " + string.Join(", ", Models.Missing) + ". Download them again on the next step or in Settings → Advanced → Components. BPM, key and cues still work without them.";
 
     public override async Task InitializeAsync()
     {
@@ -530,9 +530,9 @@ public sealed class ComponentsStepViewModel : SetupStepViewModel
 
     public override string Title => "Optional AI models & tools";
     public override string ShortTitle => "Downloads";
-    public override string Subtitle => "Extra models for vocals, stems, genre and cue points. Download what you want now, or later in Settings → Components.";
+    public override string Subtitle => "Extra models for vocals, stems, genre and cue points. Download what you want now, or later in Settings → Advanced → Components.";
     public override bool CanSkip => true;
-    public override string? SkipNote => "Optional AI models can be downloaded any time later in Settings → Components.";
+    public override string? SkipNote => "Optional AI models can be downloaded any time later in Settings → Advanced → Components.";
 
     public override void OnShown() => Components.RefreshAll();
 

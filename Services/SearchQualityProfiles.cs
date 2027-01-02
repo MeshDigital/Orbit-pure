@@ -152,14 +152,25 @@ public static class SearchQualityProfiles
         return Detect(config) switch
         {
             SearchQualityProfileKind.Stricter =>
-                $"STRICTER · Verified lossless (FLAC only, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength}",
+                $"STRICTER · Verified lossless (FLAC only, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength} without a free slot",
             SearchQualityProfileKind.Strict =>
-                $"STRICT · Verified lossless (FLAC/WAV/AIFF/AIF, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength}",
+                $"STRICT · Verified lossless (FLAC/WAV/AIFF/AIF, ≥{LosslessBitrateFloorKbps} kbps) · max queue {config.MaxPeerQueueLength} without a free slot",
             SearchQualityProfileKind.NonStrict =>
-                $"NON-STRICT · Lossless + MP3 (lossy ≥{config.PreferredMinBitrate} kbps) · max queue {config.MaxPeerQueueLength}",
+                $"NON-STRICT · Lossless + MP3 (lossy ≥{config.PreferredMinBitrate} kbps) · max queue {config.MaxPeerQueueLength} without a free slot",
             _ =>
                 $"CUSTOM · {string.Join("/", NormalizeFormats(config.PreferredFormats).Select(f => f.ToUpperInvariant()))} · lossy ≥{config.PreferredMinBitrate} kbps"
         };
+    }
+
+    /// <summary>
+    /// Whether ORBIT may switch to MP3 by itself when no lossless copy is found: only when the formats list
+    /// MP3 (Non-strict, or a Custom list with MP3). Strict and Stricter never do; there the user asks for an
+    /// MP3 of one track ("Get the MP3", plan decision 3).
+    /// </summary>
+    public static bool AllowsMp3(AppConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return NormalizeFormats(config.PreferredFormats).Contains("mp3");
     }
 
     public static HashSet<string> NormalizeFormats(IEnumerable<string>? formats) =>

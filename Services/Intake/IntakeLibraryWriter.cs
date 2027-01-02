@@ -18,6 +18,15 @@ namespace SLSKDONET.Services.Intake;
 /// <summary>One playlist Apply makes from a folder on the source (#654): its name and tracks in file order.</summary>
 public sealed record IntakeFolderPlaylist(string Name, IReadOnlyList<string> TrackHashes);
 
+/// <summary>
+/// What adding copied files to the library did. A file in neither list was added.
+/// <see cref="Owned"/>: file → hash of the library track it is another copy of. <see cref="Failed"/>: file → why.
+/// </summary>
+public sealed record IntakeImportReport(IReadOnlyDictionary<string, string> Owned, IReadOnlyDictionary<string, string> Failed)
+{
+    public static readonly IntakeImportReport AllAdded = new(new Dictionary<string, string>(), new Dictionary<string, string>());
+}
+
 /// <summary>What Apply needs from the library (a seam so Apply can be tested without the real library).</summary>
 public interface IIntakeLibraryWriter
 {
@@ -27,8 +36,8 @@ public interface IIntakeLibraryWriter
     /// <summary>Where the user's path template files this track (no directories created).</summary>
     string TargetPathFor(IntakeItemEntity item);
 
-    /// <summary>Adds files already copied under <see cref="LibraryRoot"/> to the library and queues their analysis.</summary>
-    Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct);
+    /// <summary>Adds files already copied under <see cref="LibraryRoot"/> to the library, queues their analysis, and reports those that didn't get in.</summary>
+    Task<IntakeImportReport> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct);
 
     /// <summary>Swaps the library track's file for <paramref name="newFile"/> (moved in), keeping cues and grid. Returns the new path.</summary>
     Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct);
@@ -104,20 +113,35 @@ public sealed class IntakeLibraryWriter : IIntakeLibraryWriter
         Bitrate = item.BitrateKbps,
     });
 
-    public async Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct)
+    public async Task<IntakeImportReport> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct)
     {
-        if (paths.Count == 0) return 0;
+        if (paths.Count == 0) return IntakeImportReport.AllAdded;
         // Files are only imported when they sit under a Library Source; the download folder is one.
         await _scanner.EnsureDefaultFolderAsync(LibraryRoot).ConfigureAwait(false);
         var result = await _scanner.ImportFoldersAsync(new LibraryImportRequest
         {
             Files = paths,
             QueueAnalysis = true,
+            AddOtherVersions = true,
             Trigger = LibraryImportTrigger.Manual,
         }, null, ct).ConfigureAwait(false);
         if (result.Error != null)
             throw new IOException($"Adding the files to the library failed: {result.Error}");
-        return result.AddedTrackHashes.Count;
+
+        // The library itself says which files it has now; the import result only explains the others.
+        HashSet<string> inLibrary;
+        await using (var db = await _dbFactory.CreateDbContextAsync(CancellationToken.None).ConfigureAwait(false))
+            inLibrary = (await db.LibraryEntries.AsNoTracking().Where(e => paths.Contains(e.FilePath)).Select(e => e.FilePath)
+                .ToListAsync(CancellationToken.None).ConfigureAwait(false)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var owned = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths.Where(p => !inLibrary.Contains(p)))
+        {
+            if (result.DuplicateOf.TryGetValue(path, out var hash)) owned[path] = hash;
+            else failed[path] = result.Issues.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase))?.Reason
+                ?? "The library didn't take the file.";
+        }
+        return new IntakeImportReport(owned, failed);
     }
 
     public async Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct) =>

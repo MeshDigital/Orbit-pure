@@ -31,6 +31,7 @@ public sealed class AccessibilityNameHeadlessTests
         "EditLab",
         "Intake",
         "Vault",
+        "Statistics",
         "Import",
         "ImportPreview",
         "Users",

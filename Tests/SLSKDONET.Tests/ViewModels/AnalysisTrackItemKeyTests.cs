@@ -1,3 +1,4 @@
+using SLSKDONET.Models;
 using SLSKDONET.ViewModels;
 using Xunit;
 
@@ -21,5 +22,24 @@ public class AnalysisTrackItemKeyTests
 
         Assert.Equal(shown, item.CamelotKey);
         Assert.Equal(stored, item.MusicalKey); // kept for the tooltip
+    }
+
+    [Fact]
+    public void WhatIsMissing_IsOnTheArtistLine()
+    {
+        var item = new AnalysisTrackItem("t", "Netsky", "Rio");
+        Assert.Equal("Netsky", item.ArtistAndGaps); // not measured yet: nothing to claim
+        Assert.Null(item.GapsTooltip);
+
+        var both = AnalysisEngine.Key | AnalysisEngine.Fingerprint;
+        item.Coverage = new TrackAnalysisCoverage(both, AnalysisEngine.Key);
+        Assert.Equal("Netsky · Missing Fingerprint", item.ArtistAndGaps);
+
+        item.Coverage = new TrackAnalysisCoverage(both, AnalysisEngine.None);
+        Assert.Equal("Netsky · Not analysed", item.ArtistAndGaps);
+        Assert.Contains("Fingerprint", item.GapsTooltip); // the full list is still there
+
+        item.Coverage = new TrackAnalysisCoverage(both, both);
+        Assert.Equal("Netsky", item.ArtistAndGaps);
     }
 }

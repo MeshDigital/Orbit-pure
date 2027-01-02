@@ -295,7 +295,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         {
             _notificationService.Show(
                 "CUE-DETR",
-                "The optional CUE-DETR model (~159 MB) isn't installed. Download it in Settings → Components.",
+                "The optional CUE-DETR model (~159 MB) isn't installed. Download it in Settings → Advanced → Components.",
                 Views.NotificationType.Warning);
             return false;
         }
@@ -1128,7 +1128,7 @@ public class TrackOperationsViewModel : INotifyPropertyChanged, IDisposable
         await _cueForgeViewModel.LoadTrackAsync(hash, track.Title, track.Artist);
         // This is an explicit "open this track", not a plain visit to Cue Forge (which follows the
         // playing track), so keep it for this visit.
-        _cueForgeViewModel.KeepLoadedTrackForThisVisit();
+        _cueForgeViewModel.KeepLoadedTrack();
         _eventBus.Publish(new Models.NavigateToPageEvent("CueForge"));
         _notificationService.Show("Cue Forge", $"Opened '{track.Title}' in Cue Forge.", NotificationType.Success);
     }

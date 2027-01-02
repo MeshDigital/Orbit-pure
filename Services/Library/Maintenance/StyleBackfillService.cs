@@ -28,12 +28,14 @@ public sealed class StyleBackfillService
     private readonly IEventBus _eventBus;
     private readonly ILogger<StyleBackfillService> _logger;
     private readonly Lazy<string?> _currentTag;
+    private readonly SLSKDONET.Engine.Analysis.ClapMoodGenreScorer? _clapScorer;
 
     /// <param name="currentStyleTag">The tag a fresh analysis would write (tests pass one); by
     /// default it is computed from the bundled model file. Null = only missing styles count.</param>
     public StyleBackfillService(IDbContextFactory<AppDbContext> dbFactory, IEventBus eventBus, ILogger<StyleBackfillService> logger,
-        Func<string?>? currentStyleTag = null)
+        Func<string?>? currentStyleTag = null, SLSKDONET.Engine.Analysis.ClapMoodGenreScorer? clapScorer = null)
     {
+        _clapScorer = clapScorer;
         _dbFactory = dbFactory;
         _eventBus = eventBus;
         _logger = logger;
@@ -78,6 +80,8 @@ public sealed class StyleBackfillService
     /// ONNX) brings their genre up to date (GA10 #255): no features row, no <c>TopStyle</c>,
     /// <c>StyleModelTag</c> ≠ <see cref="CurrentStyleTag"/>, an embedding from another model, or no stored
     /// rhythm signature (rows analysed before the rhythm gate). One projected query per table.
+    /// <para>CLAP writes no style scores: its embedding is all the genre needs. Such a row is current while the
+    /// CLAP labels are installed. Counting it as missing would queue it again after every analysis.</para>
     /// </summary>
     public async Task<IReadOnlyList<string>> FindTracksNeedingStylesAsync(CancellationToken ct = default)
     {
@@ -85,10 +89,16 @@ public sealed class StyleBackfillService
         var currentEmbedding = EmbeddingTagOf(current);
         await using var db = await _dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         var library = await db.LibraryEntries.AsNoTracking().Select(e => e.UniqueHash).ToListAsync(ct).ConfigureAwait(false);
+        var clapCounts = _clapScorer?.CanScoreGenres == true;
+        var clapPrefix = SLSKDONET.Engine.Analysis.ClapMoodGenreScorer.ModelTagPrefix;
+        var clapSuffix = SLSKDONET.Engine.Analysis.ClapMoodGenreScorer.ModelTagSuffix;
         var fresh = await db.AudioFeatures.AsNoTracking()
-            .Where(f => f.TopStyle != null && f.RhythmSignatureJson != null
-                        && (current == null || f.StyleModelTag == current)
-                        && (currentEmbedding == null || f.EmbeddingModelTag == null || f.EmbeddingModelTag == currentEmbedding))
+            .Where(f => f.RhythmSignatureJson != null
+                        && (f.EmbeddingModelTag != null && f.EmbeddingModelTag.StartsWith(clapPrefix)
+                            ? clapCounts && f.EmbeddingBlob != null && f.EmbeddingModelTag.EndsWith(clapSuffix)
+                            : f.TopStyle != null
+                              && (current == null || f.StyleModelTag == current)
+                              && (currentEmbedding == null || f.EmbeddingModelTag == null || f.EmbeddingModelTag == currentEmbedding)))
             .Select(f => f.TrackUniqueHash)
             .ToListAsync(ct).ConfigureAwait(false);
 

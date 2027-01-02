@@ -13,7 +13,8 @@ public record ToastRequestedEvent(
     string Message,
     NotificationType Type,
     TimeSpan? Duration,
-    string? OpenUrl = null);
+    string? OpenUrl = null,
+    string? OpenPage = null);
 
 /// <summary>
 /// Adapter that implements the view-level INotificationService for Avalonia.

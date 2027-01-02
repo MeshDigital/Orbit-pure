@@ -313,7 +313,7 @@ public sealed partial class SetsViewModel : ReactiveObject, IDisposable
             var missing = result.MissingFiles > 0 ? $" {CountFormat.Of(result.MissingFiles, "track")} left out (file not on disk)." : string.Empty;
             _notifications?.Show("Set exported",
                 $"\"{result.SetName}\": {CountFormat.Of(result.TrackCount, "track")} → {result.Destination}.{missing} " +
-                "In Rekordbox: Preferences → Advanced → rekordbox xml, then pick this file.",
+                SLSKDONET.Services.Export.RekordboxImportHelp.Short,
                 result.MissingFiles > 0 ? NotificationType.Warning : NotificationType.Success, TimeSpan.FromSeconds(12));
         }
         catch (Exception ex)
@@ -355,6 +355,7 @@ public sealed partial class SetsViewModel : ReactiveObject, IDisposable
             }
 
             _setsLoaded = true;
+            if (Sets.Count == 0) await LoadStartPlaylistsAsync();
             var target = Sets.FirstOrDefault(s => s.Id == keep);
             if (target is not null && !ReferenceEquals(target, SelectedSet))
                 SelectedSet = target;
@@ -409,16 +410,24 @@ public sealed partial class SetsViewModel : ReactiveObject, IDisposable
                 "Add a playlist", $"Its tracks are added to the end of \"{set.Name}\".", "Add to set");
             if (picked is null)
                 return; // cancelled
+            await AddPlaylistAsync(set.Id, set.Name, picked.Id, picked.SourceTitle);
+        }
+        catch (Exception ex)
+        {
+            ReportFailure("Couldn't add the playlist", ex);
+        }
+    }
 
-            await RunEditAsync("Add playlist", async () =>
+    private Task AddPlaylistAsync(Guid setId, string setName, Guid playlistId, string playlist) =>
+            RunEditAsync("Add playlist", async () =>
             {
-                var result = await _sets.AppendPlaylistAsync(set.Id, picked.Id)
-                    ?? throw new InvalidOperationException($"\"{set.Name}\" no longer exists.");
+                var result = await _sets.AppendPlaylistAsync(setId, playlistId)
+                    ?? throw new InvalidOperationException($"\"{setName}\" no longer exists.");
                 if (result.Added.Count > 0)
                 {
                     var ids = result.Added.Select(s => s.Id).ToList();
                     var removed = new List<SetSlotSnapshot>();
-                    _history.Push($"Add \"{picked.SourceTitle}\"",
+                    _history.Push($"Add \"{playlist}\"",
                         undo: async () =>
                         {
                             removed.Clear();
@@ -433,16 +442,43 @@ public sealed partial class SetsViewModel : ReactiveObject, IDisposable
                         });
                 }
 
-                var message = $"Added {CountFormat.Of(result.Added.Count, "track")} from \"{picked.SourceTitle}\".";
+                var message = $"Added {CountFormat.Of(result.Added.Count, "track")} from \"{playlist}\".";
                 if (result.SkippedNotInLibrary > 0)
                     message += $" {CountFormat.Of(result.SkippedNotInLibrary, "track")} skipped: not in your library yet.";
                 _notifications?.Show("Sets", message,
                     result.Added.Count > 0 ? NotificationType.Success : NotificationType.Warning);
             });
+
+    /// <summary>Playlists to make the first set from, those with the most tracks in the library first.</summary>
+    public StartSection StartPlaylists { get; } = new();
+
+    private async Task LoadStartPlaylistsAsync()
+    {
+        if (_library is null) return;
+        try
+        {
+            var playlists = await _library.LoadAllPlaylistJobsAsync() ?? new();
+            StartPlaylists.Show(playlists.Where(p => p.SuccessfulCount > 0).OrderByDescending(p => p.SuccessfulCount)
+                .Select(p => new StartOption(p.SourceTitle, $"{CountFormat.Of(p.SuccessfulCount, "track")} in your library",
+                    ReactiveCommand.CreateFromTask(() => NewSetFromPlaylistAsync(p.Id, p.SourceTitle)))));
         }
         catch (Exception ex)
         {
-            ReportFailure("Couldn't add the playlist", ex);
+            _logger?.LogWarning(ex, "Sets: loading the playlists to start from failed"); // "New set" still works
+        }
+    }
+
+    private async Task NewSetFromPlaylistAsync(Guid playlistId, string playlist)
+    {
+        try
+        {
+            var created = await _sets.CreateSetAsync(playlist);
+            await LoadAsync(created.Id);
+            await AddPlaylistAsync(created.Id, created.Name, playlistId, playlist);
+        }
+        catch (Exception ex)
+        {
+            ReportFailure("Couldn't create the set", ex);
         }
     }
 

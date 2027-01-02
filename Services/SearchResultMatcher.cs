@@ -335,12 +335,24 @@ public class SearchResultMatcher
         // but never overpower a bad artist/title/duration fit.
         score += CalculateContextScore(candidate, breakdown);
 
+        // 7. Another song is never acceptable, however well the artist, length and format fit.
+        // The title in a folder name isn't enough: every track of a single or EP sits in that folder.
+        bool wrongSong = !Matching.TitleGate.NamesTheSong(model.Title, candidate.Filename);
+        if (wrongSong && score > WrongSongMaxScore)
+        {
+            score = WrongSongMaxScore;
+            breakdown.Add($"Title: the file name is another song (at most {WrongSongMaxScore})");
+        }
+
         string breakdownStr = string.Join(", ", breakdown);
         string? rejection = null;
         if (score < 40) rejection = NumFormat.Ui($"Low match score ({score:F1}). Breakdown: {breakdownStr}");
 
         return new MatchResult(score, breakdownStr, rejection, score < 40 ? "Low Score" : null);
     }
+
+    /// <summary>Below the 70 that lets a file be downloaded automatically; it can still be picked by hand.</summary>
+    internal const int WrongSongMaxScore = 60;
 
     private int GetDurationToleranceSeconds()
         => Math.Max(0, _config.SearchLengthToleranceSeconds);

@@ -33,6 +33,7 @@ AppBuilder.Configure<SLSKDONET.App>()
 
 int width = 1440, height = 900;
 if (Environment.GetEnvironmentVariable("SNAP_WIDTH") is { } w) width = int.Parse(w);
+if (Environment.GetEnvironmentVariable("SNAP_HEIGHT") is { } h) height = int.Parse(h);
 
 try
 {
@@ -45,7 +46,13 @@ try
     if (only == "transitions") TransitionsSnapshots.Run(output, temp, width, height, Save, Pump);
     if (only == "vocals") VocalsSnapshots.Run(temp);
     if (only == "lyrics") LyricsSnapshots.Run(output, temp, width, height, Save, Pump);
+    // Opt-in: leaves a filled profile in the output folder for `ORBIT.exe --profile <folder>`.
+    if (only == "demoprofile") AppSnapshots.DemoProfile(output, Pump);
     if (only == "app") AppSnapshots.Run(output, temp, width, height, Save, Pump);
+    // Opt-in: UI-thread work while analysis finishes tracks with the Library open (prints CHURN lines).
+    if (only == "churn") AppSnapshots.Churn(temp, width, height, Pump);
+    // Opt-in: UI-thread block when a page first opens, on a copy of a real library (SNAP_DB, SNAP_PAGE).
+    if (only == "pageopen") AppSnapshots.PageOpen(temp, width, height, Pump);
     if (only == "downloads") DownloadsSnapshots.Run(output, temp, width, height, Save, Pump);
     // Opt-in and online: a real Soulseek search and download on a throwaway profile (see LiveSnapshots).
     if (only == "live") LiveSnapshots.Run(output, width, height, Save, Pump);
@@ -271,7 +278,7 @@ static void Vault(string output, string temp, int width, int height)
     }, path2: Path.Combine(output, "vault-5-selected-playlists.png"));
 }
 
-/// <summary>Settings → Components with this PC's real catalog (sandbox profile), then a download that fails.</summary>
+/// <summary>Settings → Advanced → Components with this PC's real catalog (sandbox profile), then a download that fails.</summary>
 static void Components(string output, string temp, int width, int height)
 {
     Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", Path.Combine(temp, "profile-components"));
@@ -397,9 +404,9 @@ sealed class NoInspector : IIntakeFileInspector
 
 sealed class NoWriter : IIntakeLibraryWriter
 {
-    public string LibraryRoot => Path.GetTempPath();
+    public string LibraryRoot => @"D:\Music";
     public string TargetPathFor(IntakeItemEntity item) => throw new NotSupportedException();
-    public Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IntakeImportReport> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct) => throw new NotSupportedException();
     public Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> QueueUpgradesAsync(string title, IReadOnlyList<IntakeItemEntity> items, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> SyncFolderPlaylistsAsync(string group, IReadOnlyList<IntakeFolderPlaylist> playlists, CancellationToken ct) => throw new NotSupportedException();

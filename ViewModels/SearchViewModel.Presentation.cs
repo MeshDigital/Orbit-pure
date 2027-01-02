@@ -68,7 +68,9 @@ public partial class SearchViewModel
         set => SetProperty(ref _peerUsername, value ?? string.Empty);
     }
 
-    // ───────────── Recent searches (session) ─────────────
+    // ───────────── Recent searches ─────────────
+
+    private readonly RecentSearchStore? _recentSearchStore;
 
     public ObservableCollection<string> RecentSearches { get; } = new();
     public bool HasRecentSearches => RecentSearches.Count > 0;
@@ -82,6 +84,36 @@ public partial class SearchViewModel
         RecentSearches.Insert(0, trimmed);
         while (RecentSearches.Count > MaxRecentSearches)
             RecentSearches.RemoveAt(RecentSearches.Count - 1);
+        _recentSearchStore?.Save(RecentSearches);
+    }
+
+    /// <summary>Tracks your playlists still miss, to search for with one click.</summary>
+    public StartSection WantedTracks { get; } = new();
+
+    /// <summary>Called when the page is shown.</summary>
+    public async Task LoadWantedTracksAsync()
+    {
+        if (!ShowNeverSearchedEmptyState) return;
+        try
+        {
+            var wanted = await Services.Library.WantedTracksQuery.GetAsync(StartSection.MaxOptions);
+            WantedTracks.Show(wanted.Select(t => new StartOption(t.Title, $"{t.Artist} · {t.Playlist}",
+                ReactiveCommand.CreateFromTask(async () =>
+                {
+                    IsPeerScope = false; // the whole network, whatever was picked before
+                    await SearchForAsync($"{t.Artist} {t.Title}");
+                }))));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Loading the tracks your playlists miss failed");
+        }
+    }
+
+    private Task SearchForAsync(string query)
+    {
+        SearchQuery = query;
+        return ExecuteUnifiedSearchAsync();
     }
 
     // ───────────── Result states ─────────────
@@ -326,11 +358,15 @@ public partial class SearchViewModel
         RunRecentSearchCommand = ReactiveCommand.CreateFromTask<object?>(async p =>
         {
             if (p is not string query || string.IsNullOrWhiteSpace(query)) return;
-            SearchQuery = query;
-            await ExecuteUnifiedSearchAsync();
+            await SearchForAsync(query);
         });
 
-        ClearRecentSearchesCommand = ReactiveCommand.Create(() => RecentSearches.Clear());
+        ClearRecentSearchesCommand = ReactiveCommand.Create(() =>
+        {
+            RecentSearches.Clear();
+            _recentSearchStore?.Save(RecentSearches);
+        });
+        foreach (var search in (_recentSearchStore?.Load() ?? Array.Empty<string>()).Take(MaxRecentSearches)) RecentSearches.Add(search);
 
         var searchPeerCmd = ReactiveCommand.CreateFromTask<object?>(async p =>
         {

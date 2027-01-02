@@ -593,7 +593,7 @@ public sealed class RekordboxDbWriteServiceTests : IDisposable
     }
 
     /// <summary>The bridge ORBIT's build publishes next to the app (SLSKDONET.csproj's BuildRekordboxBridge target).</summary>
-    private static string FindBridge()
+    internal static string FindBridge()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "SLSKDONET.csproj"))) dir = dir.Parent;

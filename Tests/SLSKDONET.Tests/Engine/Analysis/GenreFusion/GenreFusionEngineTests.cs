@@ -165,5 +165,5 @@ public class GenreFusionEngineTests
     }
 
     [Fact]
-    public void FusionVersion_IsBumpedForGa6() => Assert.Equal(3, GenreFusionEngine.FusionVersion);
+    public void FusionVersion_IsBumpedForClap() => Assert.Equal(4, GenreFusionEngine.FusionVersion);
 }

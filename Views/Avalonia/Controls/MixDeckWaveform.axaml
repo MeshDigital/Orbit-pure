@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.MixDeckWaveform"
+             x:DataType="vm:MixDeckViewModel"
+             x:CompileBindings="True">
+
+    <!-- One track in Cue Forge's Mix view: the Cues view's own waveform control, plus the mix point. -->
+    <Border views:DarkScope.IsOn="True" Classes="inset" Classes.active-deck="{Binding IsActive}" Padding="0" ClipToBounds="True">
+        <Border.Styles>
+            <Style Selector="Border.active-deck">
+                <Setter Property="BorderBrush" Value="{StaticResource BrushAccentBorder}"/>
+            </Style>
+        </Border.Styles>
+        <Panel>
+            <controls:CueForgeWaveformControl x:Name="Waveform"
+                Background="{StaticResource BrushBg0}"
+                Cues="{Binding Session.Cues}"
+                Revision="{Binding Session.CueRevision}"
+                CurrentPlayPosition="{Binding PlayPosition}"
+                PlayerPosition="{Binding PlayerSeconds}"
+                IsPlayerPlaying="{Binding IsPlayerPlaying}"
+                PlayerBrush="{StaticResource BrushAccent}"
+                GridBpm="{Binding Session.Bpm}"
+                GridOffset="{Binding Session.GridOffset}"
+                TrackDuration="{Binding TrackDuration}"
+                SnapToGrid="{Binding Session.SnapToGrid}"
+                SnapBeats="{Binding Session.SnapBeats}"
+                WaveformLow="{Binding WaveformLow}"
+                WaveformMid="{Binding WaveformMid}"
+                WaveformHigh="{Binding WaveformHigh}"
+                Detail="{Binding Detail}"
+                ShowPhraseSections="False"
+                ShowEnergyCurve="False"
+                ShowOnsetDensity="False"
+                ShowBeatGrid="True"
+                MaxZoom="{Binding MaxZoom}"
+                MinZoom="{Binding MinZoom}"
+                IsLinked="{Binding IsLinked}"
+                DragMovesTrack="{Binding IsLinked}"
+                MeetSeconds="{Binding MeetSeconds}"
+                MeetBrush="{StaticResource BrushText0}"
+                TrackMovedCommand="{Binding TrackMovedCommand}"
+                ZoomLevel="{Binding ZoomLevel, Mode=TwoWay}"
+                ScrollOffset="{Binding ScrollOffset, Mode=TwoWay}"
+                SeekCommand="{Binding SeekCommand}"
+                PlaceCursorCommand="{Binding SeekCommand}"
+                SelectedCue="{Binding Session.SelectedCue}"
+                SelectCueCommand="{Binding Session.SelectCueCommand}"
+                CueDragStartedCommand="{Binding Session.CueDragStartedCommand}"
+                CueUpdatedCommand="{Binding Session.CueUpdatedCommand}"
+                CueClickedCommand="{Binding CueClickedCommand}"
+                MixPointSeconds="{Binding MixPointSeconds}"
+                MixRegionEndSeconds="{Binding MixRegionEndSeconds}"
+                MixLoop="{Binding MixLoop}"
+                MixPointLabel="{Binding MixPointLabel}"
+                MixPointMovedCommand="{Binding MoveMixPointCommand}"
+                IntroRegionFill="{StaticResource BrushSectionIntroFill}"
+                IntroRegionEdge="{StaticResource BrushSectionIntroEdge}"
+                OutroRegionFill="{StaticResource BrushSectionOutroFill}"
+                OutroRegionEdge="{StaticResource BrushSectionOutroEdge}"/>
+            <!-- Just above the strip that holds the mix-point handle. -->
+            <controls:VocalBandOverlay Height="4" VerticalAlignment="Bottom" Margin="0,0,0,16" IsHitTestVisible="False"
+                                       Sections="{Binding VocalSections}"
+                                       DurationSeconds="{Binding TrackDuration}"
+                                       ZoomLevel="{Binding ZoomLevel}"
+                                       ViewOffset="{Binding ScrollOffset}"
+                                       Fill="{StaticResource BrushStemVocals}"/>
+        </Panel>
+    </Border>
+</UserControl>

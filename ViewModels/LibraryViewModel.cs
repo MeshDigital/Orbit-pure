@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
+using SLSKDONET.Utils;
 using SLSKDONET.Views;
 using Avalonia.Controls.Selection;
 using SLSKDONET.Data;
@@ -146,28 +147,29 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     /// on All Tracks (Epic #561 / #564 GV3), otherwise the selected project's title.
     /// </summary>
     public string HeaderTitle =>
-        Tracks.GenreFilter is { } gf && IsAllTracksSelected ? gf.DisplayName
+        Tracks.SmartList is { } smart ? smart.Name
+        : Tracks.GenreFilter is { } gf && IsAllTracksSelected ? gf.DisplayName
         : IsLikedView ? "Liked songs"
         : SelectedProject?.SourceTitle ?? string.Empty;
 
     /// <summary>The sidebar highlights where you are: these two entries, a genre or a playlist.</summary>
-    public bool IsAllTracksView => SelectedProject?.Id == Guid.Empty && !Tracks.HasGenreFilter && !Tracks.IsFilterLiked;
+    public bool IsAllTracksView => SelectedProject?.Id == Guid.Empty && !Tracks.HasGenreFilter && !Tracks.IsFilterLiked && Tracks.SmartList == null;
 
     private bool IsAllTracksSelected => SelectedProject == null || SelectedProject.Id == Guid.Empty;
 
     /// <summary>All tracks narrowed to the ones with a heart (sidebar → Liked songs).</summary>
-    public bool IsLikedView => Tracks.IsFilterLiked && !Tracks.HasGenreFilter && IsAllTracksSelected;
+    public bool IsLikedView => Tracks.IsFilterLiked && !Tracks.HasGenreFilter && IsAllTracksSelected && Tracks.SmartList == null;
 
     private int? _filteredHeaderTotalCount;
     private int? _filteredHeaderDownloadedCount;
 
     public int HeaderTotalTracks =>
-        (Tracks.HasGenreFilter || IsLikedView) && _filteredHeaderTotalCount.HasValue
+        (Tracks.HasGenreFilter || IsLikedView || Tracks.SmartList != null) && _filteredHeaderTotalCount.HasValue
             ? _filteredHeaderTotalCount.Value
             : SelectedProject?.TotalTracks ?? 0;
 
     public int HeaderDownloadedCount =>
-        (Tracks.HasGenreFilter || IsLikedView) && _filteredHeaderDownloadedCount.HasValue
+        (Tracks.HasGenreFilter || IsLikedView || Tracks.SmartList != null) && _filteredHeaderDownloadedCount.HasValue
             ? _filteredHeaderDownloadedCount.Value
             : SelectedProject?.SuccessfulCount ?? 0;
 
@@ -209,6 +211,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void ShowGenre(Services.Library.GenreKey key)
     {
+        LeaveSmartList();
         if (Projects.LoadAllTracksCommand.CanExecute(null))
         {
             Projects.LoadAllTracksCommand.Execute(null);
@@ -224,6 +227,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Every track, without the genre or liked narrowing of the sidebar's other entries.</summary>
     public void ShowAllTracks()
     {
+        LeaveSmartList();
         // Select first: the filters belong to the selected view, and a playlist keeps its own.
         Projects.LoadAllTracksCommand.Execute(null);
         Tracks.GenreFilter = null;
@@ -233,6 +237,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Every track with a heart, wherever it is.</summary>
     public void ShowLikedTracks()
     {
+        LeaveSmartList();
         Projects.LoadAllTracksCommand.Execute(null);
         Tracks.GenreFilter = null;
         Tracks.IsFilterLiked = true;
@@ -240,6 +245,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task RefreshLikedHeaderCountsAsync()
     {
+        if (Tracks.SmartList != null) return; // the smart list has its own counts
         _filteredHeaderTotalCount = null;
         _filteredHeaderDownloadedCount = null;
         RaiseHeaderChanged();
@@ -275,6 +281,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task RefreshGenreHeaderCountsAsync(Services.Library.GenreKey? key)
     {
+        if (Tracks.SmartList != null) return; // the smart list has its own counts
         if (!key.HasValue || _genreIndex == null)
         {
             _filteredHeaderTotalCount = null;
@@ -361,21 +368,36 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private const double CollapsedNavPanelWidth = 60;
-    private double _lastExpandedNavPanelWidth = 340;
+    private double _lastExpandedNavPanelWidth = NavPanelAutoMaxWidth;
+    private bool _navPanelWidthDragged;
     private double _lastLibraryPageWidth;
     private bool _autoCollapsedNavForNarrowWidth;
     private bool _userExpandedNavAtNarrowWidth;
     private bool _isCompactSelectionBar;
 
     /// <summary>User-drag-resizable width of the playlist navigation panel (All Tracks/Liked Songs/Folders/Projects).</summary>
-    private double _libraryNavPanelWidth = 340;
+    private double _libraryNavPanelWidth = NavPanelAutoMaxWidth;
     public double LibraryNavPanelWidth
     {
         get => _libraryNavPanelWidth;
-        set { SetProperty(ref _libraryNavPanelWidth, value); }
+        set
+        {
+            // The column writes back here only when its splitter is dragged.
+            if (Math.Abs(value - _libraryNavPanelWidth) >= 1) _navPanelWidthDragged = true;
+            SetProperty(ref _libraryNavPanelWidth, value);
+        }
     }
 
+    private void SetNavPanelWidth(double width) => SetProperty(ref _libraryNavPanelWidth, width, nameof(LibraryNavPanelWidth));
+
     public const double NavPanelMinExpandedWidth = 260, NavPanelAbsoluteMaxWidth = 560, NavPanelMaxShare = 0.32;
+    public const double NavPanelAutoShare = 0.24, NavPanelAutoMaxWidth = 340;
+
+    /// <summary>The playlist panel's width until you drag it: a quarter of the page, 260–340 px, so opening
+    /// the details panel takes space from both side panels and not only from the tracks (UI uplift U5).</summary>
+    public static double AutoNavPanelWidth(double pageWidth) =>
+        pageWidth > 0 ? Math.Clamp(Math.Round(pageWidth * NavPanelAutoShare), NavPanelMinExpandedWidth, NavPanelAutoMaxWidth) : NavPanelAutoMaxWidth;
+
     public const double AutoCollapseNavPanelPageWidth = 740, AutoRestoreNavPanelPageWidth = 770;
     public const double CompactSelectionBarWidth = 520;
 
@@ -428,6 +450,11 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         _lastLibraryPageWidth = pageWidth;
         var max = FitNavPanelMaxWidth(pageWidth);
         if (Math.Abs(max - _libraryNavPanelMaxWidth) >= 1) LibraryNavPanelMaxWidth = max;
+        if (!_navPanelWidthDragged && pageWidth > 0)
+        {
+            _lastExpandedNavPanelWidth = AutoNavPanelWidth(pageWidth);
+            if (!IsNavigationCollapsed) SetNavPanelWidth(_lastExpandedNavPanelWidth);
+        }
 
         var (nextCollapsed, nextAuto, nextUserExpanded) = ResolveAutoNavCollapse(
             pageWidth, IsNavigationCollapsed, _autoCollapsedNavForNarrowWidth, _userExpandedNavAtNarrowWidth);
@@ -473,7 +500,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         !_isSmartPlaylistContext && Projects.SelectedProject is { Id: var id } && id != Guid.Empty;
 
     public string LibraryIntelligencePlaylistTitle =>
-        IsLikedView ? HeaderTitle : Projects.SelectedProject?.SourceTitle ?? "No playlist selected";
+        IsLikedView || Tracks.SmartList != null ? HeaderTitle : Projects.SelectedProject?.SourceTitle ?? "No playlist selected";
 
     public string SelectedLibraryIntelligenceTab
     {
@@ -857,6 +884,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         }
 
         Projects = projects;
+        Projects.StartViewPreference = () => (_appConfig.LibraryStartView, _appConfig.LibraryLastOpenedPlaylistId);
         Tracks = tracks;
         Operations = operations;
         SmartPlaylists = smartPlaylists;
@@ -908,7 +936,9 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         // Wire up events
         UpdateSubscribedHeaderProject(Projects.SelectedProject);
         Projects.ProjectSelected += OnProjectSelected;
-        SmartPlaylists.SmartPlaylistSelected += OnSmartPlaylistSelected;
+        SmartPlaylists.OpenRequested += OnSmartListOpenRequested;
+        SmartPlaylists.SendRequested += OnSmartListSendRequested;
+        SmartPlaylists.OpenListDeleted += OnOpenSmartListDeleted;
         Tracks.SelectedTracks.CollectionChanged += OnTrackSelectionChanged;
         WireIntelligenceRefreshDebounce();
         WireSelectionInspectorRefreshDebounce();
@@ -956,7 +986,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
                 // Backfills/renders can finish while Library is hidden. Mark it stale instead of
                 // reloading every playlist and the selected track list on the hidden page.
                 if (!_isViewActive) { _reloadWhenVisible = true; return; }
-                _ = ReloadAfterExternalAddAsync(evt.Reason);
+                RequestExternalReload(evt.Reason);
             })));
         // Playlist Overview stats should update live as tracks land in whichever playlist is
         // currently open, not just when the user re-selects it — filtered so an import into a
@@ -1139,7 +1169,9 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
 
                 UpdateSubscribedHeaderProject(null);
                 Projects.ProjectSelected -= OnProjectSelected;
-                SmartPlaylists.SmartPlaylistSelected -= OnSmartPlaylistSelected;
+                SmartPlaylists.OpenRequested -= OnSmartListOpenRequested;
+                SmartPlaylists.SendRequested -= OnSmartListSendRequested;
+                SmartPlaylists.OpenListDeleted -= OnOpenSmartListDeleted;
                 Tracks.SelectedTracks.CollectionChanged -= OnTrackSelectionChanged;
                 _playerViewModel.PropertyChanged -= OnPlayerViewModelPropertyChanged;
                 _playerViewModel.Queue.CollectionChanged -= OnPlayerQueueCollectionChanged;
@@ -1416,13 +1448,42 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
             ApplyFileIngestionStarted(evt));
     }
 
+    private CoalescingRunner? _externalReload;
+    private string _externalReloadReason = string.Empty;
+
+    /// <summary>
+    /// Asks for one reload of the playlists and the open track list. Analysis re-files a track every
+    /// few seconds and each one says "library updated": one reload at a time, and a burst of
+    /// requests becomes one reload.
+    /// </summary>
+    private void RequestExternalReload(string reason)
+    {
+        _externalReloadReason = reason;
+        _externalReload ??= new CoalescingRunner(
+            () =>
+            {
+                if (_isDisposed) return Task.CompletedTask;
+                // The page may have been left while the reload waited.
+                if (!_isViewActive) { _reloadWhenVisible = true; return Task.CompletedTask; }
+                return ReloadAfterExternalAddAsync(_externalReloadReason);
+            },
+            ExternalReloadQuiet,
+            ex => _logger.LogWarning(ex, "Library reload after external add failed"));
+        _externalReload.Request();
+    }
+
+    internal static readonly TimeSpan ExternalReloadQuiet = TimeSpan.FromSeconds(1.5);
+
     private async Task ReloadAfterExternalAddAsync(string reason)
     {
         try
         {
             await _libraryCacheService.ClearCacheAsync();
+            var before = SelectedProject;
             await Projects.LoadProjectsAsync();
-            if (SelectedProject is { } current)
+            // LoadProjectsAsync re-selects the reloaded copy of the open playlist, and selecting a
+            // playlist loads its tracks: loading them here too did the work twice.
+            if (SelectedProject is { } current && ReferenceEquals(current, before))
                 await Tracks.LoadProjectTracksAsync(current);
         }
         catch (Exception ex)
@@ -1437,7 +1498,7 @@ public partial class LibraryViewModel : INotifyPropertyChanged, IDisposable
         _isViewActive = true;
         if (!_reloadWhenVisible) return;
         _reloadWhenVisible = false;
-        _ = ReloadAfterExternalAddAsync("updates while Library was hidden");
+        RequestExternalReload("updates while Library was hidden");
     }
 
     public void OnViewDeactivated() => _isViewActive = false;

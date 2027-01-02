@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.OrbitMark"
+             Width="64" Height="64" IsHitTestVisible="False">
+    <!-- ORBIT's mark: an open orbit, the body travelling on it, and play in the middle. Drawn, not a picture, so it is
+         sharp at every size and follows the theme. Set Width and Height; the drawing scales. -->
+    <Viewbox>
+        <Canvas Width="64" Height="64">
+            <Path Data="M 55.34,23.04 A 25,25 0 1 1 40.96,8.66" Stroke="{DynamicResource BrushAccent}"
+                  StrokeThickness="5" StrokeLineCap="Round"/>
+            <Ellipse Canvas.Left="44.7" Canvas.Top="9.3" Width="10" Height="10" Fill="{DynamicResource BrushText0}"/>
+            <Path Data="M 26.5,23 L 41.5,32 L 26.5,41 Z" Fill="{DynamicResource BrushText0}"
+                  Stroke="{DynamicResource BrushText0}" StrokeThickness="4" StrokeJoin="Round"/>
+        </Canvas>
+    </Viewbox>
+</UserControl>

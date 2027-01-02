@@ -255,15 +255,30 @@ public sealed class AutoMixBusSampleProviderTests
         bus.Read(buf, 0, buf.Length);
         Assert.Equal(1.04, speed, 5);
 
-        // Halfway through ramp-back (8s at 8kHz = 64000 frames): speed is ~1.02.
+        // 4 % takes 32 s. Halfway (16 s at 8 kHz = 125 reads): speed is ~1.02.
         var bigBuf = new float[1024 * 2];
-        for (int i = 0; i < 62; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        for (int i = 0; i < 60; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+
+        // The player preloads the next track early in the glide, which cancels and re-plans the next mix.
+        // That stopped the glide for good, so the track never got back to its own tempo.
+        bus.CancelScheduledTransition();
+        Assert.True(bus.IsGliding);
+        for (int i = 0; i < 65; i++) bus.Read(bigBuf, 0, bigBuf.Length);
         Assert.InRange(speed, 1.015, 1.025);
 
-        // After full ramp-back (another 9s): snapped exactly to target 1.0.
-        for (int i = 0; i < 72; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        // After the full glide: exactly the target 1.0.
+        for (int i = 0; i < 130; i++) bus.Read(bigBuf, 0, bigBuf.Length);
         Assert.Equal(1.0, speed, 5);
+        Assert.False(bus.IsGliding);
     }
+
+    [Theory]
+    [InlineData(1.01, 16)]
+    [InlineData(0.96, 32)]
+    [InlineData(1.06, 48)]
+    [InlineData(1.12, 48)]
+    public void TheGlideBack_IsLongerForABiggerTempoChange(double startRatio, double seconds) =>
+        Assert.Equal(seconds, AutoMixBusSampleProvider.GlideSeconds(startRatio), 6);
 
     [Fact]
     public void PostTransition_SettlesAtTheIncomingDecksRestSpeed_NotTheGlobalPitch()
@@ -296,10 +311,10 @@ public sealed class AutoMixBusSampleProviderTests
         bus.Read(buf, 0, buf.Length);
 
         var bigBuf = new float[1024 * 2];
-        for (int i = 0; i < 62; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        for (int i = 0; i < 80; i++) bus.Read(bigBuf, 0, bigBuf.Length);
         Assert.InRange(speed, 170.0 / 174.0 + 0.005, rest - 0.005); // on its way up, smoothly
 
-        for (int i = 0; i < 72; i++) bus.Read(bigBuf, 0, bigBuf.Length);
+        for (int i = 0; i < 110; i++) bus.Read(bigBuf, 0, bigBuf.Length);
         Assert.Equal(rest, speed, 6);
     }
 

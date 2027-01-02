@@ -89,20 +89,44 @@ public class DownloadCenterInfoTests
     public void Overview_SaysWhatTheEngineDoes()
     {
         var overview = new DownloadOverviewViewModel();
-        overview.Update(0, 3, 0, 0, 0, true, Now);
+        overview.Update(0, 3, 0, 0, 0, 0, true, Now);
         Assert.Equal(("0 of 3", "Nothing running", "The queue is empty", "Nothing finished yet"),
             (overview.Slots, overview.Activity, overview.TimeLeft, overview.Outcome));
 
         foreach (var (id, ago) in new[] { ("a", 4), ("b", 2), ("c", 0) }) overview.Session.Completed(id, 10_485_760, Now.AddMinutes(-ago));
         overview.Session.Failed("d");
-        overview.Update(2, 3, 1, 1, 7, true, Now);
+        overview.Update(2, 3, 1, 1, 1, 7, true, Now);
         Assert.Equal("2 of 3", overview.Slots);
         Assert.Equal("1 searching · 1 in a peer's queue", overview.Activity);
         Assert.Equal("about 20 min left at this pace", overview.TimeLeft);
         Assert.Equal(("3", "30.0 MB · 1 failed", 0.75), (overview.Downloaded, overview.Outcome, overview.SuccessRate));
 
-        overview.Update(2, 3, 1, 1, 7, engineRuns: false, Now);
+        overview.Update(2, 3, 1, 1, 1, 7, engineRuns: false, Now);
         Assert.Equal("Waiting for the engine", overview.TimeLeft);
+    }
+
+    [Theory]
+    [InlineData(16, 1, "1 searching · 15 waiting to search")]
+    [InlineData(3, 0, "3 waiting to search")]
+    [InlineData(1, 2, "1 searching")] // a count from a moment ago never makes it negative
+    public void Overview_TellsSearchesApartFromTracksWaitingToSearch(int searching, int sent, string expected)
+    {
+        var overview = new DownloadOverviewViewModel();
+        overview.Update(0, 16, searching, sent, 0, 480, true, Now);
+        Assert.Equal(expected, overview.Activity);
+    }
+
+    [Fact]
+    public void SearchLimit_IsExplained_AndSaysNothingWhenAllIsWell()
+    {
+        static string Text(ThrottleStatus status) =>
+            DownloadCenterViewModel.DescribeSearchLimit(new SLSKDONET.Events.SearchLimitChangedEvent(status, null), 3);
+
+        Assert.Contains("isn't answering our searches", Text(ThrottleStatus.Confirmed));
+        Assert.Contains("at most 3 tracks", Text(ThrottleStatus.Confirmed));
+        Assert.Contains("may be limiting", Text(ThrottleStatus.Suspected));
+        Assert.Empty(Text(ThrottleStatus.None));
+        Assert.Empty(DownloadCenterViewModel.DescribeSearchLimit(null, 16));
     }
 
     [Fact]
@@ -114,17 +138,17 @@ public class DownloadCenterInfoTests
         overview.Session.Completed("a", 26_100_000, Now);
         overview.Session.Completed("b", 12_500_000, Now);
 
-        overview.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 3);
+        overview.Update(0, 3, 0, 0, 0, 0, true, Now, needsAttention: 3);
         Assert.Equal("36.8 MB · 3 need attention", overview.Outcome);
 
-        overview.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 1);
+        overview.Update(0, 3, 0, 0, 0, 0, true, Now, needsAttention: 1);
         Assert.Equal("36.8 MB · 1 needs attention", overview.Outcome);
 
-        overview.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 0);
+        overview.Update(0, 3, 0, 0, 0, 0, true, Now, needsAttention: 0);
         Assert.Equal("36.8 MB · none failed", overview.Outcome);
 
         var fresh = new DownloadOverviewViewModel();
-        fresh.Update(0, 3, 0, 0, 0, true, Now, needsAttention: 2);
+        fresh.Update(0, 3, 0, 0, 0, 0, true, Now, needsAttention: 2);
         Assert.Equal("2 need attention", fresh.Outcome); // nothing finished yet, but something to look at
     }
 
@@ -145,7 +169,7 @@ public class DownloadCenterInfoTests
         track.State = PlaylistTrackState.Downloading;
         Assert.Equal("Starting the transfer", Activity(track, DownloadRowStatus.Downloading));
 
-        Invoke(track, "OnProgressChanged", new TrackProgressChangedEvent("a", 50, 5_242_880, 10_485_760));
+        Invoke(track, "OnProgressChanged", new TrackProgressChangedEvent("a", 50, 5_242_880, 10_485_760), DateTime.UtcNow);
         Assert.Equal("5.0 of 10.0 MB", DownloadRowInfo.Transferred(track));
         Assert.StartsWith("5.0 of 10.0 MB", Activity(track, DownloadRowStatus.Downloading));
     }
@@ -155,6 +179,8 @@ public class DownloadCenterInfoTests
     {
         var track = Row();
         track.State = PlaylistTrackState.Searching;
+        Assert.StartsWith("Waiting its turn to search", Activity(track, DownloadRowStatus.Searching));
+        typeof(UnifiedTrackViewModel).GetProperty(nameof(UnifiedTrackViewModel.SearchSent))!.SetValue(track, true);
         Assert.StartsWith("No offers yet", Activity(track, DownloadRowStatus.Searching));
 
         foreach (var (peer, why) in new[] { ("p1", "Bitrate Too Low (Lossy Fallback)"), ("p2", "Bitrate too low"), ("p3", "Duration mismatch: 12s") })

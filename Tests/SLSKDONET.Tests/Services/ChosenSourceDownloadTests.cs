@@ -70,7 +70,6 @@ public class ChosenSourceDownloadTests
             Config.EnableHedgedDownloadFailover = false;
             Config.PreferredFormats = new List<string> { "wav", "flac", "mp3" };
             Config.PreferredMinBitrate = 128;
-            Config.EnableHedgedSearch = false;
             Config.EnableSpeculativeEarlyAccept = false;
             Config.MinSearchDurationSeconds = 0;
             Config.RelaxationTimeoutSeconds = 1;
@@ -471,7 +470,6 @@ public class ChosenSourceDownloadTests
         // turn that choice into "Queue rejected".
         using var env = new IsolatedEnv();
         env.Config.PreferredFormats = new List<string> { "flac" };
-        env.Config.EnableMp3Fallback = false;
         env.Config.PreferredMinBitrate = 900;
         var chosen = MakeTrack("peer_mp3", @"@@music\Basstripper - In The City.mp3", size: 9_000_000, bitrate: 320);
 
@@ -487,7 +485,6 @@ public class ChosenSourceDownloadTests
     {
         using var env = new IsolatedEnv();
         env.Config.PreferredFormats = new List<string> { "flac" };
-        env.Config.EnableMp3Fallback = false;
         env.Config.PreferredMinBitrate = 900;
         var mp3Bytes = CreateMp3Bytes();
         var chosen = MakeTrack("peer_mp3", @"@@music\Basstripper - In The City.mp3", size: mp3Bytes.Length, bitrate: 320);
@@ -604,7 +601,6 @@ public class ChosenSourceDownloadTests
         // row says why instead of claiming the user didn't respond.
         using var env = new IsolatedEnv();
         env.Config.PreferredFormats = new List<string> { "flac" };
-        env.Config.EnableMp3Fallback = false;
         env.Config.PreferredMinBitrate = 900;
         env.Soulseek.Setup(s => s.StreamResultsAsync(
                 It.IsAny<string>(),
@@ -714,10 +710,11 @@ public class ChosenSourceDownloadTests
 
         track.State = PlaylistTrackState.Queued;
         track.RemoteQueuePosition = 4;
-        Assert.Equal("Queued at peer_alpha, position 4", DownloadRowInfo.Activity(track, DownloadRowStatus.Queued, DateTime.UtcNow));
+        Assert.Equal("In the queue of peer_alpha", DownloadRowInfo.Activity(track, DownloadRowStatus.Queued, DateTime.UtcNow));
 
         var (label, _, _) = DownloadRowViewModel.BuildStatusLabel(track, DownloadRowStatus.Queued);
-        Assert.Equal("Queued at peer_alpha, position 4", label);
+        Assert.Equal("Waiting · place 4", label);
+        Assert.Equal("Waiting · place 4 · 6 min", DownloadRowViewModel.WaitingLabel(track, "peer_alpha", track.QueuedSince!.Value.AddMinutes(6.5)));
 
         track.Model.ChosenSource = null;
         track.Model.ChosenPeerFallbackMessage = "Chosen user didn't respond, searching others";

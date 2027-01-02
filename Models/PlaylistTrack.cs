@@ -298,7 +298,22 @@ public class PlaylistTrack
     
     // Phase 21: Failure Escalation
     public int SearchRetryCount { get; set; } = 0;
-    public int NotFoundRestartCount { get; set; } = 0;
+    public int NotFoundRestartCount { get; set; } = 0; // searches in a row without a match
+
+    /// <summary>UTC time before which no automatic search runs for this track (SearchRetrySchedule).</summary>
+    public DateTime? NextSearchAt { get; set; }
+
+    /// <summary>Set by a manual retry: search once even if the name seems blocked (BlockedNameMonitor). Not saved.</summary>
+    public bool SearchEvenIfBlocked { get; set; }
+
+    /// <summary>
+    /// The user asked for an MP3 of this track, on a profile that doesn't allow MP3 (plan S13, decision 3:
+    /// offered per track, never automatic). Not saved: after a restart the track looks for lossless again.
+    /// </summary>
+    public bool Mp3AskedFor { get; set; }
+
+    /// <summary>What the last automatic search heard, for "Why is this missing?" (plan S13). Not saved.</summary>
+    public string? LastSearchSummary { get; set; }
 
     // Phase 21: Smart Enrichment Retry System (PlaylistTracks table)
     public SLSKDONET.Data.AnalysisStatus AnalysisStatus { get; set; } = SLSKDONET.Data.AnalysisStatus.None;

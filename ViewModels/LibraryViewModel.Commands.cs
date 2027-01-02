@@ -262,12 +262,12 @@ public partial class LibraryViewModel
             _lastExpandedNavPanelWidth = LibraryNavPanelWidth;
         }
 
-        LibraryNavPanelWidth = CollapsedNavPanelWidth;
+        SetNavPanelWidth(CollapsedNavPanelWidth);
     }
 
     private void ExpandNavPanelWidth()
     {
-        LibraryNavPanelWidth = _lastExpandedNavPanelWidth;
+        SetNavPanelWidth(_lastExpandedNavPanelWidth);
     }
 
     private async Task PersistNavigationCollapsedStateAsync()
@@ -822,7 +822,8 @@ public partial class LibraryViewModel
             playable = tracks.Where(t => !string.IsNullOrEmpty(t.ResolvedFilePath)).ToList();
         }
 
-        var viewTitle = isCurrentView && Tracks.GenreFilter is { } activeGenre && project.Id == Guid.Empty
+        var viewTitle = isCurrentView && Tracks.SmartList is { } smart ? smart.Name
+            : isCurrentView && Tracks.GenreFilter is { } activeGenre && project.Id == Guid.Empty
             ? activeGenre.DisplayName
             : project.SourceTitle;
 
@@ -839,12 +840,49 @@ public partial class LibraryViewModel
                 || (!string.IsNullOrEmpty(t.TrackUniqueHash) && t.TrackUniqueHash == selected.TrackUniqueHash))
             : null;
 
-        _eventBus.Publish(new PlayAlbumRequestEvent(playable, mixModeEnabled, startTrack?.Id));
+        var flow = mixModeEnabled ? await PlanMixOrderAsync(playable, startTrack?.Id) : null;
+        _eventBus.Publish(new PlayAlbumRequestEvent(flow?.Ordered ?? playable, mixModeEnabled, startTrack?.Id));
         _notificationService.Show(
             mixModeEnabled ? "Mixing" : "Playing",
-            startTrack != null ? $"{viewTitle} — from \"{startTrack.Title}\"" : viewTitle,
+            (startTrack != null ? $"{viewTitle} — from \"{startTrack.Title}\"" : viewTitle) + DescribeMixOrder(flow),
             NotificationType.Information);
     }
+
+    /// <summary>
+    /// Checks the tempo flow of a list before Mix starts. Returns a smoother order to play it in, or null to keep
+    /// the order as it is: nothing to gain, the setting says so, or the answer was no.
+    /// </summary>
+    private async Task<Services.Playlist.MixFlowPlan?> PlanMixOrderAsync(IReadOnlyList<PlaylistTrack> tracks, Guid? startId)
+    {
+        // Shuffle picks its own next track, so an order would do nothing.
+        if (_appConfig.MixStartOrder == Configuration.MixStartOrder.KeepOrder || _playerViewModel.IsShuffling) return null;
+        if (_serviceProvider?.GetService(typeof(Services.Playlist.MixFlowPlanner)) is not Services.Playlist.MixFlowPlanner planner) return null;
+        try
+        {
+            var plan = await planner.PlanAsync(tracks, startId);
+            if (plan is not { IsWorthwhile: true }) return null;
+            if (_appConfig.MixStartOrder == Configuration.MixStartOrder.BestFlow) return plan;
+
+            var better = plan.JumpsAfter == 0 ? "none" : plan.JumpsAfter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var useIt = await _dialogService.ConfirmAsync(
+                "Mix in a smoother order?",
+                $"{plan.JumpsBefore} of {CountFormat.Of(plan.Changes, "track change")} jump too far in tempo to beat-match. " +
+                $"The biggest is {plan.LargestFrom:0} to {plan.LargestTo:0} BPM. Another order brings that down to {better}.\n\n" +
+                "Your playlist keeps its own order. You can change this question in Settings → Playback.",
+                "Smoother order", "Keep my order");
+            return useIt ? plan : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[Mix] Couldn't work out a smoother order for {Count} tracks", tracks.Count);
+            _notificationService.Show("Mix Order", "Couldn't check the tempo flow, so the mix keeps the list's order.", NotificationType.Warning);
+            return null;
+        }
+    }
+
+    private static string DescribeMixOrder(Services.Playlist.MixFlowPlan? plan) => plan is null
+        ? string.Empty
+        : $" · smoother order, big tempo jumps {plan.JumpsBefore} → {plan.JumpsAfter}";
 
     private async Task ExecutePlayGenreAsync(GenreKey key, bool shuffle, bool mixModeEnabled = false)
     {
@@ -885,10 +923,11 @@ public partial class LibraryViewModel
                 return;
             }
 
-            _eventBus.Publish(new PlayAlbumRequestEvent(playable, mixModeEnabled, null));
+            var flow = mixModeEnabled && !shuffle ? await PlanMixOrderAsync(playable, startId: null) : null;
+            _eventBus.Publish(new PlayAlbumRequestEvent(flow?.Ordered ?? playable, mixModeEnabled, null));
             _notificationService.Show(
                 shuffle ? "Shuffling Genre" : (mixModeEnabled ? "Mixing Genre" : "Playing Genre"),
-                key.DisplayName,
+                key.DisplayName + DescribeMixOrder(flow),
                 NotificationType.Information);
         }
         catch (Exception ex)
@@ -1038,7 +1077,7 @@ public partial class LibraryViewModel
 
             _notificationService.Show(
                 "Smart Crate Created",
-                $"\"{name.Trim()}\" will track {key.DisplayName} automatically.",
+                $"\"{name.Trim()}\" follows {key.DisplayName}. Find it in the sidebar under SMART PLAYLISTS.",
                 NotificationType.Success);
         }
         catch (Exception ex)

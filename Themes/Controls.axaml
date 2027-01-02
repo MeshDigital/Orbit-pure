@@ -57,12 +57,6 @@
     <Setter Property="Padding" Value="12,6"/>
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1"/>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.1"/>
-      </Transitions>
-    </Setter>
   </Style>
   <Style Selector="Button:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
@@ -268,6 +262,31 @@
     <Setter Property="Foreground" Value="{DynamicResource BrushAccent}"/>
   </Style>
 
+  <!-- Tabs above a page, for pages that share one menu entry: Border.page-tabs > StackPanel > Button.page-tab (+ .selected) -->
+  <Style Selector="Border.page-tabs">
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder0}"/>
+    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+  </Style>
+  <Style Selector="Button.page-tab">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText1}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0,0,0,2"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="Padding" Value="12,8"/>
+    <Setter Property="FontSize" Value="{DynamicResource TextSizeBody}"/>
+  </Style>
+  <Style Selector="Button.page-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.page-tab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushHover}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
+  </Style>
+  <Style Selector="Button.page-tab.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
+  </Style>
+
   <!-- Collapsible section header in a sidebar (content: TextBlock.section + chevron) -->
   <Style Selector="Button.group-header">
     <Setter Property="Background" Value="Transparent"/>
@@ -302,12 +321,6 @@
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.12"/>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
-      </Transitions>
-    </Setter>
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="PART_ChipBorder"
@@ -367,7 +380,7 @@
     <Setter Property="Padding" Value="10,3"/>
   </Style>
   <Style Selector="Border.segmented ToggleButton.chip:checked, Border.segmented RadioButton.chip:checked">
-    <Setter Property="Background" Value="{DynamicResource BrushBg4}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushSegment}"/>
     <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
   </Style>
 
@@ -432,14 +445,38 @@
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
     <Setter Property="Padding" Value="8"/>
   </Style>
+  <!-- float: the floating layer (selection bar, toasts, pop-ups inside the window). Glass: a near-solid fill with
+       a lit top edge. Window.float is the same for a window of its own. -->
+  <Style Selector="Border.float">
+    <Setter Property="Background" Value="{DynamicResource BrushFloat}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushFloatEdge}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
+    <Setter Property="BoxShadow" Value="{DynamicResource ShadowLg}"/>
+  </Style>
+  <!-- Menus and pop-ups are windows of their own and don't inherit the app's font. No AcrylicBlur here: Windows
+       paints it black behind a pop-up, with black corners (measured 2026-12-26). -->
+  <Style Selector="PopupRoot">
+    <Setter Property="FontFamily" Value="{DynamicResource FontUI}"/>
+  </Style>
+  <Style Selector="Window.float">
+    <Setter Property="Background" Value="{DynamicResource BrushFloat}"/>
+    <!-- Windows blurs what is behind a dialog; without this, text there shows through. -->
+    <Setter Property="TransparencyLevelHint" Value="AcrylicBlur"/>
+    <Setter Property="TransparencyBackgroundFallback" Value="{DynamicResource BrushBg2}"/>
+  </Style>
   <!-- dialog: floating modal surface -->
   <Style Selector="Border.dialog">
-    <Setter Property="Background" Value="{DynamicResource BrushBg2}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder1}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushFloat}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushFloatEdge}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}"/>
     <Setter Property="Padding" Value="24"/>
     <Setter Property="BoxShadow" Value="{DynamicResource ShadowLg}"/>
+  </Style>
+  <!-- splits-on-hover: the live mix's two waveforms lie over each other, and part while the mouse is on them. -->
+  <Style Selector="controls|TransitionOverlayControl.splits-on-hover:pointerover">
+    <Setter Property="Split" Value="1"/>
   </Style>
   <!-- divider: 1px hairline. Add .vertical for a 1px column (set Height yourself). -->
   <Style Selector="Border.divider">
@@ -547,6 +584,12 @@
     <Setter Property="FontSize" Value="{DynamicResource TextSizeCaption}"/>
     <Setter Property="Foreground" Value="{DynamicResource BrushText2}"/>
   </Style>
+  <!-- help: a sentence that explains something (settings rows, empty pages, dialogs). caption is for facts and labels. -->
+  <Style Selector="TextBlock.help, StackPanel.empty-state > TextBlock.caption">
+    <Setter Property="FontSize" Value="{DynamicResource TextSizeBodySm}"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushText2}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
   <!-- section: the ONLY all-caps style. Write the text in caps: Text="DOWNLOADS". -->
   <Style Selector="TextBlock.section">
     <Setter Property="FontSize" Value="{DynamicResource TextSizeCaption}"/>
@@ -638,6 +681,23 @@
     <Setter Property="MaxWidth" Value="360"/>
     <Setter Property="Margin" Value="24"/>
   </Style>
+  <!-- wide: an empty page that also offers things to begin with (StartOptionsList) -->
+  <Style Selector="StackPanel.empty-state.wide">
+    <Setter Property="MaxWidth" Value="560"/>
+  </Style>
+  <Style Selector="Button.start-option">
+    <Setter Property="Background" Value="{DynamicResource BrushBg2}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder0}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
+    <Setter Property="Padding" Value="12,8"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+  <Style Selector="Button.start-option:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.start-option:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrushBg3}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentBorder}"/>
+  </Style>
   <Style Selector="StackPanel.empty-state > PathIcon">
     <Setter Property="Width" Value="{DynamicResource IconSizeXl}"/>
     <Setter Property="Height" Value="{DynamicResource IconSizeXl}"/>
@@ -658,8 +718,14 @@
   <!-- ================================================================
        INPUTS
        ================================================================ -->
+  <!-- Fluent fades the placeholder to half; its colour (ColorPlaceholder) already is as faint as it should be.
+       :empty matters: without a state, the 0.5 inside the template wins. -->
+  <Style Selector="TextBox:empty /template/ TextBlock#PART_Watermark">
+    <Setter Property="Opacity" Value="1"/>
+    <Setter Property="Foreground" Value="{DynamicResource BrushPlaceholder}"/>
+  </Style>
   <Style Selector="TextBox">
-    <Setter Property="Background" Value="{DynamicResource BrushBg0}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushField}"/>
     <Setter Property="Foreground" Value="{DynamicResource BrushText0}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder1}"/>
     <Setter Property="BorderThickness" Value="1"/>
@@ -667,11 +733,6 @@
     <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}"/>
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource BrushAccent}"/>
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
-      </Transitions>
-    </Setter>
   </Style>
   <!-- search: leading magnifier icon, single line -->
   <!-- One-line fields: smaller (mono) text sits in the middle of the field, not at the top. -->
@@ -751,16 +812,16 @@
     <Setter Property="MinHeight" Value="8"/>
   </Style>
   <Style Selector="ScrollBar /template/ Thumb">
-    <Setter Property="Background" Value="#33FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource BrushScrollThumb}"/>
     <Setter Property="CornerRadius" Value="4"/>
     <Setter Property="MinHeight" Value="20"/>
     <Setter Property="MinWidth" Value="20"/>
   </Style>
   <Style Selector="ScrollBar /template/ Thumb:pointerover">
-    <Setter Property="Background" Value="#55FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource BrushScrollThumbHover}"/>
   </Style>
   <Style Selector="ScrollBar /template/ Thumb:pressed">
-    <Setter Property="Background" Value="#77FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource BrushScrollThumbPressed}"/>
   </Style>
   <Style Selector="ScrollBar /template/ RepeatButton">
     <Setter Property="IsVisible" Value="False"/>
@@ -769,8 +830,20 @@
   <!-- ================================================================
        SHELL PIECES
        ================================================================ -->
+  <!-- The one content layer: pages and the context panel on top of the shell. Never glass. -->
+  <Style Selector="Border.content-layer">
+    <Setter Property="Background" Value="{DynamicResource BrushBg1}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder1}"/>
+    <Setter Property="BorderThickness" Value="1,1,0,0"/>
+    <Setter Property="CornerRadius" Value="8,0,0,0"/>
+    <Setter Property="ClipToBounds" Value="True"/>
+  </Style>
+  <Style Selector="Border.content-layer.flush">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="0"/>
+  </Style>
   <Style Selector="GridSplitter.shell-splitter">
-    <Setter Property="Background" Value="{DynamicResource BrushBg0}"/>
+    <Setter Property="Background" Value="{DynamicResource BrushShell}"/>
   </Style>
   <Style Selector="GridSplitter.shell-splitter:pointerover">
     <Setter Property="Background" Value="{DynamicResource BrushAccentDim}"/>
@@ -798,19 +871,25 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}"/>
   </Style>
 
-  <!-- ================================================================
-       MOTION HELPERS
-       ================================================================ -->
-  <Style Selector=":is(Control).pulse_amber">
-    <Style.Animations>
-      <Animation Duration="0:0:1.5" IterationCount="Infinite">
-        <KeyFrame KeyTime="0:0:0"><Setter Property="Opacity" Value="1"/></KeyFrame>
-        <KeyFrame KeyTime="0:0:0.75"><Setter Property="Opacity" Value="0.3"/></KeyFrame>
-        <KeyFrame KeyTime="0:0:1.5"><Setter Property="Opacity" Value="1"/></KeyFrame>
-      </Animation>
-    </Style.Animations>
+  <!-- Side tabs (TabControl.tabs-underline.tabs-side with TabStripPlacement="Left"): the categories of a
+       long form as a list down the left. Placed on top (a narrow window) they are plain underline tabs. -->
+  <Style Selector="TabControl.tabs-side[TabStripPlacement=Left] > TabItem">
+    <Setter Property="Width" Value="168"/>
+    <Setter Property="Margin" Value="0,0,0,4"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
+  </Style>
+  <Style Selector="TabControl.tabs-side[TabStripPlacement=Left] > TabItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource BrushHover}"/>
+  </Style>
+  <Style Selector="TabControl.tabs-side[TabStripPlacement=Left] > TabItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource BrushAccentSubtle}"/>
   </Style>
 
+  <!-- ================================================================
+       LOADING (all movement lives in Motion.axaml)
+       ================================================================ -->
   <!-- Ghost row for loading states -->
   <Style Selector="StackPanel.ghost-row">
     <Setter Property="Spacing" Value="12"/>
@@ -848,5 +927,20 @@
   </Style>
   <Style Selector="controls|CueForgeWaveformControl">
     <Setter Property="AutomationProperties.Name" Value="Cue Forge waveform"/>
+  </Style>
+
+  <!-- Avalonia 11.3 fills the layer behind an overlaid side panel, so it takes the mouse: rows under it lose hover
+       and dragging, and the first click only closes the panel. Let the page keep the mouse; a click still closes it. -->
+  <Style Selector="SplitView /template/ Rectangle#LightDismissLayer">
+    <Setter Property="IsHitTestVisible" Value="False"/>
+  </Style>
+
+  <!-- Avalonia 11.3 rounds every cell to whole pixels, so a row of 20 or so runs out of its panel or leaves a gap.
+       Divide the width exactly; what is in the cells still lands on whole pixels. -->
+  <Style Selector="UniformGrid">
+    <Setter Property="UseLayoutRounding" Value="False"/>
+  </Style>
+  <Style Selector="UniformGrid > :is(Control), ItemsControl > ContentPresenter">
+    <Setter Property="UseLayoutRounding" Value="True"/>
   </Style>
 </Styles>

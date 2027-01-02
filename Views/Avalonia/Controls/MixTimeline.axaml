@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.MixTimeline"
+             x:DataType="vm:PlayerViewModel">
+    <!-- The live mix for the big player views: opens 8 bars before a mix, like the player deck's. -->
+    <UserControl.Styles>
+        <Style Selector="Border#Stage">
+            <Setter Property="Height" Value="0"/>
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="Border#Stage.open">
+            <Setter Property="Height" Value="128"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+    </UserControl.Styles>
+    <Border x:Name="Stage" Classes="mix-stage" Classes.open="{Binding IsDeckMixOpen}" ClipToBounds="True">
+        <!-- Disabled while closed: its button must not take keyboard focus at zero height. -->
+        <Grid RowDefinitions="Auto,*" IsEnabled="{Binding IsDeckMixOpen}">
+            <Grid ColumnDefinitions="Auto,*,Auto" Height="28">
+                <TextBlock Classes="body-sm" FontWeight="SemiBold" Text="{Binding DeckMixTitle}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding DeckMixStatus}" Margin="12,0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Classes="body-sm" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320"
+                           Text="{Binding DeckNextTrack.Title, StringFormat='Next: {0}'}" IsVisible="{Binding ShowDeckNext}"/>
+            </Grid>
+            <controls:TransitionOverlayControl Classes="splits-on-hover" Grid.Row="1" Margin="0,0,0,4"
+                                               AutomationProperties.Name="Mix timeline"
+                                               Model="{Binding LiveMix}"
+                                               FollowBars="{Binding DeckTimelineBars}"
+                                               Lanes="{Binding DeckLanes}"
+                                               OutgoingWaveform="{Binding CurrentTrack.WaveformData}"
+                                               IncomingWaveform="{Binding DeckNextTrack.WaveformData}"
+                                               PlayheadSeconds="{Binding LiveMixPositionSeconds}"
+                                               OutgoingFill="{DynamicResource BrushOverlayOutgoing}"
+                                               IncomingFill="{DynamicResource BrushOverlayIncoming}"
+                                               OutgoingCurveBrush="{DynamicResource BrushAccent}"
+                                               IncomingCurveBrush="{DynamicResource BrushInfo}"
+                                               OverlapFill="{DynamicResource BrushOverlayOverlap}"
+                                               GridBrush="{DynamicResource BrushBorder0}"
+                                               LabelBrush="{DynamicResource BrushText2}"
+                                               MarkerBrush="{DynamicResource BrushText1}"
+                                               PlayheadBrush="{DynamicResource BrushText0}"/>
+        </Grid>
+    </Border>
+</UserControl>

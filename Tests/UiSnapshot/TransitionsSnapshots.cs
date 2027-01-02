@@ -78,6 +78,8 @@ static class TransitionsSnapshots
                 if (!db.CuePoints.Any(c => c.TrackUniqueHash == $"tr-{i}"))
                     foreach (var (sec, type, label) in new[] { (0.0, CuePointType.Intro, "Intro"), (22.07, CuePointType.Build, "Build"), (44.14, CuePointType.Drop, "Drop"), (77.24, CuePointType.Outro, "Outro") })
                         db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"tr-{i}", TimestampInSeconds = sec, Type = type, Label = label });
+            // A saved loop just after the first track's mix-out, for the overlay's loop band.
+            db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = "tr-0", TimestampInSeconds = 58, Type = CuePointType.Build, Label = "2 bars", IsLoop = true, LoopEndSeconds = 62.8, SlotIndex = 3 });
             // Vocal sections as a measured track has them: two parts with a break.
             foreach (var f in db.AudioFeatures) f.VocalSectionsJson = "[[20.0,44.0],[60.0,80.0]]";
             db.SaveChanges();
@@ -141,7 +143,14 @@ static class TransitionsSnapshots
         {
             connector.Open.Execute(null);
             WorkstationSnapshots.Settle(pump, 4000);
-            save(forgeWindow, Path.Combine(output, "transitions-7-cueforge-overlay.png"));
+            save(forgeWindow, Path.Combine(output, "transitions-7-cueforge-mix.png"));
+            cueForge.Transitions!.Inspector!.IsCueEditMode = true;
+            WorkstationSnapshots.Settle(pump, 1000);
+            save(forgeWindow, Path.Combine(output, "transitions-8-cueforge-mix-edit-cues.png"));
+            cueForge.Transitions.Inspector.IsCueEditMode = false;
+            (forgeWindow.Width, forgeWindow.Height) = (1000, 700);
+            WorkstationSnapshots.Settle(pump, 1000);
+            save(forgeWindow, Path.Combine(output, "transitions-9-cueforge-mix-small.png"));
         }
         forgeWindow.Close();
         var custom = vm.MixTransitionVm.TechniqueOptions.FirstOrDefault(o => o.Key == "Custom");

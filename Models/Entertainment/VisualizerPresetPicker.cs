@@ -6,7 +6,7 @@ namespace SLSKDONET.Models.Entertainment;
 /// Which visuals suit a track, for the full-screen player's "Auto" (energy and mood) mode and for
 /// "Change visual automatically" (#846). Each set starts with the visual Auto has always picked, so
 /// Auto on its own looks the same as before; the rest are the ones it may rotate to.
-/// The sets are static arrays: this runs every animation frame and must not allocate.
+/// The sets are static arrays, so asking costs nothing.
 /// </summary>
 public static class VisualizerPresetPicker
 {
@@ -36,12 +36,13 @@ public static class VisualizerPresetPicker
         return Low;
     }
 
-    /// <summary>The visual after <paramref name="current"/> in <paramref name="set"/>; the first one
-    /// when <paramref name="current"/> isn't in it.</summary>
-    public static VisualizerPreset Next(VisualizerPreset[] set, VisualizerPreset current)
+    /// <summary>The visual after <paramref name="current"/> in <paramref name="set"/>, or before it when
+    /// <paramref name="step"/> is -1; the first (or last) one when <paramref name="current"/> isn't in it.</summary>
+    public static VisualizerPreset Next(VisualizerPreset[] set, VisualizerPreset current, int step = 1)
     {
         int i = Array.IndexOf(set, current);
-        return set[(i + 1) % set.Length];
+        if (i < 0) return step < 0 ? set[^1] : set[0];
+        return set[(i + step + set.Length) % set.Length];
     }
 
     private static bool Has(string? mood, string word) =>

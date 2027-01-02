@@ -1,56 +1,67 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Reactive;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
+using ReactiveUI;
+using SLSKDONET.Helpers;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
-using SLSKDONET.Helpers;
-using System.Text.Json;
+using SLSKDONET.Services.Library;
 using SLSKDONET.Views;
-using Avalonia.Threading;
-using System.Reactive;
-using ReactiveUI;
 
 namespace SLSKDONET.ViewModels.Library;
 
 /// <summary>
-/// Manages smart playlists (Recently Added, Most Played, High Quality, Failed Downloads, Liked Tracks).
-/// Handles dynamic filtering and playlist refresh logic.
+/// The Library sidebar's SMART PLAYLISTS: "Most played", the user's smart playlists (rules on tempo, energy,
+/// rating and so on) and smart crates (genre / mood rules). Lists, creates, edits and deletes them and works out
+/// which tracks fit; LibraryViewModel shows those tracks when <see cref="OpenRequested"/> fires.
 /// </summary>
 public class SmartPlaylistViewModel : INotifyPropertyChanged
 {
+    private static readonly Guid MostPlayedId = Guid.Parse("00000000-0000-0000-0000-000000000002");
+
     private readonly ILogger<SmartPlaylistViewModel> _logger;
     private readonly ILoggerFactory _loggerFactory;
     private readonly DatabaseService _db;
     private readonly ISmartPlaylistService _smartPlaylistService;
     private readonly SmartCrateService _smartCrateService;
     private readonly IDialogService _dialogService;
-    private MainViewModel? _mainViewModel; // Injected post-construction
+    private readonly INotificationService? _notifications;
+    private int _loadVersion;
 
     public ObservableCollection<SmartPlaylist> SmartPlaylists { get; } = new();
 
     private SmartPlaylist? _selectedSmartPlaylist;
+    /// <summary>The list that is open in the Library, or null. Setting it only moves the highlight.</summary>
     public SmartPlaylist? SelectedSmartPlaylist
     {
         get => _selectedSmartPlaylist;
         set
         {
-            if (_selectedSmartPlaylist != value)
-            {
-                _selectedSmartPlaylist = value;
-                OnPropertyChanged();
-                
-                // Raise event for parent to handle
-                SmartPlaylistSelected?.Invoke(this, value);
-            }
+            if (ReferenceEquals(_selectedSmartPlaylist, value)) return;
+            if (_selectedSmartPlaylist != null) _selectedSmartPlaylist.IsSelected = false;
+            _selectedSmartPlaylist = value;
+            if (value != null) value.IsSelected = true;
+            OnPropertyChanged();
         }
     }
 
-    public event EventHandler<SmartPlaylist?>? SmartPlaylistSelected;
+    /// <summary>Show this list's tracks (a click, or right after it was made or changed).</summary>
+    public event EventHandler<SmartPlaylist>? OpenRequested;
+    /// <summary>Send this list's tracks to Rekordbox.</summary>
+    public event EventHandler<SmartPlaylist>? SendRequested;
+    /// <summary>The list that was open is gone.</summary>
+    public event EventHandler? OpenListDeleted;
     public event PropertyChangedEventHandler? PropertyChanged;
-    
+
     public ReactiveCommand<Unit, Unit> CreateCrateCommand { get; }
 
     /// <summary>Creates a criteria-based smart playlist (BPM/Energy/Valence/Danceability/
@@ -63,7 +74,8 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         DatabaseService db,
         ISmartPlaylistService smartPlaylistService,
         SmartCrateService smartCrateService,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        INotificationService? notifications = null)
     {
         _logger = logger;
         _loggerFactory = loggerFactory;
@@ -71,176 +83,58 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         _smartPlaylistService = smartPlaylistService;
         _smartCrateService = smartCrateService;
         _dialogService = dialogService;
+        _notifications = notifications;
 
-        CreateCrateCommand = ReactiveCommand.CreateFromTask(CreateCrateAsync);
-        CreateCustomSmartPlaylistCommand = ReactiveCommand.CreateFromTask(CreateCustomSmartPlaylistAsync);
+        CreateCrateCommand = ReactiveCommand.CreateFromTask(() => EditCrateAsync(null));
+        CreateCustomSmartPlaylistCommand = ReactiveCommand.CreateFromTask(() => EditCustomAsync(null));
 
         // #389: constructors can't await, so observe the init task explicitly — an unobserved
         // exception here would otherwise be swallowed silently.
         InitializeSmartPlaylists().FireAndForgetSafe(_logger, "SmartPlaylistViewModel.InitializeSmartPlaylists");
     }
 
-    private async Task CreateCrateAsync()
-    {
-        try
-        {
-            var vm = new SmartCrateEditorViewModel(
-                _smartCrateService,
-                _loggerFactory.CreateLogger<SmartCrateEditorViewModel>()
-            );
-
-            var newCrate = await _dialogService.ShowSmartCrateEditorAsync(vm);
-
-            if (newCrate != null)
-            {
-                var playlist = new SmartPlaylist
-                {
-                    Id = newCrate.Id,
-                    Name = newCrate.Name,
-                    Definition = newCrate
-                };
-
-                SmartPlaylists.Add(playlist);
-                SelectedSmartPlaylist = playlist; // Auto-select
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to create smart crate");
-        }
-    }
-
-    private async Task CreateCustomSmartPlaylistAsync()
-    {
-        try
-        {
-            var result = await _dialogService.ShowCreateSmartPlaylistAsync();
-            if (result == null) return;
-
-            var (name, criteria) = result.Value;
-            if (string.IsNullOrWhiteSpace(name)) return;
-
-            var entity = new SLSKDONET.Data.PlaylistJobEntity
-            {
-                Id = Guid.NewGuid(),
-                SourceTitle = name,
-                SourceType = "Smart",
-                CreatedAt = DateTime.UtcNow,
-                DateUpdated = DateTime.UtcNow,
-                IsSmartPlaylist = true,
-                SmartCriteriaJson = JsonSerializer.Serialize(criteria)
-            };
-
-            await _db.SavePlaylistJobAsync(entity);
-
-            var playlist = new SmartPlaylist
-            {
-                Id = entity.Id,
-                Name = entity.SourceTitle,
-                Criteria = criteria,
-                Filter = tracks => tracks.Where(t =>
-                    t.Model != null && _smartPlaylistService.EvaluateTrack(t.Model, criteria))
-            };
-
-            SmartPlaylists.Add(playlist);
-            SelectedSmartPlaylist = playlist; // Auto-select
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to create custom smart playlist");
-        }
-    }
-
-    public void SetMainViewModel(MainViewModel mainViewModel)
-    {
-        _mainViewModel = mainViewModel;
-    }
-
-    /// <summary>
-    /// Initializes the smart playlist definitions.
-    /// </summary>
+    /// <summary>Reads the lists again. The open list stays open.</summary>
     public async Task InitializeSmartPlaylists()
     {
-        SmartPlaylists.Clear();
+        var version = System.Threading.Interlocked.Increment(ref _loadVersion);
+        var lists = await LoadAsync();
 
-        // 1. Add System Smart Playlists (Hardcoded logic)
-        SmartPlaylists.Add(new SmartPlaylist
+        void Apply()
         {
-            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
-            Name = "Recently Added",
-            Filter = tracks => tracks.OrderByDescending(t => t.Model?.AddedAt).Take(50)
-        });
+            if (version != _loadVersion) return; // a newer read is on its way
+            var openId = SelectedSmartPlaylist?.Id;
+            SmartPlaylists.Clear();
+            foreach (var list in lists) SmartPlaylists.Add(list);
+            SelectedSmartPlaylist = openId is { } id ? SmartPlaylists.FirstOrDefault(l => l.Id == id) : null;
+        }
 
-        SmartPlaylists.Add(new SmartPlaylist
+        if (Dispatcher.UIThread.CheckAccess()) Apply();
+        else await Dispatcher.UIThread.InvokeAsync(Apply);
+    }
+
+    internal async Task<List<SmartPlaylist>> LoadAsync()
+    {
+        var lists = new List<SmartPlaylist>
         {
-            Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
-            Name = "Most Played",
-            Filter = tracks => tracks
-                .Where(t => t.Model?.PlayCount > 0)
-                .OrderByDescending(t => t.Model?.PlayCount)
-                .Take(50)
-        });
+            Wire(new SmartPlaylist
+            {
+                Id = MostPlayedId, Name = "Most played", Sort = TrackSortColumn.PlayCount,
+                EmptyText = "Listen to some music first: a track counts once you have heard 30 seconds of it.",
+            })
+        };
 
-        SmartPlaylists.Add(new SmartPlaylist
-        {
-            Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
-            Name = "High Quality",
-            Filter = tracks => tracks
-                .Where(t => t.State == PlaylistTrackState.Completed)
-                .OrderByDescending(t => t.Model?.AddedAt)
-        });
-
-        SmartPlaylists.Add(new SmartPlaylist
-        {
-            Id = Guid.Parse("00000000-0000-0000-0000-000000000004"),
-            Name = "Failed Downloads",
-            Filter = tracks => tracks.Where(t => t.State == PlaylistTrackState.Failed)
-        });
-
-        SmartPlaylists.Add(new SmartPlaylist
-        {
-            Id = Guid.Parse("00000000-0000-0000-0000-000000000005"),
-            Name = "Liked Tracks",
-            Filter = tracks => tracks.Where(t => t.Model?.IsLiked == true)
-        });
-
-        SmartPlaylists.Add(new SmartPlaylist
-        {
-            Id = Guid.Parse("00000000-0000-0000-0000-000000000006"),
-            Name = "Curation Queue",
-            Filter = tracks => tracks.Where(t => t.Model?.IsReviewNeeded == true || t.Model?.CurationConfidence == Data.Entities.CurationConfidence.Low)
-        });
-
-        // 2. Load User-Created Smart Playlists from DB (Phase 20)
         try
         {
-            var jobs = await _db.LoadAllPlaylistJobsAsync();
-            var smartJobs = jobs.Where(j => j.IsSmartPlaylist).ToList();
-
-            foreach (var job in smartJobs)
+            foreach (var job in (await _db.LoadPlaylistHeadersAsync()).Where(j => j.IsSmartPlaylist && j.SourceType == PlaylistJob.SmartSourceType))
             {
-                if (!string.IsNullOrEmpty(job.SmartCriteriaJson))
+                try
                 {
-                    try
-                    {
-                        var criteria = JsonSerializer.Deserialize<SmartPlaylistCriteria>(job.SmartCriteriaJson);
-                        if (criteria != null)
-                        {
-                            SmartPlaylists.Add(new SmartPlaylist
-                            {
-                                Id = job.Id,
-                                Name = job.SourceTitle,
-                                Criteria = criteria,
-                                // Dynamic filter using the service
-                                Filter = tracks => tracks.Where(t => 
-                                    t.Model != null && _smartPlaylistService.EvaluateTrack(t.Model, criteria))
-                            });
-                        }
-                    }
-                    catch (Exception jsonEx)
-                    {
-                        _logger.LogWarning(jsonEx, "Failed to deserialize criteria for playlist {Id}", job.Id);
-                    }
+                    if (JsonSerializer.Deserialize<SmartPlaylistCriteria>(job.SmartCriteriaJson ?? "{}") is { } criteria)
+                        lists.Add(Wire(new SmartPlaylist { Id = job.Id, Name = job.SourceTitle, Criteria = criteria }));
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogWarning(ex, "The rules of smart playlist {Id} can't be read", job.Id);
                 }
             }
         }
@@ -248,85 +142,106 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
         {
             _logger.LogError(ex, "Failed to load user smart playlists");
         }
-        
-        // 3. Phase 23: Load Smart Crates (DB-backed dynamic playlists)
+
         try
         {
-            var crates = await _smartCrateService.GetAllCratesAsync();
-            foreach (var crate in crates)
-            {
-                SmartPlaylists.Add(new SmartPlaylist
-                {
-                    Id = crate.Id,
-                    Name = crate.Name,
-                    Definition = crate // Links to DB logic
-                });
-            }
+            lists.AddRange((await _smartCrateService.GetAllCratesAsync())
+                .Select(c => Wire(new SmartPlaylist { Id = c.Id, Name = c.Name, Definition = c })));
         }
         catch (Exception ex)
         {
-             _logger.LogError(ex, "Failed to load smart crates");
+            _logger.LogError(ex, "Failed to load smart crates");
         }
 
-        _logger.LogInformation("Initialized {Count} smart playlists", SmartPlaylists.Count);
+        return lists;
     }
 
-    /// <summary>
-    /// Refreshes the selected smart playlist.
-    /// </summary>
-    public ObservableCollection<PlaylistTrackViewModel> RefreshSmartPlaylist(SmartPlaylist? playlist)
+    private SmartPlaylist Wire(SmartPlaylist list)
     {
-        if (playlist == null)
-            return new ObservableCollection<PlaylistTrackViewModel>();
-
-        try
-        {
-            if (_mainViewModel == null) return new ObservableCollection<PlaylistTrackViewModel>();
-            var allTracks = _mainViewModel.AllGlobalTracks;
-            var filtered = playlist.Filter(allTracks).ToList();
-
-            _logger.LogInformation("Smart playlist '{Name}' has {Count} tracks", 
-                playlist.Name, filtered.Count);
-
-            var result = new ObservableCollection<PlaylistTrackViewModel>();
-            foreach (var track in filtered)
-                result.Add(track);
-
-            return result;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to refresh smart playlist: {Name}", playlist.Name);
-            return new ObservableCollection<PlaylistTrackViewModel>();
-        }
+        list.OpenCommand = new RelayCommand(() => OpenRequested?.Invoke(this, list));
+        list.SendToRekordboxCommand = new RelayCommand(() => SendRequested?.Invoke(this, list));
+        list.EditCommand = new AsyncRelayCommand(() => list.Definition != null ? EditCrateAsync(list) : EditCustomAsync(list));
+        list.DeleteCommand = new AsyncRelayCommand(() => DeleteAsync(list));
+        return list;
     }
 
-    /// <summary>
-    /// Refreshes the "Liked Tracks" smart playlist specifically.
-    /// </summary>
-    public ObservableCollection<PlaylistTrackViewModel> RefreshLikedTracks()
+    /// <summary>The tracks that fit the list now. Throws when they can't be read.</summary>
+    public Task<List<string>> FindTracksAsync(SmartPlaylist list) => Task.Run(() =>
+        list.Definition != null ? _smartCrateService.GetMatchingTrackIdsAsync(list.Definition)
+        : list.Criteria != null ? _smartPlaylistService.FindMatchesAsync(list.Criteria)
+        : MostPlayedQuery.GetHashesAsync());
+
+    /// <summary>The tracks that fit now and have a file, in the order the Library lists them.</summary>
+    public async Task<List<PlaylistTrack>> LoadTracksAsync(SmartPlaylist list, ILibraryService library)
+    {
+        var hashes = await FindTracksAsync(list);
+        if (hashes.Count == 0) return new List<PlaylistTrack>();
+        var tracks = await library.GetOrderedPlaylistTracksAsync(Guid.Empty, downloadedOnly: true, hashFilter: hashes,
+            sortColumn: list.Sort, sortDescending: true);
+        if (tracks.Count == 0 && library.LastTrackQueryError is { } error) throw new InvalidOperationException(error);
+        return tracks;
+    }
+
+    private async Task EditCrateAsync(SmartPlaylist? existing)
     {
         try
         {
-            if (_mainViewModel == null) return new ObservableCollection<PlaylistTrackViewModel>();
-            var likedTracks = _mainViewModel.AllGlobalTracks
-                .Where(t => t.Model?.IsLiked == true)
-                .OrderByDescending(t => t.Model?.AddedAt)
-                .ToList();
-
-            _logger.LogInformation("Found {Count} liked tracks", likedTracks.Count);
-
-            var result = new ObservableCollection<PlaylistTrackViewModel>();
-            foreach (var track in likedTracks)
-                result.Add(track);
-
-            return result;
+            var editor = new SmartCrateEditorViewModel(_smartCrateService, _loggerFactory.CreateLogger<SmartCrateEditorViewModel>(), existing?.Definition);
+            if (await _dialogService.ShowSmartCrateEditorAsync(editor) is { } saved) await ReloadAndOpenAsync(saved.Id);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to refresh liked tracks");
-            return new ObservableCollection<PlaylistTrackViewModel>();
+            Report(ex, "Couldn't save the smart crate");
         }
+    }
+
+    private async Task EditCustomAsync(SmartPlaylist? existing)
+    {
+        try
+        {
+            if (await _dialogService.ShowCreateSmartPlaylistAsync(existing?.Name, existing?.Criteria) is not { } result
+                || string.IsNullOrWhiteSpace(result.Name)) return;
+
+            var id = existing?.Id ?? Guid.NewGuid();
+            await _db.SaveSmartPlaylistAsync(id, result.Name.Trim(), JsonSerializer.Serialize(result.Criteria));
+            await ReloadAndOpenAsync(id);
+        }
+        catch (Exception ex)
+        {
+            Report(ex, "Couldn't save the smart playlist");
+        }
+    }
+
+    private async Task ReloadAndOpenAsync(Guid id)
+    {
+        await InitializeSmartPlaylists();
+        if (SmartPlaylists.FirstOrDefault(l => l.Id == id) is { } list) OpenRequested?.Invoke(this, list);
+    }
+
+    private async Task DeleteAsync(SmartPlaylist list)
+    {
+        try
+        {
+            if (!list.IsYours || !await _dialogService.ConfirmAsync("Delete smart playlist?",
+                    $"\"{list.Name}\" and its rules will be gone for good. Your tracks stay in the library.", "Delete", "Cancel")) return;
+
+            if (list.Definition != null) await _smartCrateService.DeleteCrateAsync(list.Id);
+            else await _db.DeletePlaylistJobAsync(list.Id);
+
+            var wasOpen = SelectedSmartPlaylist?.Id == list.Id;
+            await InitializeSmartPlaylists();
+            if (wasOpen) OpenListDeleted?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            Report(ex, "Couldn't delete the smart playlist");
+        }
+    }
+
+    private void Report(Exception ex, string what)
+    {
+        _logger.LogError(ex, "{What}", what);
+        _notifications?.Show(what, ex.Message, NotificationType.Error);
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -335,17 +250,37 @@ public class SmartPlaylistViewModel : INotifyPropertyChanged
     }
 }
 
-/// <summary>
-/// Represents a smart playlist definition.
-/// </summary>
-public class SmartPlaylist
+/// <summary>One smart list: rules on the track (<see cref="Criteria"/>), a crate (<see cref="Definition"/>), or built in (neither).</summary>
+public class SmartPlaylist : INotifyPropertyChanged
 {
-    public Guid Id { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string Icon { get; set; } = string.Empty;
-    public SmartPlaylistCriteria? Criteria { get; set; } // Null for system lists
-    public Func<IEnumerable<PlaylistTrackViewModel>, IEnumerable<PlaylistTrackViewModel>> Filter { get; set; } = _ => Enumerable.Empty<PlaylistTrackViewModel>();
-    
-    // Phase 23: Smart Crate Link
-    public Data.Entities.SmartCrateDefinitionEntity? Definition { get; set; }
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public SmartPlaylistCriteria? Criteria { get; init; }
+    public Data.Entities.SmartCrateDefinitionEntity? Definition { get; init; }
+
+    /// <summary>The list's own order, until the user sorts a column.</summary>
+    public TrackSortColumn Sort { get; init; } = TrackSortColumn.Default;
+    public string EmptyText { get; init; } = "No track fits these rules yet. Tracks appear here by themselves once they do.";
+
+    /// <summary>Made by the user, so it can be changed and deleted.</summary>
+    public bool IsYours => Criteria != null || Definition != null;
+
+    private bool _isSelected;
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public ICommand? OpenCommand { get; internal set; }
+    public ICommand? SendToRekordboxCommand { get; internal set; }
+    public ICommand? EditCommand { get; internal set; }
+    public ICommand? DeleteCommand { get; internal set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }

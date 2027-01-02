@@ -132,6 +132,8 @@ public sealed class TransitionPlanService
             MixInMarker = ordered.FirstOrDefault(c => c.Type == CuePointType.MixIn)?.TimestampInSeconds,
             MixOutMarker = ordered.LastOrDefault(c => c.Type == CuePointType.MixOut)?.TimestampInSeconds,
             BeatGrid = SLSKDONET.Services.AudioAnalysis.BeatGridFitter.ParseTicks(f.BeatGridJson),
+            GridDoubtful = f.GridSource != SLSKDONET.Services.AudioAnalysis.GridWriteRules.SourceUser
+                && SLSKDONET.Services.AudioAnalysis.GridReviewQuery.NeedsReview(f.GridVerified, f.GridConfidence),
             Drop1Countdowns = drops.Count > 0 ? CountdownsBefore(ordered, drops[0].TimestampInSeconds, f.Bpm) : Array.Empty<int>(),
             Drop2Countdowns = drops.Count > 1 ? CountdownsBefore(ordered, drops[1].TimestampInSeconds, f.Bpm) : Array.Empty<int>(),
         };

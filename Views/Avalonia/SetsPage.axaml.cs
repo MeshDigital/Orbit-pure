@@ -195,9 +195,7 @@ public partial class SetsPage : UserControl
             return;
 
         _poolDragStart = null;
-        var data = new DataObject();
-        data.Set(DragContext.LibraryTrackFormat, track.TrackUniqueHash);
-        await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
+        await DragContext.StartAsync(e, DragContext.LibraryTrackFormat, track.TrackUniqueHash, DragDropEffects.Copy);
     }
 
     private void OnCardPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -228,15 +226,13 @@ public partial class SetsPage : UserControl
 
         _dragStart = null;
         _dragCard = null;
-        var data = new DataObject();
-        data.Set(DragContext.SetSlotFormat, card.SlotId.ToString());
-        await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+        await DragContext.StartAsync(e, DragContext.SetSlotFormat, card.SlotId.ToString(), DragDropEffects.Move);
     }
 
     private void OnLaneDragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = e.Data.Contains(DragContext.SetSlotFormat) ? DragDropEffects.Move
-            : e.Data.Contains(DragContext.LibraryTrackFormat) ? DragDropEffects.Copy
+        e.DragEffects = e.DataTransfer.Contains(DragContext.SetSlotFormat) ? DragDropEffects.Move
+            : e.DataTransfer.Contains(DragContext.LibraryTrackFormat) ? DragDropEffects.Copy
             : DragDropEffects.None;
         e.Handled = true;
     }
@@ -256,9 +252,9 @@ public partial class SetsPage : UserControl
             _ => vm.Slots.Count,
         };
 
-        if (e.Data.Get(DragContext.SetSlotFormat) is string slotText && Guid.TryParse(slotText, out var slotId))
+        if (e.DataTransfer.TryGetValue(DragContext.SetSlotFormat) is string slotText && Guid.TryParse(slotText, out var slotId))
             await vm.MoveSlotAsync(slotId, target); // reports its own failures
-        else if (e.Data.Get(DragContext.LibraryTrackFormat) is string trackHash && !string.IsNullOrEmpty(trackHash))
+        else if (e.DataTransfer.TryGetValue(DragContext.LibraryTrackFormat) is string trackHash && !string.IsNullOrEmpty(trackHash))
             await vm.InsertTrackAsync(trackHash, target);
     }
 }

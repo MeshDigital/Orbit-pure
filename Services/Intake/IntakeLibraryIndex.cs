@@ -32,7 +32,7 @@ public sealed record IntakeLibraryTrack(
 /// </summary>
 public sealed class IntakeLibraryIndex
 {
-    public const int DurationToleranceSeconds = 2;
+    public const int DurationToleranceSeconds = Utils.TrackVersionHash.ToleranceSeconds;
 
     private readonly Dictionary<string, IntakeLibraryTrack> _byContentHash = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<IntakeLibraryTrack>> _byKey = new(StringComparer.Ordinal);

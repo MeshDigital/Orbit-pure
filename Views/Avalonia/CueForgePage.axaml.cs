@@ -18,10 +18,11 @@ public partial class CueForgePage : UserControl
     private IDisposable? _trackSubscription;
     private IDisposable? _cueSelectionSubscription;
     private IDisposable? _dockSubscription;
+    private IDisposable? _stageSubscription;
     private CueForgeViewModel? _vm;
     private bool _usingTabs;
-    private RowDefinition PreparationSplitterRow => WorkspaceGrid.RowDefinitions[3];
-    private RowDefinition PreparationRow => WorkspaceGrid.RowDefinitions[4];
+    private RowDefinition PreparationSplitterRow => WorkspaceGrid.RowDefinitions[4];
+    private RowDefinition PreparationRow => WorkspaceGrid.RowDefinitions[5];
 
     public CueForgePage()
     {
@@ -30,19 +31,35 @@ public partial class CueForgePage : UserControl
         PreparationTabs.Items.Add(new TabItem { Header = "Cues" });
         PreparationTabs.Items.Add(new TabItem { Header = "Cue · Generate · Grid" });
 
-        CueNameBox.KeyDown += OnCueNameKeyDown;
-        CueNameBox.LostFocus += (_, _) => _vm?.Session.CommitCueName();
+        foreach (var box in new[] { CueNameBox, Workbench.CueNameBox })
+        {
+            box.KeyDown += OnCueNameKeyDown;
+            box.LostFocus += (_, _) => _vm?.Session.CommitCueName();
+        }
         Waveform.ScrubbingChanged += (_, scrubbing) => _vm?.SetScrubbing(scrubbing);
         Waveform.ContextRequested += OnWaveformContextRequested;
         WorkspaceGrid.SizeChanged += (_, _) => ApplyResponsiveLayout();
+        HeaderMiddle.SizeChanged += (_, _) => FitHeader();
+        TrackFacts.SizeChanged += (_, _) => FitHeader();
+        HeaderBorder.SizeChanged += (_, _) => FitHeader();
+        ReturnButton.SizeChanged += (_, _) => FitHeader();
+        CueStrip.SizeChanged += (_, _) => ApplyDockVisibility(); // cues without a pad add a row
         LyricLane.ContextRequested += OnLyricContextRequested;
+        MixOverlay.PointerPressed += (_, e) => _overlayPressed = e.GetCurrentPoint(StageOverlay).Properties.IsLeftButtonPressed;
+        MixOverlay.PointerReleased += OnOverlayReleased;
+        // Which of the two tracks the keys act on: the one touched last.
+        WaveformBorder.AddHandler(PointerPressedEvent, (_, _) => SetPartnerActive(false), RoutingStrategies.Tunnel);
+        PartnerLane.AddHandler(PointerPressedEvent, (_, _) => SetPartnerActive(true), RoutingStrategies.Tunnel);
+        MixStage.Moved += progress => _vm?.Stage?.GlideTo(progress);
         LayersButton.Click += (_, _) => PreparationButton.Flyout?.Hide();
         PreparationButton.Click += (_, _) => LayersButton.Flyout?.Hide();
         // The height you drag to is remembered (also across restarts); a short window then shrinks
         // the dock below it, but never hides it.
         PreparationSplitter.DragCompleted += (_, _) =>
         {
-            if (_vm != null && PreparationRow.Height.Value > 0) _vm.PreferredDockHeight = PreparationRow.Height.Value;
+            if (_vm == null || PreparationRow.Height.Value <= 0) return;
+            if (ShowsWorkbench) _vm.PreferredBoardHeight = PreparationRow.Height.Value;
+            else _vm.PreferredDockHeight = PreparationRow.Height.Value;
         };
         // Clicking anywhere that isn't a text field returns keyboard focus to the page, so the
         // shortcuts (Space, A, D, 1–8…) keep working after using a button or the waveform.
@@ -68,13 +85,16 @@ public partial class CueForgePage : UserControl
         _trackSubscription?.Dispose();
         _cueSelectionSubscription?.Dispose();
         _dockSubscription?.Dispose();
+        _stageSubscription?.Dispose();
         if (_vm != null)
         {
+            if (_vm.Stage is { } stage) (stage.IsMoving, stage.Arrived) = (() => MixStage.IsMoving, MixStage.Arrived);
+            _stageSubscription = _vm.Stage?.WhenAnyValue(x => x.IsEnabled, x => x.Tool, x => x.ShowsWorkbench, x => x.OffersClose).Subscribe(_ => OnToolChosen());
             _trackSubscription = _vm.WhenAnyValue(x => x.TrackHash)
                 .Skip(1)
                 .Subscribe(_ => Dispatcher.UIThread.Post(() => Focus()));
             _cueSelectionSubscription = _vm.WhenAnyValue(x => x.Session.SelectedCue)
-                .Subscribe(cue => Dispatcher.UIThread.Post(() => { if (cue != null) CueList.ScrollIntoView(cue); }));
+                .Subscribe(cue => Dispatcher.UIThread.Post(() => { if (cue == null) return; CueRows.Show(cue); CueStrip.Show(cue); }));
             _dockSubscription = _vm.WhenAnyValue(x => x.IsPreparationDockOpen)
                 .Subscribe(_ => ApplyDockVisibility());
         }
@@ -84,8 +104,7 @@ public partial class CueForgePage : UserControl
             Dispatcher.UIThread.Post(() => { if (!IsTextInputFocused()) Focus(); });
         _vm?.RaiseLyricsStatus();
         ApplyResponsiveLayout();
-        // Opening the page shows the playing track; an explicit "open this track" from the Mix panel
-        // or the Library keeps its own track for this visit (see KeepLoadedTrackForThisVisit).
+        // A track you opened stays open; otherwise the page shows the playing track.
         if (_vm != null) _ = _vm.OnViewActivatedAsync();
         Dispatcher.UIThread.Post(() => Focus());
     }
@@ -99,6 +118,9 @@ public partial class CueForgePage : UserControl
         _cueSelectionSubscription = null;
         _dockSubscription?.Dispose();
         _dockSubscription = null;
+        _stageSubscription?.Dispose();
+        _stageSubscription = null;
+        if (_vm?.Stage is { } stage) (stage.IsMoving, stage.Arrived) = (null, null);
         // Leaving Cue Forge: stop loop audition, momentary preview, and hand the shared player back.
         _vm?.EndMomentaryCuePreview();
         _vm?.OnViewDeactivated();
@@ -106,21 +128,35 @@ public partial class CueForgePage : UserControl
 
     private void ApplyResponsiveLayout()
     {
-        bool compactToolbar = CueForgeResponsiveLayout.UseCompactToolbar(WorkspaceGrid.Bounds.Width);
+        bool compactToolbar = CueForgeResponsiveLayout.UseCompactToolbar(WorkspaceGrid.Bounds.Width, IsStage);
         ToolbarBorder.Classes.Set("compact-toolbar", compactToolbar);
-        LayersButton.IsVisible = !compactToolbar;
+        ToolbarBorder.Classes.Set("compact-stage", compactToolbar && IsStage); // V2 keeps one row there
+        ToolbarBorder.Classes.Set("tight-toolbar", !compactToolbar && CueForgeResponsiveLayout.UseTightToolbar(WorkspaceGrid.Bounds.Width));
         PreparationButton.IsVisible = !compactToolbar;
         DockToggleButton.IsVisible = !compactToolbar;
         ToolbarOverflowButton.IsVisible = compactToolbar;
 
-        bool tabs = CueForgeResponsiveLayout.UseTabs(WorkspaceGrid.Bounds.Width);
+        bool tabs = !IsStage && CueForgeResponsiveLayout.UseTabs(WorkspaceGrid.Bounds.Width);
         if (tabs != _usingTabs)
         {
             _usingTabs = tabs;
             ReparentPreparationPanels();
         }
 
+        PreparationColumns.ColumnDefinitions[2].Width = new GridLength(CueForgeResponsiveLayout.InspectorWidth(WorkspaceGrid.Bounds.Width));
         ApplyDockVisibility();
+    }
+
+    /// <summary>One header row: the title gets what the facts leave (it trims, with the full name as tooltip), and
+    /// "Back to…" is only its arrow when that leaves too little. Narrower than that, the facts wrap below.</summary>
+    private void FitHeader()
+    {
+        GoodNextText.Text = HeaderBorder.Bounds.Width >= CueForgeResponsiveLayout.HeaderWidthForGoodNext ? "Good, next track" : "Good";
+        double room = HeaderMiddle.Bounds.Width - TrackFacts.DesiredSize.Width;
+        if (room <= 0 || TrackFacts.DesiredSize.Width <= 0) return;
+        ReturnText.IsVisible = room >= CueForgeResponsiveLayout.HeaderRoomForReturnText;
+        double back = ReturnButton.IsVisible ? (ReturnText.IsVisible ? 224 : 40) : 0;
+        TitleStack.MaxWidth = CueForgeResponsiveLayout.TitleWidth(room - back - TitleStack.Margin.Right);
     }
 
     private void ReparentPreparationPanels()
@@ -137,17 +173,44 @@ public partial class CueForgePage : UserControl
             PreparationColumns.Children.Add(PadsPanel);
             PreparationColumns.Children.Add(CueListPanel);
             PreparationColumns.Children.Add(InspectorPanel);
-            Grid.SetColumn(PadsPanel, 0);
-            Grid.SetColumn(CueListPanel, 1);
-            Grid.SetColumn(InspectorPanel, 2);
         }
         ApplyDockVisibility();
     }
 
+    // ── Cue Forge V2 ───────────────────────────────────────────────────────
+
+    private bool _overlayPressed;
+    private bool IsStage => _vm?.Stage?.IsEnabled == true;
+    private bool ShowsWorkbench => _vm?.Stage?.ShowsWorkbench == true;
+
+    private void SetPartnerActive(bool active) { if (_vm?.Stage is { HasPair: true } stage) stage.IsPartnerActive = active; }
+
+    /// <summary>A click on the closed waveform opens it, with the cue you clicked selected.</summary>
+    private void OnOverlayReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_overlayPressed) return;
+        _overlayPressed = false;
+        if (_vm?.Stage is not { } stage || e.InitialPressMouseButton != MouseButton.Left) return;
+        var at = e.GetPosition(StageOverlay);
+        stage.OpenAt(StageOverlay.CueAt(at));
+        e.Handled = true;
+    }
+
+    private CueForgeTool _shownTool;
+
+    private void OnToolChosen()
+    {
+        // Tools you ask for must show, also when the dock was closed.
+        if (_vm?.Stage is { IsEnabled: true } stage && stage.Tool != _shownTool) _vm.IsPreparationDockOpen = true;
+        _shownTool = _vm?.Stage?.Tool ?? default;
+        ApplyResponsiveLayout();
+    }
+
     private void ApplyDockVisibility()
     {
+        bool stage = IsStage, workbench = ShowsWorkbench;
         bool open = _vm?.IsPreparationDockOpen == true;
-        double chosen = _vm?.PreferredDockHeight ?? 0; // 0: never dragged, size to the window
+        double chosen = (workbench ? _vm?.PreferredBoardHeight : _vm?.PreferredDockHeight) ?? 0; // 0: never dragged, size to the window
         double height = chosen > 0 ? chosen : 272;
         if (open && WorkspaceGrid.Bounds.Height > 0)
         {
@@ -156,25 +219,22 @@ public partial class CueForgePage : UserControl
             double room = WorkspaceGrid.Bounds.Height
                 - WorkspaceGrid.RowDefinitions[0].ActualHeight
                 - WorkspaceGrid.RowDefinitions[1].ActualHeight
-                - 22; // the waveform's vertical margins + the splitter.
-            if (chosen <= 0) height = CueForgeResponsiveLayout.AutoDockHeight(room);
-            height = CueForgeResponsiveLayout.DockHeight(room, height);
+                - WorkspaceGrid.RowDefinitions[3].ActualHeight
+                - 14; // the waveform's vertical margins + the splitter.
+            if (chosen <= 0)
+                height = workbench ? CueForgeResponsiveLayout.AutoWorkbenchHeight(WorkspaceGrid.Bounds.Width) : CueForgeResponsiveLayout.AutoDockHeight(room, _usingTabs);
+            height = CueForgeResponsiveLayout.DockHeight(room, height, twoTracks: _vm!.Stage?.OffersClose == true);
         }
-        PreparationRow.Height = open ? new GridLength(height) : new GridLength(0);
+        Workbench.IsVisible = open && workbench;
+        StageTools.IsVisible = open && stage && !workbench;
+        PreparationRow.Height = new GridLength(open ? height : 0);
         PreparationSplitterRow.Height = open ? new GridLength(6) : new GridLength(0);
-        PreparationColumns.IsVisible = open && !_usingTabs;
-        PreparationTabs.IsVisible = open && _usingTabs;
-    }
-
-    private void OnOverflowLayersClick(object? sender, RoutedEventArgs e)
-    {
-        PreparationButton.Flyout?.Hide();
-        LayersButton.Flyout?.ShowAt(ToolbarOverflowButton);
+        PreparationColumns.IsVisible = open && !stage && !_usingTabs;
+        PreparationTabs.IsVisible = open && !stage && _usingTabs;
     }
 
     private void OnOverflowPreparationClick(object? sender, RoutedEventArgs e)
     {
-        LayersButton.Flyout?.Hide();
         PreparationButton.Flyout?.ShowAt(ToolbarOverflowButton);
     }
 
@@ -204,7 +264,14 @@ public partial class CueForgePage : UserControl
         if (e.Handled || _vm is not { } vm) return;
         // Typing in a text field (cue name, filter) must never trigger editing shortcuts.
         if (e.Source is TextBox || IsTextInputFocused()) return;
+        if (vm.Transitions is { IsMixView: true } mix)
+        {
+            // The Cues view underneath must not react to its own shortcuts.
+            OnMixViewKeyDown(mix, e);
+            return;
+        }
         if (!vm.HasTrackLoaded) return;
+        if (vm.Stage is { HasPair: true } stage && OnStageKeyDown(vm, stage, e)) { e.Handled = true; return; }
 
         var mods = e.KeyModifiers;
         bool none = mods == KeyModifiers.None;
@@ -256,6 +323,12 @@ public partial class CueForgePage : UserControl
             case Key.V when shift:
                 vm.PreviousVocalCommand.Execute().Subscribe();
                 break;
+            case Key.N when none:
+                vm.NextCueSpotCommand.Execute().Subscribe();
+                break;
+            case Key.N when shift:
+                vm.PreviousCueSpotCommand.Execute().Subscribe();
+                break;
             case Key.A when none:
                 vm.Session.AddCueAtPlayheadCommand.Execute().Subscribe();
                 break;
@@ -287,6 +360,9 @@ public partial class CueForgePage : UserControl
             case Key.Right when alt:
             case Key.PageDown when none:
                 vm.NextTrackCommand.Execute().Subscribe();
+                break;
+            case Key.G when none && vm.ShowsReview:
+                vm.GoodNextTrackCommand.Execute().Subscribe();
                 break;
             case Key.Q when none:
                 vm.Session.SnapToGrid = !vm.Session.SnapToGrid;
@@ -346,9 +422,60 @@ public partial class CueForgePage : UserControl
         if (handled) e.Handled = true;
     }
 
+    /// <summary>What the keys do differently beside a second track (V2). Everything else is the Cues view's, on the
+    /// edited track.</summary>
+    private static bool OnStageKeyDown(CueForgeViewModel vm, CueForgeStageViewModel stage, KeyEventArgs e)
+    {
+        bool none = e.KeyModifiers == KeyModifiers.None, ctrl = e.KeyModifiers == KeyModifiers.Control, alt = e.KeyModifiers == KeyModifiers.Alt;
+        switch (e.Key)
+        {
+            case Key.Space when ctrl || (none && (stage.IsClosed || stage.IsTesting)):
+                stage.TestMixCommand.Execute().Subscribe();
+                return true;
+            case Key.S when ctrl: _ = stage.SaveAsync(); return true;
+            case Key.Z when ctrl: stage.Undo(); return true;
+            case Key.PageUp or Key.PageDown when none: return false;
+            case Key.Left or Key.Right when alt: return false;
+            case Key.Escape when none && stage.OffersClose && (stage.IsPartnerActive ? stage.Partner?.Session : vm.Session)?.SelectedCue == null:
+                stage.IsOpen = false;
+                return true;
+        }
+        if (stage.IsPartnerActive)
+        {
+            Controls.TransitionDesigner.HandleKey(stage.Editor, e);
+            return true; // a key the other track doesn't have must not change this one
+        }
+        // The cue keys work on what you can see: they open the two lanes first.
+        if (stage.IsClosed && e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.Escape or Key.Tab))
+            stage.Open();
+        return false;
+    }
+
+    /// <summary>Mix view: Page Up / Down (or Alt+Left / Right) step through the transitions, Escape goes
+    /// back to the cues, and the rest are the transition editor's own keys.</summary>
+    private static void OnMixViewKeyDown(CueForgeTransitionsViewModel mix, KeyEventArgs e)
+    {
+        // The editor first: Escape lets go of a selected cue before it leaves the view.
+        if (mix.HasPair) Controls.TransitionDesigner.HandleKey(mix.Inspector, e);
+        if (e.Handled) return;
+        bool none = e.KeyModifiers == KeyModifiers.None, alt = e.KeyModifiers == KeyModifiers.Alt;
+        if ((e.Key == Key.PageUp && none) || (e.Key == Key.Left && alt))
+        {
+            if (mix.CanGoPrevious) mix.PreviousTransitionCommand.Execute().Subscribe();
+        }
+        else if ((e.Key == Key.PageDown && none) || (e.Key == Key.Right && alt))
+        {
+            if (mix.CanGoNext) mix.NextTransitionCommand.Execute().Subscribe();
+        }
+        else if (e.Key == Key.Escape && none) mix.IsCuesView = true;
+        else if (mix.HasPair || e.Key != Key.Space || !none) return; // Space with nothing open must not start music
+        e.Handled = true;
+    }
+
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
+        if (Controls.TransitionDesigner.HandleKeyUp(_vm?.Transitions?.Inspector, e)) { e.Handled = true; return; }
         if (_vm is not { } vm || !vm.IsMomentaryCuePreview) return;
         if (e.Key == Key.C || PadIndex(e.Key) >= 0)
         {
@@ -368,8 +495,10 @@ public partial class CueForgePage : UserControl
 
     private void OnRenameRequested(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {
-        CueNameBox.Focus();
-        CueNameBox.SelectAll();
+        if (_vm?.Stage is { IsEnabled: true } stage) stage.Tool = CueForgeTool.Cues; // the name box is there
+        var box = IsStage ? Workbench.CueNameBox : CueNameBox;
+        box.Focus();
+        box.SelectAll();
     }, DispatcherPriority.Background);
 
     private void OnCueNameKeyDown(object? sender, KeyEventArgs e)
@@ -400,15 +529,21 @@ public partial class CueForgePage : UserControl
 
     private void OnPadContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (_vm is not { } vm || sender is not Control { DataContext: HotCuePadInfo pad } target) return;
+        if (_vm is { } vm && sender is Control { DataContext: HotCuePadInfo pad } target) OpenPadMenu(vm, pad, target, e);
+    }
+
+    /// <summary>The menu of a pad, or of a cue without one.</summary>
+    internal static void OpenPadMenu(CueForgeViewModel vm, HotCuePadInfo pad, Control target, ContextRequestedEventArgs e)
+    {
         var menu = new ContextMenu();
         if (pad.Cue is { } cue)
         {
             menu.Items.Add(Item("Play from here", () => vm.Session.TriggerPadCommand.Execute(pad).Subscribe()));
             menu.Items.Add(Item("Rename…", () => vm.Session.RequestRename(cue)));
-            menu.Items.Add(ColourMenu(vm, cue));
+            menu.Items.Add(ColourMenu(vm.Session, cue));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Clear pad (keep as memory cue)", () => vm.Session.ClearPadCommand.Execute(pad).Subscribe()));
+            menu.Items.Add(PadMenu(vm.Session, cue));
+            if (pad.Slot >= 0) menu.Items.Add(Item("Clear pad (keep as memory cue)", () => vm.Session.ClearPadCommand.Execute(pad).Subscribe()));
             menu.Items.Add(Item("Delete cue", () => vm.Session.DeleteCueCommand.Execute(cue).Subscribe()));
         }
         else
@@ -419,32 +554,20 @@ public partial class CueForgePage : UserControl
         e.Handled = true;
     }
 
-    private void OnCueRowContextRequested(object? sender, ContextRequestedEventArgs e)
+    /// <summary>The menu of a cue in the list.</summary>
+    internal static void OpenCueRowMenu(CueForgeViewModel vm, OrbitCue cue, Control target, ContextRequestedEventArgs e)
     {
-        if (_vm is not { } vm || sender is not Control { DataContext: OrbitCue cue } target) return;
         vm.Session.SelectedCue = cue;
         var menu = new ContextMenu();
         menu.Items.Add(Item("Audition", () => vm.AuditionCueCommand.Execute(cue).Subscribe()));
         menu.Items.Add(Item("Move playhead here", () => vm.SeekPlayheadCommand.Execute(cue.Timestamp).Subscribe()));
         menu.Items.Add(Item("Rename…", () => vm.Session.RequestRename(cue)));
-        menu.Items.Add(ColourMenu(vm, cue));
-        var slots = new MenuItem { Header = cue.IsLoop ? "Hot loop pad" : "Pad" };
-        foreach (var option in CueEditorSession.CueSlotOptions)
-        {
-            var o = option;
-            slots.Items.Add(Item(o.Label, () => { vm.Session.SelectedCue = cue; vm.Session.SetSelectedCueSlotCommand.Execute(o.Value).Subscribe(); }));
-        }
-        menu.Items.Add(slots);
+        menu.Items.Add(ColourMenu(vm.Session, cue));
+        menu.Items.Add(PadMenu(vm.Session, cue));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Delete", () => vm.Session.DeleteCueCommand.Execute(cue).Subscribe()));
         menu.Open(target);
         e.Handled = true;
-    }
-
-    private void OnCueRowDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (_vm is { } vm && sender is Control { DataContext: OrbitCue cue })
-            vm.SeekPlayheadCommand.Execute(cue.Timestamp).Subscribe();
     }
 
     private void OnWaveformContextRequested(object? sender, ContextRequestedEventArgs e)
@@ -458,6 +581,29 @@ public partial class CueForgePage : UserControl
             return;
         }
         var menu = new ContextMenu();
+        if (vm.Stage is { HasPair: true } stage)
+        {
+            // Beside another track (V2) it also has what the Mix view's waveforms have.
+            var cue = e.TryGetPosition(Waveform, out var cp) ? Waveform.CueAt(cp) : null;
+            double at = cue?.Timestamp ?? vm.Session.SnapTime(t);
+            menu.Items.Add(Item($"Meet here ({CueForgeGrid.FormatTime(at)})", () => stage.MeetTrackAt(at)));
+            menu.Items.Add(Item($"Mix starts here ({CueForgeGrid.FormatTime(at)})", () => stage.StartTrackAt(at)));
+            menu.Items.Add(new Separator());
+            if (cue != null)
+            {
+                vm.Session.SelectedCue = cue;
+                menu.Items.Add(Item("Play from here", () => vm.Session.PrelistenCueCommand.Execute(cue).Subscribe()));
+                menu.Items.Add(Item("Move playhead here", () => vm.SeekPlayheadCommand.Execute(cue.Timestamp).Subscribe()));
+                menu.Items.Add(Item("Rename…", () => { stage.Tool = CueForgeTool.Cues; vm.Session.RequestRename(cue); }));
+                menu.Items.Add(ColourMenu(vm.Session, cue));
+                menu.Items.Add(PadMenu(vm.Session, cue));
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Item("Delete", () => vm.Session.DeleteCueCommand.Execute(cue).Subscribe()));
+                menu.Open(Waveform);
+                e.Handled = true;
+                return;
+            }
+        }
         menu.Items.Add(Item($"Add cue here ({CueForgeGrid.FormatTime(vm.Session.SnapTime(t))})", () => vm.Session.AddCueAtCommand.Execute(t).Subscribe()));
         menu.Items.Add(Item("Set Drop 1 here", () => vm.Session.SetNumberedDropAt(t, 1)));
         menu.Items.Add(Item("Set Drop 2 here", () => vm.Session.SetNumberedDropAt(t, 2)));
@@ -519,7 +665,7 @@ public partial class CueForgePage : UserControl
         menu.Open(Waveform);
     }
 
-    private static MenuItem ColourMenu(CueForgeViewModel vm, OrbitCue cue)
+    internal static MenuItem ColourMenu(CueEditorSession session, OrbitCue cue)
     {
         var colours = new MenuItem { Header = "Colour" };
         foreach (var hex in CueEditorSession.CueColorSwatches)
@@ -533,18 +679,29 @@ public partial class CueForgePage : UserControl
             };
             colours.Items.Add(new MenuItem
             {
-                Header = h,
+                Header = Services.Rekordbox.RekordboxCueColors.NameOf(h),
                 Icon = swatch,
                 Command = ReactiveCommand.Create(() =>
                 {
-                    vm.Session.SelectedCue = cue;
-                    vm.Session.SetSelectedCueColorCommand.Execute(h).Subscribe();
+                    session.SelectedCue = cue;
+                    session.SetSelectedCueColorCommand.Execute(h).Subscribe();
                 }),
             });
         }
         return colours;
     }
 
-    private static MenuItem Item(string header, Action action) =>
+    internal static MenuItem PadMenu(CueEditorSession session, OrbitCue cue)
+    {
+        var slots = new MenuItem { Header = cue.IsLoop ? "Hot loop pad" : "Pad" };
+        foreach (var option in CueEditorSession.CueSlotOptions)
+        {
+            var o = option;
+            slots.Items.Add(Item(o.Label, () => { session.SelectedCue = cue; session.SetSelectedCueSlotCommand.Execute(o.Value).Subscribe(); }));
+        }
+        return slots;
+    }
+
+    internal static MenuItem Item(string header, Action action) =>
         new() { Header = header, Command = ReactiveCommand.Create(action) };
 }

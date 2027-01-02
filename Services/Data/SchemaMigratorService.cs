@@ -87,6 +87,9 @@ public partial class SchemaMigratorService
             _logger.LogWarning(ex, "Failed to apply early database optimizations.");
         }
 
+        if (CreatesNewDatabasesInOneGo)
+            await CreateIfEmptyAsync(initConnectionString, ReadNewDatabaseScript(), _logger).ConfigureAwait(false);
+
         // Phase 12: Transition to EF Core Migrations
         _logger.LogInformation("[{Ms}ms] Database Init: Checking for legacy database...", sw.ElapsedMilliseconds);
         bool legacyDbExists = false;
@@ -359,7 +362,7 @@ public partial class SchemaMigratorService
         }
     }
 
-    private List<IndexRecommendation> GetDefaultIndexRecommendations()
+    private static List<IndexRecommendation> GetDefaultIndexRecommendations()
     {
         return new List<IndexRecommendation>
         {

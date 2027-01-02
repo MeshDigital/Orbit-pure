@@ -23,7 +23,10 @@
         <Border Grid.Column="0" Width="40" Height="40" CornerRadius="{StaticResource RadiusSm}" ClipToBounds="True"
                 Background="{StaticResource BrushBg3}" VerticalAlignment="Center">
             <Panel>
-                <PathIcon Data="{StaticResource icon_music}" Width="16" Height="16" Foreground="{StaticResource BrushText3}"/>
+                <Border Background="{Binding FallbackArtBrush}" IsVisible="{Binding CoverBitmap, Converter={x:Static ObjectConverters.IsNull}}">
+                    <TextBlock Text="{Binding FallbackArtLetter}" FontSize="{StaticResource TextSizeH3}" FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushOnCover}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
                 <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill"/>
             </Panel>
         </Border>

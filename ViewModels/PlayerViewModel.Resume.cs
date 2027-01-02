@@ -33,7 +33,7 @@ namespace SLSKDONET.ViewModels
             {
                 if (_resumePoint is not { } r) return "";
                 double seconds = r.Fraction * Math.Max(0, LengthMs) / 1000.0;
-                string at = string.Equals(r.FilePath, LoadedFilePath, StringComparison.OrdinalIgnoreCase) && LengthMs > 0
+                string at = (IsAuditioning || string.Equals(r.FilePath, LoadedFilePath, StringComparison.OrdinalIgnoreCase)) && LengthMs > 0
                     ? " · " + SLSKDONET.Utils.NumFormat.Duration(seconds)
                     : "";
                 return r.Title + at;
@@ -69,10 +69,10 @@ namespace SLSKDONET.ViewModels
         }
 
         /// <summary>The editor that interrupted playback is done (it hands the player back).</summary>
-        public void ResumeInterrupted(bool play) => Resume(_resumePoint, play);
+        public void ResumeInterrupted(bool play) => Resume(_resumePoint ?? _auditionReturn, play);
 
         /// <summary>The Resume button: always plays, also when the playlist was paused when it was interrupted.</summary>
-        private void ResumeInterrupted() => Resume(_resumePoint is { } r ? r with { WasPlaying = true } : null, play: true);
+        private void ResumeInterrupted() => Resume((_resumePoint ?? _auditionReturn) is { } r ? r with { WasPlaying = true } : null, play: true);
 
         /// <summary>
         /// An edit can move the mix-out point to before the spot playback was resumed from. The mix would then start
@@ -89,7 +89,14 @@ namespace SLSKDONET.ViewModels
 
         private void Resume(PlaybackResumePoint? r, bool play)
         {
-            if (r == null) return;
+            if (r == null)
+            {
+                // Nothing was loaded before Cue Forge: leave the engine empty again.
+                if (!IsAuditioning) return;
+                _playerService.Stop();
+                EndAudition();
+                return;
+            }
             _resumePoint = null;
             _resuming = true;
             try

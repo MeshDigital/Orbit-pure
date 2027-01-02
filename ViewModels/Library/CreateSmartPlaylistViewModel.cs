@@ -151,6 +151,29 @@ namespace SLSKDONET.ViewModels.Library
         public event EventHandler<SmartPlaylistCriteria>? OnSave;
         public event EventHandler? OnCancel;
 
+        public string Title { get; } = "New smart playlist";
+
+        /// <summary>Changes an existing smart playlist instead of making a new one.</summary>
+        public CreateSmartPlaylistViewModel(string name, SmartPlaylistCriteria criteria) : this()
+        {
+            Title = "Edit smart playlist";
+            _name = name;
+            _criteria = criteria;
+            _minEnergy = Utils.EnergyScale.Lowest(criteria.MinEnergy);
+            _maxEnergy = Utils.EnergyScale.Highest(criteria.MaxEnergy);
+            _minValence = criteria.MinValence;
+            _maxValence = criteria.MaxValence;
+            _minDanceability = criteria.MinDanceability;
+            _maxDanceability = criteria.MaxDanceability;
+            _minBpm = criteria.MinBPM;
+            _maxBpm = criteria.MaxBPM;
+            _minRating = criteria.MinRating;
+            _onlyLiked = criteria.IsLiked == true;
+            _genre = criteria.Genre;
+        }
+
+        private readonly SmartPlaylistCriteria? _criteria;
+
         public CreateSmartPlaylistViewModel()
         {
             SaveCommand = ReactiveCommand.Create(Save);
@@ -171,7 +194,9 @@ namespace SLSKDONET.ViewModels.Library
                 MaxBPM = MaxBpm,
                 MinRating = MinRating,
                 IsLiked = OnlyLiked ? true : null,
-                Genre = Genre
+                Genre = Genre,
+                YearRange = _criteria?.YearRange,
+                MatchAll = _criteria?.MatchAll ?? true
             };
 
             OnSave?.Invoke(this, criteria);

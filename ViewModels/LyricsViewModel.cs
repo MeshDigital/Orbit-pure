@@ -83,13 +83,47 @@ public sealed class LyricsViewModel : ReactiveObject, IDisposable
     public bool CanRetry { get => _canRetry; private set => this.RaiseAndSetIfChanged(ref _canRetry, value); }
 
     /// <summary>What the panel says instead of, or above, the lyrics.</summary>
-    public string Status { get => _status; private set { this.RaiseAndSetIfChanged(ref _status, value); this.RaisePropertyChanged(nameof(HasStatus)); } }
+    public string Status { get => _status; private set { this.RaiseAndSetIfChanged(ref _status, value); this.RaisePropertyChanged(nameof(HasStatus)); this.RaisePropertyChanged(nameof(IsStatusAlone)); } }
     public bool HasStatus => Status.Length > 0;
+    /// <summary>There is a message and no words to show it above.</summary>
+    public bool IsStatusAlone => HasStatus && !HasLines;
 
-    public IReadOnlyList<LyricLineViewModel> Lines { get => _lines; private set => this.RaiseAndSetIfChanged(ref _lines, value); }
+    public IReadOnlyList<LyricLineViewModel> Lines
+    {
+        get => _lines;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _lines, value);
+            this.RaisePropertyChanged(nameof(HasLines));
+            this.RaisePropertyChanged(nameof(IsTimed));
+            RaiseLineTexts();
+        }
+    }
+    public bool HasLines => Lines.Count > 0;
+    /// <summary>The words follow the music. False without lyrics, or when only the words were found.</summary>
+    public bool IsTimed => HasLines && Lines[0].IsTimed;
 
     /// <summary>The line at the playhead, or -1. The panel scrolls to it.</summary>
-    public int CurrentIndex { get => _currentIndex; private set => this.RaiseAndSetIfChanged(ref _currentIndex, value); }
+    public int CurrentIndex
+    {
+        get => _currentIndex;
+        private set
+        {
+            if (_currentIndex == value) return;
+            this.RaiseAndSetIfChanged(ref _currentIndex, value);
+            RaiseLineTexts();
+        }
+    }
+
+    /// <summary>The line being sung; a note before the first one.</summary>
+    public string CurrentText => !IsTimed ? string.Empty : CurrentIndex >= 0 ? Lines[CurrentIndex].Text : "♪";
+    public string NextText => IsTimed && CurrentIndex + 1 < Lines.Count ? Lines[CurrentIndex + 1].Text : string.Empty;
+
+    private void RaiseLineTexts()
+    {
+        this.RaisePropertyChanged(nameof(CurrentText));
+        this.RaisePropertyChanged(nameof(NextText));
+    }
 
     public void SetTrack(PlaylistTrack? track)
     {

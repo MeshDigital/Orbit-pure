@@ -195,7 +195,7 @@ public class SmartCrateService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to evaluate crate {Name}", crate.Name);
-            return new List<string>();
+            throw; // an empty list would read as "nothing fits"
         }
     }
 }

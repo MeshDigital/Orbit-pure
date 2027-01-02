@@ -48,8 +48,48 @@ public class DownloadContext
         new(_blacklistedUsers.Keys, StringComparer.OrdinalIgnoreCase);
     public string? CurrentUsername { get; set; } // Track active peer for Health Monitor
     public ActiveTransferRegistry.TransferKey? ActiveTransferKey { get; set; }
+
+    /// <summary>This run's active place; given back while the track waits in a peer's queue (plan S9).</summary>
+    public ActivePlace? Place { get; set; }
+
+    /// <summary>Waiting in a peer's queue without holding an active place.</summary>
+    public bool IsWaitingForPeer => State == PlaylistTrackState.Queued && Place is { IsHeld: false };
+
+    /// <summary>The user asked to leave the peer's queue for another source (plan S12).</summary>
+    public bool SwitchSourceRequested { get => Volatile.Read(ref _switchSourceRequested); set => Volatile.Write(ref _switchSourceRequested, value); }
+    private bool _switchSourceRequested;
+
+    /// <summary>When the peer put this track in its queue, for "Waiting · place N · M min".</summary>
+    public DateTime? QueuedAtPeerSince { get; set; }
     public Track? HedgeMatch { get; set; }
     public Track? OverrideCandidate { get; set; }
+
+    /// <summary>Other right files from the last search, best first, each from another peer (plan S6).</summary>
+    public List<Track> Alternatives { get; set; } = new();
+
+    /// <summary>When <see cref="Alternatives"/> were found; after an hour they are searched for again.</summary>
+    public DateTime? AlternativesFoundAt { get; set; }
+
+    /// <summary>
+    /// The next saved source that may still work: found within the last hour, from a peer that hasn't
+    /// failed this track. Removed from the list. Null when there is none.
+    /// </summary>
+    public Track? TakeAlternative(DateTime utcNow)
+    {
+        if (AlternativesFoundAt is not { } foundAt || utcNow - foundAt > TimeSpan.FromHours(1))
+        {
+            Alternatives.Clear();
+            return null;
+        }
+
+        while (Alternatives.Count > 0)
+        {
+            var next = Alternatives[0];
+            Alternatives.RemoveAt(0);
+            if (!IsUserBlacklisted(next.Username)) return next;
+        }
+        return null;
+    }
 
     /// <summary>
     /// True when <see cref="OverrideCandidate"/> is a file the owner picked by hand (Search, a
@@ -97,6 +137,12 @@ public class DownloadContext
     public DateTime? StallStartTime { get; set; }
     public bool IsStalled { get; set; }
 
+    /// <summary>A worker is searching or downloading this track right now, so crash recovery must leave it alone.</summary>
+    public bool IsInProgress { get => Volatile.Read(ref _runs) > 0; }
+    private int _runs;
+    internal void EnterRun() => Interlocked.Increment(ref _runs);
+    internal void LeaveRun() => Interlocked.Decrement(ref _runs);
+
     // Phase 3A: Finalization Guard (prevents heartbeat race conditions)
     // 0 = false, 1 = true
     private int _isFinalizing;
@@ -127,11 +173,9 @@ public class DownloadContext
     // Issue #9: State lifecycle tracking for stale queue sweeper
     public DateTime LastStateChangeTime { get; set; } = DateTime.UtcNow; // Tracks when current state was entered
 
-    // Queue Velocity Tracking (zombie peer detection)
+    // Our place in the queue of the peer we are waiting for (RemoteQueueWatch)
     // -1 = unknown (peer never reported a position)
     public int CurrentQueuePosition { get; set; } = -1;
-    public DateTime? QueuePositionLastUpdated { get; set; }   // When peer last reported a position change
-    public DateTime? QueueEnteredAt { get; set; }             // When we first entered the queued state
 
     public DownloadContext(PlaylistTrack model)
     {

@@ -52,18 +52,17 @@ public partial class DownloadManager
 
         await InitAsync();
 
-        // Phase 13: Non-blocking Journal Recovery
-        // We run this in background to avoid blocking the UI/Splash Screen
-        // while it reconciles potentially thousands of checks.
-        // Run recovery in background
+        // In the background, so the window doesn't wait for it. The queue does: recovery used to run beside it,
+        // took a download that had just started for a leftover of a crash, cut its file and failed the track.
+        var recovery = Task.Run(RecoverInterruptedDownloadsAsync, ct);
         _ = Task.Run(async () =>
         {
             try
             {
-                await HydrateFromCrashAsync();
+                await recovery;
 
                 // Phase 2.5: Zombie Cleanup - Delete orphaned .part files older than 24 hours
-                // Moved from InitAsync to prevent blocking Engine startup over slow directories
+                // Not waited for by the queue: the folder can be slow.
                 var activePartPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 lock (_collectionLock)
                 {
@@ -76,35 +75,23 @@ public partial class DownloadManager
                     }
                 }
                 await _pathProvider.CleanupOrphanedPartFilesAsync(activePartPaths);
-
-                // Startup Orphan Sweep: catch tracks the crash journal didn't handle
-                // (e.g., tracks stuck in Searching/Downloading without journal entries)
-                List<DownloadContext> orphans;
-                lock (_collectionLock)
-                {
-                    orphans = _downloads.Where(d =>
-                        d.State == PlaylistTrackState.Searching ||
-                        d.State == PlaylistTrackState.Downloading ||
-                        d.State == PlaylistTrackState.Stalled).ToList();
-                }
-
-                if (orphans.Any())
-                {
-                    _logger.LogWarning("🧹 Orphan Sweep: Found {Count} tracks stuck in active states from previous session.", orphans.Count);
-                    foreach (var orphan in orphans)
-                    {
-                        await UpdateStateAsync(orphan, PlaylistTrackState.Failed,
-                            DownloadFailureReason.Interrupted);
-                    }
-                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // intentional: the app is closing before recovery ran.
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to recover journaled downloads or cleanup orphaned files");
+                _logger.LogError(ex, "Failed to cleanup orphaned part files");
             }
         }, ct);
 
-        _processingTask = Task.Run(() => ProcessQueueLoop(_globalCts.Token), _globalCts.Token);
+        var engineToken = _globalCts.Token;
+        _processingTask = Task.Run(async () =>
+        {
+            await recovery;
+            await ProcessQueueLoop(engineToken);
+        }, engineToken);
         if (_laneAutotuneTask == null || _laneAutotuneTask.IsCompleted)
         {
             _laneAutotuneTask = Task.Run(() => LaneAutotuneLoop(_globalCts.Token), _globalCts.Token);
@@ -112,6 +99,35 @@ public partial class DownloadManager
         OnPropertyChanged(nameof(IsRunning));
 
         await Task.CompletedTask;
+    }
+
+    /// <summary>Puts right what a crash left behind. Tracks a worker has in hand are not touched.</summary>
+    internal async Task RecoverInterruptedDownloadsAsync()
+    {
+        try
+        {
+            await HydrateFromCrashAsync();
+
+            // Startup Orphan Sweep: catch tracks the crash journal didn't handle
+            // (e.g., tracks stuck in Searching/Downloading without journal entries)
+            List<DownloadContext> orphans;
+            lock (_collectionLock)
+            {
+                orphans = _downloads.Where(d => !d.IsInProgress && d.State is
+                    PlaylistTrackState.Searching or PlaylistTrackState.Downloading or PlaylistTrackState.Stalled).ToList();
+            }
+
+            if (orphans.Count > 0)
+            {
+                _logger.LogWarning("🧹 Orphan Sweep: Found {Count} tracks stuck in active states from previous session.", orphans.Count);
+                foreach (var orphan in orphans)
+                    await UpdateStateAsync(orphan, PlaylistTrackState.Failed, DownloadFailureReason.Interrupted);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to recover journaled downloads");
+        }
     }
 
 
@@ -259,6 +275,13 @@ public partial class DownloadManager
                         {
                             eligibleTracks.Add(ctx);
                         }
+                        else if (ctx.State == PlaylistTrackState.Failed &&
+                                 ctx.Model.NextSearchAt is { } nextSearchAt && nextSearchAt <= DateTime.UtcNow)
+                        {
+                            // Not found earlier, and its next search is due (SearchRetrySchedule).
+                            ctx.Model.Status = TrackStatus.Missing;
+                            _ = UpdateStateAsync(ctx, PlaylistTrackState.Pending, "Searching again (scheduled)");
+                        }
                     }
 
                     if (eligibleTracks.Any())
@@ -319,15 +342,14 @@ public partial class DownloadManager
                 _logger.LogDebug("Spinning up search/download for {Title} (Priority: {Prio}, VIP: {Vip})",
                     nextContext.Model.Title, nextContext.Model.Priority, nextContext.IsVip);
 
-                bool tookSemaphoreSlot = false;
                 // STRICT CONCURRENCY: every track lifecycle (search -> match -> download) consumes exactly one worker slot.
                 // No VIP bypass here; slider value is authoritative for "no more, no less" active tracks.
-                if (!_downloadSemaphore.Wait(0))
+                if (ActiveWorkerSlots >= CurrentDownloadLimit || !_downloadSemaphore.Wait(0))
                 {
                     await Task.Delay(200, token);
                     continue;
                 }
-                tookSemaphoreSlot = true;
+                var place = _places.AlreadyTaken();
 
                 OnPropertyChanged(nameof(ActiveWorkerSlots));
 
@@ -355,7 +377,7 @@ public partial class DownloadManager
                 {
                     // False alarm or lane filled up while waiting
                     _logger.LogDebug("Race Condition: Slot acquired but no eligible track found after wait. Releasing.");
-                    if (tookSemaphoreSlot) _downloadSemaphore.Release();
+                    place.GiveBack();
                     await Task.Delay(100, token); // Backoff
                     continue;
                 }
@@ -382,7 +404,7 @@ public partial class DownloadManager
                 Interlocked.Increment(ref _schedulerSlot);
 
                 // Fire-and-forget pattern with guaranteed semaphore release
-                bool finalTookSlot = tookSemaphoreSlot; // Capture for lambda
+                nextContext.Place = place;
                 _ = Task.Run(async () =>
                 {
                     try
@@ -391,14 +413,12 @@ public partial class DownloadManager
                     }
                     finally
                     {
-                        // ALWAYS release the semaphore, but ONLY if we actually took a slot (not VIP)
-                        if (finalTookSlot)
-                        {
-                            _downloadSemaphore.Release();
+                        // Exactly once: a track waiting at a peer may have given it back already.
+                        if (place.GiveBack())
                             _logger.LogDebug("Released semaphore slot. Available slots: {Available}/{Total}",
                                 _downloadSemaphore.CurrentCount, _maxActiveDownloads);
-                        }
                         OnPropertyChanged(nameof(ActiveWorkerSlots));
+                        OnPropertyChanged(nameof(WaitingForPeerCount));
                     }
                 }, token);
             }
@@ -453,6 +473,13 @@ public partial class DownloadManager
         => ProcessTrackAsync(ctx, ct);
 
     private async Task ProcessTrackAsync(DownloadContext ctx, CancellationToken ct)
+    {
+        ctx.EnterRun();
+        try { await ProcessTrackCoreAsync(ctx, ct); }
+        finally { ctx.LeaveRun(); }
+    }
+
+    private async Task ProcessTrackCoreAsync(DownloadContext ctx, CancellationToken ct)
     {
         ctx.CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var trackCt = ctx.CancellationTokenSource.Token;
@@ -580,9 +607,25 @@ public partial class DownloadManager
                         ctx.BlacklistUser(chosen.Username);
                     }
 
-                    var fallbackNotice = chosenValid
-                        ? "Chosen user didn't respond, searching others"
-                        : $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others";
+                    // An automatic pick (a saved source from the last search) moves on to the next one first.
+                    if (!handPicked && await TryNextSourceAsync(ctx, $"{chosen.Username} didn't send the file"))
+                    {
+                        return;
+                    }
+
+                    // It may have given its place back while queued at that peer; searching needs one.
+                    if (ctx.Place is { IsHeld: false } placeToRetake)
+                    {
+                        await UpdateStateAsync(ctx, PlaylistTrackState.Searching, "Waiting for a free place to search again");
+                        await placeToRetake.TakeBackWhenFreeAsync(trackCt);
+                        OnPropertyChanged(nameof(ActiveWorkerSlots));
+                    }
+
+                    var fallbackNotice = !chosenValid
+                        ? $"Chosen file doesn't match your quality settings ({chosenValidationReason}), searching others"
+                        : !handPicked
+                        ? "Saved sources didn't work, searching again"
+                        : "Chosen user didn't respond, searching others";
                     ctx.Model.ChosenSource = null;
                     ctx.CurrentUsername = null;
                     ctx.Model.ChosenPeerFallbackMessage = fallbackNotice;
@@ -653,118 +696,15 @@ public partial class DownloadManager
 
                 if (bestMatch == null)
                 {
-                    // Determine specific failure reason based on search history
-                    var failureReason = DownloadFailureReason.NoSearchResults; // Default
-
-                    // Phase 21: Progressive Retry Logic (3x Session, 3x Restart)
-                    ctx.Model.SearchRetryCount++;
-
-                    // Determine specific failure reason based on search history for better logs/UI
-                    if (ctx.SearchAttempts.Any())
-                    {
-                        var lastAttempt = ctx.SearchAttempts.Last();
-
-                        // Check for discovery timeout first (90s global limit)
-                        if (lastAttempt.TimedOut)
-                        {
-                            failureReason = DownloadFailureReason.DiscoveryTimeout;
-                        }
-                        else if (lastAttempt.ResultsCount > 0)
-                        {
-                            // Results were found but rejected - determine why
-                            if (lastAttempt.RejectedByQuality > 0)
-                                failureReason = DownloadFailureReason.AllResultsRejectedQuality;
-                            else if (lastAttempt.RejectedByFormat > 0)
-                                failureReason = DownloadFailureReason.AllResultsRejectedFormat;
-                            else if (lastAttempt.RejectedByBlacklist > 0)
-                                failureReason = DownloadFailureReason.AllResultsBlacklisted;
-                        }
-                    }
-
-                    if (ctx.Model.SearchRetryCount < _config.MaxSearchAttempts)
-                    {
-                        // In-session retry: send to the back of the queue by requiring all
-                        // currently-pending tracks to be dispatched first.  This prevents a
-                        // failed track from immediately re-competing with fresh tracks.
-                        ctx.Model.Priority = 20; // Low-priority lane for retries
-
-                        long pendingAhead;
-                        lock (_collectionLock)
-                            pendingAhead = _downloads.Count(d =>
-                                d != ctx &&
-                                d.State == PlaylistTrackState.Pending &&
-                                (!d.RetryAfterSlot.HasValue || d.RetryAfterSlot.Value <= _schedulerSlot));
-
-                        // Slot gate: track becomes eligible again after every currently-pending
-                        // track has been dispatched at least once — capped so this doesn't scale
-                        // unboundedly with total queue size (see MAX_RETRY_SLOT_DEFERRAL).
-                        ctx.RetryAfterSlot = _schedulerSlot + Math.Clamp(pendingAhead, 1, MAX_RETRY_SLOT_DEFERRAL);
-
-                        // Time gate: safety net so we don't hammer the network if the queue
-                        // drains faster than expected.  30s base + small jitter.
-                        var jitterSeconds = _jitterRandom.Next(0, 30);
-                        ctx.NextRetryTime = DateTime.UtcNow.AddSeconds(30 + jitterSeconds);
-
-                        _logger.LogWarning(
-                            "🔍 No match for {Title}. In-session retry {Count}/{MaxAttempts}. " +
-                            "Back-of-queue: eligible after slot {Slot} (currently {Now}) | Reason: {Reason}.",
-                            ctx.Model.Title, ctx.Model.SearchRetryCount, _config.MaxSearchAttempts,
-                            ctx.RetryAfterSlot, _schedulerSlot, failureReason);
-
-                        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Queued for retry #{ctx.Model.SearchRetryCount} ({failureReason})");
-                        return;
-                    }
-                    else
-                    {
-                        // Exceeded session retries: increment restart count and mark Failed/OnHold
-                        ctx.Model.SearchRetryCount = 0; // Reset for next session
-                        ctx.Model.NotFoundRestartCount++;
-
-                        // If already in OnHold (MP3 lane) and still failing → truly terminal
-                        if (ctx.Model.Status == TrackStatus.OnHold && ctx.Model.NotFoundRestartCount >= _config.MaxSearchAttempts)
-
-                        {
-                            _logger.LogError("🚫 TERMINAL: {Title} failed all FLAC AND MP3 attempts. Marking as permanently Failed.", ctx.Model.Title);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Not found on network — tried FLAC + MP3 across multiple sessions.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, "Terminal: Not found (FLAC + MP3 exhausted)");
-                            return;
-                        }
-
-                        // 3 sessions x 3 retries = 9 total (FLAC lane)
-                        if (ctx.Model.NotFoundRestartCount >= _config.MaxSearchAttempts && IsMp3FallbackAllowed(ctx.Model))
-
-                        {
-                            _logger.LogWarning("🎵 MP3 FALLBACK: {Title} exhausted all FLAC attempts. Auto-escalating to MP3 search lane.", ctx.Model.Title);
-                            ctx.Model.Status = TrackStatus.OnHold;
-                            ctx.Model.NotFoundRestartCount = 0; // Reset so MP3 lane gets fresh attempts
-                            ctx.Model.SearchRetryCount = 0;
-                            ctx.Model.Priority = 15; // Slightly lower priority in the queue
-                            // Send to back of queue — MP3 fallback competes only after fresh tracks
-                            long pendingAheadMp3;
-                            lock (_collectionLock)
-                                pendingAheadMp3 = _downloads.Count(d => d != ctx && d.State == PlaylistTrackState.Pending);
-                            ctx.RetryAfterSlot = _schedulerSlot + Math.Clamp(pendingAheadMp3, 1, MAX_RETRY_SLOT_DEFERRAL);
-                            ctx.NextRetryTime = DateTime.UtcNow.AddSeconds(30);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"FLAC not found after {_config.MaxSearchAttempts * _config.MaxSearchAttempts} attempts — switching to MP3 fallback lane automatically.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"FLAC failed ({_config.MaxSearchAttempts * _config.MaxSearchAttempts}x) → Auto MP3 Fallback queued");
-
-                        }
-                        else if (ctx.Model.NotFoundRestartCount >= _config.MaxSearchAttempts)
-
-                        {
-                            _logger.LogWarning("🛡️ Lossless-only profile active for {Title}; skipping MP3 fallback escalation after FLAC exhaustion.", ctx.Model.Title);
-                            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, "Lossless-only profile active. MP3 fallback skipped.", false, ctx.CorrelationId));
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Lossless-only search exhausted ({failureReason}). MP3 fallback disabled by profile.");
-                        }
-                        else
-                        {
-                            _logger.LogWarning("⚠️ Session Failure for {Title}: No results found after 3 attempts. Deferring to next app restart (Session {Count}/3 | Reason: {Reason}).",
-                                ctx.Model.Title, ctx.Model.NotFoundRestartCount, failureReason);
-                            await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"Search failed 3x in this session ({failureReason}). Deferring to next restart.");
-                        }
-                        return;
-                    }
+                    await ScheduleNextSearchAsync(ctx);
+                    return;
                 }
+
+                // Found: the next miss starts the schedule from the beginning.
+                ctx.Model.NextSearchAt = null;
+                ctx.Model.NotFoundRestartCount = 0;
+                ctx.Alternatives = discoveryResult.Alternatives?.ToList() ?? new List<Track>();
+                ctx.AlternativesFoundAt = DateTime.UtcNow;
 
                 // Phase 3.1: Download Logic (Downloading State)
                 if (!TryValidateTrackForQueue(
@@ -873,6 +813,12 @@ public partial class DownloadManager
                 if (!string.IsNullOrEmpty(ctx.CurrentUsername))
                 {
                     ctx.BlacklistUser(ctx.CurrentUsername);
+                }
+
+                // Left a queue or stalled: the saved sources from the same search come first (plan S6).
+                if (await TryNextSourceAsync(ctx, tex.Message))
+                {
+                    return;
                 }
 
                 // Stall: blacklist the peer, go back-of-queue (not immediately re-compete).
@@ -1002,6 +948,9 @@ public partial class DownloadManager
                     await UpdateStateAsync(ctx, PlaylistTrackState.Failed, transferDisposition.RetryFailureReason);
                     return;
                 }
+
+                if (!resetPartForRetry && await TryNextSourceAsync(ctx, transferDisposition.OperatorMessage))
+                    return;
 
                 // Exponential / classified backoff logic
                 ctx.RetryCount++;
@@ -1151,4 +1100,79 @@ public partial class DownloadManager
     public PlaylistPriority GetJobPriority(Guid jobId)
         => (PlaylistPriority)Math.Clamp(_jobEffectivePriority.GetValueOrDefault(jobId, (int)PlaylistPriority.Normal), 0, 3);
 
+    /// <summary>
+    /// A search found no usable file: wait 30 minutes, then 6 hours, then a day before searching again
+    /// (SearchRetrySchedule). The time is saved, so a restart keeps it. Where the profile allows MP3,
+    /// the third miss in a row moves the track to the MP3 lane at once instead.
+    /// </summary>
+    private async Task ScheduleNextSearchAsync(DownloadContext ctx)
+    {
+        var lastAttempt = ctx.SearchAttempts.LastOrDefault();
+        var failureReason = lastAttempt?.ToFailureReason() ?? DownloadFailureReason.NoSearchResults;
+        ctx.Model.LastSearchSummary = DescribeSearch(lastAttempt);
+        var now = DateTime.UtcNow;
+        ctx.RetryAfterSlot = null;
+        ctx.NextRetryTime = null;
+
+        if (failureReason == DownloadFailureReason.SeemsBlocked)
+        {
+            // Not searched, so not a miss, and MP3 wouldn't help: an MP3 search carries the same name.
+            // Looked at again when the suspicion runs out; Retry searches at once.
+            ctx.Model.NextSearchAt = now + BlockedNameMonitor.SuspicionLasts;
+            ctx.FailureReason = failureReason;
+            await UpdateStateAsync(ctx, PlaylistTrackState.Failed,
+                $"{failureReason.ToDisplayMessage()}. Retry to search anyway, or ORBIT tries again {SearchRetrySchedule.Describe(ctx.Model.NextSearchAt.Value, now)}.");
+            return;
+        }
+
+        var misses = ++ctx.Model.NotFoundRestartCount;
+
+        if (misses >= 3 && ctx.Model.Status != TrackStatus.OnHold && IsMp3FallbackAllowed(ctx.Model))
+        {
+            _logger.LogWarning("MP3 fallback: {Title} not found as lossless {Misses} times in a row; trying MP3.", ctx.Model.Title, misses);
+            ctx.Model.Status = TrackStatus.OnHold;
+            ctx.Model.NotFoundRestartCount = 0;
+            ctx.Model.NextSearchAt = null;
+            ctx.Model.Priority = 15;
+            _eventBus.Publish(new Events.TrackDetailedStatusEvent(ctx.GlobalId, $"Lossless not found {misses} times in a row — trying MP3, which your profile allows.", false, ctx.CorrelationId));
+            await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"{failureReason.ToDisplayMessage()}. Trying MP3 next.");
+            return;
+        }
+
+        ctx.Model.NextSearchAt = SearchRetrySchedule.NextSearchAt(misses, now);
+        ctx.FailureReason = failureReason;
+        var when = SearchRetrySchedule.Describe(ctx.Model.NextSearchAt.Value, now);
+        _logger.LogInformation("Not found: {Title} ({Reason}), {Misses} in a row. Next search {When}.", ctx.Model.Title, failureReason, misses, when);
+        await UpdateStateAsync(ctx, PlaylistTrackState.Failed, $"{failureReason.ToDisplayMessage()}. Searching again {when}.");
+    }
+    /// <summary>"2 searches · 12 peers answered, but only with other formats (31 files)." for the details panel.</summary>
+    internal static string? DescribeSearch(SearchAttemptLog? attempt)
+    {
+        if (attempt is null) return null;
+        if (attempt.SeemsBlocked) return "Not searched: Soulseek seems to block searches for this name.";
+        var replies = attempt.Replies;
+        if (replies.Searches == 0) return null;
+        var heard = replies.Describe();
+        if (replies.Outcome == SearchReplyOutcome.UsableFiles)
+            heard += " None matched this title and length.";
+        return $"{SLSKDONET.Utils.CountFormat.Of(replies.Searches, "search", "searches")} · {heard}";
+    }
+
+    /// <summary>
+    /// A source failed: request the next right file found by the same search, from another peer, without
+    /// searching again (plan S6). False when none is left or the list is more than an hour old.
+    /// </summary>
+    private async Task<bool> TryNextSourceAsync(DownloadContext ctx, string why)
+    {
+        if (ctx.TakeAlternative(DateTime.UtcNow) is not { } next)
+            return false;
+
+        ctx.OverrideCandidate = next;
+        ctx.OverrideIsHandPicked = false;
+        ctx.NextRetryTime = null;
+        ctx.RetryAfterSlot = null;
+        _logger.LogInformation("Next source for {Title}: {User} ({Why}); {Left} more saved.", ctx.Model.Title, next.Username, why, ctx.Alternatives.Count);
+        await UpdateStateAsync(ctx, PlaylistTrackState.Pending, $"Trying another source: {next.Username} ({why})");
+        return true;
+    }
 }

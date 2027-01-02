@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using ReactiveUI;
 using SLSKDONET.Models;
+using SLSKDONET.Services;
 
 namespace SLSKDONET.ViewModels;
 
@@ -38,7 +39,7 @@ public class SearchFilterViewModel : ReactiveObject
     public ObservableCollection<string> SelectedFormats { get; } = new(DefaultFormats);
 
     private bool _useHighReliability;
-    /// <summary>"Short queue" chip: hide peers with more than 50 files queued.</summary>
+    /// <summary>"Short queue" chip: hide peers with no free slot and more than 50 files queued.</summary>
     public bool UseHighReliability
     {
         get => _useHighReliability;
@@ -205,7 +206,7 @@ public class SearchFilterViewModel : ReactiveObject
         if (!string.IsNullOrWhiteSpace(formatToken) && !s.Formats.Contains(formatToken))
             return $"Format filtered out ({formatToken})";
 
-        if (s.HighReliability && result.QueueLength > ShortQueueLimit)
+        if (s.HighReliability && PeerAvailability.FilesAhead(result.Model) > ShortQueueLimit)
             return $"Peer queue too long ({result.QueueLength} files)";
 
         if (s.HideSuspects)

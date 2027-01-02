@@ -75,6 +75,14 @@ public sealed class VaultFileEntry
     /// <summary>The source file's last-write time when it was copied. A tag edit rewrites the file
     /// without changing the audio (and often not the size), so this is what notices it.</summary>
     public DateTime? SourceModifiedUtc { get; set; }
+
+    /// <summary>The copy didn't match its checksum when last checked. The next backup copies the file again.</summary>
+    public bool Damaged { get; set; }
+
+    /// <summary>The device that last backed this file up, and when it last had it in its library. Null for
+    /// entries from before they were recorded.</summary>
+    public string? DeviceId { get; set; }
+    public DateTime? LastSeenUtc { get; set; }
 }
 
 /// <summary>A Vault root as seen from this computer, for the restore screen.</summary>
@@ -90,14 +98,19 @@ public sealed record VaultRemovedPlan(int Copies, long Bytes, IReadOnlyList<stri
 
 /// <summary>What restoring missing files did.</summary>
 public sealed record VaultRestoreFilesResult(
-    int Restored, int Failed, int RootsSkipped, int LibraryPathsRepointed)
+    int Restored, int Failed, int RootsSkipped, int LibraryPathsRepointed, int LeftInVault = 0)
 {
     public string Summary =>
         $"Restored {CountFormat.N(Restored)} file" + (Restored == 1 ? "" : "s")
         + (Failed > 0 ? $", {CountFormat.N(Failed)} failed (see the log)" : "")
         + (RootsSkipped > 0 ? $"; {CountFormat.N(RootsSkipped)} folder" + (RootsSkipped == 1 ? "" : "s") + " skipped: choose where it goes on this computer" : "")
         + (LibraryPathsRepointed > 0 ? $"; pointed {CountFormat.N(LibraryPathsRepointed)} library track" + (LibraryPathsRepointed == 1 ? "" : "s") + " at the new folder" : "")
-        + ".";
+        + "." + (LeftInVault > 0 ? " " + LeftOutText(LeftInVault) : "");
+
+    /// <summary>Why some copies aren't put back.</summary>
+    public static string LeftOutText(int count) =>
+        $"{CountFormat.N(count)} older cop" + (count == 1 ? "y stays" : "ies stay")
+        + " only in the backup: your library no longer uses " + (count == 1 ? "that file" : "those files") + " (renamed, replaced or removed).";
 }
 
 /// <summary>What "Verify vault" found.</summary>
@@ -113,7 +126,7 @@ public sealed record VaultVerifyResult(
         + (Missing > 0 ? $", {CountFormat.N(Missing)} missing from the drive" : "")
         + (CouldNotCheck > 0 ? $", {CountFormat.N(CouldNotCheck)} couldn't be checked (no checksum yet and the original changed or is gone; the next backup copies them again)" : "")
         + (ChecksumsAdded > 0 ? $". Added checksums for {CountFormat.N(ChecksumsAdded)} older copies" : "")
-        + (IsHealthy ? "." : ". Run a backup to replace them.");
+        + (IsHealthy ? "." : ". Run a backup to replace them with the songs on this computer.");
 }
 
 public sealed record VaultProgress(string Phase, int Done, int Total, string? Current);
@@ -130,7 +143,7 @@ public sealed record VaultBackupResult(
         + (AppFilesCopied > 0 ? $", {CountFormat.N(AppFilesCopied)} album art / Edit Lab files" : string.Empty)
         + (Failed > 0 ? $", {CountFormat.N(Failed)} failed" : string.Empty)
         + $". Checked {CountFormat.N(Verified)} copies"
-        + (VerifyMismatches > 0 ? $": {CountFormat.N(VerifyMismatches)} DIFFER from the original" : ": all match")
+        + (VerifyMismatches > 0 ? $": {CountFormat.N(VerifyMismatches)} DAMAGED; the next backup copies them again" : ": all match")
         + (SnapshotCheck == "ok" ? $"; database snapshot ok ({CountFormat.N(SnapshotTracks)} tracks)." : $"; database snapshot check failed: {SnapshotCheck}.");
 }
 
@@ -146,4 +159,4 @@ public sealed record VaultRestorePlan(
     int SnapshotCues, int CurrentCues,
     int FilesMissingLocally, int FilesMissingInVault,
     DateTime? SnapshotUtc, string CurrentBackupFolder,
-    IReadOnlyList<VaultRootPlan> Roots);
+    IReadOnlyList<VaultRootPlan> Roots, int LeftInVault = 0);

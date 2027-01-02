@@ -10,11 +10,24 @@ public interface ISoulseekAdapter
     bool IsConnected { get; }
     bool IsLoggedIn { get; }
     int SharedFileCount { get; }
+
+    /// <summary>Whether others can connect to us, and the state of the port on the router.</summary>
+    Network.SoulseekReachability Reachability { get; }
+
     Task ConnectAsync(string? password = null, CancellationToken ct = default);
     Task<bool> ApplyRuntimeNetworkConfigurationAsync(CancellationToken ct = default);
     Task DisconnectAsync();
     void Disconnect();
     Task RefreshShareStateAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The sharing limits or the block list changed: start uploads that now fit, stop those to blocked
+    /// people, and apply the upload speed limit.
+    /// </summary>
+    Task ApplySharingLimitsAsync(CancellationToken ct = default);
+
+    /// <summary>Every file uploading or waiting right now, for the Users page.</summary>
+    IReadOnlyList<Sharing.UploadQueueEntry> CurrentUploads();
     IAsyncEnumerable<Track> StreamResultsAsync(
         string query,
         IEnumerable<string>? formatFilter,
@@ -206,8 +219,7 @@ public enum TransferLifecyclePhase
     RemoteQueued,
     Transferring,
     /// <summary>
-    /// Fires when the peer reports a new queue position. Allows consumers to implement
-    /// Queue Velocity tracking (detect zombie peers whose position never improves).
+    /// Fires when the peer answers with a new place in its queue.
     /// </summary>
     QueuePositionUpdate
 }
@@ -238,6 +250,15 @@ public class DownloadProgressEventArgs : EventArgs
 
 public class DownloadCompletedEventArgs : EventArgs
 {
+    /// <summary>The download was stopped on our side (a cancel, a pause, closing the app).</summary>
+    public const string CancelledError = "Cancelled";
+
+    /// <summary>ORBIT left the peer's queue on purpose (the longest wait, a free copy elsewhere, "Try another source").</summary>
+    public const string LeftQueueError = "Left the queue";
+
+    /// <summary>True when the peer didn't cause the failure, so it must not count against them.</summary>
+    public bool EndedByUs => Error is CancelledError or LeftQueueError;
+
     public string Filename { get; }
     public string Username { get; }
     public bool Success { get; }

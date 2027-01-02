@@ -72,7 +72,8 @@ public interface ICueForgeTransport
     bool TryResumeInterrupted(bool play) => false;
 }
 
-/// <summary>Production <see cref="ICueForgeTransport"/> over the shared <see cref="PlayerViewModel"/>.</summary>
+/// <summary>Production <see cref="ICueForgeTransport"/> over the shared <see cref="PlayerViewModel"/>: follows the player
+/// until Cue Forge takes over, then its own audition while the player stays paused.</summary>
 public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
 {
     private readonly PlayerViewModel _player;
@@ -82,8 +83,10 @@ public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
     {
         _player = player;
         _database = database;
-        IsPlayingChanged = player.WhenAnyValue(p => p.IsPlaying);
-        PositionChanged = player.WhenAnyValue(p => p.Position, p => p.LengthMs, (pos, len) => ((double)pos, len / 1000.0));
+        IsPlayingChanged = player.WhenAnyValue(p => p.IsAuditioning, p => p.AuditionIsPlaying, p => p.IsPlaying,
+            (audition, auditionPlays, playerPlays) => audition ? auditionPlays : playerPlays);
+        PositionChanged = player.WhenAnyValue(p => p.IsAuditioning, p => p.AuditionPosition, p => p.AuditionLengthMs, p => p.Position, p => p.LengthMs,
+            (audition, at, length, playerAt, playerLength) => audition ? ((double)at, length / 1000.0) : ((double)playerAt, playerLength / 1000.0));
         CurrentTrackChanged = player.WhenAnyValue(p => p.CurrentTrack)
             .Skip(1)
             .Select(t => t?.GlobalId is { Length: > 0 } hash ? new CueForgeTrackRef(hash, t.Title, t.Artist) : null)
@@ -105,14 +108,14 @@ public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
                 });
     }
 
-    public bool IsPlaying => _player.IsPlaying;
+    public bool IsPlaying => _player.IsAuditioning ? _player.AuditionIsPlaying : _player.IsPlaying;
     public string? CurrentFilePath => _player.CurrentFilePath;
     public string? LoadedFilePath => _player.LoadedFilePath;
     public string? CurrentTrackHash => _player.CurrentTrack?.GlobalId;
     public string Title => _player.TrackTitle;
     public string Artist => _player.TrackArtist;
-    public double PositionFraction => _player.Position;
-    public double LengthSeconds => _player.LengthMs / 1000.0;
+    public double PositionFraction => _player.IsAuditioning ? _player.AuditionPosition : _player.Position;
+    public double LengthSeconds => (_player.IsAuditioning ? _player.AuditionLengthMs : _player.LengthMs) / 1000.0;
     public double OutputDelaySeconds => _player.OutputDelaySeconds;
     public string? CurrentTrackFilePath => _player.CurrentTrack?.Model?.ResolvedFilePath;
     public double DecoderPositionSeconds => _player.DecoderPositionSeconds;
@@ -122,30 +125,37 @@ public sealed class PlayerViewModelCueForgeTransport : ICueForgeTransport
     public IObservable<CueForgeTrackRef?> CurrentTrackChanged { get; }
     public IObservable<CueForgeIncomingMixInfo> IncomingMixChanged { get; }
 
-    public void LoadPaused(string filePath, string title, string artist) => _player.LoadTrackPaused(filePath, title, artist);
+    public void LoadPaused(string filePath, string title, string artist) => _player.LoadForAudition(filePath, title);
 
     public void Play()
     {
-        if (!_player.IsPlaying) _player.TogglePlayPauseCommand.Execute(null);
+        if (_player.IsAuditioning) _player.PlayAudition();
+        else if (!_player.IsPlaying) _player.TogglePlayPauseCommand.Execute(null);
     }
 
     public void Pause()
     {
-        if (_player.IsPlaying) _player.TogglePlayPauseCommand.Execute(null);
+        if (_player.IsAuditioning) _player.PauseAudition();
+        else if (_player.IsPlaying) _player.TogglePlayPauseCommand.Execute(null);
     }
     public void SuspendMixForCueEditing() => _player.SuspendMixForCueEditing();
 
-    public void SeekFraction(double fraction) => _player.Seek((float)Math.Clamp(fraction, 0.0, 1.0));
+    public void SeekFraction(double fraction)
+    {
+        float at = (float)Math.Clamp(fraction, 0.0, 1.0);
+        if (_player.IsAuditioning) _player.SeekAudition(at);
+        else _player.Seek(at);
+    }
 
     public void SetMetronome(IReadOnlyList<double>? beatTimes, double downbeatSeconds, bool enabled) =>
         _player.SetMetronome(beatTimes, downbeatSeconds, enabled);
 
-    public void MarkInterrupted() => _player.MarkInterrupted();
-    public bool IsInterrupted => _player.HasResumePoint;
+    public void MarkInterrupted() => _player.BeginAudition();
+    public bool IsInterrupted => _player.IsAuditioning;
 
     public bool TryResumeInterrupted(bool play)
     {
-        if (!_player.HasResumePoint) return false;
+        if (!_player.IsAuditioning && !_player.HasResumePoint) return false;
         _player.ResumeInterrupted(play);
         return true;
     }

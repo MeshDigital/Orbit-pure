@@ -103,6 +103,41 @@ public sealed class DriveCopyService
         return null;
     }
 
+    /// <summary>
+    /// Which folder each playlist gets on this drive. Two playlists may have one name; they must not share a
+    /// folder, because the second would overwrite the first one's song list. The first keeps the plain name
+    /// (so a drive made before is reused), the next gets "Name (2)". The drive remembers who has which, so
+    /// copying only one of them later doesn't take over the other's folder.
+    /// </summary>
+    internal static IReadOnlyDictionary<Guid, string> AssignFolders(string destination, IReadOnlyList<DriveCopyPlaylist> playlists)
+    {
+        var remembered = ReadRemembered(destination).Folders
+            .Where(kv => Directory.Exists(PlaylistFolder(destination, kv.Value))) // a folder the user deleted frees its name
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        var folders = new Dictionary<Guid, string>();
+        foreach (var p in playlists)
+            if (remembered.TryGetValue(p.Id, out var mine) && IsNamed(mine, SafeName(p.Title))) folders[p.Id] = mine;
+        var taken = remembered.Where(kv => playlists.All(p => p.Id != kv.Key)).Select(kv => kv.Value).Concat(folders.Values)
+            .Select(NameOnDrive).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in playlists)
+        {
+            if (folders.ContainsKey(p.Id)) continue;
+            var plain = SafeName(p.Title);
+            var name = plain;
+            for (int n = 2; !taken.Add(NameOnDrive(name)); n++) name = $"{plain} ({n})";
+            folders[p.Id] = name;
+        }
+        return folders;
+
+        // The playlist may have been renamed since: then it gets a folder with its new name.
+        static bool IsNamed(string folder, string plain) => folder.Equals(plain, StringComparison.OrdinalIgnoreCase)
+            || (folder.StartsWith(plain + " (", StringComparison.OrdinalIgnoreCase) && folder.EndsWith(')')
+                && int.TryParse(folder.AsSpan(plain.Length + 2, folder.Length - plain.Length - 3), NumberStyles.None, CultureInfo.InvariantCulture, out _));
+
+        // Windows and FAT drop dots and spaces at the end of a folder name.
+        static string NameOnDrive(string name) => name.TrimEnd('.', ' ');
+    }
+
     /// <summary>The folder a playlist's songs go in. Named like the playlist USB export's folders.</summary>
     internal static string PlaylistFolder(string destination, string title) =>
         Path.Combine(destination, MusicFolder, SafeName(title));
@@ -137,13 +172,14 @@ public sealed class DriveCopyService
         int tracks = 0, notDownloaded = 0, toCopy = 0;
         long bytesToCopy = 0, bytesOnDrive = 0;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = AssignFolders(destination, playlists);
         foreach (var playlist in playlists)
         {
             foreach (var track in playlist.Tracks)
             {
                 tracks++;
                 if (!HasFile(track)) { notDownloaded++; continue; }
-                var target = TrackPath(destination, playlist.Title, track);
+                var target = TrackPath(destination, folders[playlist.Id], track);
                 if (!seen.Add(target)) continue; // the same song twice in one playlist goes on the drive once
                 var source = new FileInfo(track.ResolvedFilePath);
                 bytesOnDrive += source.Length;
@@ -169,11 +205,14 @@ public sealed class DriveCopyService
         if (!plan.Fits)
             throw new IOException($"Not enough space on the drive: {NumFormat.Size(plan.BytesToCopy)} needed, {NumFormat.Size(plan.FreeBytes ?? 0)} free. Nothing was copied.");
 
+        var folders = AssignFolders(destination, playlists);
         int copied = 0, alreadyThere = 0, notDownloaded = 0, done = 0;
         var failed = new List<string>();
         var playlistFilesFailed = new List<string>();
         var pathMap = new Dictionary<Guid, Dictionary<string, string>>();
 
+        // Saved before copying, so a copy stopped halfway still knows whose folder is whose.
+        Remember(destination, LoadRemembered(destination), folders);
         await Task.Run(() =>
         {
             foreach (var playlist in playlists)
@@ -184,7 +223,7 @@ public sealed class DriveCopyService
                 {
                     ct.ThrowIfCancellationRequested();
                     if (!HasFile(track)) { notDownloaded++; continue; }
-                    var target = TrackPath(destination, playlist.Title, track);
+                    var target = TrackPath(destination, folders[playlist.Id], track);
                     if (map.ContainsKey(track.ResolvedFilePath)) continue;
                     var source = new FileInfo(track.ResolvedFilePath);
                     if (IsCurrent(source, target))
@@ -214,7 +253,7 @@ public sealed class DriveCopyService
 
                 try
                 {
-                    WritePlaylistFile(destination, playlist, map);
+                    WritePlaylistFile(destination, playlist, map, folders[playlist.Id]);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -226,9 +265,9 @@ public sealed class DriveCopyService
 
         string? rekordboxProblem = null;
         if (rekordboxFile)
-            rekordboxProblem = await WriteRekordboxAsync(destination, playlists, pathMap).ConfigureAwait(false);
+            rekordboxProblem = await WriteRekordboxAsync(destination, playlists, pathMap, folders).ConfigureAwait(false);
 
-        Remember(destination, playlists.Select(p => p.Id));
+        Remember(destination, playlists.Select(p => p.Id), folders);
         var result = new DriveCopyResult(playlists.Count, copied, alreadyThere, notDownloaded, failed, rekordboxProblem, playlistFilesFailed);
         _logger.LogInformation("Copy to drive {Destination}: {Summary}", destination, result.Summary);
         return result;
@@ -238,7 +277,7 @@ public sealed class DriveCopyService
     /// The playlist's .m3u8, songs in playlist order, each by file name only (it sits next to them), so
     /// it works wherever the drive is plugged in. Written to a temp file first, then swapped in.
     /// </summary>
-    internal static void WritePlaylistFile(string destination, DriveCopyPlaylist playlist, IReadOnlyDictionary<string, string> copies)
+    internal static void WritePlaylistFile(string destination, DriveCopyPlaylist playlist, IReadOnlyDictionary<string, string> copies, string? folder = null)
     {
         var lines = new StringBuilder();
         lines.Append("#EXTM3U\n");
@@ -252,14 +291,15 @@ public sealed class DriveCopyService
             lines.Append(Path.GetFileName(copy)).Append('\n');
         }
 
-        var path = PlaylistFile(destination, playlist.Title);
+        var path = PlaylistFile(destination, folder ?? playlist.Title);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".part";
         File.WriteAllText(temp, lines.ToString(), Utf8NoBom);
         File.Move(temp, path, overwrite: true);
     }
 
-    private async Task<string?> WriteRekordboxAsync(string destination, IReadOnlyList<DriveCopyPlaylist> playlists, Dictionary<Guid, Dictionary<string, string>> pathMap)
+    private async Task<string?> WriteRekordboxAsync(string destination, IReadOnlyList<DriveCopyPlaylist> playlists, Dictionary<Guid, Dictionary<string, string>> pathMap,
+        IReadOnlyDictionary<Guid, string> folders)
     {
         if (_export == null) return "the Rekordbox export isn't available.";
         var xml = Path.Combine(destination, "PIONEER", "rekordbox.xml");
@@ -269,10 +309,14 @@ public sealed class DriveCopyService
             var map = pathMap[playlist.Id];
             var onDrive = playlist.Tracks.Where(t => !string.IsNullOrEmpty(t.ResolvedFilePath) && map.ContainsKey(t.ResolvedFilePath)).ToList();
             if (onDrive.Count == 0) continue;
+            // Playlists merge into the file by name, so a second "House" is "House (2)" there as well.
+            var name = folders[playlist.Id].Length > SafeName(playlist.Title).Length
+                ? playlist.Title + folders[playlist.Id][SafeName(playlist.Title).Length..]
+                : playlist.Title;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(xml)!);
-                await _export.ExportToRekordboxXmlAsync(playlist.Title, onDrive, xml, map, playlist.FolderId).ConfigureAwait(false);
+                await _export.ExportToRekordboxXmlAsync(name, onDrive, xml, map, playlist.FolderId).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -287,32 +331,42 @@ public sealed class DriveCopyService
     {
         public int FormatVersion { get; set; } = 1;
         public List<Guid> Playlists { get; set; } = new();
+        /// <summary>The folder every playlist ever copied to this drive has there.</summary>
+        public Dictionary<Guid, string> Folders { get; set; } = new();
         public DateTime UpdatedUtc { get; set; }
     }
 
     /// <summary>The playlists the last copy to this drive took, so the next copy starts with them ticked.</summary>
-    public static IReadOnlyList<Guid> LoadRemembered(string destination)
+    public static IReadOnlyList<Guid> LoadRemembered(string destination) => ReadRemembered(destination).Playlists;
+
+    private static Remembered ReadRemembered(string destination)
     {
         var path = Path.Combine(destination, RememberFile);
         try
         {
-            if (!File.Exists(path)) return Array.Empty<Guid>();
-            return JsonSerializer.Deserialize<Remembered>(File.ReadAllText(path))?.Playlists ?? new List<Guid>();
+            if (!File.Exists(path)) return new Remembered();
+            var r = JsonSerializer.Deserialize<Remembered>(File.ReadAllText(path)) ?? new Remembered();
+            r.Playlists ??= new();
+            r.Folders ??= new();
+            return r;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             Serilog.Log.Warning(ex, "Copy to drive: couldn't read {Path}", path);
-            return Array.Empty<Guid>();
+            return new Remembered();
         }
     }
 
-    private void Remember(string destination, IEnumerable<Guid> playlists)
+    private void Remember(string destination, IEnumerable<Guid> playlists, IReadOnlyDictionary<Guid, string> folders)
     {
+        var all = ReadRemembered(destination).Folders;
+        foreach (var (id, folder) in folders) all[id] = folder;
         var path = Path.Combine(destination, RememberFile);
         try
         {
-            var json = JsonSerializer.Serialize(new Remembered { Playlists = playlists.ToList(), UpdatedUtc = DateTime.UtcNow },
+            var json = JsonSerializer.Serialize(new Remembered { Playlists = playlists.ToList(), Folders = all, UpdatedUtc = DateTime.UtcNow },
                 new JsonSerializerOptions { WriteIndented = true });
+            Directory.CreateDirectory(destination);
             File.WriteAllText(path + ".part", json, Utf8NoBom);
             File.Move(path + ".part", path, overwrite: true);
         }

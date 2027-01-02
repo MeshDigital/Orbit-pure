@@ -24,6 +24,7 @@ free-claude-code/
 
 # NuGet
 *.nupkg
+!External/Soulseek/*.nupkg
 *.snupkg
 .nuget/
 

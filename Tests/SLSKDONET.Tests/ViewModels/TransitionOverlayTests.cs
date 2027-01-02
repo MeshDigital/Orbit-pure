@@ -176,7 +176,7 @@ public class TransitionOverlayTests
     }
 
     [Fact]
-    public async Task ClickingACueChip_OutsideEditMode_SetsTheMixPoint_AndPlaysFromTheCue()
+    public async Task ClickingACue_PlaysFromIt_AndLeavesTheMixPointAlone()
     {
         var preview = new Mock<ILibraryPreviewPlayer>();
         var cueRows = new List<CuePointEntity>
@@ -187,12 +187,35 @@ public class TransitionOverlayTests
         vm.MixCuesOnly = false;
 
         var drop = vm.IncomingCues.Single(c => c.Name == "[DROP 1]");
+        double mixIn = vm.TargetTriggerSeconds;
+        Assert.NotEqual(48, mixIn);
         vm.IncomingCueClickedCommand.Execute(drop.Timestamp).Subscribe();
 
-        Assert.Equal(48, vm.TargetTriggerSeconds, 6);
+        Assert.Equal(mixIn, vm.TargetTriggerSeconds, 6);
+        Assert.False(vm.CanUndoMixPoint);
         Assert.Same(drop, vm.IncomingEditor.Session.SelectedCue);
         preview.Verify(p => p.RequestPreview("C:/music/B.flac", It.IsAny<double?>(), 48), Times.Once);
+
+        // Moving the mix point is its own action.
+        vm.IncomingCueRail.Single(c => c.Name == "[DROP 1]").MixHereCommand.Execute().Subscribe();
+        Assert.Equal(48, vm.TargetTriggerSeconds, 6);
         Assert.True(vm.CanUndoMixPoint);
+    }
+
+    [Fact]
+    public async Task Preview_StartsFourBarsBeforeTheBassSwap_OrAtTheLeadInWithoutOne()
+    {
+        var vm = await LoadedEditorAsync();
+        double bar = 4 * 60.0 / vm.ProjectBpm;
+        vm.SelectedPreset = "Drop Sync";
+        vm.DurationBars = 48; // 32-bar run-up: the drop is a minute into the blend
+        double swap = Assert.Single(vm.Overlay!.Markers).Seconds;
+
+        Assert.Equal(8 + swap - 4 * bar, vm.PreviewStartSeconds(8), 6);
+        Assert.True(vm.PreviewStartSeconds(8) > 8 + 20 * bar);
+
+        vm.SelectedPreset = "Fade";
+        Assert.Equal(0, vm.PreviewStartSeconds(8));
     }
 
     [Fact]
@@ -274,6 +297,58 @@ public class TransitionOverlayTests
         Assert.False(vm.OutgoingNeedsAttention);
         Assert.False(vm.IncomingNeedsAttention);
         Assert.Equal(string.Empty, vm.AttentionMessage);
+    }
+
+    private static CuePointEntity Cue(string track, double at, CuePointType type) =>
+        new() { TrackUniqueHash = "hash-" + track, TimestampInSeconds = at, Type = type, Label = type.ToString(), SlotIndex = -1 };
+
+    [Theory]
+    [InlineData(0, 0, "Outgoing \"A\" has no second drop.", "Incoming \"B\" has no first drop.")]
+    [InlineData(1, 1, "Outgoing \"A\" has no second drop.", null)]
+    [InlineData(2, 0, null, "Incoming \"B\" has no first drop.")]
+    [InlineData(2, 1, null, null)]
+    public async Task MissingDrops_AreNamedPerTrack(int outgoing, int incoming, string? expectOut, string? expectIn)
+    {
+        var rows = new List<CuePointEntity> { Cue("A", 1, CuePointType.MixIn), Cue("B", 1, CuePointType.MixIn) };
+        for (int i = 0; i < outgoing; i++) rows.Add(Cue("A", 60 + i * 100, CuePointType.Drop));
+        for (int i = 0; i < incoming; i++) rows.Add(Cue("B", 60 + i * 100, CuePointType.Drop));
+        var vm = await LoadedEditorAsync(cueRows: rows);
+
+        Assert.Equal(expectOut != null, vm.CanSetOutgoingDrop);
+        Assert.Equal(expectIn != null, vm.CanSetIncomingDrop);
+        if (expectOut != null) Assert.Contains(expectOut, vm.MissingDropsMessage); else Assert.DoesNotContain("Outgoing", vm.MissingDropsMessage);
+        if (expectIn != null) Assert.Contains(expectIn, vm.MissingDropsMessage); else Assert.DoesNotContain("Incoming", vm.MissingDropsMessage);
+        Assert.Equal(expectOut == null && expectIn == null, vm.MissingDropsMessage.Length == 0);
+    }
+
+    [Fact]
+    public async Task ADropNamedDrop2_IsASecondDrop_NotAFirst()
+    {
+        var a = Cue("A", 132, CuePointType.Drop);
+        var b = Cue("B", 134, CuePointType.Drop);
+        a.Label = b.Label = "[DROP 2]";
+        var vm = await LoadedEditorAsync(cueRows: new() { a, b });
+
+        Assert.False(vm.CanSetOutgoingDrop);
+        Assert.True(vm.CanSetIncomingDrop);
+        Assert.StartsWith("Incoming \"B\" has no first drop.", vm.MissingDropsMessage);
+    }
+
+    [Fact]
+    public async Task SettingTheMissingSecondDrop_PutsItAtThePlayhead_AndClearsTheNotice()
+    {
+        var vm = await LoadedEditorAsync(cueRows: new()
+        {
+            Cue("A", 60, CuePointType.Drop), Cue("B", 60, CuePointType.Drop),
+        });
+        vm.OutgoingDeck.Seek(180);
+
+        vm.SetMissingDropCommand.Execute("out").Subscribe();
+
+        Assert.Equal(2, vm.OutgoingEditor.Session.Cues.Count(c => c.Role == CueRole.Drop));
+        Assert.Contains(vm.OutgoingEditor.Session.Cues, c => c.Role == CueRole.Drop && Math.Abs(c.Timestamp - 180) < 2);
+        Assert.Equal(string.Empty, vm.MissingDropsMessage);
+        Assert.True(vm.IsCueEditMode);
     }
 
     // ── Draggable fader-shape handles ────────────────────────────────────────────────
@@ -411,6 +486,122 @@ public class TransitionOverlayTests
         Assert.Equal(reloaded.Overlay.WindowSeconds * 0.5, Assert.Single(reloaded.Overlay.Markers).Seconds, 6);
     }
 
+    // ── Loops (CM3) ──────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ALoopBeforeTheMix_ShowsWhereItStartsAndStops_AndLeavesTheBlendAlone()
+    {
+        var vm = await LoadedEditorAsync();
+        vm.SelectedPreset = "Drop Handover";
+        double window = vm.Overlay!.WindowSeconds, out0 = vm.Overlay.SourceTrigger, bar = vm.Overlay.BarSeconds;
+        vm.SelectedLoopOption = vm.LoopOptions.Single(o => o.Label == "Before the mix");
+        vm.LoopLengthBars = 8;
+        vm.SelectedLoopHold = vm.LoopHoldOptions.Single(o => o.Label == "+16 bars");
+
+        var o = vm.Overlay!;
+        Assert.Equal(window, o.WindowSeconds, 6);
+        Assert.Equal((-24 * bar, 0, 8 * bar), (Math.Round(o.LoopRegion!.Value.Start, 6), Math.Round(o.LoopRegion.Value.End, 6), o.LoopRegion.Value.Pass));
+        Assert.True(o.StartTime <= -25 * bar + 1e-6);               // the whole loop is in view
+        Assert.Equal(out0, o.OutgoingTrackTime(0), 6);              // B still comes in on the same music
+        Assert.Equal(out0 - 4 * bar, o.OutgoingTrackTime(-4 * bar), 6);
+        Assert.Equal(out0 - 4 * bar, o.OutgoingTrackTime(-12 * bar), 6); // the pass before it
+        Assert.Contains("Loop · 8 bars · +16 bars", vm.OverlaySummary);
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task ALoopDuringTheMix_MakesTheOutgoingTrackStopLater_NotTheDrop()
+    {
+        var vm = await LoadedEditorAsync();
+        vm.SelectedPreset = "Drop Sync";
+        var plain = vm.Overlay!;
+        double swap = plain.Markers.Single().Seconds, end = vm.IncomingRegionEndSeconds, outEnd = vm.OutgoingRegionEndSeconds;
+        vm.SelectedLoopOption = vm.LoopOptions.Single(o => o.Label == "During the mix");
+        vm.LoopLengthBars = 4;
+        vm.SelectedLoopHold = vm.LoopHoldOptions.Single(o => o.Label == "+8 bars");
+
+        var o = vm.Overlay!;
+        double extra = 8 * o.BarSeconds;
+        Assert.Equal(plain.WindowSeconds + extra, o.WindowSeconds, 6);
+        Assert.Equal(swap, o.Markers.Single().Seconds, 6);
+        Assert.Equal(end + extra, vm.IncomingRegionEndSeconds, 6); // where a third track can start
+        Assert.Equal(outEnd, vm.OutgoingRegionEndSeconds, 6);      // its own file doesn't get longer
+        Assert.Equal(plain.ShapeBars, o.ShapeBars);
+        Assert.True(o.OutgoingGainAt(swap + extra * 0.9) > 0.95);
+        Assert.True(o.OutgoingGainAt(o.WindowSeconds * 0.999) < 0.15);
+    }
+
+    [Fact]
+    public async Task TheLoop_IsSaved_ReadBack_AndUndone()
+    {
+        PlaylistTrackTransition? saved = null;
+        var repo = new Mock<ITransitionRepository>();
+        repo.Setup(r => r.GetTransitionAsync(It.IsAny<Guid>(), It.IsAny<Guid>())).ReturnsAsync(() => saved);
+        repo.Setup(r => r.UpsertTransitionAsync(It.IsAny<PlaylistTrackTransition>()))
+            .Callback<PlaylistTrackTransition>(t => saved = t).Returns(Task.CompletedTask);
+        var vm = await LoadedEditorAsync(transitionRepository: repo.Object);
+        vm.SelectedLoopOption = vm.LoopOptions.Single(o => o.Label == "Before the mix");
+        vm.LoopLengthBars = 2;
+        await vm.SaveCommand.Execute().ToTask();
+        var loop = new SLSKDONET.Engine.Transitions.HoldLoopSettings(SLSKDONET.Engine.Transitions.HoldLoopPlacement.Before, 2, 4);
+        Assert.Equal(loop, saved!.HoldLoop);
+        Assert.Equal(loop, saved.ToTransitionModel().HoldLoop);
+
+        var reloaded = await LoadedEditorAsync(transitionRepository: repo.Object);
+        Assert.Equal(loop, reloaded.HoldLoop);
+        Assert.False(reloaded.IsDirty);
+        Assert.Equal("+8 bars", reloaded.SelectedLoopHold!.Label);
+
+        reloaded.SelectedLoopOption = reloaded.LoopOptions[0];
+        Assert.Null(reloaded.Overlay!.Loop);
+        reloaded.UndoMixPointCommand.Execute().Subscribe();
+        Assert.Equal(loop, reloaded.HoldLoop);
+        Assert.False(reloaded.IsDirty);
+    }
+
+    [Fact]
+    public async Task ASavedLoop_IsOfferedWhereItFits_AndSaysSoWhenTheMixPointLeavesIt()
+    {
+        var vm = await LoadedEditorAsync(cueRows: new List<CuePointEntity>
+        {
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 60, IsLoop = true, LoopEndSeconds = 67.5, Label = "Groove" },
+        });
+        vm.SourceTriggerSeconds = 90;
+        var groove = vm.LoopOptions.Single(o => o.Label.StartsWith("Groove"));
+        vm.SelectedLoopOption = groove;
+        Assert.False(vm.CanChooseLoopLength);
+        Assert.Equal(60, vm.Overlay!.Loop!.Value.Start);
+        Assert.Empty(vm.LoopMessage);
+
+        vm.SourceTriggerSeconds = 64; // in the middle of the loop
+        Assert.Null(vm.Overlay!.Loop);
+        Assert.Contains("won't play", vm.LoopMessage);
+    }
+
+    /// <summary>A longer mix takes time off the track in the middle; the mix after it has to know.</summary>
+    [Fact]
+    public async Task AMixThatRunsIntoItsNeighbour_SaysSo_AndOffersTheNextCue_ButMovesNothingItself()
+    {
+        var vm = await LoadedEditorAsync(cueRows: new List<CuePointEntity>
+        {
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 100, Label = "Early" },
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 150, Label = "Later" },
+        });
+        vm.SourceTriggerSeconds = 100;
+        vm.SetNeighbours(new SLSKDONET.Services.Transitions.MixNeighbours(120, null));
+        Assert.Contains("still being mixed in", vm.ChainMessage);
+        Assert.Equal(100, vm.SourceTriggerSeconds);
+        Assert.StartsWith("Mix out at Later", vm.NextFittingCueText);
+        vm.UseNextFittingCueCommand.Execute().Subscribe();
+        Assert.Equal(150, vm.SourceTriggerSeconds);
+        Assert.Empty(vm.ChainMessage);
+
+        vm.SetNeighbours(new SLSKDONET.Services.Transitions.MixNeighbours(null, vm.IncomingRegionEndSeconds + 1));
+        Assert.Empty(vm.ChainMessage);
+        vm.SelectedLoopOption = vm.LoopOptions.Single(o => o.Label == "During the mix");
+        Assert.Contains("after the next mix has started", vm.ChainMessage);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -439,6 +630,30 @@ public class TransitionOverlayTests
         vm.ApplyNowPlaying(new NowPlayingSample("hash-Z", 0.5, 300, null, 0, true));
         Assert.Equal(pickA, vm.ProgressA, 4);
         Assert.Null(vm.OverlayPlayheadSeconds);
+    }
+
+    /// <summary>Listening to one track of the pair shows on the overlay, next to where the paused player is.</summary>
+    [Fact]
+    public async Task ListeningToOneTrack_ShowsOnTheOverlay_BesideThePausedPlayer()
+    {
+        bool plays = false;
+        double at = 0;
+        var preview = new Mock<ILibraryPreviewPlayer>();
+        preview.SetupGet(p => p.CurrentPreviewPath).Returns("C:/music/B.flac");
+        preview.SetupGet(p => p.IsPreviewPlaying).Returns(() => plays);
+        preview.SetupGet(p => p.PositionSeconds).Returns(() => plays ? at : null);
+        var vm = await LoadedEditorAsync(preview.Object);
+        var o = vm.Overlay!;
+        vm.ApplyNowPlaying(new NowPlayingSample("hash-A", 0.5, 300, null, 0, false));
+
+        plays = true;
+        vm.IncomingDeck.PlayFrom(o.TargetTrigger + 5);
+        at = o.TargetTrigger + 5.5;
+        vm.IncomingDeck.Tick();
+
+        Assert.Equal(5.5 / o.IncomingRate, vm.OverlayPlayheadSeconds!.Value, 3);
+        Assert.Equal((150 - o.SourceTrigger) / o.OutgoingRate, vm.OverlayPlayerSeconds!.Value, 3);
+        Assert.False(vm.IsPlayerPlaying);
     }
 
     [Fact]
@@ -489,4 +704,19 @@ public class TransitionOverlayTests
         CanonicalDuration = 300_000,
         ResolvedFilePath = "C:/music/" + title + ".flac",
     };
+
+    [Fact]
+    public void Split_PutsTheOutgoingTrackAbove_WithoutTouchingTheOther()
+    {
+        const double top = 14, height = 98; // the ruler, and the whole control
+        var none = TransitionOverlayControl.LaneTransform(0, height, upper: true);
+        Assert.True(none.IsIdentity);
+        var above = TransitionOverlayControl.LaneTransform(1, height, upper: true);
+        var below = TransitionOverlayControl.LaneTransform(1, height, upper: false);
+        double middle = (top + height) / 2;
+        Assert.InRange(new Avalonia.Point(0, top).Transform(above).Y, top, middle);
+        Assert.True(new Avalonia.Point(0, height).Transform(above).Y < middle);
+        Assert.True(new Avalonia.Point(0, top).Transform(below).Y > middle);
+        Assert.InRange(new Avalonia.Point(0, height).Transform(below).Y, middle, height);
+    }
 }

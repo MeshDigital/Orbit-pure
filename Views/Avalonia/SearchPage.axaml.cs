@@ -41,6 +41,12 @@ namespace SLSKDONET.Views.Avalonia
             AddHandler(DragDrop.DropEvent, OnDrop);
         }
 
+        protected override void OnLoaded(RoutedEventArgs e)
+        {
+            base.OnLoaded(e);
+            if (DataContext is SearchViewModel vm) _ = vm.LoadWantedTracksAsync(); // logs its own failures
+        }
+
         public SearchPage(SearchViewModel viewModel) : this()
         {
             DataContext = viewModel;
@@ -92,7 +98,7 @@ namespace SLSKDONET.Views.Avalonia
 
         private void OnDragOver(object? sender, DragEventArgs e)
         {
-            var files = e.Data.Contains(DataFormats.Files) ? e.Data.GetFiles() : null;
+            var files = e.DataTransfer.Contains(DataFormat.File) ? e.DataTransfer.TryGetFiles() : null;
             e.DragEffects = files != null && files.Any(f => f.Name.EndsWith(".csv", System.StringComparison.OrdinalIgnoreCase))
                 ? DragDropEffects.Copy
                 : DragDropEffects.None;
@@ -100,9 +106,9 @@ namespace SLSKDONET.Views.Avalonia
 
         private void OnDrop(object? sender, DragEventArgs e)
         {
-            if (!e.Data.Contains(DataFormats.Files)) return;
+            if (!e.DataTransfer.Contains(DataFormat.File)) return;
 
-            var csvFile = e.Data.GetFiles()?.FirstOrDefault(f => f.Name.EndsWith(".csv", System.StringComparison.OrdinalIgnoreCase));
+            var csvFile = e.DataTransfer.TryGetFiles()?.FirstOrDefault(f => f.Name.EndsWith(".csv", System.StringComparison.OrdinalIgnoreCase));
             if (csvFile == null || DataContext is not SearchViewModel vm) return;
 
             // The import provider is picked from the path when the user presses Enter / Search.

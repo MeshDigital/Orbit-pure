@@ -117,6 +117,12 @@ ORBIT-Pure is a desktop P2P music manager and DJ prep tool (Cue Forge, Auto-Mix,
 ### Schema changes (the convention)
 The library schema is built at startup by `Services/Data/SchemaMigratorService.InitializeDatabaseAsync`,
 in this order:
+0. **New databases** — an empty file gets the complete layout in one go from
+   `Services/Data/NewDatabase.sql`, and the steps below find nothing to do (#806). The script is
+   generated from those steps, not from the EF model: the model has foreign keys that real
+   databases lack (a playlist track would need its analysis first). After any schema change
+   `NewDatabaseTests` fails until the script is renewed: run
+   `NewDatabaseTests.TheScript_IsWhatTheStepsBuild` with `ORBIT_WRITE_NEW_DATABASE=1` and commit it.
 1. **EF migrations** (`MigrateAsync`) — frozen. Never run `dotnet ef migrations add`: the model has
    drifted far from the last migration and a new one would bundle all of that drift.
 2. **Explicit raw-SQL patches** (`ApplySchemaPatchesAsync`) — add a `ColumnExists`/`TableExists`
@@ -138,7 +144,8 @@ in this order:
 Guard: `Tests/SLSKDONET.Tests/Architecture/FreshDatabaseSchemaParityTests` builds a fresh DB
 through the real `DatabaseService.InitAsync` path (via `FreshDatabaseScope`, a temp
 `ORBIT_DB_PATH`) and fails on any mapped table/column/unique key the DB lacks, on unmapped
-NOT NULL columns without a default, and if the main library queries throw. Note that the shared
+NOT NULL columns without a default, and if the main library queries throw. `NewDatabaseTests` upgrades
+real v0.4.0, v0.5.1 and v0.5.2 databases and compares every value and the whole layout with a new one. Note that the shared
 test DB is built with `EnsureCreated()` from the model, so ordinary tests never see drift.
 
 ---

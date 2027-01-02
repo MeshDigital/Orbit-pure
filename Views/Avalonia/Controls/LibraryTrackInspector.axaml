@@ -5,6 +5,7 @@
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:models="clr-namespace:SLSKDONET.Models"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="900"
              x:Class="SLSKDONET.Views.Avalonia.Controls.LibraryTrackInspector"
              x:DataType="vm:PlaylistTrackViewModel">
@@ -36,7 +37,7 @@
                     Background="{Binding FallbackArtBrush}" VerticalAlignment="Top">
                 <Panel>
                     <TextBlock Classes="h2" Text="{Binding FallbackArtLetter}"
-                               Foreground="{StaticResource BrushText0}"
+                               Foreground="{StaticResource BrushOnCover}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     <Image Source="{Binding Artwork.Image}" Stretch="UniformToFill"
                            IsVisible="{Binding Artwork.Image, Converter={x:Static ObjectConverters.IsNotNull}}"/>
@@ -95,10 +96,10 @@
         </WrapPanel>
 
         <!-- ── Row 2: actions — every action remains visible; narrow panels wrap to a second row ── -->
-        <WrapPanel x:Name="InspectorActionBar" Grid.Row="2" Orientation="Horizontal" Margin="16,8,16,12">
+        <WrapPanel x:Name="InspectorActionBar" Grid.Row="2" Orientation="Horizontal" Margin="16,8,0,12">
             <WrapPanel.Styles>
                 <Style Selector="WrapPanel#InspectorActionBar > Button">
-                    <Setter Property="Margin" Value="0,0,8,4"/>
+                    <Setter Property="Margin" Value="0,0,4,4"/>
                 </Style>
             </WrapPanel.Styles>
             <Button Classes="primary small" Command="{Binding PlayCommand}"
@@ -143,7 +144,7 @@
 
         <!-- ── Row 3: waveform + structure ───────────────────────────────────── -->
         <StackPanel Grid.Row="3" Margin="16,0,16,12" Spacing="4" IsVisible="{Binding !IsGhost}">
-            <Border Classes="inset" Padding="0" ClipToBounds="True" IsVisible="{Binding HasWaveformData}">
+            <Border views:DarkScope.IsOn="True" Classes="inset" Padding="0" ClipToBounds="True" IsVisible="{Binding HasWaveformData}">
                 <controls:WaveformControl WaveformData="{Binding WaveformData}" Cues="{Binding Cues}"
                                           controls:LivePlayhead.TrackHash="{Binding GlobalId}"
                                           Height="48" IsEditing="False"/>
@@ -179,6 +180,19 @@
                                        Text="Analyse to get BPM, key, energy, cues and genre/mood."/>
                             <Button Classes="secondary" Content="Analyse now" Command="{Binding AnalyzeTrackCommand}"/>
                         </StackPanel>
+
+                        <!-- Listening -->
+                        <Grid ColumnDefinitions="*,2*">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Classes="caption" Text="Plays"/>
+                                <TextBlock Classes="mono" Text="{Binding PlaysDisplay}" Foreground="{StaticResource BrushText0}"
+                                           ToolTip.Tip="Counts once you have heard 30 seconds, or half of a short track"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Classes="caption" Text="Last played"/>
+                                <TextBlock Classes="mono" Text="{Binding LastPlayedDisplay}"/>
+                            </StackPanel>
+                        </Grid>
 
                         <!-- Musical facts -->
                         <StackPanel Spacing="8" IsVisible="{Binding HasAnalysisData}">
@@ -229,12 +243,12 @@
                             <TextBlock Classes="section" Text="PROFILE"/>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="Energy" VerticalAlignment="Center"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Energy}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Energy}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Energy, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="Danceability" VerticalAlignment="Center"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Danceability}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Danceability}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Danceability, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                         </StackPanel>
@@ -251,7 +265,7 @@
                                         <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                             <TextBlock Classes="caption" Text="{Binding Label}" Foreground="{StaticResource BrushText1}"
                                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}"/>
-                                            <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Confidence}"/>
+                                            <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Confidence}"/>
                                             <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Confidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                                         </Grid>
                                     </DataTemplate>
@@ -272,7 +286,7 @@
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="{Binding TopStyleDisplay}" Foreground="{StaticResource BrushText1}"
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TopStyleDisplay}"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding TopStyleConfidence}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding TopStyleConfidence}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding TopStyleConfidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                             <Button Classes="secondary small" Content="Use as genre" Command="{Binding UseAsGenreCommand}"
@@ -333,7 +347,7 @@
                                                     <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                                         <TextBlock Classes="caption" Text="{Binding Label}" Foreground="{StaticResource BrushText1}"
                                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}"/>
-                                                        <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding Confidence}"/>
+                                                        <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding Confidence}"/>
                                                         <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding Confidence, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                                                     </Grid>
                                                 </DataTemplate>
@@ -413,7 +427,7 @@
                             <TextBlock Classes="caption" Text="{Binding InspectorA10PairContextLabel}" TextWrapping="Wrap"/>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">
                                 <TextBlock Classes="caption" Text="Overall" VerticalAlignment="Center"/>
-                                <ProgressBar Grid.Column="1" Classes="meter" Maximum="1" Value="{Binding InspectorA10OverallScore}"/>
+                                <ProgressBar Grid.Column="1" Classes="meter neutral" Maximum="1" Value="{Binding InspectorA10OverallScore}"/>
                                 <TextBlock Grid.Column="2" Classes="mono pct" Text="{Binding InspectorA10OverallScore, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
                             </Grid>
                             <Grid Classes="bar-row" ColumnDefinitions="88,*,44">

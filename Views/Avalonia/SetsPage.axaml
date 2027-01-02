@@ -117,11 +117,8 @@
         <!-- ── Selected set ────────────────────────────────────────────── -->
         <DockPanel Grid.Column="1" Margin="{StaticResource PaddingPage}">
 
-            <!-- Page title while no set is open; an open set's name takes its place (#871). -->
-            <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,16" IsVisible="{Binding !HasSelection}">
-                <TextBlock Classes="h1" Text="Sets" />
-                <TextBlock Classes="subtitle" Text="Gig plans: tracks in slots with roles and energy targets." />
-            </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="subtitle" Margin="0,0,0,16" IsVisible="{Binding !HasSelection}"
+                       Text="Gig plans: tracks in slots with roles and energy targets." />
 
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,16"
                   IsVisible="{Binding HasSelection}">
@@ -276,7 +273,7 @@
                                         <TextBlock Classes="caption" Text="{Binding Label}" />
                                         <TextBlock Grid.Column="1" Classes="mono" Text="{Binding ValueText}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding MeterValue}" IsVisible="{Binding HasValue}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding MeterValue}" IsVisible="{Binding HasValue}" />
                                     <TextBlock Classes="caption muted" Text="needs input" IsVisible="{Binding !HasValue}" />
                                 </StackPanel>
                             </DataTemplate>
@@ -462,21 +459,21 @@
                                         <TextBlock Classes="caption" Text="Harmonic" />
                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedTransition.HarmonicLabel, FallbackValue=''}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding SelectedTransition.HarmonicScore, FallbackValue=0}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding SelectedTransition.HarmonicScore, FallbackValue=0}" />
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Classes="caption" Text="BPM" />
                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedTransition.BpmLabel, FallbackValue=''}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding SelectedTransition.BpmScore, FallbackValue=0}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding SelectedTransition.BpmScore, FallbackValue=0}" />
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Classes="caption" Text="Energy" />
                                         <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SelectedTransition.EnergyLabel, FallbackValue=''}" />
                                     </Grid>
-                                    <ProgressBar Classes="meter" Maximum="100" Value="{Binding SelectedTransition.EnergyScore, FallbackValue=0}" />
+                                    <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding SelectedTransition.EnergyScore, FallbackValue=0}" />
                                 </StackPanel>
                                 <StackPanel Spacing="2">
                                     <Grid ColumnDefinitions="*,Auto">
@@ -617,7 +614,7 @@
                                                      VerticalAlignment="Center" />
                                             <TextBlock Classes="mono" Text="{Binding ScoreText}" />
                                         </StackPanel>
-                                        <ProgressBar Classes="meter" Maximum="100" Value="{Binding Score}" />
+                                        <ProgressBar Classes="meter neutral" Maximum="100" Value="{Binding Score}" />
                                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                                             <PathIcon Data="{StaticResource icon_check}" Width="12" Height="12"
                                                       Foreground="{StaticResource BrushAccent}" IsVisible="{Binding HasSavedTransition}" />
@@ -631,11 +628,16 @@
                     </ScrollViewer>
                 </Border>
 
-                <StackPanel Classes="empty-state" IsVisible="{Binding HasNoSets}">
+                <ScrollViewer IsVisible="{Binding HasNoSets}">
+                <StackPanel Classes="empty-state wide">
+                    <PathIcon Data="{StaticResource icon_queue}"/>
                     <TextBlock Classes="h3" Text="Plan your first set" />
                     <TextBlock Classes="caption" Text="Create a set, then add tracks from the Library with right-click → Add to Set." />
                     <Button Classes="primary" Content="New set" Command="{Binding NewSetCommand}" />
+                    <ctrl:StartOptionsList DataContext="{Binding StartPlaylists}" Header="OR START FROM A PLAYLIST"
+                                           Icon="{StaticResource icon_queue}" ActionText="Make a set" MinWidth="480"/>
                 </StackPanel>
+                </ScrollViewer>
 
                 <StackPanel Classes="empty-state" IsVisible="{Binding ShowNoSelection}">
                     <TextBlock Classes="h3" Text="Pick a set" />

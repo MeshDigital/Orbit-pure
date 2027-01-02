@@ -113,4 +113,26 @@ public class RecordingRelevanceTests
     [Fact]
     public void Consensus_IsTheMiddleOfTheLargestGroup()
         => Assert.Equal(229, RecordingRelevance.ConsensusLength(new int?[] { 100, 228, 229, 229, 230, 231, 400, null, 0 }));
+
+    [Theory]
+    [InlineData(@"x\Netsky - Rio (LIVE_ReMiX).flac", "live")]
+    [InlineData(@"x\netsky.rio.vip.flac", "vip")]
+    [InlineData(@"x\Rio mash-up.flac", "mash-up")]
+    [InlineData(@"x\Rio-vip-2012.flac", null)]
+    [InlineData(@"x\Rio re-edits.flac", null)]
+    public void VersionWords_AreWholeWords_InAnyCase(string file, string? word)
+        => Assert.Equal(word, RecordingRelevance.UnaskedVersionWord(RecordingRelevance.AskedVersionWords("Rio"), T(file, 200)));
+
+    [Fact]
+    public void SlowMatching_NeverThrows_AndStillFindsTheVersionWord()
+    {
+        // Stands in for a busy computer: a text this long takes longer than the 100 ms match timeout
+        // the patterns used to have, which threw out of Apply and stopped the live search.
+        var longText = string.Concat(Enumerable.Repeat("Rio  ", 1_000_000));
+        var results = new[] { T(@"x\Rio.flac", 229, longText + "(VIP)") };
+
+        RecordingRelevance.Apply(longText, results);
+
+        Assert.Equal(RecordingRelevance.VersionFactor, results[0].RelevanceFactor);
+    }
 }

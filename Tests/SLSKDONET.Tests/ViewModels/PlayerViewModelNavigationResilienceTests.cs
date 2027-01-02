@@ -42,6 +42,20 @@ public class PlayerViewModelNavigationResilienceTests
         service.Verify(s => s.NavigateTo("Home"), Times.Once);
     }
 
+    [Fact]
+    public async Task OpenPlayerViewAsync_LeavesTheUserOnThePageTheyWentToNext()
+    {
+        var page = CreateNowPlayingPageStub();
+        var service = new Mock<INavigationService>();
+        service.SetupGet(s => s.CurrentPage).Returns(() => page);
+
+        var opening = InvokeOpenPlayerViewAsync(CreateUninitializedSut(service.Object));
+        page = new object(); // the user clicks another page before the check
+        await opening;
+
+        service.Verify(s => s.NavigateTo("Home"), Times.Never);
+    }
+
     private static PlayerViewModel CreateUninitializedSut(INavigationService navigationService)
     {
         var sut = (PlayerViewModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PlayerViewModel));

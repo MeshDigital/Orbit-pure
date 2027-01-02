@@ -280,7 +280,7 @@ public static class DropCountdownCues
     /// set both yourself, nothing changes: ask which one first (<see cref="BothDropsAreYours"/>).</item>
     /// <item>The other drop always stays where it is.</item>
     /// <item>A cue already on that beat becomes the drop instead of a duplicate.</item>
-    /// <item>The analysis' other auto cues are removed — your cues take over the track.</item>
+    /// <item>The analysis' other auto cues stay exactly as they are, except the build-in cues of a drop that moves.</item>
     /// <item>Drops are numbered by position (earliest = Drop 1) unless a number was given, and each
     /// gets its name, colour, pad and countdowns from <paramref name="bars"/>.</item>
     /// <item>[OUT] (pad G) follows the last drop, unless you moved or renamed it yourself.</item>
@@ -336,14 +336,6 @@ public static class DropCountdownCues
         target.IsLoop = false;
         drop = target;
 
-        // The other drop stays: when it was the analysis' own, as a guess your next drop may replace.
-        foreach (var other in drops.Where(d => d != target && d.Source == CueSource.Auto))
-        {
-            other.IsDetectedDrop = true;
-            other.Source = CueSource.User;
-        }
-        list = WithoutAutoCues(list, target);
-
         if (number is { } forced)
         {
             // The drop that had this number already moved here; one on the same beat can't have it as well.
@@ -352,16 +344,39 @@ public static class DropCountdownCues
             foreach (var d in Drops(list))
             {
                 int own = d == target ? forced : numbers[d];
-                if (own <= 2 || d == target) list = Relabel(list, d, own, bars, bpm, countdownsAsMemoryCues, postDropBars, duration);
+                if ((own <= 2 && !IsUntouched(d, own)) || d == target) list = Relabel(list, d, own, bars, bpm, countdownsAsMemoryCues, postDropBars, duration);
             }
         }
         else
         {
             int i = 0;
-            foreach (var d in Drops(list)) list = Relabel(list, d, ++i, bars, bpm, countdownsAsMemoryCues, postDropBars, duration);
+            foreach (var d in Drops(list))
+                if (!IsUntouched(d, ++i)) list = Relabel(list, d, i, bars, bpm, countdownsAsMemoryCues, postDropBars, duration);
         }
 
         return UpdateOut(list, outBefore, bpm, downbeat, duration, outBarsAfterLastDrop);
+    }
+
+    /// <summary>An analysis drop that keeps its number: its own cues are left alone too.</summary>
+    private static bool IsUntouched(OrbitCue drop, int number) =>
+        drop.Source == CueSource.Auto && DropNumber(drop.Name) == number;
+
+    /// <summary>
+    /// An analysis drop was moved from <paramref name="from"/>: the cues around it move along with it, at the
+    /// distances they had, and become yours. One that would fall outside the track goes. Everything else stays.
+    /// </summary>
+    public static List<OrbitCue> MoveWithDrop(IEnumerable<OrbitCue> cues, OrbitCue drop, double from, double bpm, double duration)
+    {
+        var list = cues.ToList();
+        double delta = drop.Timestamp - from;
+        foreach (var cue in list.Where(c => c != drop && (IsCountdownFor(c, from, bpm) || IsPostDropFor(c, from, bpm))).ToList())
+        {
+            double at = cue.Timestamp + delta;
+            if (at < 0 || (duration > 0 && at > duration)) { list.Remove(cue); continue; }
+            cue.Timestamp = at;
+            cue.Source = CueSource.User;
+        }
+        return list.OrderBy(c => c.Timestamp).ToList();
     }
 
     /// <summary>A drop you didn't place yourself.</summary>
@@ -378,14 +393,15 @@ public static class DropCountdownCues
 
     /// <summary>After a drop was moved or deleted (or rules changed): rebuilds the build-in and
     /// post-drop cues of every drop (names, colours and pads of your drops are left as they are)
-    /// and moves [OUT] with the last drop.</summary>
+    /// and moves [OUT] with the last drop. With <paramref name="onlyYours"/> the cues around the analysis' own
+    /// drops stay as they are; a rule change rebuilds those as well.</summary>
     public static List<OrbitCue> Refresh(IEnumerable<OrbitCue> cues, IReadOnlyList<int> bars, double bpm, double downbeat,
         double duration, double? outBefore, bool countdownsAsMemoryCues = false,
         int outBarsAfterLastDrop = OutBarsAfterLastDrop,
-        IReadOnlyList<int>? postDropBars = null)
+        IReadOnlyList<int>? postDropBars = null, bool onlyYours = false)
     {
         var list = cues.ToList();
-        foreach (var d in Drops(list))
+        foreach (var d in Drops(list).Where(d => !onlyYours || d.Source != CueSource.Auto))
             list = Rebuild(list, d, bars, bpm, countdownsAsMemoryCues: countdownsAsMemoryCues, postDropBars: postDropBars, duration: duration);
         return UpdateOut(list, outBefore, bpm, downbeat, duration, outBarsAfterLastDrop);
     }
@@ -415,6 +431,9 @@ public static class DropCountdownCues
 
     /// <summary>[OUT] moves with the last drop while it's still where the drops put it; a missing one
     /// is created; one you moved or renamed is left alone.</summary>
+    public static List<OrbitCue> MoveOut(List<OrbitCue> list, double? outBefore, double bpm, double downbeat, double duration,
+        int outBarsAfterLastDrop = OutBarsAfterLastDrop) => UpdateOut(list, outBefore, bpm, downbeat, duration, outBarsAfterLastDrop);
+
     private static List<OrbitCue> UpdateOut(List<OrbitCue> list, double? outBefore, double bpm, double downbeat, double duration,
         int outBarsAfterLastDrop = OutBarsAfterLastDrop)
     {
@@ -456,11 +475,6 @@ public static class DropCountdownCues
         int i = Drops(cues).IndexOf(drop);
         return i >= 0 ? i + 1 : 1;
     }
-
-    /// <summary>Keeps <paramref name="keep"/> and every user cue (including countdowns); drops the
-    /// analysis' auto cues. Undo in either editor brings them back.</summary>
-    public static List<OrbitCue> WithoutAutoCues(IEnumerable<OrbitCue> cues, OrbitCue keep) =>
-        cues.Where(c => c == keep || c.Source != CueSource.Auto).ToList();
 
     /// <summary>Removes the countdowns and post-drop cues of a drop at <paramref name="dropTime"/> (when it's deleted, moved or stops being a drop).</summary>
     public static List<OrbitCue> RemoveFor(IEnumerable<OrbitCue> cues, double dropTime, double bpm) =>

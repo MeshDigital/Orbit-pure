@@ -22,6 +22,7 @@ refuses to open the live `library.db`.
 | Option | What it does |
 |---|---|
 | `--offline` (default) | Recomputes fusion from persisted rows with the app's own `GenreFusionEngine`: the Jamendo head re-run on the stored embedding (needs the models next to the exe, so run `git lfs pull` in a fresh clone) plus the stored Discogs-400 scores. Runs thousands of tracks in about a second. |
+| `--clap` | The same for tracks analysed with CLAP: the stored CLAP embedding, BPM and rhythm signature through the app's fusion. Compare it with `--stored --clap-rows`. |
 | `--stored` | Scores what is already in `AudioFeatures.DetectedSubGenre`, the as-shipped baseline. |
 | `--summary out.json` / `--compare base.json` | Saves the metrics or prints the deltas against a saved run. |
 | `--trace "<part>"` | Full evidence for up to 10 tracks whose artist, title or file name contains the text: truth and its source, BPM, Jamendo top 5, Discogs top 5, fused distribution. |

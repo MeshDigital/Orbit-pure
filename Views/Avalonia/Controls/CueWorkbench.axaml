@@ -1,0 +1,204 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             xmlns:conv="clr-namespace:SLSKDONET.Converters"
+             xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueWorkbench"
+             x:Name="Root"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+    <UserControl.Resources>
+        <conv:ColorToBrushConverter x:Key="HexBrush"/>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Grid.tool > TextBlock.name">
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style Selector="WrapPanel.row > :is(Control)">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Cue Forge V2, one track: the selected cue on the left, every tool on the right. One row per kind, no tabs. -->
+    <Border Classes="panel" BorderThickness="0,1,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid x:Name="Halves" ColumnDefinitions="2*,3*" RowDefinitions="Auto,Auto" Margin="16,8">
+                <Panel x:Name="CuePart" Margin="0,0,16,0">
+                    <StackPanel VerticalAlignment="Center" Spacing="8" MaxWidth="360" IsVisible="{Binding !Session.HasSelectedCue}">
+                        <TextBlock Classes="h3" Text="Pick a cue" IsVisible="{Binding !!Session.Cues.Count}" HorizontalAlignment="Center"/>
+                        <TextBlock Classes="h3" Text="No cues yet" IsVisible="{Binding !Session.Cues.Count}" HorizontalAlignment="Center"/>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" TextAlignment="Center" IsVisible="{Binding !Session.Cues.Count}"
+                                   Text="Press Regenerate above the waveform and ORBIT places them. Or click the waveform, then press A for a cue or D for a drop."/>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" TextAlignment="Center" IsVisible="{Binding !!Session.Cues.Count}"
+                                   Text="Click a cue to hear it and move it exactly. Or click the waveform, then press A for a cue or D for a drop."/>
+                    </StackPanel>
+                    <StackPanel Spacing="4" IsVisible="{Binding Session.HasSelectedCue}">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBox x:Name="CueNameBox" Classes="small" Text="{Binding Session.EditingCueName}" Watermark="Cue name"
+                                     ToolTip.Tip="Enter to rename, Esc to cancel (F2)"/>
+                            <Button Grid.Column="1" Classes="secondary small" Margin="4,0" Command="{Binding AuditionCueCommand}" CommandParameter="{Binding Session.SelectedCue}"
+                                    ToolTip.Tip="Audition: play from 4 beats before the cue (Enter)">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <PathIcon Data="{StaticResource icon_play}" Width="12" Height="12"/>
+                                    <TextBlock Text="Hear it"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="2" Classes="icon small danger" Command="{Binding Session.DeleteSelectedCueCommand}"
+                                    ToolTip.Tip="Delete the cue (Delete key). Ctrl+Z brings it back.">
+                                <PathIcon Data="{StaticResource cf_delete}" Width="12" Height="12"/>
+                            </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <TextBlock Classes="caption mono" Text="{Binding Session.SelectedCuePositionDisplay}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="caption muted" Text="{Binding Session.SelectedCueDetail}" Margin="12,0,8,0" TextAlignment="Right"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Session.SelectedCue.WhyHereTooltip, FallbackValue={x:Null}}" VerticalAlignment="Center"/>
+                            <ProgressBar Grid.Column="2" Classes="meter neutral" Width="48" Minimum="0" Maximum="1" Value="{Binding Session.SelectedCueConfidence}"
+                                         IsVisible="{Binding Session.IsSelectedCueAuto}" VerticalAlignment="Center"/>
+                        </Grid>
+                    <Border views:DarkScope.IsOn="True" Classes="inset" Padding="0" Height="72" ClipToBounds="True">
+                        <Panel>
+                            <ctrl:CueCloseUpControl x:Name="CueCloseUp"
+                                AutomationProperties.Name="The sound around the selected cue"
+                                ToolTip.Tip="The line is the cue. Drag the sound under it to move the cue exactly, click to hear it, scroll to look closer."
+                                IsEnabled="{Binding !Session.IsCueSetProtected}"
+                                Detail="{Binding WaveformDetail}"
+                                CueSeconds="{Binding Session.SelectedCue.Timestamp, FallbackValue=0}"
+                                DurationSeconds="{Binding TrackDuration}"
+                                PlaySeconds="{Binding CurrentPlayPosition}"
+                                Bpm="{Binding GridBpm}"
+                                GridOffset="{Binding GridOffset}"
+                                BeatTimes="{Binding VariableBeatTimes}"
+                                CueBrush="{Binding Session.SelectedCue.Color, Converter={StaticResource HexBrush}, FallbackValue={x:Null}}"
+                                LowBrush="{StaticResource BrushStemBass}"
+                                RestBrush="{StaticResource BrushBorder2}"
+                                BeatBrush="{StaticResource BrushText3}"
+                                Foreground="{StaticResource BrushText0}"
+                                MovedCommand="{Binding MoveSelectedCueCommand}"
+                                ClickedCommand="{Binding AuditionCueCommand}"
+                                ClickedParameter="{Binding Session.SelectedCue}"/>
+                            <TextBlock Classes="caption muted" Text="{Binding WaveformDetailNote}" IsHitTestVisible="False"
+                                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,4"/>
+                        </Panel>
+                    </Border>
+                        <UniformGrid Rows="1" Margin="0,0,-4,0">
+                        <Button Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0" Padding="0" MinHeight="28" Content="−1 bar" Command="{Binding Session.NudgeCueCommand}" CommandParameter="-bar" ToolTip.Tip="1 bar earlier (Shift+Left)"/>
+                        <Button Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0" Padding="0" MinHeight="28" Content="−1 beat" Command="{Binding Session.NudgeCueCommand}" CommandParameter="-beat" ToolTip.Tip="1 beat earlier (Left)"/>
+                        <Button x:Name="FineEarlierButton" Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0" Padding="0" MinHeight="28" Content="−10 ms" Command="{Binding Session.NudgeCueCommand}" CommandParameter="-fine" ToolTip.Tip="10 ms earlier (Ctrl+Left)"/>
+                        <Button x:Name="FineLaterButton" Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0" Padding="0" MinHeight="28" Content="+10 ms" Command="{Binding Session.NudgeCueCommand}" CommandParameter="+fine" ToolTip.Tip="10 ms later (Ctrl+Right)"/>
+                        <Button Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0" Padding="0" MinHeight="28" Content="+1 beat" Command="{Binding Session.NudgeCueCommand}" CommandParameter="+beat" ToolTip.Tip="1 beat later (Right)"/>
+                        <Button Classes="secondary small" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0" Padding="0" MinHeight="28" Content="+1 bar" Command="{Binding Session.NudgeCueCommand}" CommandParameter="+bar" ToolTip.Tip="1 bar later (Shift+Right)"/>
+                        </UniformGrid>
+                        <WrapPanel Classes="row" ItemSpacing="4" LineSpacing="4">
+                            <ItemsControl ItemsSource="{x:Static vm:CueEditorSession.CueColorSwatches}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Button Classes="swatch" Background="{Binding Converter={StaticResource HexBrush}}" Margin="0,0,4,0"
+                                                ToolTip.Tip="{Binding Converter={x:Static conv:CueColorNameConverter.Instance}}"
+                                                Command="{ReflectionBinding #Root.DataContext.Session.SetSelectedCueColorCommand}"
+                                                CommandParameter="{Binding}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ComboBox Classes="small" MinWidth="96" ItemsSource="{x:Static vm:CueEditorSession.CueSlotOptions}"
+                                      SelectedItem="{Binding Session.SelectedCueSlot}" ToolTip.Tip="The pad this cue is on">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CueSlotOption">
+                                        <TextBlock Text="{Binding Label}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ComboBox Classes="small" MinWidth="96" ItemsSource="{x:Static vm:CueEditorSession.CueRoleOptions}"
+                                      SelectedItem="{Binding Session.SelectedCueRole}" IsVisible="{Binding Session.IsSelectedCuePoint}"
+                                      ToolTip.Tip="Structural role. Choosing Drop places a drop with its build-in cues."/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Panel>
+
+                <StackPanel x:Name="ToolPart" Grid.Column="1" Spacing="8">
+                    <Grid Classes="tool" ColumnDefinitions="88,*" x:Name="LoopTools">
+                        <TextBlock Classes="section name" Text="LOOP"/>
+                        <WrapPanel Grid.Column="1" Classes="row" ItemSpacing="4" LineSpacing="4">
+                            <ctrl:CueLoopTools/>
+                            <TextBlock Classes="caption mono" Text="{Binding Session.ActiveLoopDisplay}" ToolTip.Tip="The current loop">
+                                <TextBlock.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                        <Binding Path="Session.HasActiveLoop"/>
+                                        <Binding Path="Session.PendingLoopIn" Converter="{x:Static ObjectConverters.IsNotNull}"/>
+                                    </MultiBinding>
+                                </TextBlock.IsVisible>
+                            </TextBlock>
+                        </WrapPanel>
+                    </Grid>
+                    <Grid Classes="tool" ColumnDefinitions="88,*" x:Name="GridTools">
+                        <TextBlock Classes="section name" Text="GRID" ToolTip.Tip="{Binding GridStatusDisplay}"/>
+                        <WrapPanel Grid.Column="1" Classes="row" ItemSpacing="4" LineSpacing="4">
+                            <Button Classes="secondary small" Content="Bar 1 here" Command="{Binding SetDownbeatAtPlayheadCommand}" ToolTip.Tip="Make the grid beat nearest the playhead the 1 of its bar (B)"/>
+                            <Button Classes="ghost small" Content="−1 ms" Command="{Binding SlipGridFineCommand}" CommandParameter="-" ToolTip.Tip="Slip the grid 1 ms earlier (Shift+[)"/>
+                            <TextBlock Classes="caption mono" Text="{Binding GridOffsetDisplay}" MinWidth="40" TextAlignment="Center" ToolTip.Tip="Cumulative grid offset versus the analysed grid"/>
+                            <Button Classes="ghost small" Content="+1 ms" Command="{Binding SlipGridFineCommand}" CommandParameter="+" ToolTip.Tip="Slip the grid 1 ms later (Shift+])"/>
+                            <Button Classes="ghost small" Content="Reset" Command="{Binding ResetGridCommand}" IsVisible="{Binding IsGridEdited}" ToolTip.Tip="Back to the analysed BPM and Bar 1"/>
+                            <ToggleButton Classes="chip small" Content="Metronome" IsChecked="{Binding MetronomeEnabled}" ToolTip.Tip="Audition the beat grid with a click (M)"/>
+                            <Button Classes="ghost small" Content="Tap" Command="{Binding TapTempoCommand}" ToolTip.Tip="Tap the tempo (T)"/>
+                            <TextBlock Classes="caption mono" Text="{Binding TappedBpmDisplay}" IsVisible="{Binding HasTappedBpm}"/>
+                            <Button Classes="secondary small" Content="Apply" Command="{Binding ApplyTappedBpmCommand}" IsVisible="{Binding HasTappedBpm}" ToolTip.Tip="Apply the tapped BPM"/>
+                            <Button Classes="ghost small" Content="Grid is right" Command="{Binding MarkGridCorrectCommand}" ToolTip.Tip="Confirm this grid is right — re-analysis and Rekordbox will keep it"/>
+                            <Button x:Name="FixBpmButton" Classes="ghost small" Content="Fix BPM…" ToolTip.Tip="The BPM from two downbeats, tempo changes, bigger grid steps and where the music starts">
+                                <Button.Flyout>
+                                    <Flyout Placement="TopEdgeAlignedRight">
+                                        <StackPanel Width="272" Spacing="8">
+                                            <TextBlock Classes="section" Text="GRID AND TEMPO"/>
+                                            <TextBlock Classes="caption" Text="{Binding GridStatusDisplay}" TextWrapping="Wrap"/>
+                                            <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="Put the playhead on the real downbeat and press Bar 1 here. Grid changes save to the track immediately; cues are not moved."/>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <Button Classes="ghost small" Content="−10 ms" Command="{Binding SlipGridCommand}" CommandParameter="-" ToolTip.Tip="Slip the grid 10 ms earlier"/>
+                                                <Button Classes="ghost small" Content="+10 ms" Command="{Binding SlipGridCommand}" CommandParameter="+" ToolTip.Tip="Slip the grid 10 ms later"/>
+                                            </StackPanel>
+                                            <ctrl:CueTempoTools/>
+                                            <Button Classes="ghost small" HorizontalAlignment="Left" Command="{Binding SetMusicStartAtPlayheadCommand}" Content="Music starts here"
+                                                    ToolTip.Tip="Mark the playhead as the first audible sound (never trims the audio)"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </WrapPanel>
+                    </Grid>
+                    <Grid Classes="tool" ColumnDefinitions="88,*" x:Name="AutomaticRow">
+                        <TextBlock Classes="section name" Text="AUTOMATIC" ToolTip.Tip="What Regenerate finds and places"/>
+                        <WrapPanel Grid.Column="1" Classes="row" ItemSpacing="4" LineSpacing="4">
+                            <ComboBox Classes="small" MinWidth="112" ItemsSource="{Binding AvailableCueGenerationProfiles}" SelectedItem="{Binding SelectedCueGenerationProfile}"
+                                      ToolTip.Tip="{Binding SelectedCueGenerationProfile.Description, StringFormat='{}How Generate finds the drops. {0} Sticky until you change it.'}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="cueing:CueGenerationProfile">
+                                        <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Description}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button x:Name="RulesButton" Classes="secondary small" Content="Rules…" ToolTip.Tip="Which cues go around a drop, and comparing the profiles">
+                                <Button.Flyout>
+                                    <Flyout Placement="TopEdgeAlignedLeft">
+                                        <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Auto">
+                                            <ctrl:CueRulesPanel Width="336"/>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <TextBlock Classes="caption muted" Text="{Binding Session.DropRulesSummary}" MaxWidth="400" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Session.DropRulesSummary}"/>
+                        </WrapPanel>
+                    </Grid>
+                    <Grid Classes="tool" ColumnDefinitions="88,*" x:Name="ShowRow">
+                        <TextBlock Classes="section name" Text="SHOW" ToolTip.Tip="What the waveform shows"/>
+                        <ctrl:CueShowTools Grid.Column="1"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Border>
+</UserControl>

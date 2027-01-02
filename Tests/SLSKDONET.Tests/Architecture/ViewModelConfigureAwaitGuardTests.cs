@@ -23,7 +23,7 @@ public class ViewModelConfigureAwaitGuardTests
     private static readonly Dictionary<string, int> Baseline = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ViewModels/FlowBuilderViewModel.cs"] = 10,
-        ["ViewModels/PlayerViewModel.cs"] = 2,
+        ["ViewModels/PlayerViewModel.cs"] = 1,
         ["ViewModels/Library/ProjectListViewModel.cs"] = 7,
         ["ViewModels/LibraryDoubleInspectorViewModel.cs"] = 2,
         ["ViewModels/SimilarTracksViewModel.cs"] = 2,

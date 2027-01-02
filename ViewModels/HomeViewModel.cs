@@ -19,7 +19,7 @@ using SLSKDONET.Utils;
 
 namespace SLSKDONET.ViewModels;
 
-public class HomeViewModel : INotifyPropertyChanged, IDisposable
+public partial class HomeViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly ILogger<HomeViewModel> _logger;
     private readonly DashboardService _dashboardService;
@@ -39,6 +39,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     private readonly PlaylistMosaicService _mosaicService;
     private readonly AnalysisPageViewModel _analysisPageViewModel;
     private readonly PeerReliabilityService _peerReliabilityService;
+    private readonly ILibraryService _libraryService;
     private IDisposable? _eventSubscription;
     private PropertyChangedEventHandler? _connectionChangedHandler;
     private bool _isDisposed;
@@ -78,8 +79,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         _ => "Needs Upgrades"
     };
 
-    public ObservableCollection<PlaylistCardViewModel> RecentPlaylists { get; } = new();
-    public ObservableCollection<RecentDownloadedTrackCardViewModel> RecentDownloads { get; } = new();
     public ObservableCollection<SpotifyTrackViewModel> SpotifyRecommendations { get; } = new();
 
     /// <summary>
@@ -116,9 +115,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     public int IntelligenceMp3HqCount => _intelligenceMp3HqCount;
     public int IntelligenceLowQualityCount => _intelligenceLowQualityCount;
 
-    public ObservableCollection<KeyBarViewModel> KeyDistributionBars { get; } = new();
-    public ObservableCollection<EnergyBucketViewModel> EnergyBucketBars { get; } = new();
-
     private bool _isLoadingHealth = true;
     public bool IsLoadingHealth
     {
@@ -130,6 +126,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     public ICommand RefreshDashboardCommand { get; }
     public ICommand NavigateToSearchCommand { get; }
     public ICommand NavigateToAnalysisCommand { get; }
+    public ICommand NavigateToImportCommand { get; }
+    public ICommand OpenStatisticsCommand { get; }
     /// <summary>System Status → "Show failed downloads": Download Center with the Failed filter on.</summary>
     public ICommand ShowFailedDownloadsCommand { get; }
 
@@ -142,31 +140,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     public int FailedDownloadCount => _downloadCenter?.TotalFailedCount ?? 0;
     public bool HasFailedDownloads => FailedDownloadCount > 0;
     public ICommand NavigateLibraryCommand { get; }
-    public ICommand ViewPlaylistCommand { get; }
     public ICommand RunMissionCommand { get; }
     public ICommand SelectGenreCommand { get; }
-    public ICommand SelectDiscoverTabCommand { get; }
-
-    private string _selectedDiscoverTab = "RecentlyAdded";
-    public string SelectedDiscoverTab
-    {
-        get => _selectedDiscoverTab;
-        set
-        {
-            if (SetProperty(ref _selectedDiscoverTab, value))
-            {
-                OnPropertyChanged(nameof(IsRecentlyAddedTabActive));
-                OnPropertyChanged(nameof(IsDownloadedTabActive));
-                OnPropertyChanged(nameof(IsForYouTabActive));
-            }
-        }
-    }
-
-    public bool IsRecentlyAddedTabActive => SelectedDiscoverTab == "RecentlyAdded";
-    public bool IsDownloadedTabActive => SelectedDiscoverTab == "Downloaded";
-    public bool IsForYouTabActive => SelectedDiscoverTab == "ForYou";
-
-
     public ObservableCollection<GenrePlanetViewModel> TopGenres { get; } = new();
     public bool HasTopGenres => TopGenres.Count > 0;
 
@@ -181,35 +156,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<string> ResilienceLog { get; } = new();
 
 
-
-    private bool _isLoadingRecent;
-    public bool IsLoadingRecent
-    {
-        get => _isLoadingRecent;
-        set
-        {
-            if (SetProperty(ref _isLoadingRecent, value))
-                OnPropertyChanged(nameof(ShowRecentPlaylistsEmptyState));
-        }
-    }
-
-    private bool _isLoadingRecentDownloads;
-    public bool IsLoadingRecentDownloads
-    {
-        get => _isLoadingRecentDownloads;
-        set
-        {
-            if (SetProperty(ref _isLoadingRecentDownloads, value))
-                OnPropertyChanged(nameof(ShowRecentDownloadsEmptyState));
-        }
-    }
-
-    // Both empty-state borders used to show purely off RecentPlaylists/RecentDownloads.Count,
-    // with no regard for whether the async load was still in flight — on every app launch, the
-    // brief window before that first load resolves showed "No recent playlists"/"No completed
-    // downloads yet" as if the library were genuinely empty, when it just hadn't loaded yet.
-    public bool ShowRecentPlaylistsEmptyState => !IsLoadingRecent && RecentPlaylists.Count == 0;
-    public bool ShowRecentDownloadsEmptyState => !IsLoadingRecentDownloads && RecentDownloads.Count == 0;
 
     // Only Recent Playlists/Downloads (above) had a loading story — every other dashboard section
     // (Library Health, System Status, Analysis Coverage, Format Split, Key Distribution, Energy
@@ -283,7 +229,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         ArtworkCacheService artworkCacheService,
         PlaylistMosaicService mosaicService,
         AnalysisPageViewModel analysisPageViewModel,
-        PeerReliabilityService peerReliabilityService)
+        PeerReliabilityService peerReliabilityService,
+        ILibraryService libraryService)
     {
         _logger = logger;
         _dashboardService = dashboardService;
@@ -303,9 +250,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         _searchViewModel = searchViewModel;
         _analysisPageViewModel = analysisPageViewModel;
         _peerReliabilityService = peerReliabilityService;
+        _libraryService = libraryService;
 
-        RecentPlaylists.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowRecentPlaylistsEmptyState));
-        RecentDownloads.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowRecentDownloadsEmptyState));
 
         // Subscribe to Mission Control Updates (Smart Throttled & IEquatable)
         _eventSubscription = _eventBus.GetEvent<DashboardSnapshot>().Subscribe(snapshot =>
@@ -350,6 +296,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         // Commands
         RefreshDashboardCommand = new AsyncRelayCommand(RefreshDashboardAsync);
         NavigateToSearchCommand = new RelayCommand(() => _navigationService.NavigateTo("Search"));
+        NavigateToImportCommand = new RelayCommand(() => _navigationService.NavigateTo("Import"));
+        OpenStatisticsCommand = new RelayCommand(() => _navigationService.NavigateTo("Statistics"));
         NavigateToAnalysisCommand = new RelayCommand(() => _navigationService.NavigateTo("Analysis"));
         // Accepts an optional "Gold"/"Silver"/"Bronze" CommandParameter — sets the Library's
         // quality-tier filter (and clears any selected playlist, to force the "All Tracks" view)
@@ -370,15 +318,10 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
             }
             _navigationService.NavigateTo("Library");
         });
-        ViewPlaylistCommand = new RelayCommand<PlaylistCardViewModel>(ExecuteViewPlaylist);
         ShowFailedDownloadsCommand = new RelayCommand(ShowFailedDownloads);
         RunMissionCommand = new AsyncRelayCommand<MissionOperation>(ExecuteRunMissionAsync);
         SelectGenreCommand = new RelayCommand<GenrePlanetViewModel>(ExecuteSelectGenre);
-        SelectDiscoverTabCommand = new RelayCommand<string>(tab =>
-        {
-            if (!string.IsNullOrEmpty(tab)) SelectedDiscoverTab = tab;
-        });
-
+        InitDiscover();
 
         _connectionChangedHandler = (s, e) =>
         {
@@ -492,6 +435,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         ? "Not yet refreshed"
         : $"Updated {FormatRelativeTime(DateTime.UtcNow - _lastRefreshedAtUtc.Value)}";
 
+    public string RefreshTip => $"Refresh Home. {LastRefreshedText}";
+
     private static string FormatRelativeTime(TimeSpan elapsed)
     {
         if (elapsed.TotalSeconds < 60) return "just now";
@@ -523,7 +468,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void OnShown()
     {
-        OnPropertyChanged(nameof(LastRefreshedText));
+        OnPropertyChanged(nameof(RefreshTip));
         if (ShouldRefreshOnShow(_lastRefreshedAtUtc, DateTime.UtcNow, Volatile.Read(ref _refreshInFlight) == 1))
             _ = RefreshDashboardAsync();
     }
@@ -574,7 +519,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
             Dispatcher.UIThread.Post(() =>
             {
                 _lastRefreshedAtUtc = DateTime.UtcNow;
-                OnPropertyChanged(nameof(LastRefreshedText));
+                OnPropertyChanged(nameof(RefreshTip));
             });
         }
         catch (Exception ex)
@@ -594,19 +539,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         {
             var stats = await _dashboardService.GetLibraryIntelligenceStatsAsync();
 
-            var camelotPositions = new[]
-            {
-                "1A","2A","3A","4A","5A","6A","7A","8A","9A","10A","11A","12A",
-                "1B","2B","3B","4B","5B","6B","7B","8B","9B","10B","11B","12B"
-            };
-
-            var bucketLabels = new[] { "Low", "Med-", "Med", "Med+", "High" };
-
-            int maxKey = camelotPositions.Select(k => stats.KeyCounts.GetValueOrDefault(k, 0)).DefaultIfEmpty(1).Max();
-            if (maxKey == 0) maxKey = 1;
-            int maxBucket = stats.EnergyBuckets.DefaultIfEmpty(1).Max();
-            if (maxBucket == 0) maxBucket = 1;
-
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 _intelligenceTotalTracks = stats.TotalCount;
@@ -623,23 +555,6 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(IntelligenceFlacCount));
                 OnPropertyChanged(nameof(IntelligenceMp3HqCount));
                 OnPropertyChanged(nameof(IntelligenceLowQualityCount));
-
-                KeyDistributionBars.Clear();
-                for (int i = 0; i < camelotPositions.Length; i++)
-                {
-                    var key = camelotPositions[i];
-                    var count = stats.KeyCounts.GetValueOrDefault(key, 0);
-                    KeyDistributionBars.Add(new KeyBarViewModel(key, count, (double)count / maxKey));
-                }
-
-                EnergyBucketBars.Clear();
-                for (int i = 0; i < 5; i++)
-                {
-                    EnergyBucketBars.Add(new EnergyBucketViewModel(
-                        bucketLabels[i], stats.EnergyBuckets[i],
-                        (double)stats.EnergyBuckets[i] / maxBucket,
-                        i));
-                }
             });
         }
         catch (Exception ex)
@@ -757,64 +672,8 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private async Task LoadRecentPlaylistsAsync()
-    {
-        Dispatcher.UIThread.Post(() => IsLoadingRecent = true);
-        try
-        {
-            var recent = await _dashboardService.GetRecentPlaylistsAsync(10); // Show more for horizontal scroll
-
-            // Map to ViewModels on background thread
-            var viewModels = recent.Select(p => new PlaylistCardViewModel(p, _artworkCacheService, _mosaicService)).ToList();
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                RecentPlaylists.Clear();
-                foreach (var vm in viewModels) RecentPlaylists.Add(vm);
-            });
-        }
-        finally
-        {
-            Dispatcher.UIThread.Post(() => IsLoadingRecent = false);
-        }
-    }
-
-    private async Task LoadRecentDownloadsAsync()
-    {
-        Dispatcher.UIThread.Post(() => IsLoadingRecentDownloads = true);
-        try
-        {
-            var downloads = await _dashboardService.GetRecentDownloadedTracksAsync(8);
-            var cards = downloads.Select(track => new RecentDownloadedTrackCardViewModel(track, _artworkCacheService)).ToList();
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                RecentDownloads.Clear();
-                foreach (var card in cards)
-                {
-                    RecentDownloads.Add(card);
-                }
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load recent downloads");
-        }
-        finally
-        {
-            Dispatcher.UIThread.Post(() => IsLoadingRecentDownloads = false);
-        }
-    }
-
     // Epic #508 / #510: Spotify GET /recommendations is unavailable for dev-mode apps;
     // the dead "For you" panel and background recommendations fetch have been removed.
-
-    private void ExecuteViewPlaylist(PlaylistCardViewModel? card)
-    {
-        if (card == null) return;
-        _libraryViewModel.SelectedProject = card.Model;
-        _navigationService.NavigateTo("Library");
-    }
 
     /// <summary>
     /// Genre Galaxy planet clicked — selects All tracks, applies the planet's canonical
@@ -948,6 +807,7 @@ public class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (_isDisposed) return;
         
         _eventSubscription?.Dispose();
+        Player.PropertyChanged -= OnPlayerChanged;
         
         if (_connectionChangedHandler != null)
         {
@@ -1033,46 +893,6 @@ public class GenrePlanetViewModel
     public double Size => 40 + (Math.Min(Count, 100) * 0.5);
     public int PaletteIndex { get; set; }
     public Services.Library.GenreKey? GenreKey { get; set; }
-}
-
-public class RecentDownloadedTrackCardViewModel
-{
-    private readonly PlaylistTrack _track;
-
-    public RecentDownloadedTrackCardViewModel(PlaylistTrack track, ArtworkCacheService? artworkCacheService = null)
-    {
-        _track = track;
-        Artwork = artworkCacheService != null ? new ArtworkProxy(artworkCacheService, track.AlbumArtUrl) : null;
-    }
-
-    /// <summary>Lazily loads the track's art from its (typically remote) URL on first access.</summary>
-    public ArtworkProxy? Artwork { get; }
-
-    public string Title => string.IsNullOrWhiteSpace(_track.Title) ? "Unknown Title" : _track.Title;
-    public string Artist => string.IsNullOrWhiteSpace(_track.Artist) ? "Unknown Artist" : _track.Artist;
-    public string? CoverImageUrl => _track.AlbumArtUrl;
-    public string FormatLabel => string.IsNullOrWhiteSpace(_track.Format) ? "FILE" : _track.Format.ToUpperInvariant();
-    public string QualityLabel => _track.Bitrate > 0 ? $"{_track.Bitrate} kbps" : FormatLabel;
-    public string SourceLabel => string.IsNullOrWhiteSpace(_track.SourcePlaylistName) ? "Library" : _track.SourcePlaylistName!;
-    public string CompletedLabel => _track.CompletedAt?.ToLocalTime().ToString("MMM d, HH:mm") ?? "Just now";
-}
-
-public record KeyBarViewModel(string Key, int Count, double RelativeHeight)
-{
-    public Avalonia.Media.IBrush Color => PlaylistTrackViewModel.GetHarmonicColor(Key);
-    public double BarHeight => Math.Max(2, RelativeHeight * 88);
-    public string TooltipText => $"{Key}: {Count} tracks";
-}
-
-public record EnergyBucketViewModel(string Label, int Count, double RelativeHeight, int BucketIndex)
-{
-    public bool IsLow => BucketIndex == 0;
-    public bool IsMedLow => BucketIndex == 1;
-    public bool IsMid => BucketIndex == 2;
-    public bool IsMedHigh => BucketIndex == 3;
-    public bool IsHigh => BucketIndex == 4;
-    public double BarHeight => Math.Max(2, RelativeHeight * 80);
-    public string TooltipText => $"{Label}: {Count} tracks";
 }
 
 /// <summary>One row of the Dashboard's "Top Peers" mini-leaderboard, built from

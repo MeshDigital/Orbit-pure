@@ -24,7 +24,7 @@ To keep that work visible without becoming noisy, the app now exposes a compact 
 - `Models/Events.cs`
 - `ViewModels/PlayerViewModel.cs`
 - `ViewModels/Workstation/WorkstationViewModel.cs`
-- `Views/Avalonia/PlayerControl.axaml`
+- `Views/Avalonia/PlayerDeck.axaml`
 - `Views/Avalonia/WorkstationPage.axaml`
 
 ---

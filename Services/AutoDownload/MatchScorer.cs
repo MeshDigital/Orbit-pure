@@ -235,7 +235,7 @@ public class MatchScorer
         }
 
         // Check queue length
-        var queueLength = Math.Max(0, candidate.QueueLength);
+        var queueLength = PeerAvailability.FilesAhead(candidate);
         if (queueLength > 50)
         {
             return 0.1; // Very long queue — likely slow

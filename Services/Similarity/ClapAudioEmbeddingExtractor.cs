@@ -181,7 +181,7 @@ public sealed class ClapAudioEmbeddingExtractor : IDisposable
                     _logger.LogInformation("CLAP ONNX: using {Provider} execution provider.", provider);
 
                 _session = new InferenceSession(_modelPath, opts);
-                _modelTag = $"clap-htsat-unfused|{ComputeShortHash(_modelPath)}|mel{ClapMelSpectrogramExtractor.PreprocessingVersion}";
+                _modelTag = $"{ClapMoodGenreScorer.ModelTagPrefix}{ComputeShortHash(_modelPath)}{ClapMoodGenreScorer.ModelTagSuffix}";
             }
             catch (Exception ex)
             {

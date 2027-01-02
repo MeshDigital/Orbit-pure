@@ -234,6 +234,13 @@ namespace SLSKDONET.ViewModels
 
         private void TogglePlayPause()
         {
+            if (IsAuditioning)
+            {
+                // Cue Forge has the engine: play takes it back and goes on where the player was paused.
+                bool resumes = _auditionReturn != null;
+                Resume(_auditionReturn is { } r ? r with { WasPlaying = true } : null, play: true);
+                if (resumes) return;
+            }
             if (IsPlaying)
             {
                 _playerService.Pause();
@@ -283,6 +290,7 @@ namespace SLSKDONET.ViewModels
 
         private void Stop()
         {
+            EndAudition();
             _playerService.Stop();
             ClearActiveCrossfadeUiState();
             IsPlaying = false;
@@ -303,7 +311,8 @@ namespace SLSKDONET.ViewModels
         // Seek (User Drag)
         public void Seek(float position)
         {
-            _playerService.Position = position;
+            if (IsAuditioning) MoveInterruptedPosition(position);
+            else _playerService.Position = position;
         }
 
         /// <summary>Enables/disables the Cue Forge metronome click on the shared player (issue #222).</summary>
@@ -312,12 +321,13 @@ namespace SLSKDONET.ViewModels
 
         private void JumpToPhrase(CueRole role, double fallbackRatio)
         {
-            if (_playerService.Length <= 0)
+            long lengthMs = IsAuditioning ? LengthMs : _playerService.Length;
+            if (lengthMs <= 0)
                 return;
 
-            double durationSeconds = _playerService.Length / 1000.0;
+            double durationSeconds = lengthMs / 1000.0;
             double targetSeconds = ResolvePhraseJumpTarget(_currentTrack?.Cues, role, durationSeconds, fallbackRatio);
-            float targetPosition = (float)Math.Clamp(targetSeconds * 1000.0 / _playerService.Length, 0.0, 1.0);
+            float targetPosition = (float)Math.Clamp(targetSeconds * 1000.0 / lengthMs, 0.0, 1.0);
             Seek(targetPosition);
         }
 
@@ -374,12 +384,15 @@ namespace SLSKDONET.ViewModels
         private void OnCurrentTrackPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             RaiseCurrentTrackSummaryProperties();
+            if (IsMetadataDrivenVisuals) RaiseShownVisual(); // its energy or mood may have come in
         }
 
         private void RaiseCurrentTrackSummaryProperties()
         {
             OnPropertyChanged(nameof(WaveformData));
             OnPropertyChanged(nameof(HasCurrentTrack));
+            OnPropertyChanged(nameof(ShowDeckCurrent));
+            OnPropertyChanged(nameof(CanPlay));
             OnPropertyChanged(nameof(CurrentTrackContextSummary));
             OnPropertyChanged(nameof(CurrentTrackWorkflowHint));
             OnPropertyChanged(nameof(CurrentTrackWorkstationPrepSummary));
@@ -410,6 +423,14 @@ namespace SLSKDONET.ViewModels
             _ = LoadBeatGridAsync(hash);
         }
 
+        /// <summary>The next track's waveform, before it is mixed in (see <see cref="PlaylistTrackViewModel.FillWaveform"/>).</summary>
+        private async System.Threading.Tasks.Task LoadWaveformAsync(PlaylistTrackViewModel? track)
+        {
+            if (track is not { HasWaveformData: false, Model.TrackUniqueHash: { Length: > 0 } hash } || _databaseService is null) return;
+            try { track.FillWaveform(await _databaseService.GetAudioFeaturesByHashAsync(hash).ConfigureAwait(true)); }
+            catch (Exception ex) { Serilog.Log.Warning(ex, "[PlayerViewModel] Could not load the waveform of the next track"); }
+        }
+
         private async System.Threading.Tasks.Task LoadBeatGridAsync(string hash)
         {
             try
@@ -420,6 +441,7 @@ namespace SLSKDONET.ViewModels
                 if (!string.Equals(_beatGridLoadedForHash, hash, StringComparison.Ordinal))
                     return;
 
+                CurrentTrack?.FillWaveform(features);
                 if (features is null || string.IsNullOrWhiteSpace(features.BeatGridJson) || features.BeatGridJson == "[]")
                     return;
 
@@ -452,12 +474,12 @@ namespace SLSKDONET.ViewModels
         // Seek relative by seconds
         private void SeekRelative(double seconds)
         {
-            if (_playerService.Length > 0)
+            long lengthMs = IsAuditioning ? LengthMs : _playerService.Length;
+            if (lengthMs > 0)
             {
-                double currentSeconds = _playerService.Position * _playerService.Length / 1000.0;
-                double newSeconds = Math.Max(0, Math.Min(_playerService.Length / 1000.0, currentSeconds + seconds));
-                double newPosition = newSeconds * 1000.0 / _playerService.Length;
-                _playerService.Position = (float)newPosition;
+                double currentSeconds = (IsAuditioning ? Position : _playerService.Position) * lengthMs / 1000.0;
+                double newSeconds = Math.Max(0, Math.Min(lengthMs / 1000.0, currentSeconds + seconds));
+                Seek((float)(newSeconds * 1000.0 / lengthMs));
             }
         }
         
@@ -465,7 +487,7 @@ namespace SLSKDONET.ViewModels
         public void PlayTrack(string filePath, string title, string artist, double? loudnessLufs = null)
         {
             if (!_resuming) ClearResumePoint();
-            _ = LoadTrackCore(filePath, title, artist, autoPlay: true, loudnessLufs);
+            LoadOrReport(filePath, title, artist, autoPlay: true, loudnessLufs);
         }
 
         /// <summary>
@@ -476,7 +498,61 @@ namespace SLSKDONET.ViewModels
         /// buffer before the pause takes effect.
         /// </summary>
         public void LoadTrackPaused(string filePath, string title, string artist, double? loudnessLufs = null)
-            => _ = LoadTrackCore(filePath, title, artist, autoPlay: false, loudnessLufs);
+            => LoadOrReport(filePath, title, artist, autoPlay: false, loudnessLufs);
+
+        private void LoadOrReport(string filePath, string title, string artist, bool autoPlay, double? loudnessLufs)
+        {
+            if (LoadTrackCore(filePath, title, artist, autoPlay, loudnessLufs)) return;
+            ReportUnplayable(new[] { new UnplayableTrack(title, Missing: !System.IO.File.Exists(filePath)) }, playing: false);
+        }
+
+        internal const string FileMissingText = "File not found";
+        internal const string FileUnreadableText = "Couldn't play this file";
+
+        /// <summary>A track the player could not open.</summary>
+        internal readonly record struct UnplayableTrack(string Title, bool Missing);
+
+        /// <summary>The one message for everything that couldn't be played on the way to a track that could
+        /// (<paramref name="playing"/>), or to the end of the queue.</summary>
+        internal static (string Title, string Message) DescribeUnplayable(IReadOnlyList<UnplayableTrack> failed, bool playing)
+        {
+            string names = failed.Count switch
+            {
+                1 => failed[0].Title,
+                2 => $"{failed[0].Title} and {failed[1].Title}",
+                _ => $"{failed[0].Title} and {failed.Count - 1} others",
+            };
+            bool one = failed.Count == 1;
+            string reason = failed.All(f => f.Missing) ? (one ? "The file is no longer there." : "The files are no longer there.")
+                : failed.Any(f => f.Missing) ? "Some files are missing, others are damaged or in a format ORBIT can't read."
+                : one ? "The file is damaged or in a format ORBIT can't read."
+                : "The files are damaged or in a format ORBIT can't read.";
+            string title = playing ? (one ? "Skipped a track" : $"Skipped {failed.Count} tracks")
+                : one ? "Couldn't play this track" : $"None of these {failed.Count} tracks could be played";
+            return (title, $"{names}. {reason}");
+        }
+
+        private void ReportUnplayable(IReadOnlyList<UnplayableTrack> failed, bool playing)
+        {
+            if (failed.Count == 0) return;
+            var (title, message) = DescribeUnplayable(failed, playing);
+            _notificationService?.Show(title, message, playing ? NotificationType.Warning : NotificationType.Error);
+        }
+
+        /// <summary>Shows a short reason in place of the artist for a few seconds.</summary>
+        private void ShowPlaybackError(string message) => Dispatcher.UIThread.Post(() =>
+        {
+            IsLoading = false;
+            HasPlaybackError = true;
+            PlaybackError = message;
+
+            // Cancel any previous auto-dismiss, then schedule a new one
+            _errorDismissCts?.Cancel();
+            _errorDismissCts?.Dispose();
+            var cts = new System.Threading.CancellationTokenSource();
+            _errorDismissCts = cts;
+            _ = DismissErrorAfterDelayAsync(cts.Token);
+        });
 
         private bool LoadTrackCore(string filePath, string title, string artist, bool autoPlay, double? loudnessLufs = null, double? fileBpm = null)
         {
@@ -492,6 +568,7 @@ namespace SLSKDONET.ViewModels
 
             try
             {
+                EndAudition();
                 _currentFilePath = filePath;
                 TrackTitle = title;
                 TrackArtist = artist;
@@ -507,6 +584,7 @@ namespace SLSKDONET.ViewModels
                 }
                 else _playerService.LoadWithoutPlaying(filePath, loudnessLufs, fileBpm);
                 IsPlaying = autoPlay;
+                IsTrackOpen = true;
 
                 // Hide loading state
                 Dispatcher.UIThread.Post(() => IsLoading = false);
@@ -516,21 +594,7 @@ namespace SLSKDONET.ViewModels
             {
                 Serilog.Log.Warning(ex, "[Player] Could not play {File}", filePath);
 
-                // Phase 9.2: Show error state with thread-safe updates
-                Dispatcher.UIThread.Post(() =>
-                {
-                    IsLoading = false;
-                    HasPlaybackError = true;
-                    PlaybackError = $"Playback failed: {ex.Message}";
-
-                    // Cancel any previous auto-dismiss, then schedule a new one
-                    _errorDismissCts?.Cancel();
-                    _errorDismissCts?.Dispose();
-                    var cts = new System.Threading.CancellationTokenSource();
-                    _errorDismissCts = cts;
-                    _ = DismissErrorAfterDelayAsync(cts.Token);
-                });
-
+                ShowPlaybackError(System.IO.File.Exists(filePath) ? FileUnreadableText : FileMissingText);
                 IsPlaying = false;
                 return false;
             }
@@ -586,7 +650,8 @@ namespace SLSKDONET.ViewModels
         {
             try
             {
-                var savedQueue = await _databaseService.LoadQueueAsync();
+                // Reads waveforms too: not on the UI thread, this runs while the window opens.
+                var savedQueue = await System.Threading.Tasks.Task.Run(() => _databaseService.LoadQueueAsync());
                 
                 if (!savedQueue.Any())
                     return;
@@ -634,6 +699,10 @@ namespace SLSKDONET.ViewModels
                     {
                         CurrentQueueIndex = currentIndex;
                         CurrentTrack = Queue[currentIndex];
+                        // Play starts this track, so the player names it instead of saying "No Track Playing".
+                        TrackTitle = CurrentTrack.Title ?? "Unknown";
+                        TrackArtist = CurrentTrack.Artist ?? "Unknown";
+                        IsCurrentTrackLiked = CurrentTrack.Model?.IsLiked ?? false;
                     }
 
                     Serilog.Log.Information("[PlayerViewModel] Loaded {Count} tracks from saved queue{Skipped}", Queue.Count, skipped > 0 ? $" ({skipped} skipped — file no longer exists)" : "");

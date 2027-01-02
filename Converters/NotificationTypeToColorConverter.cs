@@ -14,10 +14,10 @@ public class NotificationTypeToColorConverter : IValueConverter
     {
         return value?.ToString() switch
         {
-            "Success" => Brush.Parse("#4CC38A"), // ColorSuccess (Themes/DesignTokens.axaml)
-            "Warning" => Brush.Parse("#E5A645"), // ColorWarning
-            "Error" => Brush.Parse("#E5605A"), // ColorError
-            _ => Brush.Parse("#5AA7E8"), // ColorInfo
+            "Success" => Utils.ThemedBrush.Of(Color.Parse("#4CC38A")), // ColorSuccess (Themes/DesignTokens.axaml)
+            "Warning" => Utils.ThemedBrush.Of(Color.Parse("#E5A645")), // ColorWarning
+            "Error" => Utils.ThemedBrush.Of(Color.Parse("#E5605A")), // ColorError
+            _ => Utils.ThemedBrush.Of(Color.Parse("#5AA7E8")), // ColorInfo
         };
     }
 

@@ -49,12 +49,6 @@ public sealed class OrbitVisualizerCanvas : Control
     public static readonly StyledProperty<double> BeatPulseProperty =
         AvaloniaProperty.Register<OrbitVisualizerCanvas, double>(nameof(BeatPulse), 0.0);
 
-    public static readonly StyledProperty<double> BpmProperty =
-        AvaloniaProperty.Register<OrbitVisualizerCanvas, double>(nameof(Bpm), 120);
-
-    public static readonly StyledProperty<string?> MoodTagProperty =
-        AvaloniaProperty.Register<OrbitVisualizerCanvas, string?>(nameof(MoodTag));
-
     public static readonly StyledProperty<bool> IsPlayingProperty =
         AvaloniaProperty.Register<OrbitVisualizerCanvas, bool>(nameof(IsPlaying), false);
 
@@ -63,14 +57,6 @@ public sealed class OrbitVisualizerCanvas : Control
 
     public static readonly StyledProperty<VisualizerEngineMode> EngineModeProperty =
         AvaloniaProperty.Register<OrbitVisualizerCanvas, VisualizerEngineMode>(nameof(EngineMode), VisualizerEngineMode.Standard);
-
-    /// <summary>With <see cref="VisualizerEngineMode.MetadataDriven"/>: keep <see cref="Preset"/> when it
-    /// fits the track, so "Change visual automatically" can rotate among the fitting visuals (#846).
-    /// Off: Auto always shows its first pick, as before.</summary>
-    public static readonly StyledProperty<bool> RotateWithinFittingProperty =
-        AvaloniaProperty.Register<OrbitVisualizerCanvas, bool>(nameof(RotateWithinFitting), false);
-
-    public bool RotateWithinFitting { get => GetValue(RotateWithinFittingProperty); set => SetValue(RotateWithinFittingProperty, value); }
 
     /// <summary>Primary hue derived from album art (0–360). -1 = derive from energy.</summary>
     public static readonly StyledProperty<float> AlbumHueProperty =
@@ -86,8 +72,6 @@ public sealed class OrbitVisualizerCanvas : Control
     public float VuRight { get => GetValue(VuRightProperty); set => SetValue(VuRightProperty, value); }
     public double Energy { get => GetValue(EnergyProperty); set => SetValue(EnergyProperty, value); }
     public double BeatPulse { get => GetValue(BeatPulseProperty); set => SetValue(BeatPulseProperty, value); }
-    public double Bpm { get => GetValue(BpmProperty); set => SetValue(BpmProperty, value); }
-    public string? MoodTag { get => GetValue(MoodTagProperty); set => SetValue(MoodTagProperty, value); }
     public bool IsPlaying { get => GetValue(IsPlayingProperty); set => SetValue(IsPlayingProperty, value); }
     public VisualizerPreset Preset { get => GetValue(PresetProperty); set => SetValue(PresetProperty, value); }
     public VisualizerEngineMode EngineMode { get => GetValue(EngineModeProperty); set => SetValue(EngineModeProperty, value); }
@@ -238,7 +222,7 @@ public sealed class OrbitVisualizerCanvas : Control
             Math.Sin(_time * 0.31) * Math.Sin(_time * 0.127 + 1.7) * Math.Sin(_time * 0.053 + 0.4)
             * (0.5 + 0.5 * _beat) * (0.6 + 0.4 * _bands.Overall));
 
-        var preset = EffectivePreset();
+        var preset = Preset; // PlayerViewModel.ShownVisualizerPreset: Auto and Ambient are decided there
         switch (preset)
         {
             case VisualizerPreset.NeonParticles: StepParticles(dt, energy); break;
@@ -271,16 +255,6 @@ public sealed class OrbitVisualizerCanvas : Control
         var hue = AlbumHue;
         if (hue >= 0 && float.IsFinite(hue)) return hue;
         return (220f * (1f - energy) + _hueDrift * 0.25f) % 360f;
-    }
-
-    private VisualizerPreset EffectivePreset()
-    {
-        if (EngineMode == VisualizerEngineMode.Ambient) return VisualizerPreset.AmbientBreath;
-        if (EngineMode != VisualizerEngineMode.MetadataDriven) return Preset;
-
-        var fitting = VisualizerPresetPicker.Fitting(Energy, Bpm, MoodTag);
-        var preset = Preset;
-        return RotateWithinFitting && Array.IndexOf(fitting, preset) >= 0 ? preset : fitting[0];
     }
 
     private void StepParticles(double dt, float energy)
@@ -629,6 +603,9 @@ public sealed class OrbitVisualizerCanvas : Control
             {
                 float t = (float)i / (bars - 1);
                 float v = Math.Min(1, Level(t) * lift);
+                float peak = Math.Min(1, _f.Peaks[Math.Min(_f.Peaks.Length - 1, (int)(t * (_f.Peaks.Length - 1)))] * lift);
+                // Silence draws nothing: a row of flat bars was a dashed line across the lyrics and the queue.
+                if (v < 0.01f && peak < 0.01f) continue;
                 float x = i * (barW + gap) + gap / 2;
                 float bh = Math.Max(2, v * maxH);
                 var rect = new SKRect(x, baseY - bh, x + barW, baseY);
@@ -652,7 +629,7 @@ public sealed class OrbitVisualizerCanvas : Control
                     mirror.Shader = null;
                 }
 
-                float peakY = baseY - Math.Max(2, Math.Min(1, _f.Peaks[Math.Min(_f.Peaks.Length - 1, (int)(t * (_f.Peaks.Length - 1)))] * lift) * maxH) - 6;
+                float peakY = baseY - Math.Max(2, peak * maxH) - 6;
                 cap.Color = top.WithAlpha(220);
                 canvas.DrawRoundRect(new SKRect(x, peakY, x + barW, peakY + 3), 1.5f, 1.5f, cap);
             }

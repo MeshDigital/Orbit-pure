@@ -210,6 +210,9 @@ public sealed class KeyboardEventRouter : IDisposable
             case KeyboardAction.SearchFocus:
                 return ExecICommand(main.FocusSearchCommand);
 
+            case KeyboardAction.OpenCommandSearch:
+                return ExecICommand(main.OpenCommandSearchCommand);
+
             // ── Global navigation ────────────────────────────────────────────
             case KeyboardAction.NavigateHome:
                 return ExecICommand(main.NavigateHomeCommand);
@@ -236,6 +239,9 @@ public sealed class KeyboardEventRouter : IDisposable
             // ── Window & overlay ─────────────────────────────────────────────
             case KeyboardAction.TogglePlayer:
                 return ExecICommand(main.TogglePlayerCommand);
+
+            case KeyboardAction.ToggleMiniPlayer:
+                return ExecICommand(main.PlayerViewModel.ToggleMiniPlayerCommand);
 
             case KeyboardAction.ToggleNavigation:
                 return ExecICommand(main.ToggleNavigationCommand);

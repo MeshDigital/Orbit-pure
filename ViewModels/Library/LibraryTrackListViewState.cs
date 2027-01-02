@@ -97,8 +97,8 @@ public sealed class LibraryTrackListViewState
         FormatColumnWidth = FiniteOr(FormatColumnWidth, TrackListColumnLayout.FormatWidth, 80, 180);
         ForensicsColumnWidth = FiniteOr(ForensicsColumnWidth, TrackListColumnLayout.ForensicsWidth, 90, 220);
         DurationColumnWidth = FiniteOr(DurationColumnWidth, TrackListColumnLayout.DurationWidth, 64, 140);
-        RatingColumnWidth = FiniteOr(RatingColumnWidth, TrackListColumnLayout.RatingWidth, 64, 140);
-        PreparationColumnWidth = FiniteOr(PreparationColumnWidth, TrackListColumnLayout.PreparationWidth, 96, 180);
+        RatingColumnWidth = FiniteOr(RatingColumnWidth, TrackListColumnLayout.RatingWidth, TrackListColumnLayout.MinRatingWidth, TrackListColumnLayout.MaxRatingWidth);
+        PreparationColumnWidth = FiniteOr(PreparationColumnWidth, TrackListColumnLayout.PreparationWidth, 120, 204);
         ScrollOffset = double.IsFinite(ScrollOffset) ? Math.Max(0, ScrollOffset) : 0;
     }
 

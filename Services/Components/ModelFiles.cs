@@ -6,7 +6,7 @@ namespace SLSKDONET.Services.Components;
 /// <summary>
 /// Where an analysis model file is: the bundled models folder (<c>Tools/Models</c>),
 /// the legacy <c>Tools/Essentia/models</c> folder (for backward compatibility), else the copy
-/// downloaded from Settings → Components (<see cref="ComponentCatalog.ModelsDirectory"/>).
+/// downloaded from Settings → Advanced → Components (<see cref="ComponentCatalog.ModelsDirectory"/>).
 /// Every model loader goes through here, so a re-downloaded model is found without reinstalling ORBIT.
 /// </summary>
 public static class ModelFiles

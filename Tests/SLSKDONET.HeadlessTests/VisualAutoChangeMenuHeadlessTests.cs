@@ -55,12 +55,24 @@ public sealed class VisualAutoChangeMenuHeadlessTests
                     flyout.Items.OfType<MenuItem>().Where(i => i.IsChecked).Select(i => i.Header as string));
                 flyout.Hide();
                 s.PumpUi(5);
-                Assert.True(view.GetVisualDescendants().OfType<OrbitVisualizerCanvas>().Single().RotateWithinFitting);
+
+                // With Auto on, Next used to change only the name: the picture and the name change together.
+                var canvas = view.GetVisualDescendants().OfType<OrbitVisualizerCanvas>().Single();
+                var name = view.FindControl<TextBlock>("VisualName")!;
+                player.IsMetadataDrivenVisuals = true;
+                s.PumpUi(5);
+                var (shown, shownName) = (canvas.Preset, name.Text);
+                player.CycleVisualizerPresetCommand.Execute().Subscribe();
+                s.PumpUi(5);
+                Assert.NotEqual(shown, canvas.Preset);
+                Assert.NotEqual(shownName, name.Text);
+                Assert.Equal(canvas.Preset.ToString(), name.Text!.Replace(" ", ""));
             }
             finally
             {
                 player.IsExpandedPlayerOpen = false;
                 player.VisualAutoChangeMode = previous;
+                player.IsMetadataDrivenVisuals = false;
                 s.PumpUi(5);
             }
         });

@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 using SLSKDONET.Models;
+using SLSKDONET.Services;
 using SLSKDONET.ViewModels;
 using SLSKDONET.ViewModels.Workstation;
 using System;
@@ -54,7 +55,7 @@ public partial class WorkstationDeckRow : UserControl
 
     private void OnDeckDragOver(object? sender, DragEventArgs e)
     {
-        if (e.Data.Contains(WorkstationPage.WorkstationPlaylistTrackFormat))
+        if (e.DataTransfer.Contains(DragContext.WorkstationTrackFormat))
         {
             e.DragEffects = DragDropEffects.Copy;
             _dropZone?.Classes.Add("drag-over");
@@ -92,12 +93,7 @@ public partial class WorkstationDeckRow : UserControl
         {
             _dropZone?.Classes.Remove("drag-over");
 
-            if (!e.Data.Contains(WorkstationPage.WorkstationPlaylistTrackFormat))
-            {
-                return;
-            }
-
-            if (e.Data.Get(WorkstationPage.WorkstationPlaylistTrackFormat) is not PlaylistTrack track)
+            if (DragContext.Payload<PlaylistTrack>(e, DragContext.WorkstationTrackFormat) is not { } track)
             {
                 return;
             }

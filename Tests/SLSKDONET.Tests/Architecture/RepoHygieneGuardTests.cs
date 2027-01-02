@@ -150,7 +150,8 @@ public class RepoHygieneGuardTests
     /// <summary>
     /// A key defined twice in a theme dictionary compiles fine but can throw when the
     /// dictionary loads at app startup. Theme files and App.axaml use one flat scope each,
-    /// so every x:Key in them must be unique within the file.
+    /// so every x:Key in them must be unique within the file. The Dark and Light colour sets
+    /// are scopes of their own: the same names in both, each once, and not also outside them.
     /// </summary>
     [Fact]
     public void ThemeResourceKeys_AreUniquePerFile()
@@ -160,9 +161,13 @@ public class RepoHygieneGuardTests
         var dupes = new List<string>();
         foreach (var file in files)
         {
-            var keys = KeyDefRegex.Matches(File.ReadAllText(file)).Select(m => m.Groups[1].Value);
-            foreach (var g in keys.GroupBy(k => k).Where(g => g.Count() > 1))
-                dupes.Add($"{Path.GetRelativePath(RepoGuard.Root, file)}: {g.Key} x{g.Count()}");
+            var text = File.ReadAllText(file);
+            var themes = Regex.Matches(text, @"<ResourceDictionary x:Key=""(?:Dark|Light)"">.*?</ResourceDictionary>", RegexOptions.Singleline)
+                .Select(m => m.Value).ToList();
+            var shared = themes.Aggregate(text, (rest, theme) => rest.Replace(theme, ""));
+            foreach (var scope in themes.Select(theme => shared + theme).Append(shared))
+                foreach (var g in KeyDefRegex.Matches(scope).Select(m => m.Groups[1].Value).GroupBy(k => k).Where(g => g.Count() > 1))
+                    dupes.Add($"{Path.GetRelativePath(RepoGuard.Root, file)}: {g.Key} x{g.Count()}");
         }
         Assert.True(dupes.Count == 0, "Duplicate resource keys:\n" + string.Join("\n", dupes));
     }

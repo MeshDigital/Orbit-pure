@@ -1,0 +1,202 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels.Statistics"
+             x:Class="SLSKDONET.Views.Avalonia.StatisticsPage"
+             x:DataType="vm:StatisticsViewModel"
+             x:CompileBindings="True"
+             Background="{StaticResource BrushBg1}">
+
+    <!-- Statistics: the library in numbers, then its database. Read-only; every bar says its count in the tooltip. -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="FlatBar" x:DataType="vm:StatBar">
+            <Grid ColumnDefinitions="128,*,56" Height="24" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                <TextBlock Classes="body-sm" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <ProgressBar Grid.Column="1" Classes="meter thick neutral" Maximum="1" Value="{Binding Share}" Margin="8,0" MinWidth="0" VerticalAlignment="Center"
+                             AutomationProperties.Name="{Binding Tip}"/>
+                <TextBlock Grid.Column="2" Classes="mono" Text="{Binding Value}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="UprightBar" x:DataType="vm:StatBar">
+            <Grid RowDefinitions="96,Auto" Margin="1,0" Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}">
+                <Border Classes="bar" Height="{Binding Height}"/>
+                <TextBlock Grid.Row="1" Classes="caption mono" Text="{Binding Label}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="Fact" x:DataType="vm:StatFact">
+            <StackPanel Spacing="4" Margin="0,0,12,0" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                <TextBlock Classes="value mono" FontSize="{StaticResource TextSizeH1}" Text="{Binding Value}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Classes="body-sm" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Padding" Value="{StaticResource PaddingPanel}"/>
+            <Setter Property="Margin" Value="0,0,12,12"/>
+        </Style>
+        <Style Selector="Border.bar">
+            <Setter Property="Background" Value="{StaticResource BrushText2}"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusXs}"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+        </Style>
+        <Style Selector="Grid:pointerover > Border.bar">
+            <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
+        </Style>
+        <Style Selector="ItemsControl.flat">
+            <Setter Property="ItemTemplate" Value="{StaticResource FlatBar}"/>
+        </Style>
+        <Style Selector="ItemsControl.columns > ContentPresenter">
+            <Setter Property="Margin" Value="0,0,24,0"/>
+        </Style>
+        <Style Selector="ItemsControl.upright">
+            <Setter Property="ItemTemplate" Value="{StaticResource UprightBar}"/>
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ItemsControl.facts">
+            <Setter Property="ItemTemplate" Value="{StaticResource Fact}"/>
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="UniformGrid.pair">
+            <Setter Property="Columns" Value="2"/>
+        </Style>
+        <Style Selector=":is(UserControl).narrow UniformGrid.pair">
+            <Setter Property="Columns" Value="1"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="24,16,24,12">
+            <TextBlock Classes="subtitle" Text="Your music and its database in numbers" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="caption" Text="{Binding Status}" VerticalAlignment="Center"/>
+                <Button Classes="icon" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsLoading}" ToolTip.Tip="Count again">
+                    <PathIcon Data="{StaticResource icon_sync}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,0,12,12">
+                <StackPanel IsVisible="{Binding ShowTracks}">
+                    <Border Classes="card">
+                        <ItemsControl Classes="facts" ItemsSource="{Binding Totals}"/>
+                    </Border>
+                    <UniformGrid Classes="pair">
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="TEMPO (BPM)" ToolTip.Tip="Tracks per 5 BPM"/>
+                                    <ItemsControl Classes="upright" ItemsSource="{Binding Tempo}" IsVisible="{Binding HasTempo}"/>
+                                <TextBlock Classes="caption" Text="No track has a tempo yet. Analyse your library to fill this." IsVisible="{Binding !HasTempo}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="ENERGY" ToolTip.Tip="From 1, calm, to 10, peak time"/>
+                                    <ItemsControl Classes="upright" ItemsSource="{Binding Energy}" IsVisible="{Binding HasEnergy}"/>
+                                <TextBlock Classes="caption" Text="No track has an energy yet. Analyse your library to fill this." IsVisible="{Binding !HasEnergy}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="KEYS (CAMELOT)" ToolTip.Tip="Neighbouring keys mix well. A is minor, B is major"/>
+                                    <ItemsControl Classes="upright" ItemsSource="{Binding Keys}" IsVisible="{Binding HasKeys}"/>
+                                <TextBlock Classes="caption" Text="No track has a key yet. Analyse your library to fill this." IsVisible="{Binding !HasKeys}"/>
+                                </StackPanel>
+                            </Border>
+                        <UniformGrid Classes="pair">
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="GENRES" ToolTip.Tip="The ten largest, counted like the genre list in the Library"/>
+                                    <ItemsControl Classes="flat" ItemsSource="{Binding Genres}" IsVisible="{Binding HasGenres}"/>
+                                    <TextBlock Classes="caption" Text="No track has a genre yet." IsVisible="{Binding !HasGenres}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="ARTISTS WITH THE MOST TRACKS" ToolTip.Tip="The ten largest"/>
+                                    <ItemsControl Classes="flat" ItemsSource="{Binding Artists}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <UniformGrid Classes="pair">
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="READY TO PLAY" ToolTip.Tip="How many tracks have each of these"/>
+                                    <ItemsControl Classes="flat" ItemsSource="{Binding Readiness}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="FILE FORMATS" ToolTip.Tip="Share of your tracks"/>
+                                    <ItemsControl Classes="flat" ItemsSource="{Binding Formats}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <UniformGrid Classes="pair">
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="ADDED IN THE LAST 12 MONTHS" ToolTip.Tip="When tracks joined the library"/>
+                                    <ItemsControl Classes="upright" ItemsSource="{Binding Added}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="card">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="section" Text="RELEASE YEARS" ToolTip.Tip="Tracks with a known release date, per decade"/>
+                                    <ItemsControl Classes="upright" ItemsSource="{Binding Decades}" IsVisible="{Binding HasDecades}"/>
+                                <TextBlock Classes="caption" Text="No release dates known yet." IsVisible="{Binding !HasDecades}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                </StackPanel>
+
+                <StackPanel Classes="empty-state" Margin="0,48" IsVisible="{Binding ShowEmpty}">
+                    <PathIcon Data="{StaticResource icon_chart}"/>
+                    <TextBlock Classes="h3" Text="No music to count yet"/>
+                    <TextBlock Classes="caption" Text="Import a playlist or add a music folder, and its numbers appear here."/>
+                    <Button Classes="primary" Content="Import a playlist" Command="{Binding OpenImportCommand}"/>
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding ShowDatabase}">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,12,12,12">
+                        <TextBlock Classes="h2" Text="Database" VerticalAlignment="Center" ToolTip.Tip="{Binding DatabasePath}"/>
+                        <Button Grid.Column="1" Classes="secondary small" Content="Open Backup" Command="{Binding OpenBackupCommand}"
+                                ToolTip.Tip="Back up your music and library to a drive you own"/>
+                    </Grid>
+                    <Border Classes="card">
+                        <ItemsControl Classes="facts" ItemsSource="{Binding DatabaseFacts}"/>
+                    </Border>
+                    <Border Classes="card">
+                        <StackPanel Spacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="section" Text="WHAT IT HOLDS" VerticalAlignment="Center"/>
+                                <TextBlock Classes="caption" Text="{Binding TablesNote}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <ItemsControl Classes="flat columns" ItemsSource="{Binding Tables}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Classes="pair"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Classes="empty-state" IsVisible="{Binding ShowFirstLoad}">
+            <ProgressBar Classes="meter" IsIndeterminate="True" Width="160"/>
+            <TextBlock Classes="caption" Text="Counting your library…"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Classes="empty-state" IsVisible="{Binding HasError}">
+            <PathIcon Data="{StaticResource icon_alert}" Foreground="{StaticResource BrushError}"/>
+            <TextBlock Classes="h3" Text="Couldn't count your library"/>
+            <TextBlock Classes="caption" Text="{Binding Error}"/>
+            <Button Classes="secondary" Content="Try again" Command="{Binding RefreshCommand}"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

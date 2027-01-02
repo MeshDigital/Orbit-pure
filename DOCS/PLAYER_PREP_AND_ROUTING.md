@@ -23,7 +23,7 @@ The player surface now exposes:
 ## Primary files
 
 - `ViewModels/PlayerViewModel.cs`
-- `Views/Avalonia/PlayerControl.axaml`
+- `Views/Avalonia/PlayerDeck.axaml`
 - `Models/Events.cs`
 - `Views/MainViewModel.cs`
 

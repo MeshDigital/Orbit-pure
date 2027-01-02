@@ -21,5 +21,6 @@ public enum PageType
     FlowBuilder,
     Sets,
     Intake,
-    Vault
+    Vault,
+    Statistics
 }

@@ -17,7 +17,7 @@ public sealed record IntakeApplyProgress(int Done, int Total, string? CurrentFil
 /// <summary>What one Apply did.</summary>
 public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int UpgradesQueued, int Failed,
     int PlaylistsCreated = 0, string? PlaylistError = null,
-    Services.Rekordbox.RekordboxRepointReport? RekordboxReport = null)
+    Services.Rekordbox.RekordboxRepointReport? RekordboxReport = null, int AlreadyOwned = 0)
 {
     public bool HasProblems => Failed > 0 || PlaylistError != null || RekordboxReport is { Success: false };
 
@@ -27,6 +27,7 @@ public sealed record IntakeApplyResult(int Kept, int Replaced, int Skipped, int 
             Kept > 0 ? $"{Kept} added to the library" : null,
             Replaced > 0 ? $"{Replaced} replaced with a better copy" : null,
             UpgradesQueued > 0 ? $"{UpgradesQueued} searches for a better copy queued" : null,
+            AlreadyOwned > 0 ? $"{AlreadyOwned} not added: already in your library" : null,
             Skipped > 0 ? $"{Skipped} left on the drive" : null,
             Failed > 0 ? $"{Failed} failed" : null,
             PlaylistsCreated > 0 ? $"{PlaylistsCreated} folder playlist" + (PlaylistsCreated == 1 ? "" : "s") + " made" : null,
@@ -238,8 +239,9 @@ public sealed class IntakeApplyService
                 .ToListAsync(ct).ConfigureAwait(false);
         }
 
-        int kept = 0, replaced = 0, skipped = 0, failed = 0, done = 0, upgrades = 0;
+        int kept = 0, owned = 0, replaced = 0, skipped = 0, failed = 0, done = 0, upgrades = 0;
         var toImport = new List<IntakeItemEntity>();
+        var copiedNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // copies this Apply made itself
         var upgradeItems = new List<IntakeItemEntity>();
         var rekordboxRepoints = new List<Services.Rekordbox.RekordboxRepointItem>();
         bool needsSource = items.Any(i => i.Action is IntakeAction.Keep or IntakeAction.Replace);
@@ -262,12 +264,16 @@ public sealed class IntakeApplyService
                 switch (item.Action)
                 {
                     case IntakeAction.Keep:
-                        item.AppliedPath = await CopyIntoLibraryAsync(item, TargetFor(item, session), ct).ConfigureAwait(false);
+                        (item.AppliedPath, var isNew) = await CopyIntoLibraryAsync(item, TargetFor(item, session), ct).ConfigureAwait(false);
+                        if (isNew) copiedNow.Add(item.AppliedPath);
+                        // Remembered before the import, so a crash in between can't make a second copy.
+                        await MarkAsync(item, IntakeItemStatus.Scanned, null, ct).ConfigureAwait(false);
                         toImport.Add(item);
                         if (toImport.Count >= ImportBatchSize)
                         {
-                            var batch = await ImportBatchAsync(toImport, ct).ConfigureAwait(false);
+                            var batch = await ImportBatchAsync(toImport, copiedNow, ct).ConfigureAwait(false);
                             kept += batch.Imported;
+                            owned += batch.Owned;
                             failed += batch.Failed;
                         }
                         break;
@@ -313,8 +319,9 @@ public sealed class IntakeApplyService
         }
 
         // Also when stopped: files already copied are added, so none sit in the library folder unlisted.
-        var last = await ImportBatchAsync(toImport, CancellationToken.None).ConfigureAwait(false);
+        var last = await ImportBatchAsync(toImport, copiedNow, CancellationToken.None).ConfigureAwait(false);
         kept += last.Imported;
+        owned += last.Owned;
         failed += last.Failed;
         ct.ThrowIfCancellationRequested();
 
@@ -370,7 +377,7 @@ public sealed class IntakeApplyService
         }
 
         progress?.Report(new IntakeApplyProgress(items.Count, items.Count, null));
-        var result = new IntakeApplyResult(kept, replaced, skipped, upgrades, failed, playlistsCreated, playlistError, rekordboxReport);
+        var result = new IntakeApplyResult(kept, replaced, skipped, upgrades, failed, playlistsCreated, playlistError, rekordboxReport, owned);
         _logger.LogInformation("Intake apply {Id}: {Summary}", sessionId, result.Summary);
         return result;
     }
@@ -425,18 +432,18 @@ public sealed class IntakeApplyService
     /// <summary>
     /// Copies the file to its template path through a temporary name, so a half-copied file never
     /// looks like a finished one. A copy of this very file already there (an interrupted Apply, a retry) is
-    /// used as it is; any other file already there gets a " (2)" name instead of being overwritten.
+    /// used as it is (IsNew false); any other file already there gets a " (2)" name instead of being overwritten.
     /// </summary>
-    private async Task<string> CopyIntoLibraryAsync(IntakeItemEntity item, string target, CancellationToken ct)
+    private async Task<(string Path, bool IsNew)> CopyIntoLibraryAsync(IntakeItemEntity item, string target, CancellationToken ct)
     {
         if (item.AppliedPath is { } earlier && await IsSameFileAsync(item.SourcePath, earlier, ct).ConfigureAwait(false))
-            return earlier;
+            return (earlier, false);
         if (await IsSameFileAsync(item.SourcePath, target, ct).ConfigureAwait(false))
-            return target;
+            return (target, false);
         target = FreeName(target);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         await CopyVerifiedAsync(item.SourcePath, target, item.SizeBytes, ct).ConfigureAwait(false);
-        return target;
+        return (target, true);
     }
 
     /// <summary>Same bytes, not just the same size: loops and CBR files of one length are equally large.</summary>
@@ -480,14 +487,21 @@ public sealed class IntakeApplyService
         }
     }
 
-    private async Task<(int Imported, int Failed)> ImportBatchAsync(List<IntakeItemEntity> batch, CancellationToken ct)
+    /// <summary>
+    /// Adds copied files to the library and records what really happened to each: only a file the library
+    /// now has counts as added. A second copy of a track already owned isn't kept lying around: the copy
+    /// made just now is removed again (the source still has it) and the file is marked a duplicate.
+    /// </summary>
+    private async Task<(int Imported, int Owned, int Failed)> ImportBatchAsync(List<IntakeItemEntity> batch, IReadOnlySet<string> copiedNow, CancellationToken ct)
     {
-        if (batch.Count == 0) return (0, 0);
+        if (batch.Count == 0) return (0, 0, 0);
         var snapshot = batch.ToList();
         batch.Clear();
+        IntakeImportReport report;
         try
         {
-            await _writer.ImportFilesAsync(snapshot.Select(i => i.AppliedPath!).ToList(), ct).ConfigureAwait(false);
+            // Not stopped halfway: the report must say what really happened to files already copied.
+            report = await _writer.ImportFilesAsync(snapshot.Select(i => i.AppliedPath!).ToList(), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -495,14 +509,32 @@ public sealed class IntakeApplyService
             _logger.LogWarning(ex, "Intake apply: adding {Count} copied files to the library failed", snapshot.Count);
             foreach (var i in snapshot)
                 await MarkAsync(i, IntakeItemStatus.Failed, $"Copied to {i.AppliedPath} but not added to the library: {ex.Message}", ct).ConfigureAwait(false);
-            return (0, snapshot.Count);
+            return (0, 0, snapshot.Count);
         }
+        int owned = 0, failed = 0;
         foreach (var i in snapshot)
-            await MarkAsync(i, IntakeItemStatus.Applied, null, ct).ConfigureAwait(false);
-        return (snapshot.Count, 0);
+        {
+            if (report.Failed.TryGetValue(i.AppliedPath!, out var why))
+            {
+                await MarkAsync(i, IntakeItemStatus.Failed, $"Copied to {i.AppliedPath} but not added to the library: {why}", ct).ConfigureAwait(false);
+                failed++;
+            }
+            else if (report.Owned.TryGetValue(i.AppliedPath!, out var ownedHash))
+            {
+                if (copiedNow.Contains(i.AppliedPath!)) TryDelete(i.AppliedPath!);
+                i.AppliedPath = null;
+                await MarkAsync(i, IntakeItemStatus.Skipped, null, ct, ownedHash).ConfigureAwait(false);
+                owned++;
+            }
+            else
+            {
+                await MarkAsync(i, IntakeItemStatus.Applied, null, ct).ConfigureAwait(false);
+            }
+        }
+        return (snapshot.Count - owned - failed, owned, failed);
     }
 
-    private async Task MarkAsync(IntakeItemEntity item, IntakeItemStatus status, string? error, CancellationToken ct)
+    private async Task MarkAsync(IntakeItemEntity item, IntakeItemStatus status, string? error, CancellationToken ct, string? ownedHash = null)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(CancellationToken.None).ConfigureAwait(false);
         var row = await db.IntakeItems.FirstOrDefaultAsync(i => i.Id == item.Id, CancellationToken.None).ConfigureAwait(false);
@@ -510,6 +542,12 @@ public sealed class IntakeApplyService
         row.Status = status;
         row.Error = error;
         row.AppliedPath = item.AppliedPath;
+        if (ownedHash != null)
+        {
+            row.Lane = IntakeLane.Duplicate;
+            row.MatchedTrackHash = ownedHash; // so a folder playlist can list the track that is owned
+            row.Reason = "Already in your library";
+        }
         row.AppliedAt = status is IntakeItemStatus.Applied or IntakeItemStatus.Skipped ? DateTime.UtcNow : null;
         await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
     }

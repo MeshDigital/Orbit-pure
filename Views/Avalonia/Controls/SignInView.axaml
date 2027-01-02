@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SLSKDONET.Views"
+             xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.SignInView"
+             x:DataType="views:MainViewModel"
+             Background="{StaticResource BrushScrim}">
+    <!-- Signing in to Soulseek, over the whole window. Enter connects, Esc closes; the first empty field has the cursor. -->
+    <Border Classes="dialog" Padding="32,24,32,8" Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border.KeyBindings>
+            <KeyBinding Gesture="Escape" Command="{Binding ConnectionViewModel.DismissLoginCommand}"/>
+        </Border.KeyBindings>
+        <Panel>
+            <Button Classes="icon small" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Command="{Binding ConnectionViewModel.OpenAccountHelpCommand}"
+                    AutomationProperties.Name="Help with your Soulseek account"
+                    ToolTip.Tip="Soulseek has no separate sign-up page. Use a new username and password to create your account on first login. Click for official help.">
+                <PathIcon Data="{StaticResource icon_info}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+            </Button>
+
+            <StackPanel>
+                <controls:OrbitMark Width="56" Height="56"/>
+                <TextBlock Classes="h2" Text="Sign in to Soulseek" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                <TextBlock Classes="caption" Text="A new name and password creates your account."
+                           TextWrapping="Wrap" TextAlignment="Center"/>
+
+                <StackPanel Margin="0,24,0,0" IsEnabled="{Binding !ConnectionViewModel.IsInitializing}">
+                    <TextBlock Classes="caption" Text="Username" Margin="0,0,0,4"/>
+                    <TextBox x:Name="UsernameBox" Text="{Binding ConnectionViewModel.Username, Mode=TwoWay}"
+                             AutomationProperties.Name="Soulseek username">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding ConnectionViewModel.LoginCommand}" CommandParameter="{Binding #PasswordBox.Text}"/>
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                    <TextBlock Classes="caption" Text="Password" Margin="0,12,0,4"/>
+                    <!-- revealPasswordButton: the eye that shows what you typed -->
+                    <TextBox x:Name="PasswordBox" Classes="revealPasswordButton" PasswordChar="●"
+                             Watermark="{Binding ConnectionViewModel.PasswordHint}"
+                             AutomationProperties.Name="Soulseek password">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding ConnectionViewModel.LoginCommand}" CommandParameter="{Binding #PasswordBox.Text}"/>
+                        </TextBox.KeyBindings>
+                    </TextBox>
+
+                    <CheckBox Content="Remember password" Margin="0,12,0,0"
+                              IsChecked="{Binding ConnectionViewModel.RememberPassword, Mode=TwoWay}"
+                              ToolTip.Tip="Stored encrypted on this computer and only sent to the Soulseek server"/>
+                    <CheckBox Content="Connect automatically"
+                              IsChecked="{Binding ConnectionViewModel.AutoConnectEnabled, Mode=TwoWay}"
+                              ToolTip.Tip="Connect when ORBIT starts, and again when the connection drops. Needs the remembered password at startup."/>
+                </StackPanel>
+
+                <Border Classes="callout warning" Padding="12,8" Margin="0,12,0,0" IsVisible="{Binding ConnectionViewModel.HasSignInProblem}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="body-sm" Text="{Binding ConnectionViewModel.StatusText}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="caption" Text="{Binding ConnectionViewModel.SignInHelp}" TextWrapping="Wrap"
+                                   IsVisible="{Binding ConnectionViewModel.SignInHelp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
+                </Border>
+
+                <Button Classes="primary" Command="{Binding ConnectionViewModel.LoginCommand}" CommandParameter="{Binding #PasswordBox.Text}"
+                        IsEnabled="{Binding !ConnectionViewModel.IsInitializing}"
+                        Content="Connect" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,16,0,0"/>
+                <Button Classes="ghost" Content="Maybe later" Command="{Binding ConnectionViewModel.DismissLoginCommand}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,4,0,0"/>
+
+                <!-- Keeps its room, so the card doesn't jump when connecting starts. -->
+                <Panel Height="16" Margin="0,8,0,0">
+                    <ProgressBar Classes="meter" IsIndeterminate="True" VerticalAlignment="Center" IsVisible="{Binding ConnectionViewModel.IsInitializing}"/>
+                    <TextBlock Classes="caption" Text="{Binding ConnectionViewModel.StatusText}" HorizontalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" IsVisible="{Binding ConnectionViewModel.IsConnected}"/>
+                </Panel>
+            </StackPanel>
+        </Panel>
+    </Border>
+</UserControl>

@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueGridTools"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <!-- Beat grid and tempo repair of the track open in Cue Forge. -->
+    <WrapPanel Margin="12,8,0,0">
+        <StackPanel Spacing="4" Width="264" Margin="0,0,12,12">
+            <TextBlock Classes="caption" Text="{Binding GridStatusDisplay}" TextWrapping="Wrap"/>
+            <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="Put the playhead on the real downbeat and press Bar 1 here. Grid changes save to the track immediately; cues are not moved."/>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Classes="secondary small" Content="Bar 1 here" Command="{Binding SetDownbeatAtPlayheadCommand}" ToolTip.Tip="Make the grid beat nearest the playhead the 1 of its bar (B)"/>
+                <Button Classes="ghost small" Content="Reset" Command="{Binding ResetGridCommand}" IsVisible="{Binding IsGridEdited}" ToolTip.Tip="Back to the analysed BPM and Bar 1"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Classes="ghost small" Content="−10" Command="{Binding SlipGridCommand}" CommandParameter="-" ToolTip.Tip="Slip the grid 10 ms earlier"/>
+                <Button Classes="ghost small" Content="−1" Command="{Binding SlipGridFineCommand}" CommandParameter="-" ToolTip.Tip="Slip the grid 1 ms earlier (Shift+[)"/>
+                <TextBlock Classes="caption mono" Text="{Binding GridOffsetDisplay}" MinWidth="56" TextAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Cumulative grid offset versus the analysed grid"/>
+                <Button Classes="ghost small" Content="+1" Command="{Binding SlipGridFineCommand}" CommandParameter="+" ToolTip.Tip="Slip the grid 1 ms later (Shift+])"/>
+                <Button Classes="ghost small" Content="+10" Command="{Binding SlipGridCommand}" CommandParameter="+" ToolTip.Tip="Slip the grid 10 ms later"/>
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel Spacing="4" Width="264" Margin="0,0,12,12">
+            <TextBlock Classes="section" Text="TEMPO"/>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Classes="ghost small" Content="Tap" Command="{Binding TapTempoCommand}" ToolTip.Tip="Tap the tempo (T)"/>
+                <TextBlock Classes="caption mono" Text="{Binding TappedBpmDisplay}" MinWidth="40" VerticalAlignment="Center"/>
+                <Button Classes="ghost small" Content="Apply" Command="{Binding ApplyTappedBpmCommand}" IsVisible="{Binding HasTappedBpm}" ToolTip.Tip="Apply the tapped BPM"/>
+            </StackPanel>
+            <ctrl:CueTempoTools/>
+        </StackPanel>
+
+        <StackPanel Spacing="4" Width="264" Margin="0,0,12,12">
+            <TextBlock Classes="section" Text="VERIFY"/>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <ToggleButton Classes="chip small" Content="Metronome" IsChecked="{Binding MetronomeEnabled}" ToolTip.Tip="Audition the beat grid with a click (M)"/>
+                <Button Classes="ghost small" Content="Mark grid correct" Command="{Binding MarkGridCorrectCommand}" ToolTip.Tip="Confirm this grid is right — re-analysis and Rekordbox will keep it"/>
+            </StackPanel>
+            <Button Classes="ghost small" HorizontalAlignment="Left" Command="{Binding SetMusicStartAtPlayheadCommand}" Content="Music starts here"
+                    ToolTip.Tip="Mark the playhead as the first audible sound (never trims the audio)"/>
+        </StackPanel>
+    </WrapPanel>
+</UserControl>

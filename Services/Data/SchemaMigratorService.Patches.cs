@@ -2810,6 +2810,13 @@ public partial class SchemaMigratorService
                     command.CommandText = @"ALTER TABLE ""Transitions"" ADD COLUMN ""DjFaderOutgoingFadeStart"" REAL NULL;";
                     await command.ExecuteNonQueryAsync();
                 }
+                foreach (var (column, type) in new[] { ("LoopPlacement", "TEXT"), ("LoopStartSeconds", "REAL"), ("LoopEndSeconds", "REAL") })
+                {
+                    if (ColumnExists("Transitions", column)) continue;
+                    _logger.LogInformation("Patching Schema: Adding {Column} to Transitions...", column);
+                    command.CommandText = $@"ALTER TABLE ""Transitions"" ADD COLUMN ""{column}"" {type} NULL;";
+                    await command.ExecuteNonQueryAsync();
+                }
             }
 
             // Backfill legacy tables whenever Transitions was just created OR is still empty (handles
@@ -3269,6 +3276,55 @@ public partial class SchemaMigratorService
                     if (migrated > 0)
                         _logger.LogInformation("Patching Data: protected cue sets for {Count} track(s) referenced by existing saved transitions.", migrated);
                 }
+            }
+
+            // 53. When a track that wasn't found is searched for again (SearchRetrySchedule), so a
+            // restart doesn't search everything at once.
+            if (TableExists("PlaylistTracks") && !ColumnExists("PlaylistTracks", "NextSearchAt"))
+            {
+                _logger.LogInformation("Patching Schema: Adding NextSearchAt to PlaylistTracks...");
+                command.CommandText = @"ALTER TABLE ""PlaylistTracks"" ADD COLUMN ""NextSearchAt"" TEXT NULL;";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // 54. Peer history fades (PeerReliabilityService.HistoryHalfLife): when the counts were last halved.
+            if (TableExists("PeerReliability") && !ColumnExists("PeerReliability", "CountsAgedAtTicks"))
+            {
+                _logger.LogInformation("Patching Schema: Adding CountsAgedAtTicks to PeerReliability...");
+                command.CommandText = @"ALTER TABLE ""PeerReliability"" ADD COLUMN ""CountsAgedAtTicks"" INTEGER NOT NULL DEFAULT 0;";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // 55. Sharing: what people got from this library (Users page, "Downloading from you").
+            if (!TableExists("UploadHistory"))
+            {
+                _logger.LogInformation("Patching Schema: Creating UploadHistory table...");
+                command.CommandText = @"
+                    CREATE TABLE ""UploadHistory"" (
+                        ""Id""              TEXT NOT NULL CONSTRAINT ""PK_UploadHistory"" PRIMARY KEY,
+                        ""PeerUsername""    TEXT NOT NULL,
+                        ""Filename""        TEXT NOT NULL,
+                        ""SizeBytes""       INTEGER NOT NULL DEFAULT 0,
+                        ""RequestedAtUtc""  TEXT NOT NULL,
+                        ""FinishedAtUtc""   TEXT NOT NULL,
+                        ""Outcome""         TEXT NOT NULL
+                    );
+                    CREATE INDEX ""IX_UploadHistory_PeerUsername"" ON ""UploadHistory"" (""PeerUsername"", ""FinishedAtUtc"");
+                ";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // 56. Cue Forge's "Good, next track": the tracks whose cues you checked.
+            if (!TableExists("CueChecks"))
+            {
+                _logger.LogInformation("Patching Schema: Creating CueChecks table...");
+                command.CommandText = @"
+                    CREATE TABLE ""CueChecks"" (
+                        ""TrackUniqueHash"" TEXT NOT NULL CONSTRAINT ""PK_CueChecks"" PRIMARY KEY,
+                        ""CheckedAtUtc""    TEXT NOT NULL,
+                        ""AutoCues""        TEXT NOT NULL DEFAULT ''
+                    );";
+                await command.ExecuteNonQueryAsync();
             }
 
             _logger.LogInformation("Schema patching completed.");

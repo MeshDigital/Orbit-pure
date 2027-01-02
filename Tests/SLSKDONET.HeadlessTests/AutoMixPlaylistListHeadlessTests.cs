@@ -49,6 +49,32 @@ public sealed class AutoMixPlaylistListHeadlessTests
         });
     }
 
+    /// <summary>The page used to open with the remembered playlist's name and "Choose a playlist":
+    /// its tracks were never loaded.</summary>
+    [Fact]
+    public void OpeningThePage_LoadsTheRememberedPlaylist()
+    {
+        HeadlessUiHost.Run(s =>
+        {
+            s.Reset();
+            var library = s.Provider.GetRequiredService<ILibraryService>();
+            var flowVm = s.Provider.GetRequiredService<FlowBuilderViewModel>();
+            WaitUntil(s, () => !flowVm.IsLoading);
+            var created = library.CreateEmptyPlaylistAsync("Remembered " + Guid.NewGuid().ToString("N")[..6]);
+            s.WaitFor(created);
+            var id = created.Result.Id;
+            WaitUntil(s, () => flowVm.Playlists.Any(p => p.Id == id));
+            flowVm.SelectedPlaylist = flowVm.Playlists.First(p => p.Id == id); // remembered, not loaded
+            Assert.DoesNotContain("This playlist is empty", flowVm.StatusText ?? "");
+
+            s.Navigation.NavigateTo("FlowBuilder");
+
+            WaitUntil(s, () => !flowVm.IsLoading && (flowVm.StatusText ?? "").StartsWith("This playlist is empty"));
+            s.WaitFor(library.DeletePlaylistJobAsync(id));
+            WaitUntil(s, () => flowVm.Playlists.All(p => p.Id != id));
+        });
+    }
+
     private static void WaitUntil(HeadlessSession s, Func<bool> condition)
     {
         var sw = Stopwatch.StartNew();

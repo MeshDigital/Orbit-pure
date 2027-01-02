@@ -62,40 +62,14 @@ public class SoulseekSearchHelper
     }
 
     /// <summary>
-    /// Builds a filtered search query with Soulseek filter tokens appended.
-    /// 
-    /// Rules:
-    /// 1. Start with base query
-    /// 2. Remove server-excluded phrases
-    /// 3. Append format/bitrate/size filters based on config
-    /// 4. Respect per-track preferred formats if provided
+    /// The query for a strict-mode search: the base query without server-banned phrases. It adds no filter
+    /// words (plan S14): Soulseek has no filter syntax, so "minbitrate:320", "mfs:" and "ext:" were sent as
+    /// ordinary words that every file name had to contain. Format and bitrate are checked on the replies
+    /// (<see cref="SearchCandidatesAsync"/> and <see cref="FilterCandidates"/>).
     /// </summary>
-    public string BuildFilteredQuery(
-        PlaylistTrack track,
-        string baseQuery,
-        bool enforceFormatFilters = true)
+    public string BuildFilteredQuery(string baseQuery)
     {
-        var queryParts = new List<string> { baseQuery };
-
-        // Strip server-excluded phrases
-        var cleanedQuery = StripExcludedPhrases(baseQuery);
-        queryParts.Clear();
-        queryParts.Add(cleanedQuery);
-
-        if (!enforceFormatFilters)
-        {
-            return string.Join(" ", queryParts).Trim();
-        }
-
-        // Keep query-time filters aligned with candidate-time strict gate resolution.
-        var allowedFormats = AutoDownloadStrictFilterPolicy.ResolveAllowedExtensions(track, _config);
-        var minBitrate = AutoDownloadStrictFilterPolicy.ResolveMinBitrateKbps(track, _config);
-
-        // Append Soulseek filter tokens
-        var filterTokens = BuildFilterTokens(allowedFormats, minBitrate);
-        queryParts.AddRange(filterTokens);
-
-        var finalQuery = string.Join(" ", queryParts).Trim();
+        var finalQuery = StripExcludedPhrases(baseQuery);
         _logger.LogDebug("[SoulseekSearchHelper] Filtered query: {Query}", finalQuery);
         return finalQuery;
     }
@@ -135,47 +109,6 @@ public class SoulseekSearchHelper
                 yield break;
             }
         }
-    }
-
-    /// <summary>
-    /// Builds Soulseek filter tokens based on format and bitrate requirements.
-    /// </summary>
-    private List<string> BuildFilterTokens(List<string> formats, int minBitrate)
-    {
-        var tokens = new List<string>();
-
-        // Bitrate filter (apply to all searches)
-        if (minBitrate > 0)
-        {
-            tokens.Add($"minbitrate:{minBitrate}");
-        }
-
-        // File size filter (anti-stub)
-        if (_config.AutoDownloadMinFileSizeBytes > 0)
-        {
-            tokens.Add($"mfs:{_config.AutoDownloadMinFileSizeBytes}");
-        }
-
-        // Format filter hygiene: only emit ext token when exactly one format is allowed.
-        // Multi-format OR chains are not reliably interpreted by Soulseek queries.
-        var normalizedFormats = formats
-            .Where(fmt => !string.IsNullOrWhiteSpace(fmt))
-            .Select(NormalizeFormat)
-            .Where(IsLikelyFormatToken)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (normalizedFormats.Count == 1)
-        {
-            tokens.Add($"ext:{normalizedFormats[0]}");
-        }
-
-        _logger.LogDebug(
-            "[SoulseekSearchHelper] BuildFilterTokens strategy: formats={FormatCount}, extTokenEmitted={ExtTokenEmitted}",
-            normalizedFormats.Count,
-            normalizedFormats.Count == 1);
-
-        return tokens;
     }
 
     /// <summary>

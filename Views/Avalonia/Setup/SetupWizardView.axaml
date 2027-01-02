@@ -213,7 +213,7 @@
                                                  AutomationProperties.Name="Soulseek username"/>
                                         <TextBlock Grid.Column="2" Classes="caption" Text="Password" Margin="0,0,0,4"/>
                                         <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Password, Mode=TwoWay}" Watermark="Password"
-                                                 PasswordChar="●" AutomationProperties.Name="Soulseek password"/>
+                                                 Classes="revealPasswordButton" PasswordChar="●" AutomationProperties.Name="Soulseek password"/>
                                     </Grid>
 
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -553,7 +553,7 @@
                                                 <Ellipse Classes="status-dot" Classes.success="{Binding HasFpcalc}" Classes.warning="{Binding FpcalcMissing}" VerticalAlignment="Center"/>
                                                 <TextBlock Classes="caption" VerticalAlignment="Center" Text="fpcalc (Chromaprint) found" IsVisible="{Binding HasFpcalc}"/>
                                                 <TextBlock Classes="caption" VerticalAlignment="Center" IsVisible="{Binding FpcalcMissing}"
-                                                           Text="fpcalc not found: download Chromaprint on the Downloads step or in Settings → Components."/>
+                                                           Text="fpcalc not found: download Chromaprint on the Downloads step or in Settings → Advanced → Components."/>
                                                 <Button Classes="ghost small" Command="{Binding GetFpcalcCommand}" IsVisible="{Binding FpcalcMissing}" Content="Get Chromaprint"/>
                                             </StackPanel>
                                         </Border>
@@ -842,7 +842,7 @@
                                         ToolTip.Tip="{Binding CurrentStep.SkipNote}"/>
                             </StackPanel>
                             <TextBlock Grid.Column="2" Classes="caption mono" Text="{Binding StepPositionText}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                            <Button x:Name="NextButton" Grid.Column="3" Classes="primary" Command="{Binding NextCommand}">
+                            <Button x:Name="NextButton" Grid.Column="3" Classes="primary" Command="{Binding NextCommand}" AutomationProperties.Name="{Binding NextLabel}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <TextBlock Text="{Binding NextLabel}"/>
                                     <PathIcon Data="{StaticResource icon_chevron_right}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>

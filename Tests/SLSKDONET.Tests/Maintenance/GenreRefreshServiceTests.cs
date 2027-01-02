@@ -167,6 +167,46 @@ public sealed class GenreRefreshServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ClapRows_AreRescoredFromTheirEmbedding_NotQueuedForAnalysisForever()
+    {
+        var axis = new float[ClapMoodGenreScorer.EmbeddingDimension];
+        axis[0] = 1;
+        var other = new float[ClapMoodGenreScorer.EmbeddingDimension];
+        other[1] = 1;
+        var scorer = new ClapMoodGenreScorer(genrePrototypes: new() { ["DrumAndBass"] = axis, ["House"] = other });
+        _db.SeedLibrary(("clap", "Artist", "clap"));
+        await using (var db = _db.Factory.CreateDbContext())
+        {
+            var row = Row("clap", Evidence(3, null, null), styleTag: null);
+            row.TopStyle = null;
+            row.StyleScoresBlob = null;
+            row.Embedding = axis;
+            row.EmbeddingModelTag = "clap-htsat-unfused|ABCDEF12|mel1";
+            db.AudioFeatures.Add(row);
+            await db.SaveChangesAsync();
+        }
+
+        GenreRefreshService Build(ClapMoodGenreScorer? s) => new(_db.Factory,
+            new StyleBackfillService(_db.Factory, _bus, NullLogger<StyleBackfillService>.Instance, () => CurrentStyle, s),
+            _bus, NullLogger<GenreRefreshService>.Instance, new FakeJamendo(), clapScorer: s);
+
+        // Without the CLAP labels the row needs the other model, and its stored genre is left alone.
+        var without = Build(null);
+        Assert.Equal(1, (await without.ScanAsync()).NeedsInference);
+        Assert.Equal(1, (await without.RefuseAsync(new[] { "clap" })).Skipped);
+
+        var service = Build(scorer);
+        var scan = await service.ScanAsync();
+        Assert.Equal(0, scan.NeedsInference);
+        Assert.Equal("clap", Assert.Single(scan.Refuse));
+        Assert.Equal(1, (await service.RefuseAsync(scan.Refuse)).Changed);
+
+        await using (var db = _db.Factory.CreateDbContext())
+            Assert.Equal("Drum and Bass", db.AudioFeatures.Single(f => f.TrackUniqueHash == "clap").DetectedSubGenre);
+        Assert.Equal(1, (await service.ScanAsync()).Fresh);
+    }
+
+    [Fact]
     public async Task WithoutTheJamendoHead_StillRefuses_FromWhatIsStored()
     {
         await SeedClassesAsync();

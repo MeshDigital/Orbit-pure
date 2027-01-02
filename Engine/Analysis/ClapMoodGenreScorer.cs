@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using SLSKDONET.Engine.Analysis.GenreFusion;
 
 namespace SLSKDONET.Engine.Analysis;
 
@@ -14,6 +15,19 @@ namespace SLSKDONET.Engine.Analysis;
 public sealed class ClapMoodGenreScorer
 {
     public const int EmbeddingDimension = 512;
+
+    /// <summary>What every CLAP embedding tag starts with, whichever model file wrote it.</summary>
+    public const string ModelTagPrefix = "clap-htsat-unfused|";
+
+    /// <summary>What a CLAP embedding tag ends with when it was made with today's audio preprocessing.</summary>
+    public static readonly string ModelTagSuffix = $"|mel{ClapMelSpectrogramExtractor.PreprocessingVersion}";
+
+    /// <summary>True when an embedding came from CLAP, so its genre is scored here.</summary>
+    public static bool IsClapTag(string? embeddingTag) =>
+        embeddingTag?.StartsWith(ModelTagPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>True when the installed labels can turn an embedding into a genre.</summary>
+    public bool CanScoreGenres => HasLinearGenreHead || HasGenrePrototypes;
 
     private sealed record Labels(
         Dictionary<string, float[]> Moods,
@@ -196,6 +210,16 @@ public sealed class ClapMoodGenreScorer
         for (int i = 0; i < zsLogits.Count; i++)
             result[zsLogits[i].Key] = (float)(expZ[i] / Math.Max(1e-12, sumZ));
         return result;
+    }
+
+    /// <summary><see cref="ScoreGenres"/> per <see cref="GenreBucket"/>, or null when there is no answer.</summary>
+    public IReadOnlyDictionary<GenreBucket, float>? ScoreGenreBuckets(ReadOnlySpan<float> clapEmbedding512, float bpm)
+    {
+        var buckets = new Dictionary<GenreBucket, float>();
+        foreach (var (key, score) in ScoreGenres(clapEmbedding512, bpm))
+            if (Enum.TryParse<GenreBucket>(key, ignoreCase: true, out var bucket))
+                buckets[bucket] = buckets.GetValueOrDefault(bucket) + score;
+        return buckets.Count > 0 ? buckets : null;
     }
 
     private static double Dot(ReadOnlySpan<float> a, float[] b)

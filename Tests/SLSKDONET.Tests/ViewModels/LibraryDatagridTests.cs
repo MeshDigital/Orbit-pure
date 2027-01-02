@@ -63,7 +63,7 @@ public class LibraryDatagridTests
     {
         var date = new DateTime(2025, 6, 15, 14, 30, 0, DateTimeKind.Utc);
         var vm = BuildVm(t => t.LastPlayedAt = date);
-        Assert.Equal("2025-06-15 14:30", vm.LastPlayedDisplay);
+        Assert.Equal(date.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), vm.LastPlayedDisplay);
     }
 
     [Fact]

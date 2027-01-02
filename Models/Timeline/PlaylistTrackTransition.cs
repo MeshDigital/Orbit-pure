@@ -30,6 +30,27 @@ public class PlaylistTrackTransition
     public float? EqHighCrossoverHz { get; set; }
     public int? LoopBars { get; set; }
     public int? LoopRepeats { get; set; }
+    /// <summary>"Before" or "During" for a loop that holds the outgoing track (with <see cref="LoopBars"/> and
+    /// <see cref="LoopRepeats"/>, its extra passes); null without one.</summary>
+    public string? LoopPlacement { get; set; }
+    /// <summary>The saved loop cue it uses, in the outgoing track's seconds; null for bars at the mix-out.</summary>
+    public double? LoopStartSeconds { get; set; }
+    public double? LoopEndSeconds { get; set; }
+
+    public SLSKDONET.Engine.Transitions.HoldLoopSettings? HoldLoop
+    {
+        get => Enum.TryParse<SLSKDONET.Engine.Transitions.HoldLoopPlacement>(LoopPlacement, out var placement) && LoopRepeats is > 0
+            ? new(placement, LoopBars ?? 4, LoopRepeats.Value, LoopStartSeconds, LoopEndSeconds)
+            : null;
+        set
+        {
+            LoopPlacement = value?.Placement.ToString();
+            LoopBars = value?.Bars;
+            LoopRepeats = value?.Repeats;
+            LoopStartSeconds = value?.CueStart;
+            LoopEndSeconds = value?.CueEnd;
+        }
+    }
 
     // Per-pair overrides of the cue-timed fader shape's points (shares of the window, 0–1).
     // Null = the point stays at the preset's own value; changing the technique or bar length
@@ -84,6 +105,7 @@ public class PlaylistTrackTransition
         if (EqHighCrossoverHz.HasValue) model.EqHighCrossoverHz = EqHighCrossoverHz.Value;
         if (LoopBars.HasValue) model.LoopBars = LoopBars.Value;
         if (LoopRepeats.HasValue) model.LoopRepeats = LoopRepeats.Value;
+        model.HoldLoop = HoldLoop;
         // Not a stored column: the hard bass swap on the drop is what these presets are.
         // "Drop Handover" was missing here, so a saved Drop Handover blended the bass gradually.
         model.EqHardLowSwap = PresetName is "Rolling" or "Drop Sync" or "1-Bar Drop Swap" or "Drop Handover";

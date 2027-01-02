@@ -23,6 +23,12 @@ public partial class ImportPage : UserControl
         }
     }
 
+    /// <summary>Below this width the two source columns go under each other.</summary>
+    private const double NarrowSourcesWidth = 900;
+
+    private void OnSourcesSizeChanged(object? sender, SizeChangedEventArgs e)
+        => (sender as Control)?.Classes.Set("narrow", e.NewSize.Width < NarrowSourcesWidth);
+
     protected override void OnAttachedToVisualTree(global::Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -33,7 +39,7 @@ public partial class ImportPage : UserControl
 
     private void OnDragEnter(object? sender, DragEventArgs e)
     {
-        if (e.Data.Contains(DataFormats.Files) && DataContext is ViewModels.SpotifyImportViewModel vm)
+        if (e.DataTransfer.Contains(DataFormat.File) && DataContext is ViewModels.SpotifyImportViewModel vm)
         {
             vm.IsCsvDragging = true;
             if (sender is Border b) b.Tag = "Dragging";
@@ -56,7 +62,7 @@ public partial class ImportPage : UserControl
             vm.IsCsvDragging = false;
             if (sender is Border b) b.Tag = null;
             
-            var files = e.Data.GetFiles();
+            var files = e.DataTransfer.TryGetFiles();
             if (files != null && files.Any())
             {
                 var file = files.First();

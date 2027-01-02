@@ -69,11 +69,13 @@ public sealed class LibraryPreviewPlayer : ILibraryPreviewPlayer
     public event EventHandler? PreviewStopped;
 
     private readonly SLSKDONET.Configuration.AppConfig? _config;
+    private readonly IAudioPlayerService? _player;
 
-    public LibraryPreviewPlayer(ILogger<LibraryPreviewPlayer> logger, SLSKDONET.Configuration.AppConfig? config = null)
+    public LibraryPreviewPlayer(ILogger<LibraryPreviewPlayer> logger, SLSKDONET.Configuration.AppConfig? config = null, IAudioPlayerService? player = null)
     {
         _logger = logger;
         _config = config;
+        _player = player;
     }
 
     /// <param name="startSeconds">0 = hover-preview default (plays from the top, debounced so it
@@ -151,7 +153,8 @@ public sealed class LibraryPreviewPlayer : ILibraryPreviewPlayer
             var fftProvider = new PreviewFftSampleProvider(_volumeProvider, FftSize, magnitudes =>
                 SpectrumChanged?.Invoke(this, magnitudes));
 
-            _output = OpenOutput(fftProvider);
+            // After the FFT: the spectrum shows the music, also when the player is muted.
+            _output = OpenOutput(_player is { } player ? new PlayerVolumeSampleProvider(fftProvider, () => player.Volume) : fftProvider);
             _output.PlaybackStopped += OnPlaybackStopped;
             _output.Play();
 

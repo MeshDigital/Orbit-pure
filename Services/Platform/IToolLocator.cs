@@ -119,7 +119,7 @@ public sealed class DefaultToolLocator : IToolLocator
         }
         else if (tool == ExternalTool.Fpcalc && !string.IsNullOrWhiteSpace(_managedToolsDirectory))
         {
-            // Downloaded from Settings → Components.
+            // Downloaded from Settings → Advanced → Components.
             foreach (var name in names)
                 candidates.Add(Path.Combine(_managedToolsDirectory, "chromaprint", name));
         }

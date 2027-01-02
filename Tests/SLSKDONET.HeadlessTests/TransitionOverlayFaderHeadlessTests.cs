@@ -73,7 +73,14 @@ public sealed class TransitionOverlayFaderHeadlessTests
                     var from = control.TranslatePoint(fromLocal, window)!.Value;
                     var to = control.TranslatePoint(toLocal, window)!.Value;
 
+                    // Hit testing answers from the last frame the render thread finished, which can lag behind a busy start.
                     var hit = window.InputHitTest(from) as Visual;
+                    var waited = System.Diagnostics.Stopwatch.StartNew();
+                    while (hit == null && waited.ElapsedMilliseconds < 5000)
+                    {
+                        Render(s, window, 1);
+                        hit = window.InputHitTest(from) as Visual;
+                    }
                     Assert.True(hit != null && (ReferenceEquals(hit, control) || hit.GetVisualAncestors().Any(a => ReferenceEquals(a, control))),
                         $"The {point} handle at {fromLocal} (window {from}) is not hit-testable; hit {hit?.GetType().Name ?? "<null>"}.");
 

@@ -128,6 +128,10 @@ public partial class DownloadManager
                     continue;
                 }
 
+                // A download of right now, not a leftover: its file is being written.
+                if (ctx.IsInProgress)
+                    continue;
+
                 // 3. TRUNCATION GUARD (The "Industrial" Fix)
                 if (File.Exists(state.PartFilePath))
                 {

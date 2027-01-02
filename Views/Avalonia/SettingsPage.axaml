@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:conv="clr-namespace:SLSKDONET.Views.Avalonia.Converters"
@@ -27,10 +28,20 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
-        <Style Selector="StackPanel.tab-body">
+        <!-- Categories down the left; back on top when the page is too narrow for both -->
+        <Style Selector="TabControl.tabs-side">
+            <Setter Property="TabStripPlacement" Value="Left"/>
+        </Style>
+        <Style Selector="TabControl.tabs-side.narrow">
+            <Setter Property="TabStripPlacement" Value="Top"/>
+        </Style>
+        <Style Selector="controls|FormColumn.tab-body">
             <Setter Property="Spacing" Value="{StaticResource SpaceXl}"/>
-            <Setter Property="MaxWidth" Value="760"/>
+            <Setter Property="MaxWidth" Value="784"/>
             <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="24,0,24,24"/>
+        </Style>
+        <Style Selector="TabControl.narrow controls|FormColumn.tab-body">
             <Setter Property="Margin" Value="0,16,24,24"/>
         </Style>
         <Style Selector="StackPanel.settings-section">
@@ -49,6 +60,7 @@
             <Setter Property="Margin" Value="0,0,24,0"/>
         </Style>
         <Style Selector="Grid.row TextBlock.caption, StackPanel.settings-section TextBlock.caption">
+            <Setter Property="FontSize" Value="{StaticResource TextSizeBodySm}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style Selector="Grid.row > :is(Control)[(Grid.Column)=1]">
@@ -91,14 +103,11 @@
 
         <!-- ── Header ─────────────────────────────────────────────────────── -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,24,0">
-            <StackPanel Spacing="2" VerticalAlignment="Center">
-                <TextBlock Classes="h1" Text="Settings"/>
-                <TextBlock Classes="subtitle" Text="Changes are saved automatically."/>
-            </StackPanel>
+            <TextBlock Classes="subtitle" Text="Changes are saved automatically." VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBox Classes="search" Width="260"
+                <TextBox x:Name="SearchBox" Classes="search" Width="260"
                          Text="{Binding SettingsSearchText, Mode=TwoWay}"
-                         Watermark="Search this tab"/>
+                         Watermark="Search all settings"/>
                 <Button Classes="icon" ToolTip.Tip="More actions">
                     <PathIcon Data="{StaticResource icon_more}"/>
                     <Button.Flyout>
@@ -112,15 +121,15 @@
             </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1" Classes="tabs-underline" Margin="16,8,0,0" Padding="0">
+        <TabControl x:Name="Tabs" Grid.Row="1" Classes="tabs-underline tabs-side" Margin="24,16,0,0" Padding="0" SizeChanged="OnTabsSizeChanged">
 
             <!-- ═══════════════ CONNECTION ═══════════════ -->
             <TabItem Header="Connection">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
+                    <controls:FormColumn Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Soulseek Connection username auto-connect startup remember password connect disconnect reconnect'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Soulseek Connection username auto-connect startup remember password connect disconnect reconnect port router upnp firewall reach'}">
                             <TextBlock Classes="section" Text="SOULSEEK"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -168,6 +177,34 @@
                                             <TextBlock Classes="body" Text="Remember password"/>
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding SoulseekRememberPassword, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Ellipse Classes="status-dot" VerticalAlignment="Center"
+                                                         Classes.success="{Binding SoulseekIsReachable}" Classes.warning="{Binding SoulseekIsUnreachable}"/>
+                                                <TextBlock Classes="body" Text="Can others reach you?"/>
+                                            </StackPanel>
+                                            <TextBlock Classes="caption" Text="{Binding SoulseekReachText}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Open the port on my router"/>
+                                            <TextBlock Classes="caption" Text="{Binding SoulseekRouterText}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding SoulseekOpensRouterPort, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Port"/>
+                                            <TextBlock Classes="caption" Text="TCP. Forwarding it by hand? Use this number."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding SoulseekListenPort, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                       Minimum="1024" Maximum="65535" Increment="1" FormatString="0"/>
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -349,14 +386,14 @@
                             </Border>
                         </StackPanel>
 
-                    </StackPanel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
             <!-- ═══════════════ DOWNLOADS ═══════════════ -->
             <TabItem Header="Downloads">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
+                    <controls:FormColumn Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Download Settings folder location path file name format placeholders staging inbox direct re-file analysis'}">
@@ -668,14 +705,14 @@
                             </Border>
                         </StackPanel>
 
-                    </StackPanel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
             <!-- ═══════════════ SEARCH & QUALITY ═══════════════ -->
             <TabItem Header="Search &amp; quality">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
+                    <controls:FormColumn Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Search Filter Defaults profile strict stricter non-strict preferred formats bitrate minimum maximum'}">
@@ -817,17 +854,17 @@
                             </Border>
                         </StackPanel>
 
-                    </StackPanel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
             <!-- ═══════════════ LIBRARY ═══════════════ -->
             <TabItem Header="Library">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
+                    <controls:FormColumn Classes="tab-body">
 
-                        <StackPanel Classes="settings-section" IsVisible="{Binding HasPersonalGenre}">
-                            <StackPanel IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Genre learn corrections personal model tags AI'}">
+                        <Panel IsVisible="{Binding HasPersonalGenre}">
+                            <StackPanel Classes="settings-section" IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Genre learn corrections personal model tags AI'}">
                                 <TextBlock Classes="section" Text="GENRE LEARNING"/>
                                 <Border Classes="card">
                                     <StackPanel Spacing="8">
@@ -849,7 +886,7 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                        </StackPanel>
+                        </Panel>
 
                         <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Folders add remove browse scan'}">
@@ -917,7 +954,7 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Sharing share folders reputation upload additional folder refresh frequent sources peers'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Sharing share folders reputation upload slots speed limit block blocked people trusted word check gate bot message text download unlock queue additional folder refresh frequent sources peers'}">
                             <TextBlock Classes="section" Text="SHARING"/>
                             <Border Classes="card">
                                 <StackPanel>
@@ -955,6 +992,74 @@
                                         </StackPanel>
                                     </Grid>
                                     <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Upload slots"/>
+                                            <TextBlock Classes="caption" Text="How many people download from you at once. Each person gets one file at a time; the rest wait their turn."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding UploadSlots}"
+                                                       Minimum="1" Maximum="20" Increment="1" FormatString="0"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Files per person"/>
+                                            <TextBlock Classes="caption" Text="How many files one person can have waiting. Past this they are told &quot;Too many files&quot;."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding UploadFilesPerPerson}"
+                                                       Minimum="1" Maximum="1000" Increment="10" FormatString="0"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Upload speed limit (KB/s)"/>
+                                            <TextBlock Classes="caption" Text="Shared by all uploads. 0 means no limit."/>
+                                        </StackPanel>
+                                        <NumericUpDown Grid.Column="1" Value="{Binding UploadSpeedLimitKiBps}"
+                                                       Minimum="0" Maximum="1000000" Increment="100" FormatString="0"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Blocked people"/>
+                                            <TextBlock Classes="caption" Text="One Soulseek name per line. They can't search, browse or download your files, and ORBIT doesn't download from them."/>
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Classes="mono" Width="232" MinHeight="64" MaxHeight="160"
+                                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                                 Text="{Binding BlockedUsersText, UpdateSourceTrigger=LostFocus}"
+                                                 Watermark="No one"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Ask for a word before downloads"/>
+                                            <TextBlock Classes="caption" Text="The first time someone asks for a file, ORBIT sends them a word in chat and holds their files until they reply with it. A reply lets them download for 7 days; no reply within an hour drops their files. Stops scrapers that never read chat."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding DownloadGateEnabled, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding DownloadGateEnabled}" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Message with the word"/>
+                                            <TextBlock Classes="caption" TextWrapping="Wrap"
+                                                       Text="{}{word} becomes the word and {days} the days it unlocks. Without {word} the word is added at the end. Leave empty for the standard English and German message, which other clients can answer automatically."/>
+                                            <TextBlock Classes="caption" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                <Run Text="They get:"/>
+                                                <Run Text="{Binding DownloadGateMessagePreview}" FontFamily="{StaticResource FontMono}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Width="232" MinHeight="64" MaxHeight="160"
+                                                 AcceptsReturn="False" TextWrapping="Wrap" MaxLength="400"
+                                                 Text="{Binding DownloadGateMessage, UpdateSourceTrigger=LostFocus}"
+                                                 Watermark="Standard message"/>
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding DownloadGateEnabled}" IsEnabled="{Binding EnableLibrarySharing}">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Trusted people"/>
+                                            <TextBlock Classes="caption" Text="One Soulseek name per line. They skip the word check."/>
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Classes="mono" Width="232" MinHeight="64" MaxHeight="160"
+                                                 AcceptsReturn="True" TextWrapping="NoWrap"
+                                                 Text="{Binding TrustedUsersText, UpdateSourceTrigger=LostFocus}"
+                                                 Watermark="No one"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                                         <StackPanel Classes="label">
                                             <TextBlock Classes="body" Text="Remember frequent sources"/>
@@ -967,10 +1072,27 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Navigation Behavior hover auto-hide collapsed sidebar activation playlist panel'}">
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Library Navigation Behavior hover auto-hide collapsed sidebar activation playlist panel open start first view all tracks last newest playlist'}">
                             <TextBlock Classes="section" Text="PLAYLIST PANEL"/>
                             <Border Classes="card">
                                 <StackPanel>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Open the Library on"/>
+                                            <TextBlock Classes="caption" Text="What the Library shows the first time you open it after starting ORBIT."/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" Classes="field" Width="220"
+                                                  ItemsSource="{x:Static vm:SettingsViewModel.LibraryStartViewOptions}"
+                                                  SelectedItem="{Binding SelectedLibraryStartView, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Open the Library on">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:LibraryStartViewOption">
+                                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Description}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                                         <StackPanel Classes="label">
                                             <TextBlock Classes="body" Text="Open on hover"/>
@@ -1153,14 +1275,14 @@
                             </Border>
                         </StackPanel>
 
-                    </StackPanel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
             <!-- ═══════════════ PLAYBACK ═══════════════ -->
             <TabItem Header="Playback">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
+                    <controls:FormColumn Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Audio Output Loudness Normalization device driver mode target LUFS WASAPI ASIO WaveOut Auto-Mix double-drop drop handover tempo BPM speed pitch'}">
@@ -1225,6 +1347,23 @@
                                             <TextBlock Classes="caption" Text="Off (default): the outgoing track finishes cleanly on the incoming track's first drop so drops never clash. On: classic DJ double-drop overlapping 8–16 bars past the drop. Also available beside the Mix toggle in a track list."/>
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoMixAllowDoubleDrop, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="When a mix has big tempo jumps"/>
+                                            <TextBlock Classes="caption" Text="Mix checks how far apart the tempos of the list are before it starts. A smoother order is only used for that mix; your playlist keeps its own."/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" Classes="field" Width="220"
+                                                  ItemsSource="{x:Static vm:SettingsViewModel.MixStartOrderOptions}"
+                                                  SelectedItem="{Binding SelectedMixStartOrder, Mode=TwoWay}"
+                                                  AutomationProperties.Name="When a mix has big tempo jumps">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:MixStartOrderOption">
+                                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Description}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </Grid>
                                     <Border Classes="divider"/>
                                     <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -1308,11 +1447,85 @@
                         </StackPanel>
 
                         <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Lyrics lrclib words karaoke privacy'}">
+                            <TextBlock Classes="section" Text="LYRICS"/>
+                            <Border Classes="card">
+                                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                    <StackPanel Classes="label">
+                                        <TextBlock Classes="body" Text="Look up lyrics"/>
+                                        <TextBlock Classes="caption" Text="When the lyrics panel on Now Playing is open, ORBIT sends the artist and title of the track to lrclib.net, and nothing else."/>
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding LyricsEnabled, Mode=TwoWay}"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                    </controls:FormColumn>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ═══════════════ APPEARANCE ═══════════════ -->
+            <TabItem Header="Appearance">
+                <ScrollViewer>
+                    <controls:FormColumn Classes="tab-body">
+
+                        <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Appearance player deck mix view overlap lanes glass Mica transparent transparency solid background look theme light dark system colours reduce motion animation effects'}">
+                            <TextBlock Classes="section" Text="LOOK"/>
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Theme"/>
+                                            <TextBlock Classes="caption" Text="System follows Windows. The full-screen player and the waveform editors stay dark in every theme."/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}" MinWidth="120"
+                                                  AutomationProperties.Name="Theme">
+                                            <ComboBoxItem Content="System"/>
+                                            <ComboBoxItem Content="Dark"/>
+                                            <ComboBoxItem Content="Light"/>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Glass"/>
+                                            <TextBlock Classes="caption" Text="Your desktop colours show softly through the top bar, navigation and player. Needs Windows 11 with transparency effects on. Off: solid."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding GlassEnabled, Mode=TwoWay}"
+                                                      AutomationProperties.Name="Glass"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Reduce motion"/>
+                                            <TextBlock Classes="caption" Text="Pages, panels and buttons change at once, without animation. Also happens when animation effects are off in Windows. Waveforms and visualizers keep moving with the music."/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReduceMotion, Mode=TwoWay}"
+                                                      AutomationProperties.Name="Reduce motion"/>
+                                    </Grid>
+                                    <Border Classes="divider"/>
+                                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                                        <StackPanel Classes="label">
+                                            <TextBlock Classes="body" Text="Mix view in the player"/>
+                                            <TextBlock Classes="caption" Text="Overlap draws both waveforms on one line. Lanes puts the outgoing track above the incoming one."/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" SelectedIndex="{Binding PlayerDeckMixView, Mode=TwoWay}" MinWidth="120"
+                                                  AutomationProperties.Name="Mix view in the player">
+                                            <ComboBoxItem Content="Overlap"/>
+                                            <ComboBoxItem Content="Lanes"/>
+                                        </ComboBox>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Waveform Appearance RGB tri-band neon classic palette gain energy curve vocal ghost phrase sections preview'}">
                             <TextBlock Classes="section" Text="WAVEFORM"/>
                             <Border Classes="card">
                                 <StackPanel>
-                                    <Border Classes="inset" Padding="0" Margin="0,12,0,4" ClipToBounds="True">
+                                    <Border views:DarkScope.IsOn="True" Classes="inset" Padding="0" Margin="0,12,0,4" ClipToBounds="True">
                                         <controls:WaveformControl Height="80"
                                                                   AutomationProperties.Name="Waveform preview"
                                                                   WaveformData="{Binding WaveformPreviewData}"
@@ -1370,29 +1583,16 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Lyrics lrclib words karaoke privacy'}">
-                            <TextBlock Classes="section" Text="LYRICS"/>
-                            <Border Classes="card">
-                                <Grid Classes="row" ColumnDefinitions="*,Auto">
-                                    <StackPanel Classes="label">
-                                        <TextBlock Classes="body" Text="Look up lyrics"/>
-                                        <TextBlock Classes="caption" Text="When the lyrics panel on Now Playing is open, ORBIT sends the artist and title of the track to lrclib.net, and nothing else."/>
-                                    </StackPanel>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding LyricsEnabled, Mode=TwoWay}"/>
-                                </Grid>
-                            </Border>
-                        </StackPanel>
-
-                    </StackPanel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
             <!-- ═══════════════ SHORTCUTS ═══════════════ -->
             <TabItem Header="Shortcuts">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
-                        <StackPanel Classes="settings-section">
+                    <controls:FormColumn Classes="tab-body">
+                        <StackPanel Classes="settings-section"
+                                    IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Count shortcut usage statistics keyboard telemetry'}">
                             <TextBlock Classes="section" Text="USAGE STATISTICS"/>
                             <Border Classes="card">
                                 <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -1405,15 +1605,18 @@
                                 </Grid>
                             </Border>
                         </StackPanel>
-                        <settingsViews:KeyboardMappingsPage DataContext="{Binding KeyboardMappings}"/>
-                    </StackPanel>
+                        <Panel Classes="settings-section"
+                               IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Shortcuts key bindings keyboard keys hotkeys change reset profile import export'}">
+                            <settingsViews:KeyboardMappingsPage DataContext="{Binding KeyboardMappings}"/>
+                        </Panel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
             <!-- ═══════════════ ADVANCED ═══════════════ -->
             <TabItem Header="Advanced">
                 <ScrollViewer>
-                    <StackPanel Classes="tab-body">
+                    <controls:FormColumn Classes="tab-body">
 
                         <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Setup wizard first run tour guide onboarding account folders welcome'}">
@@ -1581,9 +1784,8 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Classes="settings-section"
-                                    IsVisible="{Binding HasRekordboxDbWrite}">
-                            <StackPanel IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Rekordbox library write master.db database cues backup restore'}">
+                        <Panel IsVisible="{Binding HasRekordboxDbWrite}">
+                            <StackPanel Classes="settings-section" IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Rekordbox library write master.db database cues backup restore'}">
                                 <TextBlock Classes="section" Text="REKORDBOX LIBRARY WRITE"/>
                                 <Border Classes="card">
                                     <StackPanel Spacing="12">
@@ -1592,14 +1794,14 @@
                                                 <PathIcon Data="{StaticResource icon_alert}" Width="16" Height="16" Margin="0,0,8,0"
                                                           Foreground="{StaticResource BrushWarning}" VerticalAlignment="Top"/>
                                                 <TextBlock Grid.Column="1" Classes="body-sm" TextWrapping="Wrap"
-                                                           Text="Experimental. Writes cues straight into Rekordbox's own database, which Pioneer doesn't support. Always back up your Rekordbox library first (Rekordbox → File → Library → Backup Library). ORBIT also keeps its own copy before every write."/>
+                                                           Text="Experimental. Writes straight into Rekordbox's own database, which Pioneer doesn't support. Always back up your Rekordbox library first (Rekordbox → File → Library → Backup Library). ORBIT also keeps its own copy before every write."/>
                                             </Grid>
                                         </Border>
                                         <Grid Classes="row" ColumnDefinitions="*,Auto">
                                             <StackPanel Classes="label">
                                                 <TextBlock Classes="body" Text="Write cues to Rekordbox's library"/>
                                                 <TextBlock Classes="caption" TextWrapping="Wrap"
-                                                           Text="Adds 'Write cues to Rekordbox library…' to playlist and selection menus. Rekordbox must be closed; tracks that already have Rekordbox cues are kept unless you choose to replace them. Only tracks already in your Rekordbox collection can be written."/>
+                                                           Text="'Send to Rekordbox…' then puts new tracks, cues and playlists straight into Rekordbox's library instead of making a file to import, and 'Write cues to Rekordbox library…' joins the playlist and selection menus. Rekordbox must be closed. Cues you made in Rekordbox are kept unless you choose to replace them."/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                                 <TextBlock Classes="caption success" Text="On" VerticalAlignment="Center"
@@ -1632,7 +1834,7 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                        </StackPanel>
+                        </Panel>
 
                         <StackPanel Classes="settings-section"
                                     IsVisible="{Binding SettingsSearchText, Converter={StaticResource Match}, ConverterParameter='Network Activity Monitor soulseek http socket calls'}">
@@ -1750,10 +1952,16 @@
                             </Border>
                         </StackPanel>
 
-                    </StackPanel>
+                    </controls:FormColumn>
                 </ScrollViewer>
             </TabItem>
 
         </TabControl>
+
+        <StackPanel x:Name="NothingFound" Grid.Row="1" Classes="empty-state" IsVisible="False">
+            <PathIcon Data="{StaticResource icon_search}"/>
+            <TextBlock Classes="h3" Text="No setting found"/>
+            <TextBlock Classes="caption" Text="Try another word, or clear the search to see every setting."/>
+        </StackPanel>
     </Grid>
 </UserControl>

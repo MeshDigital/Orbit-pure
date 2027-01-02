@@ -349,7 +349,7 @@ public class StatusBarViewModel : ReactiveObject, IDisposable
         OpenShareSettingsCommand = ReactiveCommand.Create(() =>
         {
             eventBus.Publish(new NavigateToPageEvent("Settings"));
-            eventBus.Publish(new GlobalStatusEvent("Open Settings → Library Folders to improve sharing reputation.", true));
+            eventBus.Publish(new GlobalStatusEvent("Open Settings → Library to improve sharing reputation.", true));
         });
 
         // Phase 10.5: Subscribe to Health Events

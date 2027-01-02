@@ -79,7 +79,8 @@ public sealed class AmbientModeService : IAmbientModeService, IDisposable
         {
             // Reset pause timer when playback resumes
             _pausedSince = DateTime.MaxValue;
-            // Playing resumes, but don't auto-deactivate — the user chose to play
+            // Music starts: the timer's Ambient makes room for the visuals; one the user chose stays.
+            if (_activatedAutomatically) Deactivate();
         }
         else
         {

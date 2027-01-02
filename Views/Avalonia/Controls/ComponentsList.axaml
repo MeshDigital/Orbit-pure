@@ -5,7 +5,7 @@
              x:DataType="comp:ComponentsViewModel"
              x:CompileBindings="True">
     <!-- Every dependency ORBIT uses: downloads first (download / cancel / remove), then what ships with ORBIT.
-         Shared by Settings → Components and the setup wizard's Downloads step. -->
+         Shared by Settings → Advanced → Components and the setup wizard's Downloads step. -->
     <UserControl.Resources>
         <DataTemplate x:Key="ComponentRow" x:DataType="comp:ComponentRowViewModel">
             <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -20,7 +20,7 @@
                         <TextBlock Classes="caption mono" Text="{Binding SizeText}" VerticalAlignment="Center"
                                    IsVisible="{Binding !IsReady}"/>
                     </StackPanel>
-                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Summary}"/>
+                    <TextBlock Classes="help" Text="{Binding Summary}"/>
                     <StackPanel Spacing="2" Margin="0,4,0,0" IsVisible="{Binding IsDetailsExpanded}">
                         <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Purpose}"/>
                         <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="{Binding Estimate}" IsVisible="{Binding HasEstimate}"/>
@@ -53,7 +53,7 @@
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Classes="label" Margin="0,0,16,0" VerticalAlignment="Center">
                     <TextBlock Classes="body" FontWeight="SemiBold" Text="Recommended setup"/>
-                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                    <TextBlock Classes="help"
                                Text="Installs audio decoding plus AI genre, mood, and cue detection. You can cancel any download individually."/>
                 </StackPanel>
                 <Button Grid.Column="1" Classes="primary" Content="{Binding DownloadRecommendedLabel}"

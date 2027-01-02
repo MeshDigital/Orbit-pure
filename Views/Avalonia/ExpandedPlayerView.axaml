@@ -2,10 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
              xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              x:Class="SLSKDONET.Views.Avalonia.ExpandedPlayerView"
              x:Name="Root"
+             views:DarkScope.IsOn="True"
              Focusable="True"
-             Background="Transparent">
+             Background="{DynamicResource BrushScrimStrong}">
 
     <Design.DataContext>
         <vm:PlayerViewModel />
@@ -16,11 +18,6 @@
     <UserControl.Styles>
         <!-- Chrome fades out when the mouse is idle while playing (code-behind toggles "idle"). -->
         <Style Selector="Panel.fadeable">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.6"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="Panel.fadeable.idle">
             <Setter Property="Opacity" Value="0"/>
@@ -65,6 +62,21 @@
             <Setter Property="Foreground" Value="{StaticResource BrushText1}"/>
         </Style>
 
+        <!-- The visual steps back while there are lyrics to read. -->
+        <Style Selector="controls|OrbitVisualizerCanvas">
+            <Setter Property="Opacity" Value="0.95"/>
+        </Style>
+        <Style Selector="controls|OrbitVisualizerCanvas.behind-text">
+            <Setter Property="Opacity" Value="0.25"/>
+        </Style>
+        <!-- Glass panels over the visual -->
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{StaticResource BrushScrimSoft}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BrushFloatEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusXl}"/>
+        </Style>
+
         <!-- Queue rows -->
         <Style Selector="ListBox#QueueList">
             <Setter Property="Background" Value="Transparent"/>
@@ -101,24 +113,26 @@
                                  IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNotNull}}"
                                  Opacity="0.8"/>
         <Border Background="{StaticResource BrushScrim}"/>
+        <!-- The artwork's colour; during a mix it moves over to the next track's. -->
+        <controls:ArtTint OutgoingArt="{Binding CurrentTrack.Artwork.Image}"
+                          IncomingArt="{Binding DeckNextTrack.Artwork.Image}"
+                          OutgoingLevel="{Binding DeckOutgoingLevel}"
+                          IncomingLevel="{Binding DeckIncomingLevel}"/>
 
         <!-- Full-bleed visualizer. "Up next" lies over its right edge on its own scrim, so the
              visual never stops short of the window edge (#845); the controls column below still
              keeps the header clear of Up next in small windows (#802). -->
-        <controls:OrbitVisualizerCanvas SpectrumData="{Binding SpectrumData}"
+        <controls:OrbitVisualizerCanvas Classes="fade" Classes.behind-text="{Binding Lyrics.IsOpen, FallbackValue=False}"
+                                        SpectrumData="{Binding SpectrumData}"
                                         WaveformData="{Binding WaveformSamples}"
                                         VuLeft="{Binding VuLeft}"
                                         VuRight="{Binding VuRight}"
                                         Energy="{Binding CurrentTrack.Energy, FallbackValue=0.5}"
-                                        Bpm="{Binding CurrentTrack.BPM, FallbackValue=120}"
                                         BeatPulse="{Binding BeatPulse}"
-                                        MoodTag="{Binding CurrentTrack.MoodTag}"
                                         IsPlaying="{Binding IsPlaying}"
-                                        Preset="{Binding CurrentVisualizerPreset}"
+                                        Preset="{Binding ShownVisualizerPreset}"
                                         EngineMode="{Binding VisualizerEngineMode}"
                                         AlbumHue="{Binding AlbumArtHue}"
-                                        RotateWithinFitting="{Binding IsVisualAutoChangeOn}"
-                                        Opacity="0.95"
                                         IsHitTestVisible="False"/>
 
         <!-- Soft vignette so text stays readable over busy presets -->
@@ -126,7 +140,7 @@
             <Border.Background>
                 <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="75%" RadiusY="75%">
                     <GradientStop Color="Transparent" Offset="0.45"/>
-                    <GradientStop Color="{StaticResource ColorBase0}" Offset="1"/>
+                    <GradientStop Color="{DynamicResource ColorBase0}" Offset="1"/>
                 </RadialGradientBrush>
             </Border.Background>
         </Border>
@@ -159,9 +173,9 @@
                                     <Button Classes="glass" Padding="4" Command="{Binding PreviousVisualizerPresetCommand}" ToolTip.Tip="Previous visual (Shift+V)">
                                         <PathIcon Data="{StaticResource icon_chevron_left}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
                                     </Button>
-                                    <TextBlock Classes="body-sm" Text="{Binding CurrentVisualizerPresetName}"
+                                    <TextBlock x:Name="VisualName" Classes="body-sm" Text="{Binding CurrentVisualizerPresetName}"
                                                Foreground="{StaticResource BrushText0}"
-                                               VerticalAlignment="Center" MinWidth="112" TextAlignment="Center"/>
+                                               VerticalAlignment="Center" MinWidth="112" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     <Button Classes="glass" Padding="4" Command="{Binding CycleVisualizerPresetCommand}" ToolTip.Tip="Next visual (V)">
                                         <PathIcon Data="{StaticResource icon_chevron_right}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
                                     </Button>
@@ -201,6 +215,11 @@
                                           ToolTip.Tip="Borderless full screen (F)">
                                 <PathIcon Data="{StaticResource icon_expand}"/>
                             </ToggleButton>
+                            <ToggleButton x:Name="LyricsToggle" Classes="glass" IsChecked="{Binding Lyrics.IsOpen, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding ToggleLyricsCommand}"
+                                          ToolTip.Tip="Lyrics (L)">
+                                <PathIcon Data="{StaticResource icon_mic}"/>
+                            </ToggleButton>
                             <ToggleButton Classes="glass" IsChecked="{Binding IsExpandedQueueVisible, Mode=OneWay}"
                                           Command="{Binding ToggleExpandedQueueCommand}"
                                           ToolTip.Tip="Up next (Q)">
@@ -210,35 +229,48 @@
                     </Grid>
                 </Panel>
 
-                <!-- Artwork + track info -->
-                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16"
-                            IsVisible="{Binding IsAmbientMode, Converter={x:Static BoolConverters.Not}}">
-                    <Border x:Name="Artwork" Width="300" Height="300" CornerRadius="{StaticResource RadiusLg}" ClipToBounds="True"
-                            HorizontalAlignment="Center" BoxShadow="{StaticResource ShadowLg}" Background="{StaticResource BrushBg3}">
-                        <Panel>
-                            <PathIcon Data="{StaticResource icon_music}" Width="64" Height="64"
-                                      Foreground="{StaticResource BrushText3}"/>
-                            <Image Source="{Binding CurrentTrack.ArtworkBitmap}" Stretch="UniformToFill"/>
-                        </Panel>
-                    </Border>
-                    <StackPanel Spacing="4" HorizontalAlignment="Center" MaxWidth="640">
-                        <TextBlock Classes="display" Text="{Binding TrackTitle}"
-                                   TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
-                        <TextBlock Classes="h2" FontWeight="Normal" Text="{Binding TrackArtist}"
-                                   Foreground="{StaticResource BrushText1}"
-                                   TextAlignment="Center" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                        <Border Classes="meta" ToolTip.Tip="Tempo playing now (the track's own BPM in brackets when it is sped up or slowed down)"><TextBlock Text="{Binding PlayingBpmText}"/></Border>
-                        <Border Classes="meta"><TextBlock Text="{Binding CurrentTrack.CamelotDisplay}"/></Border>
-                        <Border Classes="meta"><TextBlock Text="{Binding CurrentTrackEnergyBadge}"/></Border>
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsCrossfading}">
-                            <PathIcon Data="{StaticResource icon_mix}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
-                                      Foreground="{StaticResource BrushAccent}"/>
-                            <TextBlock Classes="caption accent" Text="{Binding ActiveCrossfadePresetName, StringFormat='Mixing · {0}', TargetNullValue='Mixing'}"/>
+                <!-- Artwork and names; with lyrics on they move left. Sizes: code-behind. -->
+                <Grid x:Name="Stage" Grid.Row="1" ColumnDefinitions="*,0*" Margin="24,16"
+                      IsVisible="{Binding IsAmbientMode, Converter={x:Static BoolConverters.Not}}">
+                    <StackPanel x:Name="Cover" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+                        <Border x:Name="Artwork" Width="300" Height="300" CornerRadius="{StaticResource RadiusXl}" ClipToBounds="True"
+                                HorizontalAlignment="Center" BoxShadow="{StaticResource ShadowLg}" Background="{StaticResource BrushBg3}">
+                            <Panel>
+                                <PathIcon Data="{StaticResource icon_music}" Width="64" Height="64"
+                                          Foreground="{StaticResource BrushText3}"/>
+                                <Image Source="{Binding CurrentTrack.ArtworkBitmap}" Stretch="UniformToFill"/>
+                                <!-- The next track's cover comes through as its music does. -->
+                                <Image x:Name="NextCover" Classes="fade" Source="{Binding DeckNextTrack.Artwork.Image}" Stretch="UniformToFill"
+                                       Opacity="{Binding DeckIncomingLevel}" IsVisible="{Binding IsDeckMixOpen}"/>
+                            </Panel>
+                        </Border>
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" MaxWidth="640" IsVisible="{Binding !IsDeckOnIncomingTrack}">
+                            <TextBlock Classes="display" Text="{Binding TrackTitle}" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                       TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+                            <TextBlock Classes="h2" FontWeight="Normal" Text="{Binding TrackArtist}" TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource BrushText1}"
+                                       TextAlignment="Center" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Spacing="4" HorizontalAlignment="Center" MaxWidth="640" IsVisible="{Binding IsDeckOnIncomingTrack}">
+                            <TextBlock Classes="display" Text="{Binding DeckNextTrack.Title}" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                       TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+                            <TextBlock Classes="h2" FontWeight="Normal" Text="{Binding DeckNextTrack.Artist}" TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource BrushText1}"
+                                       TextAlignment="Center" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                            <Border Classes="meta" ToolTip.Tip="Tempo playing now (the track's own BPM in brackets when it is sped up or slowed down)"><TextBlock Text="{Binding PlayingBpmText}"/></Border>
+                            <Border Classes="meta"><TextBlock Text="{Binding CurrentTrack.CamelotDisplay}"/></Border>
+                            <Border Classes="meta"><TextBlock Text="{Binding CurrentTrackEnergyBadge}"/></Border>
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsCrossfading}">
+                                <PathIcon Data="{StaticResource icon_mix}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                                          Foreground="{StaticResource BrushAccent}"/>
+                                <TextBlock Classes="caption accent" Text="{Binding ActiveCrossfadePresetName, StringFormat='Mixing · {0}', TargetNullValue='Mixing'}"/>
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
-                </StackPanel>
+                    <controls:LyricsStage x:Name="LyricsStage" Grid.Column="1" DataContext="{Binding Lyrics}" IsVisible="{Binding IsOpen, FallbackValue=False}"/>
+                </Grid>
 
                 <!-- Ambient: just the names, low -->
                 <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24" Spacing="4"
@@ -249,17 +281,48 @@
 
                 <!-- Transport -->
                 <Panel Grid.Row="2" Classes="fadeable" x:Name="Transport">
-                    <Border Margin="48,0,48,24" Padding="24,12" CornerRadius="{StaticResource RadiusXl}" Background="{StaticResource BrushScrim}">
-                        <Grid RowDefinitions="Auto,Auto">
-                            <Grid Grid.Row="0" ColumnDefinitions="48,*,48" Margin="0,0,0,8">
+                    <Border Classes="panel" Margin="24,0,24,24" Padding="24,12">
+                        <Grid RowDefinitions="Auto,Auto,Auto">
+                            <controls:MixTimeline Grid.Row="0"/>
+                            <Grid Grid.Row="1" ColumnDefinitions="48,*,48" Margin="0,0,0,8">
                                 <TextBlock Classes="mono" Text="{Binding CurrentTimeStr}" Foreground="{StaticResource BrushText1}" VerticalAlignment="Center"/>
-                                <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="1" VerticalAlignment="Center" Margin="8,0"
-                                        AutomationProperties.Name="Seek position"/>
+                                <Panel Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                                    <controls:WaveformControl x:Name="SeekWaveform"
+                                                              Height="48" IsVisible="{Binding !IsDeckMixOpen}"
+                                                              AutomationProperties.Name="Playback waveform"
+                                                              WaveformData="{Binding CurrentTrack.WaveformData}"
+                                                              LowBand="{Binding CurrentTrack.LowData}"
+                                                              MidBand="{Binding CurrentTrack.MidData}"
+                                                              HighBand="{Binding CurrentTrack.HighData}"
+                                                              PhraseSegments="{Binding CurrentTrack.PhraseSegments}"
+                                                              Progress="{Binding Position}"
+                                                              Background="Transparent"
+                                                              PlayheadBrush="{StaticResource BrushAccent}"
+                                                              SeekCommand="{Binding SeekCommand}"
+                                                              UseNeonPalette="{Binding WaveformUseNeonPalette}"
+                                                              Gain="{Binding WaveformGain}"
+                                                              ShowEnergyCurve="{Binding WaveformShowEnergyCurve}"
+                                                              ShowVocalGhost="{Binding WaveformShowVocalGhost}"
+                                                              ShowPhraseSections="{Binding WaveformShowPhraseSections}"/>
+                                    <controls:MixGhost Model="{Binding LiveMix}" Waveform="{Binding DeckNextTrack.WaveformData}"
+                                                       Fill="{StaticResource BrushOverlayIncoming}" IsVisible="{Binding !IsDeckMixOpen}"/>
+                                    <!-- During a mix the timeline is the waveform; this keeps seeking possible. -->
+                                    <controls:SeekLine Height="16" IsVisible="{Binding IsDeckMixOpen}" AutomationProperties.Name="Playback position"
+                                                       Progress="{Binding Position}" SeekCommand="{Binding SeekCommand}"
+                                                       Track="{StaticResource BrushBg4}" Fill="{StaticResource BrushAccent}"/>
+                                </Panel>
                                 <TextBlock Grid.Column="2" Classes="mono" Text="{Binding TotalTimeStr}" Foreground="{StaticResource BrushText1}"
                                            VerticalAlignment="Center" TextAlignment="Right"/>
                             </Grid>
-                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*">
-                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Grid Grid.Row="2" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto">
+                                <StackPanel x:Name="PlayOptions" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Classes="glass" Classes.active="{Binding IsCurrentTrackLiked}" Command="{Binding ToggleLikeCommand}"
+                                            IsEnabled="{Binding !IsDeckOnIncomingTrack}" ToolTip.Tip="Like">
+                                        <Panel>
+                                            <PathIcon Data="{StaticResource icon_heart}" IsVisible="{Binding IsCurrentTrackLiked}"/>
+                                            <PathIcon Data="{StaticResource icon_heart_outline}" IsVisible="{Binding !IsCurrentTrackLiked}"/>
+                                        </Panel>
+                                    </Button>
                                     <ToggleButton Classes="glass" IsChecked="{Binding IsShuffling, Mode=OneWay}" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
                                         <PathIcon Data="{StaticResource icon_shuffle}"/>
                                     </ToggleButton>
@@ -271,6 +334,12 @@
                                     </Button>
                                     <ToggleButton Classes="glass" IsChecked="{Binding IsFlowMode, Mode=OneWay}" Command="{Binding ToggleFlowModeCommand}"
                                                   Content="Smart order" ToolTip.Tip="Picks the next track by key, tempo, energy and mood"/>
+                                    <ToggleButton Classes="glass" IsChecked="{Binding IsMixSessionActive, Mode=OneWay}" Command="{Binding ToggleCrossfadeCommand}"
+                                                  Content="Mix" ToolTip.Tip="Mix mode: beat-matched transitions between tracks"/>
+                                    <ToggleButton Classes="glass" IsChecked="{Binding IsSyncEnabled, Mode=OneWay}" Command="{Binding ToggleSyncCommand}"
+                                                  ToolTip.Tip="{Binding SyncStatus}" AutomationProperties.Name="Sync tempo and beats">
+                                        <PathIcon Data="{StaticResource icon_sync}"/>
+                                    </ToggleButton>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
@@ -290,7 +359,7 @@
                                     </Button>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <StackPanel x:Name="VolumeControls" Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <Button Classes="glass" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Mute (M)">
                                         <Panel>
                                             <PathIcon Data="{StaticResource icon_volume}" IsVisible="{Binding !IsMuted}"/>
@@ -309,8 +378,7 @@
             <!-- ── Up next column ──────────────────────────────────────── -->
             <Panel Grid.Column="1" x:Name="QueueColumn" Width="360" Classes="fadeable"
                    IsVisible="{Binding ShowExpandedQueue}">
-                <Border Margin="0,16,16,24" Padding="12" CornerRadius="{StaticResource RadiusXl}"
-                        Background="{StaticResource BrushScrim}" BorderBrush="{StaticResource BrushBorder1}" BorderThickness="1">
+                <Border Classes="panel" Margin="0,16,16,24" Padding="12">
                     <Grid RowDefinitions="Auto,*">
                         <Grid ColumnDefinitions="*,Auto" Margin="4,0,4,8">
                             <StackPanel Spacing="2">

@@ -30,7 +30,7 @@ static class VocalsSnapshots
         Directory.CreateDirectory(profile);
         Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", profile);
         Environment.SetEnvironmentVariable("ORBIT_DB_PATH", Path.Combine(profile, "library.db"));
-        // The model goes where Settings → Components puts it.
+        // The model goes where Settings → Advanced → Components puts it.
         Directory.CreateDirectory(SLSKDONET.Services.Components.ComponentCatalog.ModelsDirectory);
         // A folder means the high-quality set (htdemucs_ft_*.onnx).
         foreach (var source in Directory.Exists(model) ? SLSKDONET.Services.Audio.Separation.DemucsModelManager.HtDemucsFtFiles.Select(f => Path.Combine(model, f.FileName)) : new[] { model })

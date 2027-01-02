@@ -80,6 +80,32 @@ public class UsersViewModel : ReactiveObject, IDisposable
 
     private readonly List<UserRowViewModel> _allRows = new();
 
+    /// <summary>People downloading from you now or before ("Uploads" tab), live ones first.</summary>
+    public ObservableCollection<UploaderRowViewModel> Uploaders { get; } = new();
+
+    private List<UploaderRowViewModel> _allUploaders = new();
+
+    private bool _isUploadersListActive;
+    /// <summary>False: the people you download from. True: the people who download from you.</summary>
+    public bool IsUploadersListActive
+    {
+        get => _isUploadersListActive;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _isUploadersListActive, value);
+            this.RaisePropertyChanged(nameof(ShowNoContacts));
+            this.RaisePropertyChanged(nameof(ShowNoUploaders));
+        }
+    }
+
+    /// <summary>True on the Uploads tab when nobody is listed; the view shows <see cref="NoUploadersText"/>.</summary>
+    public bool ShowNoUploaders => IsUploadersListActive && !IsLoading && !HasLoadError && Uploaders.Count == 0;
+
+    public string NoUploadersText =>
+        !_config.EnableLibrarySharing ? "Sharing is off. Turn it on in Settings → Library → Sharing."
+        : !string.IsNullOrWhiteSpace(_filterText) ? "No one matches the filter."
+        : "People who download from you show up here, with what they got.";
+
     private string _filterText = string.Empty;
     public string FilterText
     {
@@ -95,6 +121,7 @@ public class UsersViewModel : ReactiveObject, IDisposable
         {
             this.RaiseAndSetIfChanged(ref _isLoading, value);
             this.RaisePropertyChanged(nameof(ShowNoContacts));
+            this.RaisePropertyChanged(nameof(ShowNoUploaders));
         }
     }
 
@@ -108,13 +135,14 @@ public class UsersViewModel : ReactiveObject, IDisposable
             this.RaiseAndSetIfChanged(ref _loadErrorMessage, value);
             this.RaisePropertyChanged(nameof(HasLoadError));
             this.RaisePropertyChanged(nameof(ShowNoContacts));
+            this.RaisePropertyChanged(nameof(ShowNoUploaders));
         }
     }
 
     public bool HasLoadError => !string.IsNullOrEmpty(LoadErrorMessage);
 
     /// <summary>True once loading finished cleanly and no contact matches (or none exist).</summary>
-    public bool ShowNoContacts => !IsLoading && !HasLoadError && Rows.Count == 0;
+    public bool ShowNoContacts => !IsUploadersListActive && !IsLoading && !HasLoadError && Rows.Count == 0;
 
     private UserProfileViewModel? _selectedProfile;
     public UserProfileViewModel? SelectedProfile
@@ -202,6 +230,12 @@ public class UsersViewModel : ReactiveObject, IDisposable
 
         this.WhenAnyValue(x => x.SelectedProfile)
             .Subscribe(profile => _eventBus.Publish(new ActiveConversationChangedEvent(profile?.Username)))
+            .DisposeWith(_disposables);
+
+        // Uploads change often while someone is downloading; reload at most twice a second.
+        _eventBus.GetEvent<UploadsChangedEvent>()
+            .Throttle(TimeSpan.FromMilliseconds(500), RxApp.MainThreadScheduler)
+            .Subscribe(changed => _ = RefreshUploadersAsync())
             .DisposeWith(_disposables);
 
         _eventBus.GetEvent<ConversationClearedEvent>()
@@ -379,6 +413,7 @@ public class UsersViewModel : ReactiveObject, IDisposable
             // awaiting jointly cuts total wait time to whichever one is slowest, not their sum.
             var summaryTask = _databaseService.GetDownloadedUsersSummaryAsync();
             var conversationsTask = _chatService.GetRecentConversationsAsync();
+            var uploadSummaryTask = _databaseService.GetUploadedUsersSummaryAsync();
 
             IReadOnlyDictionary<string, (bool IsFriend, bool IsPinned)> friendFlags = new Dictionary<string, (bool, bool)>(StringComparer.OrdinalIgnoreCase);
             Task friendFlagsTask = Task.CompletedTask;
@@ -405,7 +440,8 @@ public class UsersViewModel : ReactiveObject, IDisposable
                 }
             }
 
-            await Task.WhenAll(summaryTask, conversationsTask, friendFlagsTask).ConfigureAwait(true);
+            await Task.WhenAll(summaryTask, conversationsTask, friendFlagsTask, uploadSummaryTask).ConfigureAwait(true);
+            _allUploaders = UploadRows.People(_adapter.CurrentUploads(), await uploadSummaryTask.ConfigureAwait(true));
 
             var summaries = await summaryTask.ConfigureAwait(true);
             var summaryByUser = summaries.ToDictionary(s => s.Username, StringComparer.OrdinalIgnoreCase);
@@ -462,8 +498,33 @@ public class UsersViewModel : ReactiveObject, IDisposable
         foreach (var row in query)
             Rows.Add(row);
         this.RaisePropertyChanged(nameof(ShowNoContacts));
+        ApplyUploadersFilter();
 
         _ = RefreshPresenceWatchesAsync();
+    }
+
+    private void ApplyUploadersFilter()
+    {
+        Uploaders.Clear();
+        foreach (var row in _allUploaders.Where(r => string.IsNullOrWhiteSpace(_filterText) || r.Username.Contains(_filterText, StringComparison.OrdinalIgnoreCase)))
+            Uploaders.Add(row);
+        this.RaisePropertyChanged(nameof(ShowNoUploaders));
+        this.RaisePropertyChanged(nameof(NoUploadersText));
+    }
+
+    /// <summary>Reloads the Uploads tab alone: the live queue plus the saved upload history.</summary>
+    public async Task RefreshUploadersAsync()
+    {
+        try
+        {
+            var summaries = await _databaseService.GetUploadedUsersSummaryAsync().ConfigureAwait(true);
+            _allUploaders = UploadRows.People(_adapter.CurrentUploads(), summaries);
+            ApplyUploadersFilter();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to reload the people downloading from you");
+        }
     }
 
     private async Task OpenProfileAsync(string username)

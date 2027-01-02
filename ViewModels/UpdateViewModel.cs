@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Net.Http;
 using System.Reactive;
 using System.Threading.Tasks;
@@ -79,31 +78,29 @@ public sealed class UpdateViewModel : ReactiveObject
         if (LatestUpdate is null)
             return;
 
-        var installerUrl = LatestUpdate.InstallerUrl;
-        if (installerUrl is null)
-        {
-            // No attached installer → open the release page instead.
-            Process.Start(new ProcessStartInfo(LatestUpdate.HtmlUrl) { UseShellExecute = true });
-            return;
-        }
-
-        StatusText = "Downloading update…";
         try
         {
-            var fileName = Path.GetFileName(new Uri(installerUrl).AbsolutePath);
-            var installerPath = Path.Combine(Path.GetTempPath(), fileName);
+            // No installer for this computer, or none that can be checked: the release page instead.
+            if (LatestUpdate.Installer is not { } installer || !UpdateDownloader.CanVerify(installer))
+            {
+                StatusText = "Opened the release page to download from.";
+                Open(LatestUpdate.HtmlUrl);
+                return;
+            }
 
+            StatusText = "Downloading update…";
             using var http = _httpClientFactory.CreateClient();
-            await using (var src = await http.GetStreamAsync(installerUrl).ConfigureAwait(true))
-            await using (var dst = File.Create(installerPath))
-                await src.CopyToAsync(dst).ConfigureAwait(true);
+            var installerPath = await UpdateDownloader.DownloadVerifiedAsync(http, installer).ConfigureAwait(true);
 
-            StatusText = $"Launching installer ({fileName})…";
-            Process.Start(new ProcessStartInfo(installerPath) { UseShellExecute = true });
+            StatusText = $"Checked. Starting {installer.Name}…";
+            Open(installerPath);
         }
         catch (Exception ex)
         {
-            StatusText = "Download failed: " + ex.Message;
+            StatusText = "Update not started: " + ex.Message;
         }
     }
+
+    /// <summary>Starts a file or opens a page. Replaced in tests.</summary>
+    internal Action<string> Open { get; set; } = target => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
 }

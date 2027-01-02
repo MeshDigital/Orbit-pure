@@ -44,7 +44,9 @@ public interface ITrackRepository
         string? state = null,
         string? error = null,
         DateTime? completedAt = null,
-        string? stalledReason = null);
+        string? stalledReason = null,
+        bool setNextSearchAt = false,
+        DateTime? nextSearchAt = null);
     /// <summary>
     /// Batched analog for group actions (VIP Start / bulk Pause / bulk Resume / bulk Retry / bulk
     /// Cancel) that flip the same status on many tracks at once — one semaphore hold, DbContext,
@@ -91,6 +93,8 @@ public interface ITrackRepository
     /// </summary>
     Task UpdateLikeStatusAsync(string trackHash, bool isLiked);
     Task UpdateRatingAsync(string trackHash, int rating);
+    /// <summary>Adds one play to the track everywhere; returns the new count, or null when the track isn't in the library.</summary>
+    Task<int?> RecordPlayAsync(string trackHash, DateTime playedAtUtc);
     Task UpdateColorTagAsync(string trackHash, string? colorTag);
     /// <summary>Energy set by hand (1-10, null clears it) on the Library, Tracks and every PlaylistTracks row.</summary>
     Task UpdateManualEnergyAsync(string trackHash, int? energy);

@@ -150,6 +150,45 @@ public sealed class IntakeApplyServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Apply_OnlyCountsWhatTheLibraryReallyTook()
+    {
+        Item("ok.flac", IntakeAction.Keep);
+        Item("owned.flac", IntakeAction.Keep);
+        Item("bad.flac", IntakeAction.Keep);
+        string At(string name) => Path.Combine(_library, "Artist", name);
+        _writer.Report = new IntakeImportReport(
+            new Dictionary<string, string> { [At("owned.flac")] = "lib1" },
+            new Dictionary<string, string> { [At("bad.flac")] = "Not a recognised audio file." });
+
+        var result = await _service.ApplyAsync(_sessionId);
+
+        Assert.Equal((1, 1, 1), (result.Kept, result.AlreadyOwned, result.Failed));
+        Assert.Equal("1 added to the library, 1 not added: already in your library, 1 failed", result.Summary);
+        var items = Items();
+        Assert.Equal(IntakeItemStatus.Applied, items["ok.flac"].Status);
+        Assert.Equal((IntakeItemStatus.Skipped, "lib1"), (items["owned.flac"].Status, items["owned.flac"].MatchedTrackHash));
+        Assert.False(File.Exists(At("owned.flac"))); // no unlisted second copy is left in the music folder
+        Assert.True(File.Exists(Path.Combine(_source, "owned.flac")));
+        Assert.Equal(IntakeItemStatus.Failed, items["bad.flac"].Status);
+        Assert.Contains("Not a recognised audio file", items["bad.flac"].Error);
+        Assert.True(File.Exists(At("bad.flac")));
+    }
+
+    [Fact]
+    public async Task Apply_NeverRemovesAFileThatWasAlreadyInTheLibraryFolder()
+    {
+        Item("owned.flac", IntakeAction.Keep);
+        var there = Path.Combine(_library, "Artist", "owned.flac");
+        Directory.CreateDirectory(Path.GetDirectoryName(there)!);
+        File.Copy(Path.Combine(_source, "owned.flac"), there); // the very same file, not copied by Intake
+        _writer.Report = new IntakeImportReport(new Dictionary<string, string> { [there] = "lib1" }, new Dictionary<string, string>());
+
+        await _service.ApplyAsync(_sessionId);
+
+        Assert.True(File.Exists(there));
+    }
+
+    [Fact]
     public async Task Apply_TwoDifferentFilesOfTheSameNameAndSize_AreBothCopied()
     {
         Folders("A/kick.wav", "B/kick.wav"); // loops of the same length are the same size to the byte
@@ -314,6 +353,7 @@ public sealed class IntakeApplyServiceTests : IDisposable
         public readonly List<IntakeItemEntity> Upgrades = new();
         public string? UpgradeTitle;
         public bool ImportThrows;
+        public IntakeImportReport? Report;
         public DbContextOptions<AppDbContext>? Db;
         public string? PlaylistGroup;
         public readonly List<IntakeFolderPlaylist> Playlists = new();
@@ -326,7 +366,7 @@ public sealed class IntakeApplyServiceTests : IDisposable
             return Path.Combine(LibraryRoot, item.Artist ?? "Unknown", Path.GetFileName(item.SourcePath));
         }
 
-        public Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct)
+        public Task<IntakeImportReport> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken ct)
         {
             if (ImportThrows) throw new IOException("database is locked");
             Imported.AddRange(paths);
@@ -336,7 +376,7 @@ public sealed class IntakeApplyServiceTests : IDisposable
                 foreach (var p in paths) db.LibraryEntries.Add(new LibraryEntryEntity { UniqueHash = "h:" + Path.GetFileName(p), FilePath = p });
                 db.SaveChanges();
             }
-            return Task.FromResult(paths.Count);
+            return Task.FromResult(Report ?? IntakeImportReport.AllAdded);
         }
 
         public Task<string> ReplaceAsync(IntakeItemEntity item, string newFile, CancellationToken ct)

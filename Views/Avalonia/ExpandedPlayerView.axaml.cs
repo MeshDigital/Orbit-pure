@@ -11,9 +11,8 @@ using SLSKDONET.ViewModels;
 namespace SLSKDONET.Views.Avalonia;
 
 /// <summary>
-/// Fullscreen player. Code-behind handles what bindings can't: the seek slider (a live
-/// Position binding fought the user's drag every tick), keyboard control, keeping the queue
-/// scrolled to the playing track, and fading the controls out while the mouse is idle.
+/// Fullscreen player. Code-behind handles what bindings can't: sizing the cover and lyrics, keyboard
+/// control, keeping the queue scrolled to the playing track, and fading the controls out while the mouse is idle.
 /// </summary>
 public partial class ExpandedPlayerView : UserControl
 {
@@ -22,14 +21,14 @@ public partial class ExpandedPlayerView : UserControl
     /// <summary>A pointer "move" smaller than this is not the user moving the mouse.</summary>
     private const double PointerMoveEpsilon = 1.0;
 
-    private readonly Slider? _seekSlider;
+    private const double NarrowStage = 720, MaxLyricsWidth = 760, TextUnderCover = 152;
+
     private readonly ListBox? _queueList;
     private readonly Grid? _mainColumn;
     private readonly StackPanel? _nowPlayingHeader;
     private readonly Panel?[] _fadeables;
     private readonly DispatcherTimer _idleTimer;
     private PlayerViewModel? _vm;
-    private bool _seeking;
 
     // Idle detection needs to tell a real mouse move from a synthetic one. Avalonia re-hit-tests and
     // re-raises PointerMoved when the element under a *stationary* cursor changes (the seek thumb
@@ -45,7 +44,6 @@ public partial class ExpandedPlayerView : UserControl
     public ExpandedPlayerView()
     {
         InitializeComponent();
-        _seekSlider = this.FindControl<Slider>("SeekSlider");
         _queueList = this.FindControl<ListBox>("QueueList");
         _mainColumn = this.FindControl<Grid>("MainColumn");
         _nowPlayingHeader = this.FindControl<StackPanel>("NowPlayingHeader");
@@ -53,6 +51,8 @@ public partial class ExpandedPlayerView : UserControl
 
         if (_mainColumn != null)
             _mainColumn.SizeChanged += (_, e) => UpdateNowPlayingHeaderPlacement(e.NewSize.Width);
+        Stage.SizeChanged += (_, _) => FitStage();
+        LyricsStage.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) FitStage(); };
 
         _idleTimer = new DispatcherTimer { Interval = IdleDelay };
         _idleTimer.Tick += (_, _) =>
@@ -62,15 +62,6 @@ public partial class ExpandedPlayerView : UserControl
             // way back (the user has to move the mouse to find out there is anything there at all).
             if (_vm?.IsPlaying == true) SetIdle(true);
         };
-
-        if (_seekSlider != null)
-        {
-            // Tunnel + handledEventsToo: the slider's thumb marks pointer events handled, so a
-            // plain PointerReleased handler never fired after a drag (the old seek-on-release bug).
-            _seekSlider.AddHandler(PointerPressedEvent, (_, _) => _seeking = true, RoutingStrategies.Tunnel, handledEventsToo: true);
-            _seekSlider.AddHandler(PointerReleasedEvent, OnSeekReleased, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
-            _seekSlider.AddHandler(PointerCaptureLostEvent, (_, _) => CommitSeek(), RoutingStrategies.Bubble, handledEventsToo: true);
-        }
 
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -103,6 +94,28 @@ public partial class ExpandedPlayerView : UserControl
         bool dropRow = mainColumnWidth < 960;
         Grid.SetRow(_nowPlayingHeader, dropRow ? 1 : 0);
         _nowPlayingHeader.Margin = dropRow ? new Thickness(0, 8, 0, 0) : default;
+
+        // Narrow (a small window with the queue open): the side buttons go under the play buttons instead of into them.
+        bool narrow = mainColumnWidth < 920;
+        Grid.SetRow(PlayOptions, narrow ? 1 : 0);
+        Grid.SetRow(VolumeControls, narrow ? 1 : 0);
+        Grid.SetColumnSpan(PlayOptions, narrow ? 2 : 1);
+        VisualName.MinWidth = VisualName.MaxWidth = narrow ? 64 : 112;
+    }
+
+    /// <summary>The cover grows with the window. Lyrics get over half the width; in a narrow window all of it.</summary>
+    private void FitStage()
+    {
+        double width = Stage.Bounds.Width, height = Stage.Bounds.Height;
+        if (width <= 0 || height <= 0) return;
+        bool lyrics = LyricsStage.IsVisible, narrow = lyrics && width < NarrowStage;
+        Cover.IsVisible = !narrow;
+        // Shares of the width, never a fixed one: that would hold the player open when the window gets smaller.
+        double words = !lyrics ? 0 : narrow ? 1 : Math.Min(0.56, MaxLyricsWidth / width);
+        Stage.ColumnDefinitions[0].Width = new GridLength(1 - words, GridUnitType.Star);
+        Stage.ColumnDefinitions[1].Width = new GridLength(words, GridUnitType.Star);
+        double free = Math.Min(height - TextUnderCover, width * (1 - words) - 48);
+        Artwork.Width = Artwork.Height = Math.Clamp(free, 96, 480);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -113,7 +126,6 @@ public partial class ExpandedPlayerView : UserControl
         if (_vm != null)
         {
             _vm.PropertyChanged += OnVmPropertyChanged;
-            SyncSeekSlider();
         }
     }
 
@@ -121,9 +133,6 @@ public partial class ExpandedPlayerView : UserControl
     {
         switch (e.PropertyName)
         {
-            case nameof(PlayerViewModel.Position):
-                SyncSeekSlider();
-                break;
             case nameof(PlayerViewModel.IsExpandedPlayerOpen) when _vm?.IsExpandedPlayerOpen == true:
                 // Take keyboard focus and show the controls whenever the player opens.
                 Dispatcher.UIThread.Post(() =>
@@ -140,23 +149,6 @@ public partial class ExpandedPlayerView : UserControl
                 WakeChrome(); // paused: keep the controls visible
                 break;
         }
-    }
-
-    private void SyncSeekSlider()
-    {
-        if (_seeking || _seekSlider == null || _vm == null) return;
-        _seekSlider.Value = _vm.Position;
-    }
-
-    private void OnSeekReleased(object? sender, PointerReleasedEventArgs e) => CommitSeek();
-
-    private void CommitSeek()
-    {
-        if (!_seeking) return;
-        _seeking = false;
-        if (_vm == null || _seekSlider == null) return;
-        var value = (float)Math.Clamp(_seekSlider.Value, 0, 1);
-        if (_vm.SeekCommand.CanExecute(value)) _vm.SeekCommand.Execute(value);
     }
 
     private void ScrollQueueToCurrent()
@@ -222,6 +214,9 @@ public partial class ExpandedPlayerView : UserControl
                 break;
             case Key.Q:
                 Execute(_vm.ToggleExpandedQueueCommand);
+                break;
+            case Key.L:
+                Execute(_vm.ToggleLyricsCommand);
                 break;
             case Key.F:
                 Execute(_vm.ToggleTheaterModeCommand);

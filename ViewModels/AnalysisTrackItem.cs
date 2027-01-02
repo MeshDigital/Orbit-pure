@@ -249,7 +249,8 @@ public class AnalysisTrackItem : ReactiveObject
             this.RaisePropertyChanged(nameof(HasCoverage));
             this.RaisePropertyChanged(nameof(IsFullyAnalysed));
             this.RaisePropertyChanged(nameof(HasMissingEngines));
-            this.RaisePropertyChanged(nameof(MissingEnginesSummary));
+            this.RaisePropertyChanged(nameof(ArtistAndGaps));
+            this.RaisePropertyChanged(nameof(GapsTooltip));
             this.RaisePropertyChanged(nameof(HasAnalysis));
             this.RaisePropertyChanged(nameof(HasIncompleteAnalysis));
             this.RaisePropertyChanged(nameof(HasSufficientAnalysis));
@@ -266,12 +267,23 @@ public class AnalysisTrackItem : ReactiveObject
     public bool HasMissingEngines => _coverage is { IsComplete: false };
 
     /// <summary>
-    /// "Missing Key and Cues · Waveform outdated" for the row's warning line; empty when complete
-    /// or unmeasured.
+    /// The row's second line: "Netsky", "Netsky · Missing Key and Cues", or "Netsky · Not analysed"
+    /// when nothing is there yet (listing every engine says no more than that).
     /// </summary>
-    public string MissingEnginesSummary => _coverage is { IsComplete: false } coverage
-        ? coverage.MissingSummary
-        : string.Empty;
+    public string ArtistAndGaps
+    {
+        get
+        {
+            if (_coverage is not { IsComplete: false } coverage) return Artist;
+            var gaps = coverage.HasAnyOutput ? coverage.MissingSummary : "Not analysed";
+            return string.IsNullOrWhiteSpace(Artist) ? gaps : $"{Artist} · {gaps}";
+        }
+    }
+
+    /// <summary>Exactly which engines have no (current) output for this track; null when there is nothing to say.</summary>
+    public string? GapsTooltip => _coverage is { IsComplete: false } coverage
+        ? $"{coverage.MissingSummary}. Run fills or refreshes only these."
+        : null;
 
     /// <summary>The engines a "run what's missing" action should queue for this row.</summary>
     public AnalysisEngine RunnableMissingEngines => _coverage?.RunnableMissing ?? AnalysisEngine.None;

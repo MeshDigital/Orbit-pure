@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 
@@ -22,13 +23,24 @@ public partial class App : Application
     /// hide to the tray, so the download engine keeps running unattended.
     /// </summary>
     public bool IsExitRequested { get; set; }
-    private Views.Avalonia.ErrorStreamWindow? _errorStreamWindow;
 
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        Views.Avalonia.AppTheme.RedrawOnChange(this);
+        LoadRegularMonoFirst();
         // Invariant numbers in every NumericUpDown; a typed decimal comma is entered as '.'.
         Views.Avalonia.NumericInputLocale.Install();
+    }
+
+    /// <summary>
+    /// Avalonia 11.3 keeps the first weight it is asked for of a variable font, such as Windows' Cascadia Mono, as that
+    /// font's regular one. Without this, one medium label drawn first makes all monospaced text bolder until a restart.
+    /// </summary>
+    private void LoadRegularMonoFirst()
+    {
+        if (this.TryGetResource("FontMono", ActualThemeVariant, out var mono) && mono is FontFamily family)
+            FontManager.Current.TryGetGlyphTypeface(new Typeface(family), out _);
     }
 
     public override async void OnFrameworkInitializationCompleted()

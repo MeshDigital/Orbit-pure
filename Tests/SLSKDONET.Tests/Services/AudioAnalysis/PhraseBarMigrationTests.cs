@@ -28,7 +28,7 @@ public class PhraseBarMigrationTests
             db.AudioFeatures.Add(new AudioFeaturesEntity
             {
                 TrackUniqueHash = hash, Bpm = 120, DownbeatOffsetSeconds = 2.0,
-                BeatGridJson = "[2.0,2.5,3.0]", PhraseSegmentsSource = "Heuristic",
+                BeatGridJson = "[2.0,2.5,3.0]", PhraseSegmentsSource = "RekordboxPSSI", // of the JSON column, not of these rows
             });
             db.TrackPhrases.Add(new TrackPhraseEntity
             {

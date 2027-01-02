@@ -1,10 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Dialogs.ExportPlaylistChoiceDialog"
         Title="Export playlist" Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         CanResize="False"
-        Background="{StaticResource BrushBg2}" TransparencyLevelHint="AcrylicBlur"
         ExtendClientAreaToDecorationsHint="True">
 
     <StackPanel Margin="24" Spacing="16">
@@ -17,7 +17,7 @@
         <StackPanel Spacing="12">
             <StackPanel Spacing="2">
                 <TextBlock Classes="h3" Text="Copy files + XML"/>
-                <TextBlock Classes="caption" TextWrapping="Wrap"
+                <TextBlock Classes="help"
                            Text="Copies the audio files to a USB drive or folder and writes a Rekordbox XML next to them."/>
             </StackPanel>
 
@@ -25,14 +25,14 @@
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0">
                         <TextBlock Classes="body-sm" Text="USB folder layout"/>
-                        <TextBlock Classes="caption" TextWrapping="Wrap" Text="How the files are sorted on the drive."/>
+                        <TextBlock Classes="help" Text="How the files are sorted on the drive."/>
                     </StackPanel>
                     <ComboBox x:Name="LayoutComboBox" Grid.Column="1" Width="190"
                               SelectionChanged="LayoutComboBox_SelectionChanged"/>
                 </Grid>
 
                 <Border Background="{StaticResource BrushBg1}" BorderBrush="{StaticResource BrushBg4}"
-                        BorderThickness="1" CornerRadius="6" Padding="10,8">
+                        BorderThickness="1" CornerRadius="6" Padding="12,8">
                     <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Classes="section" Text="PREVIEW"/>
@@ -47,7 +47,7 @@
 
             <StackPanel Spacing="2">
                 <TextBlock Classes="h3" Text="XML only"/>
-                <TextBlock Classes="caption" TextWrapping="Wrap"
+                <TextBlock Classes="help"
                            Text="Writes just the Rekordbox XML. No audio files are copied."/>
             </StackPanel>
         </StackPanel>

@@ -220,23 +220,51 @@ public class MainViewModelNavigationTests
     }
 
     [Fact]
-    public void NavSidebarCycle_ExpandedToMiniToCollapsedAndBack_RoundTripsTheOriginalWidth()
+    public void WideMenu_BecomesTheRail_AndComesBackAtItsOwnWidth()
     {
-        // Simulates ToggleNavigationCommand's real 3-state cycle: Expanded(220) -> Mini(56) ->
-        // Collapsed(0) -> Expanded again. The collapsed-width capture must not clobber the
-        // remembered expanded width with the mini rail's 56px along the way.
         var sut = CreateUninitializedMainViewModel();
         sut.NavSidebarWidth = 220;
 
         sut.IsNavigationMini = true;
-        Assert.Equal(56, sut.NavSidebarWidth);
+        Assert.Equal(72, sut.NavSidebarWidth);
+
+        sut.IsNavigationMini = false;
+        Assert.Equal(220, sut.NavSidebarWidth);
+    }
+
+    /// <summary>Zen Mode and narrow windows hide the menu; afterwards the rail must not come back as the wide menu.</summary>
+    [Fact]
+    public void HidingTheRail_BringsBackTheRail()
+    {
+        var sut = CreateUninitializedMainViewModel();
+        sut.NavSidebarWidth = 220;
+        sut.IsNavigationMini = true;
 
         sut.IsNavigationCollapsed = true;
         Assert.Equal(0, sut.NavSidebarWidth);
-        Assert.False(sut.IsNavigationMini, "Going fully hidden should clear the mini rail state too.");
+        Assert.False(sut.IsNavigationMini);
 
         sut.IsNavigationCollapsed = false;
-        Assert.Equal(220, sut.NavSidebarWidth);
+        Assert.True(sut.IsNavigationMini);
+        Assert.Equal(72, sut.NavSidebarWidth);
+        sut.IsNavigationMini = false;
+        Assert.Equal(220, sut.NavSidebarWidth); // still remembered
+    }
+
+    [Fact]
+    public void DraggingTheMenuEdge_SwitchesShapeWhereLabelsStopFitting()
+    {
+        var sut = CreateUninitializedMainViewModel();
+        sut.NavSidebarWidth = 200;
+        Assert.False(sut.IsNavigationMini);
+
+        sut.NavSidebarWidth = 139;
+        Assert.True(sut.IsNavigationMini);
+        Assert.Equal(72, sut.NavSidebarWidth);
+
+        sut.NavSidebarWidth = 160;
+        Assert.False(sut.IsNavigationMini);
+        Assert.Equal(160, sut.NavSidebarWidth);
     }
 
     [Fact]
@@ -245,7 +273,7 @@ public class MainViewModelNavigationTests
         var sut = CreateUninitializedMainViewModel();
         sut.NavSidebarWidth = 220;
         sut.IsNavigationMini = true;
-        sut.NavSidebarWidth = 56;
+        sut.NavSidebarWidth = 72;
 
         sut.IsNavigationCollapsed = true;
 

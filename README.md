@@ -1,10 +1,10 @@
 # ORBIT
 
-ORBIT is a music library and DJ prep tool. It finds tracks on Soulseek, checks that what it downloads is actually the right file at the quality it claims to be (real FFT-based fake-lossless detection, not a heuristic), and analyzes everything it collects (BPM, key, energy, phrase structure, cue points, genre/mood via an in-process ONNX classifier) so you can build sets without needing Mixed In Key or a separate prep step in Rekordbox.
+**From the first search to a set that's ready for Rekordbox.** ORBIT is a free music library and DJ prep app. It finds tracks on Soulseek, checks that a FLAC really is one, works out tempo, key, energy and drops, lets you set cues and hear the mix, and sends it all to Rekordbox. Everything runs on your own computer.
 
-Think of it as: search + downloads + a music library + Cue Forge, Auto-Mix, and Edit Lab, in one app.
+[Website](https://meshdigital.github.io/ORBIT/) · [Download](https://github.com/MeshDigital/ORBIT/releases/latest) · [What changed](https://github.com/MeshDigital/ORBIT/releases)
 
-![ORBIT's Home page: audio quality, analysis coverage, key and energy charts, and a map of the library's genres](DOCS/screenshots/readme/home.png)
+![Cue Forge: one track with its waveform, beat grid, hot cues, vocal parts and cue tools](DOCS/screenshots/readme/cue-forge.png)
 
 ## Support
 
@@ -14,14 +14,13 @@ ORBIT is free, and all the analysis runs on your own machine — no cloud, no pe
 
 ## Download
 
-**ORBIT 0.5.3** for Windows x64, with macOS and Linux builds on the same page: **[download the installer](https://github.com/MeshDigital/Orbit-pure/releases/tag/v0.5.3)** ·
-[what changed](DOCS/releases/v0.5.3.md)
+**ORBIT for Windows x64**, with experimental macOS and Linux builds and what changed on the same page: **[download the latest version](https://github.com/MeshDigital/ORBIT/releases/latest)**
 
 On Windows there is also a portable zip (no installer). Install is per-user with no
 admin prompt; updating over an older build is in place, and neither install nor uninstall touches
 `%APPDATA%\ORBIT` — your library, config, cues and analysis stay put.
 
-Older and pre-release builds (alpha/beta) live on the [releases page](https://github.com/MeshDigital/Orbit-pure/releases).
+Older and pre-release builds (alpha/beta) live on the [releases page](https://github.com/MeshDigital/ORBIT/releases).
 
 > **Before you use it:** ORBIT connects to the Soulseek P2P network, where your IP address is visible to other peers. Like any real Soulseek client, it also shares files back to the network — anyone can browse and download from your configured shared folder. Use a VPN if that matters to you, and only download or share what you're legally allowed to.
 
@@ -29,14 +28,15 @@ Older and pre-release builds (alpha/beta) live on the [releases page](https://gi
 
 ## What it actually does
 
-- **Search & download** — searches Soulseek, filters out fake/mislabeled files (wrong bitrate, wrong duration, upscaled lossy-to-"lossless" fakes) before they ever hit your library, and shows you *why* a result was rejected instead of just hiding it.
-- **A real library** — playlists organized into folders, ratings, duplicate detection, drag-and-drop between playlists, sortable columns.
-- **Playback** — gapless/crossfade transitions between tracks, pitch control.
-- **DJ prep (Cue Forge, Auto-Mix, Edit Lab)** — waveform view, hot cues, loops, energy/phrase analysis, stem separation, harmonic (Camelot key) matching for finding compatible tracks, transition planning, and export to Rekordbox XML.
-- **Smart playlists** — build playlists from BPM/energy/mood criteria, or ask it to find tracks similar to one you already have.
-- **Social** — every peer you've downloaded from becomes a contact: see their shared library, online status, and download history, and chat with them 1:1 or in public rooms (images supported). A notification center keeps you posted on new messages and finished downloads.
-- **Playlist sync** — re-check an imported Spotify (or other) playlist for newly added tracks and queue just the new ones, without re-downloading what you already have.
-- **Intake & Backup** — check the music on a USB drive or folder before any of it joins your library (does it play, is the quality real, do you already have it), and back up your music and library to an external drive.
+- **Cue Forge**: automatic cues on the intro, build, drops and outro, with rules per genre, plus hot cues, loops, beat grid and vocal parts. The new version (press **V2** on the page) puts a track and the mix into the next one together, so you can set a cue and hear straight away whether the two fit.
+- **Send to Rekordbox**: sends a track, playlist, smart playlist or whole folder with its cues and beat grids. It compares with your Rekordbox library first, shows what will change, and listens to the music where the beat grids differ. You import one file, or turn on direct writing: Rekordbox must be closed, and ORBIT makes a backup first.
+- **Search and download**: ranks Soulseek results by how well they match, spots MP3s dressed up as FLAC, waits its turn in a busy person's queue, slows down when Soulseek stops answering, and shows *why* an offer was rejected.
+- **Player**: mixes a playlist by tempo, key and phrase, and shows both tracks sliding over each other. Sync button, full screen with lyrics and a visualiser, and a mini player.
+- **Library**: playlists in folders with dividers between them, ratings, smart playlists, duplicate detection, similar tracks, bulk tagging and renaming, and statistics.
+- **Analysis**: tempo, key, energy, loudness, genre, mood, vocals and song parts, on your own computer.
+- **Import**: Spotify, YouTube and SoundCloud playlists, pasted tracklists, M3U, CSV and text files. Check a playlist again later and get only the new tracks.
+- **Intake and Backup**: check the music on a USB drive before any of it joins your library, and back up your music, cues and database to an external disk.
+- **Users**: chat, rooms, other people's shared files, and who is downloading what from you, with limits you set.
 
 It's under active development, so expect some rough edges — but the core loop (search → download → verify → play/prep) works end to end.
 
@@ -44,24 +44,28 @@ It's under active development, so expect some rough edges — but the core loop 
 
 <table>
   <tr>
-    <td width="50%"><img src="DOCS/screenshots/readme/search.png" alt="Search: ranked Soulseek results with format, bitrate, length, size and each peer's speed and free slots"><br><b>Search</b> — results ranked by how well they match, with each peer's speed and free upload slots.</td>
-    <td width="50%"><img src="DOCS/screenshots/readme/downloads.png" alt="Downloads: live speed, active downloads with progress, and a details panel listing why offers were rejected"><br><b>Downloads</b> — live progress, and for every track which offers were rejected and why.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/cue-forge-mix.png" alt="Cue Forge: two tracks in one waveform, with volume curves and mix length"><br><b>Cue Forge, the mix</b>: both tracks in one waveform, with the volume and bass of each.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/send-to-rekordbox.png" alt="Send to Rekordbox: what will change for each track"><br><b>Send to Rekordbox</b>: a whole folder, with what will change before anything does.</td>
   </tr>
   <tr>
-    <td><img src="DOCS/screenshots/readme/library.png" alt="Library: playlists, tracks with BPM and Camelot key, and the inspector with waveform, energy, genre and mood"><br><b>Library</b> — playlists, BPM and key per track, and an inspector with the waveform, genre and mood.</td>
-    <td><img src="DOCS/screenshots/readme/cue-forge.png" alt="Cue Forge: a full waveform with intro, build, drop and outro cues, vocal parts and drop rules per genre"><br><b>Cue Forge</b> — phrase-aligned cues for up to two drops, vocal parts, and cue rules per genre.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/mix.png" alt="Library with the player bar open during a mix"><br><b>Mixing</b>: the player bar opens up and shows the mix as it happens.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/player.png" alt="Full-screen player with lyrics and queue"><br><b>Full-screen player</b>: lyrics that follow the song, and what is next.</td>
   </tr>
   <tr>
-    <td><img src="DOCS/screenshots/readme/auto-mix.png" alt="Auto-Mix: a set list with key and tempo changes, and a transition editor overlaying the outgoing and incoming track"><br><b>Auto-Mix</b> — plan every transition of a set, with key and tempo shown per step.</td>
-    <td><img src="DOCS/screenshots/readme/now-playing.png" alt="Now Playing: the current track with BPM, key and energy, a visualizer, waveform seek bar and Smart order"><br><b>Now Playing</b> — visualizer, waveform seek bar, and Smart order by key, tempo and energy.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/library.png" alt="Library with a track selected"><br><b>Library</b>: folders with dividers, tempo, key and quality, with every detail of a track beside it.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/search.png" alt="Ranked Soulseek results"><br><b>Search</b>: ranked results, with each person's speed and queue.</td>
   </tr>
   <tr>
-    <td><img src="DOCS/screenshots/readme/intake.png" alt="Intake: tracks found on a drive, sorted into Good, Better copy, Duplicate, Suspicious, Reject and Failed with the reason for each"><br><b>Intake</b> — every file on a drive checked and sorted, with the reason and your choice per track.</td>
-    <td><img src="DOCS/screenshots/readme/analysis.png" alt="Analysis: how much of the library is analysed, per kind of analysis, with the tracks still missing some"><br><b>Analysis</b> — what is analysed in your library, and what is still missing.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/downloads.png" alt="Downloads with the details of one track"><br><b>Downloads</b>: live progress, and which offers were rejected and why.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/intake.png" alt="Intake: files on a drive, sorted"><br><b>Intake</b>: what is on a drive, checked and sorted, with the reason for each file.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="DOCS/screenshots/readme/home.png" alt="Home page"><br><b>Home</b>: music to play, and a map of your genres.</td>
+    <td width="50%"><img src="DOCS/screenshots/readme/statistics.png" alt="Statistics page"><br><b>Statistics</b>: your tempos, keys, energy, genres and artists.</td>
   </tr>
 </table>
 
-<sub>Screenshots from ORBIT 0.5.3 on a demo library.</sub>
+<sub>Screenshots of ORBIT 0.7 with a demo library.</sub>
 
 ---
 
@@ -70,8 +74,8 @@ It's under active development, so expect some rough edges — but the core loop 
 You'll need [.NET 10 SDK](https://dotnet.microsoft.com/download) and [FFmpeg](https://ffmpeg.org/download.html) on your PATH.
 
 ```bash
-git clone https://github.com/MeshDigital/Orbit-pure.git
-cd Orbit-pure
+git clone https://github.com/MeshDigital/ORBIT.git
+cd ORBIT
 dotnet restore
 dotnet build SLSKDONET.sln -c Debug
 dotnet run

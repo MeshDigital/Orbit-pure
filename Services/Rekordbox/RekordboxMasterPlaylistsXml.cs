@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -108,34 +109,77 @@ public static class RekordboxMasterPlaylistsXml
         else
         {
             createdNode = true;
-            var node = new XElement("NODE",
-                new XAttribute("Id", hexId),
-                new XAttribute("ParentId", hexParentId),
-                new XAttribute("Attribute", "0"),
-                new XAttribute("Timestamp", ts),
-                new XAttribute("Lib_Type", "0"),
-                new XAttribute("CheckType", "0"));
-
-            // Match the file's existing indentation & line ending before </PLAYLISTS>.
-            string newline = DetectNewLine(xmlPath);
-            string indent = DetectNodeIndent(playlists);
-            if (playlists.LastNode is XText trailingWs && string.IsNullOrWhiteSpace(trailingWs.Value))
-            {
-                string closingIndent = trailingWs.Value;
-                int lastNl = closingIndent.LastIndexOf('\n');
-                string closingPrefix = lastNl >= 0 ? closingIndent[(lastNl + 1)..] : "";
-                trailingWs.Value = newline + indent;
-                playlists.Add(node);
-                playlists.Add(new XText(newline + closingPrefix));
-            }
-            else
-            {
-                playlists.Add(new XText(newline + indent));
-                playlists.Add(node);
-                playlists.Add(new XText(newline + "  "));
-            }
+            AddNode(playlists, hexId, hexParentId, isFolder: false, ts, DetectNewLine(xmlPath));
         }
 
+        Save(doc, xmlPath);
+        return new MasterPlaylistsXmlResult(FileExists: true, Changed: true, CreatedNode: createdNode, hexId, hexParentId);
+    }
+
+    /// <summary>
+    /// Brings the entries of a sent folder in line: new ones are added, moved ones get their folder, and removed ones go.
+    /// One write for all of them. False when Rekordbox keeps no such file.
+    /// </summary>
+    public static bool SyncNodes(string xmlPath, IReadOnlyList<RekordboxListChange> changes, long timestampMs)
+    {
+        if (!File.Exists(xmlPath) || changes.Count == 0) return false;
+        var doc = XDocument.Load(xmlPath, LoadOptions.PreserveWhitespace);
+        var playlists = doc.Root?.Element("PLAYLISTS")
+            ?? throw new InvalidOperationException($"{FileName} is missing a <PLAYLISTS> element.");
+        string newline = DetectNewLine(xmlPath), ts = timestampMs.ToString(CultureInfo.InvariantCulture);
+        var known = playlists.Elements("NODE").GroupBy(n => (string?)n.Attribute("Id") ?? "", StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (var change in changes)
+        {
+            string id = DecimalIdToHex(change.Id), parent = DecimalIdToHex(change.ParentId);
+            known.TryGetValue(id, out var node);
+            if (change.Deleted)
+            {
+                if (node?.PreviousNode is XText space && string.IsNullOrWhiteSpace(space.Value)) space.Remove();
+                node?.Remove();
+            }
+            else if (node == null) AddNode(playlists, id, parent, change.IsFolder, ts, newline);
+            else
+            {
+                node.SetAttributeValue("ParentId", parent);
+                node.SetAttributeValue("Timestamp", ts);
+            }
+        }
+        Save(doc, xmlPath);
+        return true;
+    }
+
+    private static void AddNode(XElement playlists, string hexId, string hexParentId, bool isFolder, string timestamp, string newline)
+    {
+        var node = new XElement("NODE",
+            new XAttribute("Id", hexId),
+            new XAttribute("ParentId", hexParentId),
+            new XAttribute("Attribute", isFolder ? "1" : "0"),
+            new XAttribute("Timestamp", timestamp),
+            new XAttribute("Lib_Type", "0"),
+            new XAttribute("CheckType", "0"));
+
+        // Match the file's existing indentation & line ending before </PLAYLISTS>.
+        string indent = DetectNodeIndent(playlists);
+        if (playlists.LastNode is XText trailingWs && string.IsNullOrWhiteSpace(trailingWs.Value))
+        {
+            string closingIndent = trailingWs.Value;
+            int lastNl = closingIndent.LastIndexOf('\n');
+            string closingPrefix = lastNl >= 0 ? closingIndent[(lastNl + 1)..] : "";
+            trailingWs.Value = newline + indent;
+            playlists.Add(node);
+            playlists.Add(new XText(newline + closingPrefix));
+        }
+        else
+        {
+            playlists.Add(new XText(newline + indent));
+            playlists.Add(node);
+            playlists.Add(new XText(newline + "  "));
+        }
+    }
+
+    private static void Save(XDocument doc, string xmlPath)
+    {
         string dir = Path.GetDirectoryName(xmlPath) ?? ".";
         string tempPath = Path.Combine(dir, $"{FileName}.orbit-tmp-{Guid.NewGuid():N}");
         try
@@ -163,8 +207,6 @@ public static class RekordboxMasterPlaylistsXml
             }
             throw;
         }
-
-        return new MasterPlaylistsXmlResult(FileExists: true, Changed: true, CreatedNode: createdNode, hexId, hexParentId);
     }
 
     private static string DetectNewLine(string xmlPath)

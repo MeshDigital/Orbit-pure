@@ -217,7 +217,7 @@
                                             ToolTip.Tip="Overall match">
                                     <TextBlock Classes="mono" HorizontalAlignment="Right"
                                                Text="{Binding OverallScore, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
-                                    <ProgressBar Classes="meter row-meter" Maximum="1" Value="{Binding OverallScore}"/>
+                                    <ProgressBar Classes="meter neutral row-meter" Maximum="1" Value="{Binding OverallScore}"/>
                                 </StackPanel>
 
                                 <!-- Add to project -->
@@ -306,7 +306,7 @@
                                             ToolTip.Tip="Bridge score">
                                     <TextBlock Classes="mono" HorizontalAlignment="Right"
                                                Text="{Binding Score, Converter={StaticResource NumberConverter}, ConverterParameter=pct}"/>
-                                    <ProgressBar Classes="meter row-meter" Maximum="1" Value="{Binding Score}"/>
+                                    <ProgressBar Classes="meter neutral row-meter" Maximum="1" Value="{Binding Score}"/>
                                 </StackPanel>
 
                                 <!-- Add / Insert / Confirm -->

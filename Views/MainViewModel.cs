@@ -76,6 +76,10 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public HomeViewModel HomeViewModel { get; }
     public TimelineViewModel TimelineViewModel { get; }
     public StatusBarViewModel StatusBar { get; }
+    /// <summary>The title bar's one status dot: Soulseek, Spotify and sharing together.</summary>
+    public SLSKDONET.ViewModels.Shell.ConnectionSummaryViewModel Connections { get; }
+    /// <summary>The title bar's search (Ctrl+K): library, Soulseek and commands.</summary>
+    public SLSKDONET.ViewModels.Shell.CommandSearchViewModel CommandSearch { get; }
     // Phase 24: Stem Workspace
     
     // Operation Glass Console: Unified Intelligence Center
@@ -100,7 +104,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetProperty(ref _currentPageType, value))
             {
-                EnsureNavigationGroupExpanded(value);
+                RememberPageGroup(value);
                 RaiseNavigationStateProperties();
             }
         }
@@ -190,10 +194,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         HomeViewModel = homeViewModel;
         TimelineViewModel = timelineViewModel;
         StatusBar = new StatusBarViewModel(eventBus, _dependencyHealthService);
+        Connections = new SLSKDONET.ViewModels.Shell.ConnectionSummaryViewModel(ConnectionViewModel, StatusBar);
         
         // Setup Global Shell Fallbacks
         _rightPanelService.SetFallback(PlayerViewModel, "NOW PLAYING", "");
         PlayerViewModel.PropertyChanged += OnPlayerViewModelPropertyChanged;
+        if (PlayerViewModel.Lyrics is { } lyrics) lyrics.PropertyChanged += OnLyricsPropertyChanged;
         
         // Listen to Global Shell Context Calls
         _disposables.Add(ReactiveUI.MessageBus.Current.Listen<SLSKDONET.Events.OpenInspectorEvent>()
@@ -263,14 +269,17 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         NavigateAnalysisCommand = new RelayCommand(NavigateToAnalysis);
         NavigateIntakeCommand = new RelayCommand(() => _navigationService.NavigateTo("Intake"));
         NavigateVaultCommand = new RelayCommand(() => _navigationService.NavigateTo("Vault"));
+        NavigateStatisticsCommand = new RelayCommand(() => _navigationService.NavigateTo("Statistics"));
         NavigateEditLabCommand = new RelayCommand(NavigateToEditLab);
         NavigateCueForgeCommand = new RelayCommand(NavigateToCueForge);
         NavigateUsersCommand = new RelayCommand(NavigateToUsers);
         NavigateFlowBuilderCommand = new RelayCommand(NavigateToFlowBuilder);
         NavigateSetsCommand = new RelayCommand(() => _navigationService.NavigateTo("Sets"));
+        NavigateGetMusicCommand = new RelayCommand(() => _navigationService.NavigateTo(_lastGetMusicPage.ToString()));
+        NavigateLabsCommand = new RelayCommand(() => _navigationService.NavigateTo(_lastLabsPage.ToString()));
         PlayPauseCommand = new RelayCommand(() => PlayerViewModel.TogglePlayPauseCommand.Execute(null));
         FocusSearchCommand = new RelayCommand(FocusSearch);
-        // Expanded -> Mini -> Collapsed(hidden) -> Expanded. Each state's width transition is
+        // Wide -> Rail -> Hidden -> Wide. Each state's width transition is
         // handled by the IsNavigationMini/IsNavigationCollapsed setters themselves, so this just
         // walks the flag cycle.
         ToggleNavigationCommand = new RelayCommand(() =>
@@ -286,7 +295,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             else
             {
                 IsNavigationCollapsed = false;
+                IsNavigationMini = false;
             }
+            SaveNavMenuWidth();
         });
         TogglePlayerCommand = new RelayCommand(() =>
         {
@@ -308,9 +319,11 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleTopBarCommand = new RelayCommand(() => IsTopCommandBarVisible = !IsTopCommandBarVisible);
         TogglePerformanceOverlayCommand = new RelayCommand(() => IsPerformanceOverlayVisible = !IsPerformanceOverlayVisible);
         SendFeedbackCommand = new AsyncRelayCommand(() => _dialogService.ShowFeedbackDialogAsync());
-        ToggleAcquireCommand  = new RelayCommand(() => IsAcquireExpanded  = !IsAcquireExpanded);
-        ToggleSystemCommand   = new RelayCommand(() => IsSystemExpanded   = !IsSystemExpanded);
-        ToggleCreativeCommand = new RelayCommand(() => IsCreativeExpanded = !IsCreativeExpanded);
+        ShowErrorsCommand = new RelayCommand(() => global::SLSKDONET.Views.Avalonia.ErrorStreamWindow.ShowOne());
+
+        OpenCommandSearchCommand = new RelayCommand(OpenCommandSearch);
+        CommandSearch = new SLSKDONET.ViewModels.Shell.CommandSearchViewModel(
+            BuildAppCommands(), _libraryService, ShowLibrarySearch, SearchViewModel.OpenSearch, _logger);
 
 
         // Downloads Page Commands — all Pause/Resume/Retry/Cancel live on DownloadCenterViewModel
@@ -435,6 +448,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.RegisterPage("Analysis", typeof(Avalonia.AnalysisPage));
         _navigationService.RegisterPage("Intake", typeof(Avalonia.IntakePage));
         _navigationService.RegisterPage("Vault", typeof(Avalonia.VaultPage));
+        _navigationService.RegisterPage("Statistics", typeof(Avalonia.StatisticsPage));
         _navigationService.RegisterPage("NowPlaying", typeof(Avalonia.NowPlayingPage));
         // "Workstation" is no longer a route (retired 2026-11-28); the page and its code stay for now.
         _navigationService.RegisterPage("EditLab", typeof(Avalonia.EditLabPage));
@@ -448,6 +462,18 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _navigationService.HistoryChanged += OnNavigationHistoryChanged;
         _navigationService.IsLabsEnabled = () => _config.LabsEnabled;
         _navigationService.LabsNavigationBlocked += OnLabsNavigationBlocked;
+        PlayerViewModel.DeckLanes = _config.PlayerDeckLanes;
+        _disposables.Add(_eventBus.GetEvent<PlayerDeckChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => PlayerViewModel.DeckLanes = evt.Lanes)));
+        RestoreNavMenuWidth();
+        _isGlassEnabled = _config.GlassEnabled;
+        _disposables.Add(_eventBus.GetEvent<GlassEnabledChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => IsGlassEnabled = evt.Enabled)));
+        _disposables.Add(_eventBus.GetEvent<ThemeChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => Avalonia.AppTheme.Apply(evt.Theme))));
+        _isMotionReduced = _config.ReduceMotion;
+        _disposables.Add(_eventBus.GetEvent<ReduceMotionChangedEvent>()
+            .Subscribe(evt => Dispatcher.UIThread.Post(() => IsMotionReduced = evt.Reduce)));
         _isCreativeVisible = _config.LabsEnabled;
         _disposables.Add(_eventBus.GetEvent<LabsEnabledChangedEvent>()
             .Subscribe(evt => Dispatcher.UIThread.Post(() =>
@@ -495,6 +521,9 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             // Explicitly dispose injected ViewModels that implement IDisposable
             PlayerViewModel.PropertyChanged -= OnPlayerViewModelPropertyChanged;
+            if (PlayerViewModel.Lyrics is { } lyrics) lyrics.PropertyChanged -= OnLyricsPropertyChanged;
+            Connections.Dispose();
+            CommandSearch.Dispose();
             PlayerViewModel?.Dispose();
             LibraryViewModel?.Dispose();
             SearchViewModel?.Dispose();
@@ -542,7 +571,10 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public string StatusText
     {
         get => _statusText;
-        set => SetProperty(ref _statusText, value);
+        set
+        {
+            if (SetProperty(ref _statusText, value)) Connections?.SetAppStatus(value);
+        }
     }
 
     // UI State
@@ -554,19 +586,24 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             int width = (int)Math.Round(FitContextPanelWidth(value, _windowWidth));
-            if (width == _config.ContextPanelWidth) return;
+            if (width == (int)Math.Round(ContextPanelWidth)) return;
             _config.ContextPanelWidth = width;
             OnPropertyChanged(nameof(ContextPanelWidth));
         }
     }
 
     public const double MinContextPanelWidth = 300, MaxContextPanelWidth = 800, ContextPanelMaxWindowShare = 0.35;
+    /// <summary>A panel that was never dragged: about a fifth of the window, 300–400 px, so on a laptop the
+    /// Library's tracks keep at least 55% of the window with details open (UI uplift U5).</summary>
+    public const double AutoContextPanelWindowShare = 0.21, MaxAutoContextPanelWidth = 400;
 
-    /// <summary>The width the context panel is shown at: the saved width, but never more than 35% of
-    /// the window (and 300–800 px). A saved ~590 px panel on a ~1400 px window left the Library track
+    /// <summary>The width the context panel is shown at: the saved width (0 = never dragged, follow the
+    /// window), but never more than 35% of the window (and 300–800 px). A saved ~590 px panel on a ~1400 px window left the Library track
     /// list ~320 px, too narrow for a title. The saved width is kept, so a wider window gets it back.</summary>
     public static double FitContextPanelWidth(double savedWidth, double windowWidth)
     {
+        if (savedWidth <= 0)
+            savedWidth = windowWidth > 0 ? Math.Min(MaxAutoContextPanelWidth, windowWidth * AutoContextPanelWindowShare) : MaxAutoContextPanelWidth;
         double max = MaxContextPanelWidth;
         if (windowWidth > 0)
             max = Math.Min(max, Math.Max(MinContextPanelWidth, windowWidth * ContextPanelMaxWindowShare));
@@ -597,8 +634,13 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private const double MiniNavSidebarWidth = 56;
-    private double _lastExpandedNavSidebarWidth = 200;
+    /// <summary>The menu rail: icon above label.</summary>
+    public const double MiniNavSidebarWidth = 72;
+    /// <summary>Narrower than this, labels no longer fit beside the icons, so the menu becomes the rail.</summary>
+    public const double MinWideNavSidebarWidth = 140;
+    private const double DefaultWideNavSidebarWidth = 200, MaxNavSidebarWidth = 320;
+    private double _lastExpandedNavSidebarWidth = DefaultWideNavSidebarWidth;
+    private bool _wasMiniBeforeCollapse;
 
     private bool _isNavigationCollapsed;
     /// <summary>
@@ -618,24 +660,34 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (value)
             {
-                // Only remember a genuinely-expanded width, not the mini rail's 56px — otherwise
-                // collapsing from the Mini state would clobber the real expanded width the
-                // Expanded->Mini transition already saved, and re-expanding later would land back
-                // at 56px instead of what the user actually had.
-                if (NavSidebarWidth > MiniNavSidebarWidth) _lastExpandedNavSidebarWidth = NavSidebarWidth;
+                // Come back as the rail or as the wide menu, whichever it was.
+                _wasMiniBeforeCollapse = IsNavigationMini;
+                RememberWideNavWidth();
                 IsNavigationMini = false;
                 NavSidebarWidth = 0;
             }
+            else if (_wasMiniBeforeCollapse)
+            {
+                IsNavigationMini = true;
+            }
             else if (NavSidebarWidth <= 0)
             {
-                NavSidebarWidth = _lastExpandedNavSidebarWidth > 0 ? _lastExpandedNavSidebarWidth : 200;
+                NavSidebarWidth = WideNavWidth;
             }
         }
     }
 
+    private double WideNavWidth =>
+        _lastExpandedNavSidebarWidth >= MinWideNavSidebarWidth ? _lastExpandedNavSidebarWidth : DefaultWideNavSidebarWidth;
+
+    private void RememberWideNavWidth()
+    {
+        if (NavSidebarWidth >= MinWideNavSidebarWidth) _lastExpandedNavSidebarWidth = NavSidebarWidth;
+    }
+
     private bool _isNavigationMini;
     /// <summary>
-    /// Icon-only rail mode (56px). Width bookkeeping lives here (mirroring
+    /// Rail mode (72px, icon above label). Width bookkeeping lives here (mirroring
     /// <see cref="IsNavigationCollapsed"/>) so ToggleNavigationCommand's Expanded/Mini/Collapsed
     /// cycle only has to flip these two flags — every width transition, and remembering the real
     /// expanded width across both mini and hidden states, happens in exactly one place each.
@@ -649,22 +701,45 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             if (value)
             {
-                if (NavSidebarWidth > MiniNavSidebarWidth) _lastExpandedNavSidebarWidth = NavSidebarWidth;
+                RememberWideNavWidth();
                 NavSidebarWidth = MiniNavSidebarWidth;
             }
-            else if (NavSidebarWidth <= MiniNavSidebarWidth && !IsNavigationCollapsed)
+            else if (NavSidebarWidth < MinWideNavSidebarWidth && !IsNavigationCollapsed)
             {
-                NavSidebarWidth = _lastExpandedNavSidebarWidth > 0 ? _lastExpandedNavSidebarWidth : 200;
+                NavSidebarWidth = WideNavWidth;
             }
         }
     }
 
     /// <summary>User-drag-resizable width of the left nav sidebar; the mini/expanded/collapsed toggle also drives this.</summary>
-    private double _navSidebarWidth = 200;
+    private double _navSidebarWidth = DefaultWideNavSidebarWidth;
     public double NavSidebarWidth
     {
         get => _navSidebarWidth;
-        set => SetProperty(ref _navSidebarWidth, value);
+        set
+        {
+            // Dragging the edge switches between rail and wide menu at the width where labels stop fitting.
+            if (SetProperty(ref _navSidebarWidth, value) && !IsNavigationCollapsed && value > 0)
+                IsNavigationMini = value < MinWideNavSidebarWidth;
+        }
+    }
+
+    private void RestoreNavMenuWidth()
+    {
+        NavSidebarWidth = Math.Clamp(_config.NavMenuWidth, MiniNavSidebarWidth, MaxNavSidebarWidth);
+        if (IsNavigationMini) NavSidebarWidth = MiniNavSidebarWidth;
+    }
+
+    /// <summary>Remembers the menu's shape (rail or wide) for the next start. A hidden menu isn't remembered.</summary>
+    public void SaveNavMenuWidth()
+    {
+        if (IsNavigationCollapsed) return;
+        if (IsNavigationMini) NavSidebarWidth = MiniNavSidebarWidth; // a drag can end between the two shapes
+        var width = (int)Math.Round(NavSidebarWidth);
+        if (width == _config.NavMenuWidth) return;
+        _config.NavMenuWidth = width;
+        try { _configManager.Save(_config); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Could not save the menu width"); }
     }
 
     private bool _isZenMode;
@@ -685,7 +760,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
                     IsNavigationCollapsed = false;
                     IsTopCommandBarVisible = true;
                 }
-                OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+                RaisePlayerBarVisibility();
             }
         }
     }
@@ -694,7 +769,10 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsTopCommandBarVisible
     {
         get => _isTopCommandBarVisible;
-        set => SetProperty(ref _isTopCommandBarVisible, value);
+        set
+        {
+            if (SetProperty(ref _isTopCommandBarVisible, value)) OnPropertyChanged(nameof(ShowFloatingPlayButton));
+        }
     }
 
     /// <summary>Live perf overlay (F12) — MainWindow reacts to this to also toggle Avalonia's own
@@ -714,50 +792,12 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         set => SetProperty(ref _isAcquireVisible, value);
     }
 
-    private bool _isAcquireExpanded = true;
-    public bool IsAcquireExpanded
-    {
-        get => _isAcquireExpanded;
-        set
-        {
-            SetProperty(ref _isAcquireExpanded, value);
-            OnPropertyChanged(nameof(AcquireChevron));
-        }
-    }
-    public string AcquireChevron => _isAcquireExpanded ? "▾" : "▸";
-
     private bool _isSystemVisible = true;
     public bool IsSystemVisible
     {
         get => _isSystemVisible;
         set => SetProperty(ref _isSystemVisible, value);
     }
-
-    private bool _isSystemExpanded = true;
-    public bool IsSystemExpanded
-    {
-        get => _isSystemExpanded;
-        set
-        {
-            SetProperty(ref _isSystemExpanded, value);
-            OnPropertyChanged(nameof(SystemChevron));
-        }
-    }
-    public string SystemChevron => _isSystemExpanded ? "▾" : "▸";
-
-    private bool _isPlayMixExpanded = true;
-    public bool IsPlayMixExpanded
-    {
-        get => _isPlayMixExpanded;
-        set
-        {
-            SetProperty(ref _isPlayMixExpanded, value);
-            OnPropertyChanged(nameof(PlayMixChevron));
-        }
-    }
-    public string PlayMixChevron => _isPlayMixExpanded ? "▾" : "▸";
-    public ICommand TogglePlayMixCommand => _togglePlayMixCommand ??= new RelayCommand(() => IsPlayMixExpanded = !IsPlayMixExpanded);
-    private ICommand? _togglePlayMixCommand;
 
     private bool _isCreativeVisible;
     public bool IsCreativeVisible
@@ -787,7 +827,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 _eventBus.Publish(new ToastRequestedEvent(
                     "Labs kept on for your saved sets",
-                    "Sets and Edit Lab now live under Labs (Settings → Labs). We turned Labs on automatically because you have existing saved sets.",
+                    "Sets and Edit Lab now live under Labs (Settings → Advanced → Labs). We turned Labs on automatically because you have existing saved sets.",
                     NotificationType.Information,
                     TimeSpan.FromSeconds(10)));
             }
@@ -808,7 +848,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
             bool confirmed = await _dialogService.ConfirmAsync(
                 "Turn on Labs?",
-                $"{friendlyName} lives in Labs (Settings → Labs). Turn on Labs to open it?",
+                $"{friendlyName} lives in Labs (Settings → Advanced → Labs). Turn on Labs to open it?",
                 confirmLabel: "Turn on",
                 cancelLabel: "Cancel");
 
@@ -824,27 +864,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private bool _isCreativeExpanded = true;
-    public bool IsCreativeExpanded
-    {
-        get => _isCreativeExpanded;
-        set
-        {
-            SetProperty(ref _isCreativeExpanded, value);
-            OnPropertyChanged(nameof(CreativeChevron));
-        }
-    }
-    public string CreativeChevron => _isCreativeExpanded ? "▾" : "▸";
-
     // ── Responsive breakpoints — Epic 12 (#111/#112) ──────────────────────
-
-    private bool _isTabletMode;
-    /// <summary>True when window width is between 600px and 1023px inclusive.</summary>
-    public bool IsTabletMode
-    {
-        get => _isTabletMode;
-        set => SetProperty(ref _isTabletMode, value);
-    }
 
     private bool _isMobileMode;
     /// <summary>True when window width is below 600px.</summary>
@@ -1001,7 +1021,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
 
     /// <summary>
-    /// Shows the bottom player bar whenever a track is loaded unless hidden by the user (Ctrl+P),
+    /// The player deck shows a track: one is loaded and the deck is not hidden by the user (Ctrl+P),
     /// in zen mode, or already on the full Now Playing view.
     /// </summary>
     public bool ShowBottomPlayerDrawer =>
@@ -1016,9 +1036,19 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             or nameof(PlayerViewModel.HasCurrentTrack)
             or nameof(PlayerViewModel.CurrentTrack))
         {
-            OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+            RaisePlayerBarVisibility();
         }
+        else if (e.PropertyName is nameof(PlayerViewModel.IsExpandedPlayerOpen)) OnPropertyChanged(nameof(ShowLyricsStrip));
     }
+
+    private void OnLyricsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(LyricsViewModel.IsOpen)) OnPropertyChanged(nameof(ShowLyricsStrip));
+    }
+
+    /// <summary>Lyrics are on: two lines float above the player bar. Now Playing and the full-screen player show them
+    /// all, so not there.</summary>
+    public bool ShowLyricsStrip => ShowBottomPlayerDrawer && PlayerViewModel.Lyrics is { IsOpen: true } && !PlayerViewModel.IsExpandedPlayerOpen;
 
     // Phase 12.4: explicit nav-state flags for import/search overlays
     public bool IsAcquireOverlayActive => IsAcquireOverlayPage(CurrentPageType);
@@ -1032,6 +1062,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsAnalysisOverlayActive => CurrentPageType == PageType.Analysis;
     public bool IsIntakeOverlayActive => CurrentPageType == PageType.Intake;
     public bool IsVaultOverlayActive => CurrentPageType == PageType.Vault;
+    public bool IsStatisticsOverlayActive => CurrentPageType == PageType.Statistics;
     public bool IsPlayerOverlayActive => CurrentPageType == PageType.NowPlaying;
     public bool IsSettingsOverlayActive => CurrentPageType == PageType.Settings;
     public bool IsWorkstationOverlayActive => IsCreativeOverlayPage(CurrentPageType);
@@ -1056,6 +1087,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         nameof(IsAnalysisOverlayActive),
         nameof(IsIntakeOverlayActive),
         nameof(IsVaultOverlayActive),
+        nameof(IsStatisticsOverlayActive),
+        nameof(IsAnalysisGroupActive),
         nameof(IsPlayerOverlayActive),
         nameof(IsSettingsOverlayActive),
         nameof(IsWorkstationOverlayActive),
@@ -1064,7 +1097,11 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         nameof(IsEditLabOverlayActive),
         nameof(IsUsersOverlayActive),
         nameof(IsFlowBuilderOverlayActive),
-        nameof(IsSetsOverlayActive)
+        nameof(IsSetsOverlayActive),
+        nameof(IsGetMusicGroupActive),
+        nameof(IsSettingsGroupActive),
+        nameof(IsLabsGroupActive),
+        nameof(HasPageTabs)
     ];
 
     public static PageType ResolvePageType(Type? pageType, PageType fallback)
@@ -1082,6 +1119,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (typeof(Avalonia.AnalysisPage).IsAssignableFrom(pageType)) return PageType.Analysis;
         if (typeof(Avalonia.IntakePage).IsAssignableFrom(pageType)) return PageType.Intake;
         if (typeof(Avalonia.VaultPage).IsAssignableFrom(pageType)) return PageType.Vault;
+        if (typeof(Avalonia.StatisticsPage).IsAssignableFrom(pageType)) return PageType.Statistics;
         if (typeof(Avalonia.NowPlayingPage).IsAssignableFrom(pageType)) return PageType.NowPlaying;
         if (typeof(Avalonia.SettingsPage).IsAssignableFrom(pageType)) return PageType.Settings;
         if (typeof(Avalonia.WorkstationPage).IsAssignableFrom(pageType)) return PageType.Workstation;
@@ -1164,25 +1202,29 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public static bool IsAcquireOverlayPage(PageType pageType) => pageType is PageType.Search or PageType.Projects or PageType.Import;
-    public static bool IsSystemOverlayPage(PageType pageType) => pageType is PageType.Home or PageType.Library or PageType.Analysis or PageType.Intake or PageType.Vault or PageType.NowPlaying or PageType.Settings;
+    public static bool IsSystemOverlayPage(PageType pageType) => pageType is PageType.Home or PageType.Library or PageType.Analysis or PageType.Intake or PageType.Vault or PageType.Statistics or PageType.NowPlaying or PageType.Settings;
     public static bool IsCreativeOverlayPage(PageType pageType) => pageType is PageType.Workstation or PageType.Decks or PageType.Timeline;
 
-    private void EnsureNavigationGroupExpanded(PageType pageType)
+    // Pages that share one menu entry; a tab strip above the page switches between them.
+    public static bool IsGetMusicPage(PageType pageType) => pageType is PageType.Search or PageType.Import or PageType.Projects or PageType.Intake;
+    public static bool IsSettingsGroupPage(PageType pageType) => pageType is PageType.Settings or PageType.Vault;
+    public static bool IsAnalysisGroupPage(PageType pageType) => pageType is PageType.Analysis or PageType.Statistics;
+    public static bool IsLabsGroupPage(PageType pageType) => pageType is PageType.Sets or PageType.EditLab;
+
+    public bool IsGetMusicGroupActive => IsGetMusicPage(CurrentPageType);
+    public bool IsSettingsGroupActive => IsSettingsGroupPage(CurrentPageType);
+    public bool IsAnalysisGroupActive => IsAnalysisGroupPage(CurrentPageType);
+    public bool IsLabsGroupActive => IsLabsGroupPage(CurrentPageType);
+
+    public bool HasPageTabs => IsGetMusicGroupActive || IsSettingsGroupActive || IsAnalysisGroupActive || IsLabsGroupActive;
+
+    private PageType _lastGetMusicPage = PageType.Search;
+    private PageType _lastLabsPage = PageType.Sets;
+
+    private void RememberPageGroup(PageType pageType)
     {
-        if (IsAcquireOverlayPage(pageType))
-        {
-            IsAcquireExpanded = true;
-        }
-
-        if (IsSystemOverlayPage(pageType))
-        {
-            IsSystemExpanded = true;
-        }
-
-        if (IsCreativeOverlayPage(pageType) || pageType == PageType.EditLab)
-        {
-            IsCreativeExpanded = true;
-        }
+        if (IsGetMusicPage(pageType)) _lastGetMusicPage = pageType;
+        if (IsLabsGroupPage(pageType)) _lastLabsPage = pageType;
     }
 
     private void RaiseNavigationStateProperties()
@@ -1191,6 +1233,44 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             OnPropertyChanged(propertyName);
         }
+    }
+
+    /// <summary>The deck keeps its place on every page, also before a track is opened. Not on Now Playing, which has
+    /// its own large controls, in zen mode, or when hidden with Ctrl+P. Cue Forge plays by itself and needs the height for its
+    /// waveform, so an empty deck stays away there.</summary>
+    public bool ShowPlayerDeck => CurrentPageType != PageType.NowPlaying && !IsZenMode && PlayerViewModel.IsPlayerVisible
+        && (PlayerViewModel.HasCurrentTrack || CurrentPageType != PageType.CueForge);
+
+    /// <summary>The small transport in the top bar: only where no other play button is on screen (deck hidden with
+    /// Ctrl+P).</summary>
+    public bool ShowTopTransport => CurrentPageType != PageType.NowPlaying && !PlayerViewModel.IsPlayerVisible;
+
+    /// <summary>Top bar hidden and no player bar on screen: a floating button keeps play/pause in reach.</summary>
+    public bool ShowFloatingPlayButton => !IsTopCommandBarVisible && !ShowPlayerDeck;
+
+    private void RaisePlayerBarVisibility()
+    {
+        OnPropertyChanged(nameof(ShowFloatingPlayButton));
+        OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+        OnPropertyChanged(nameof(ShowPlayerDeck));
+        OnPropertyChanged(nameof(ShowTopTransport));
+        OnPropertyChanged(nameof(ShowLyricsStrip));
+    }
+
+    private bool _isMotionReduced;
+    /// <summary>The "Reduce motion" setting. MainWindow applies it, together with Windows' own switch.</summary>
+    public bool IsMotionReduced
+    {
+        get => _isMotionReduced;
+        private set => SetProperty(ref _isMotionReduced, value);
+    }
+
+    private bool _isGlassEnabled = true;
+    /// <summary>The desktop shows softly through the window's frame (Mica). MainWindow applies it.</summary>
+    public bool IsGlassEnabled
+    {
+        get => _isGlassEnabled;
+        private set => SetProperty(ref _isGlassEnabled, value);
     }
 
     private double _baseFontSize = 14.0;
@@ -1299,13 +1379,19 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand NavigateAnalysisCommand { get; }
     public ICommand NavigateIntakeCommand { get; }
     public ICommand NavigateVaultCommand { get; }
+    public ICommand NavigateStatisticsCommand { get; }
     public ICommand NavigateEditLabCommand { get; }
     public ICommand NavigateCueForgeCommand { get; }
     public ICommand NavigateUsersCommand { get; }
     public ICommand NavigateFlowBuilderCommand { get; }
     public ICommand NavigateSetsCommand { get; }
+    /// <summary>The menu's "Get music": opens the page of that group you used last (Search at first).</summary>
+    public ICommand NavigateGetMusicCommand { get; }
+    /// <summary>The menu's "Labs": opens the Labs page you used last (Sets at first).</summary>
+    public ICommand NavigateLabsCommand { get; }
     public ICommand PlayPauseCommand { get; }
     public ICommand FocusSearchCommand { get; }
+    public ICommand OpenCommandSearchCommand { get; }
 
     /// <summary>Global keyboard-shortcut cheat-sheet overlay (Ctrl+F1 by default).</summary>
     public SLSKDONET.ViewModels.Workstation.KeyboardOverlayViewModel KeyboardOverlay { get; } = new();
@@ -1321,9 +1407,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePerformanceOverlayCommand { get; }
     /// <summary>Top-bar "Send feedback": zip of screenshot + recent logs for beta testers to send in.</summary>
     public ICommand SendFeedbackCommand { get; }
-    public ICommand ToggleAcquireCommand  { get; }
-    public ICommand ToggleSystemCommand   { get; }
-    public ICommand ToggleCreativeCommand { get; }
+    public ICommand ShowErrorsCommand { get; }
+    public Services.Diagnostics.ErrorLog ErrorLog => Services.Diagnostics.ErrorLog.Current;
     
     public bool IsGlobalSidebarOpen
     {
@@ -1362,6 +1447,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             PageType.Analysis => "Analysis",
             PageType.Intake => "Intake",
             PageType.Vault => "Backup",
+            PageType.Statistics => "Statistics",
             PageType.Workstation => "Cue Forge",
             PageType.EditLab => "Edit Lab",
             PageType.Users => "Users",
@@ -1403,7 +1489,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             // Player visibility is now computed based on CurrentPageType
-            OnPropertyChanged(nameof(ShowBottomPlayerDrawer));
+            RaisePlayerBarVisibility();
             OnPropertyChanged(nameof(IsGlobalSidebarOpen));
             
             _logger.LogInformation("Navigation sync: CurrentPage updated to {PageType}", CurrentPageType);
@@ -1437,6 +1523,57 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
         // Navigate to search page and focus the search box
         NavigateToSearch();
         _eventBus.Publish(new FocusSearchBoxRequestedEvent());
+    }
+
+    private void OpenCommandSearch()
+    {
+        // These lock the window until they are finished.
+        if (Import?.IsOpen == true || Setup?.IsWizardOpen == true || Maintenance?.IsAnyOpen == true) return;
+        CommandSearch.Open();
+    }
+
+    /// <summary>All tracks, narrowed to what was typed. Other filters go, or they would hide what was found.</summary>
+    private void ShowLibrarySearch(string text)
+    {
+        LibraryViewModel.ShowAllTracks();
+        LibraryViewModel.Tracks.ClearFilters();
+        LibraryViewModel.Tracks.SearchText = text;
+        NavigateToLibrary();
+    }
+
+    /// <summary>What the title bar's search can open or do: only commands that already have a button.</summary>
+    private IReadOnlyList<SLSKDONET.ViewModels.Shell.AppCommand> BuildAppCommands()
+    {
+        var player = PlayerViewModel;
+        return new SLSKDONET.ViewModels.Shell.AppCommand[]
+        {
+            new("Home", "dashboard genres start", NavigateHomeCommand),
+            new("Library", "tracks playlists music", NavigateLibraryCommand),
+            new("Cue Forge", "cues beatgrid grid loops", NavigateCueForgeCommand),
+            new("Search Soulseek", "find get music", NavigateSearchCommand),
+            new("Import a playlist", "spotify csv link", NavigateImportCommand),
+            new("Downloads", "queue inbox projects", NavigateProjectsCommand),
+            new("Intake", "new files folder", NavigateIntakeCommand),
+            new("Auto-Mix", "transitions flow", NavigateFlowBuilderCommand),
+            new("Users", "chat people contacts uploads", NavigateUsersCommand),
+            new("Analysis", "scan bpm key", NavigateAnalysisCommand),
+            new("Settings", "preferences options", NavigateSettingsCommand),
+            new("Backup", "vault restore", NavigateVaultCommand),
+            new("Statistics", "numbers stats counts database charts", NavigateStatisticsCommand),
+            new("Sets", "labs", NavigateSetsCommand, () => IsCreativeVisible),
+            new("Edit Lab", "labs stems", NavigateEditLabCommand, () => IsCreativeVisible),
+            new("Now Playing", "player", NavigatePlayerCommand),
+            new("Play or pause", "stop resume", PlayPauseCommand),
+            new("Next track", "skip", player.NextTrackCommand),
+            new("Previous track", "back", player.PreviousTrackCommand),
+            new("Show the queue", "up next", player.ToggleQueueCommand),
+            new("Full-screen player", "visualizer expand", player.ToggleExpandedPlayerCommand),
+            new("Lyrics", "words sing karaoke", player.ToggleLyricsCommand!),
+            new("Mini player", "small", player.ToggleMiniPlayerCommand),
+            new("Theater mode", "zen fullscreen", ToggleZenModeCommand),
+            new("Send feedback", "bug report", SendFeedbackCommand),
+            new("Show errors", "problems error log stream", ShowErrorsCommand),
+        };
     }
 
     private void ToggleZenMode()
@@ -1577,7 +1714,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             try
             {
                 await _cueForgeViewModel.LoadTrackAsync(hash, evt.Track?.Title ?? string.Empty, evt.Track?.Artist ?? string.Empty);
-                _cueForgeViewModel.KeepLoadedTrackForThisVisit();
+                _cueForgeViewModel.KeepLoadedTrack();
             }
             catch (Exception ex)
             {
@@ -1827,7 +1964,8 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
+        if (toast.OpenPage == App.ErrorsPage) ShowErrorsCommand.Execute(null);
+        else if (toast.OpenPage == "Projects") NavigateProjectsCommand.Execute(null);
         else if (toast.OpenPage != null)
         {
             IsGlobalSidebarOpen = false;
@@ -1837,7 +1975,7 @@ public partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ShowToast(SLSKDONET.Services.ToastRequestedEvent evt, string? openPage = null, Guid? openPlaylistId = null)
     {
-        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage, evt.OpenUrl, openPlaylistId);
+        var toast = new ToastNotificationViewModel(evt.Title, evt.Message, evt.Type, openPage ?? evt.OpenPage, evt.OpenUrl, openPlaylistId);
         // Same title + type replaces the visible toast (progress updates); oldest drops off past the cap.
         ToastStack.Show(Toasts, toast, MaxVisibleToasts);
 

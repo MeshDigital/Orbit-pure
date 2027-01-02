@@ -72,6 +72,8 @@ public static class DownloadRowInfo
                 var refused = track.SearchFilteredCount;
                 if (offers == 0 && !string.IsNullOrWhiteSpace(track.Model.ChosenPeerFallbackMessage))
                     return track.Model.ChosenPeerFallbackMessage!;
+                if (!track.SearchSent && offers == 0)
+                    return Join("Waiting its turn to search", track.WasSearched ? track.SearchDurationDisplay : null);
                 return Join(
                     offers == 0 ? "No offers yet" : CountFormat.Of(offers, "offer"),
                     refused > 0 ? $"{CountFormat.N(refused)} rejected" : null,
@@ -108,10 +110,8 @@ public static class DownloadRowInfo
                 var chosenPeer = PeerDisplayName(track);
                 if (track.State == PlaylistTrackState.Queued)
                 {
-                    if (chosenPeer != null && track.RemoteQueuePosition > 0)
-                        return $"Queued at {chosenPeer}, position {track.RemoteQueuePosition}";
                     if (chosenPeer != null)
-                        return $"Waiting for {chosenPeer}";
+                        return $"In the queue of {chosenPeer}";
                 }
                 else if (chosenPeer != null &&
                          (track.State == PlaylistTrackState.WaitingForConnection ||
@@ -228,6 +228,13 @@ public static class DownloadRowInfo
             Add("Looked for", track.UsedMp3Fallback ? "Lossless, then MP3" : null);
         }
         if (track.Model.SearchRetryCount > 0 && status != DownloadRowStatus.Completed) Add("Retries", CountFormat.N(track.Model.SearchRetryCount));
+        // "Why is this missing?" (plan S13): what the last search heard, and when ORBIT looks again.
+        if (status is DownloadRowStatus.Failed or DownloadRowStatus.Queued)
+        {
+            Add("Last search", track.Model.LastSearchSummary);
+            if (track.Model.NextSearchAt is { } next && next > DateTime.UtcNow)
+                Add("Next search", SLSKDONET.Services.SearchRetrySchedule.Describe(DateTime.SpecifyKind(next, DateTimeKind.Utc), DateTime.UtcNow));
+        }
         return facts;
     }
 }

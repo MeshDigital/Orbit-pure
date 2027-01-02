@@ -25,41 +25,28 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 
 | Package | Version | Licence | Copyright | Link |
 |---|---|---|---|---|
-| Avalonia.Angle.Windows.Natives | 2.1.22045.20230930 | LICENSE in the package | Copyright 2013-2023 © The AvaloniaUI Project | https://avaloniaui.net/ |
-| Avalonia.BuildServices | 0.0.31 | not stated |  |  |
-| Avalonia.Controls.ColorPicker | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Controls.DataGrid | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Angle.Windows.Natives | 2.1.25547.20250602 | LICENSE in the package | Copyright 2013-2025 © The AvaloniaUI Project | https://avaloniaui.net/ |
+| Avalonia.BuildServices | 11.3.2 | MIT | Copyright 2023-2025 © The AvaloniaUI Project | https://avaloniaui.net/ |
 | Avalonia.Controls.ItemsRepeater | 11.1.5 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/ |
-| Avalonia.Controls.Skia | 11.2.0 | MIT | Copyright © Wiesław Šoltés 2024 | https://github.com/wieslawsoltes/Svg.Skia |
-| Avalonia.Desktop | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Diagnostics | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Fonts.Inter | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.FreeDesktop | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Native | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.ReactiveUI | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Remote.Protocol | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Skia | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Themes.Fluent | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Themes.Simple | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Win32 | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.X11 | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
-| Avalonia.Xaml.Behaviors | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactions.Custom | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactions.DragAndDrop | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactions.Draggable | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactions.Events | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactions.Responsive | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactions | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia.Xaml.Interactivity | 11.2.0.7 | MIT | Copyright © Wiesław Šoltés 2025 | https://github.com/wieslawsoltes/AvaloniaBehaviors |
-| Avalonia | 11.2.8 | MIT | Copyright 2013-2024 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Desktop | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Fonts.Inter | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.FreeDesktop | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Native | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.ReactiveUI | 11.3.9 | MIT | Copyright 2013-2025 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Remote.Protocol | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Skia | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Themes.Fluent | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.Win32 | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia.X11 | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
+| Avalonia | 11.3.24 | MIT | Copyright 2013-2026 © The AvaloniaUI Project | https://avaloniaui.net/?utm_source=nuget&amp;utm_medium=referral&amp;utm_content=project_homepage_link |
 | CsvHelper | 33.1.0 | MS-PL OR Apache-2.0 | Copyright © 2009-2024 Josh Close | https://joshclose.github.io/CsvHelper/ |
 | DynamicData | 9.4.1 | MIT | Copyright (c) Roland Pheasant 2011-2025 | http://dynamic-data.org/ |
 | EmbedIO | 3.5.2 | https://raw.githubusercontent.com/unosquare/embedio/master/LICENSE | Copyright © Unosquare 2013-2020 | http://unosquare.github.io/embedio |
-| HarfBuzzSharp.NativeAssets.Linux | 7.3.0.3 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
-| HarfBuzzSharp.NativeAssets.macOS | 7.3.0.3 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
-| HarfBuzzSharp.NativeAssets.WebAssembly | 7.3.0.3 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
-| HarfBuzzSharp.NativeAssets.Win32 | 7.3.0.3 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
-| HarfBuzzSharp | 7.3.0.3 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
+| HarfBuzzSharp.NativeAssets.Linux | 8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
+| HarfBuzzSharp.NativeAssets.macOS | 8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
+| HarfBuzzSharp.NativeAssets.WebAssembly | 8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
+| HarfBuzzSharp.NativeAssets.Win32 | 8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
+| HarfBuzzSharp | 8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
 | HnswLite.RamStorage | 1.0.6 | LICENSE.md in the package | (c)2025 Joel Christner | https://github.com/jchristn/HnswIndex |
 | HnswLite | 1.0.6 | LICENSE.md in the package | (c)2025 Joel Christner | https://github.com/jchristn/HnswIndex |
 | HtmlAgilityPack | 1.11.60 | https://github.com/zzzprojects/html-agility-pack/blob/master/LICENSE | Copyright © ZZZ Projects Inc. | http://html-agility-pack.net/ |
@@ -68,54 +55,50 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | MathNet.Numerics | 5.0.0 | MIT | Copyright Math.NET Project | https://numerics.mathdotnet.com/ |
 | MicroCom.Runtime | 0.11.0 | MIT | Copyright 2021 © Nikita Tsukanov |  |
 | Microsoft.AI.DirectML | 1.15.4 | LICENSE.txt in the package | © Microsoft Corporation. All rights reserved. | https://aka.ms/DirectML |
-| Microsoft.Bcl.AsyncInterfaces | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Build.Framework | 17.8.3 | MIT | © Microsoft Corporation. All rights reserved. | http://go.microsoft.com/fwlink/?LinkId=624683 |
-| Microsoft.Build.Locator | 1.7.8 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/microsoft/MSBuildLocator |
-| Microsoft.CodeAnalysis.Analyzers | 3.3.4 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn-analyzers |
-| Microsoft.CodeAnalysis.Common | 4.8.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
-| Microsoft.CodeAnalysis.CSharp.Workspaces | 4.8.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
-| Microsoft.CodeAnalysis.CSharp | 4.8.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
-| Microsoft.CodeAnalysis.Workspaces.Common | 4.8.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
-| Microsoft.CodeAnalysis.Workspaces.MSBuild | 4.8.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
-| Microsoft.CSharp | 4.7.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/corefx |
-| Microsoft.Data.Sqlite.Core | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/dotnet/standard/data/sqlite/ |
-| Microsoft.EntityFrameworkCore.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.EntityFrameworkCore.Analyzers | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.EntityFrameworkCore.Design | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.EntityFrameworkCore.Relational | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.EntityFrameworkCore.Sqlite.Core | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.EntityFrameworkCore.Sqlite | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.EntityFrameworkCore | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
-| Microsoft.Extensions.Caching.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Caching.Memory | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Configuration.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Configuration.Binder | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Configuration.FileExtensions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Configuration.Ini | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Configuration.Json | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Configuration | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.DependencyInjection.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.DependencyInjection | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.DependencyModel | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Diagnostics.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Diagnostics | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.FileProviders.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.FileProviders.Physical | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.FileSystemGlobbing | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Hosting.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Http | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Logging.Abstractions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Logging.Configuration | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Logging.Console | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Logging | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Options.ConfigurationExtensions | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Options | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| Microsoft.Extensions.Primitives | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Build.Framework | 18.0.2 | MIT | © Microsoft Corporation. All rights reserved. | http://go.microsoft.com/fwlink/?LinkId=624683 |
+| Microsoft.CodeAnalysis.Analyzers | 3.11.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn-analyzers |
+| Microsoft.CodeAnalysis.Common | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
+| Microsoft.CodeAnalysis.CSharp.Workspaces | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
+| Microsoft.CodeAnalysis.CSharp | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
+| Microsoft.CodeAnalysis.Workspaces.Common | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
+| Microsoft.CodeAnalysis.Workspaces.MSBuild | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/roslyn |
+| Microsoft.Data.Sqlite.Core | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/dotnet/standard/data/sqlite/ |
+| Microsoft.EntityFrameworkCore.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.EntityFrameworkCore.Analyzers | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.EntityFrameworkCore.Design | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.EntityFrameworkCore.Relational | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.EntityFrameworkCore.Sqlite.Core | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.EntityFrameworkCore.Sqlite | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.EntityFrameworkCore | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://docs.microsoft.com/ef/core/ |
+| Microsoft.Extensions.Caching.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Caching.Memory | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Configuration.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Configuration.Binder | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Configuration.FileExtensions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Configuration.Ini | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Configuration.Json | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Configuration | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.DependencyInjection | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.DependencyModel | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Diagnostics.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Diagnostics | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.FileProviders.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.FileProviders.Physical | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.FileSystemGlobbing | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Hosting.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Http | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Logging.Configuration | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Logging.Console | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Logging | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Options.ConfigurationExtensions | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Options | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.Extensions.Primitives | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | Microsoft.ML.OnnxRuntime.DirectML | 1.23.0 | LICENSE in the package | © Microsoft Corporation. All rights reserved. | https://github.com/Microsoft/onnxruntime |
 | Microsoft.ML.OnnxRuntime.Managed | 1.23.0 | LICENSE.txt in the package | © Microsoft Corporation. All rights reserved. | https://github.com/Microsoft/onnxruntime |
-| Microsoft.NETCore.Platforms | 3.1.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/corefx |
-| Microsoft.Win32.Registry | 4.7.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/corefx |
-| Microsoft.Win32.SystemEvents | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| Microsoft.VisualStudio.SolutionPersistence | 1.0.52 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/microsoft/vs-solutionpersistence |
+| Microsoft.Win32.SystemEvents | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | Mono.TextTemplating | 3.0.0 | MIT |  | https://github.com/mono/t4 |
 | NAudio.Asio | 2.2.1 | MIT | © Mark Heath 2023 | https://github.com/naudio/NAudio |
 | NAudio.Core | 2.2.1 | MIT | © Mark Heath 2023 | https://github.com/naudio/NAudio |
@@ -123,18 +106,17 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | NAudio.Wasapi | 2.2.1 | MIT | © Mark Heath 2023 | https://github.com/naudio/NAudio |
 | NAudio.WinMM | 2.2.1 | MIT | © Mark Heath 2023 | https://github.com/naudio/NAudio |
 | NAudio | 2.2.1 | license.txt in the package | © Mark Heath 2023 | https://github.com/naudio/NAudio |
-| Newtonsoft.Json | 13.0.3 | MIT | Copyright © James Newton-King 2008 | https://www.newtonsoft.com/json |
+| Newtonsoft.Json | 13.0.4 | MIT | Copyright © James Newton-King 2008 | https://www.newtonsoft.com/json |
 | NWaves | 0.9.6 | MIT | ar1st0crat | https://github.com/ar1st0crat/NWaves |
 | Open.NAT.Core | 2.1.0.5 | http://opensource.org/licenses/MIT | Please see LICENSE for more details. | https://github.com/Aragas/Open.NAT.Core |
 | ReactiveUI | 20.1.1 | MIT | Copyright (c) .NET Foundation and Contributors | https://reactiveui.net/ |
-| Serilog.Enrichers.Environment | 3.0.1 | Apache-2.0 |  | https://github.com/serilog/serilog-enrichers-environment |
 | Serilog.Enrichers.Thread | 4.0.0 | Apache-2.0 |  | http://serilog.net/ |
-| Serilog.Extensions.Logging | 9.0.0 | Apache-2.0 |  | https://github.com/serilog/serilog-extensions-logging |
+| Serilog.Extensions.Logging | 10.0.0 | Apache-2.0 |  | https://github.com/serilog/serilog-extensions-logging |
 | Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 |  | https://github.com/serilog/serilog-formatting-compact |
-| Serilog.Settings.Configuration | 9.0.0 | Apache-2.0 |  | https://github.com/serilog/serilog-settings-configuration |
+| Serilog.Settings.Configuration | 10.0.1 | Apache-2.0 |  | https://github.com/serilog/serilog-settings-configuration |
 | Serilog.Sinks.Console | 6.0.0 | Apache-2.0 |  | https://github.com/serilog/serilog-sinks-console |
 | Serilog.Sinks.File | 6.0.0 | Apache-2.0 |  | https://github.com/serilog/serilog-sinks-file |
-| Serilog | 4.2.0 | Apache-2.0 | Copyright © Serilog Contributors | https://serilog.net/ |
+| Serilog | 4.3.0 | Apache-2.0 | Copyright © Serilog Contributors | https://serilog.net/ |
 | SkiaSharp.NativeAssets.Linux | 2.88.9 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
 | SkiaSharp.NativeAssets.macOS | 2.88.9 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
 | SkiaSharp.NativeAssets.WebAssembly | 2.88.9 | MIT | © Microsoft Corporation. All rights reserved. | https://go.microsoft.com/fwlink/?linkid=868515 |
@@ -146,39 +128,26 @@ Licence, copyright and link as stated by each package. "not stated" means the pa
 | SpotifyAPI.Web | 7.4.2 | MIT |  | https://github.com/JohnnyCrazy/SpotifyAPI-NET/ |
 | SQLitePCLRaw.bundle_e_sqlcipher | 2.1.10 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
 | SQLitePCLRaw.bundle_e_sqlite3 | 2.1.14 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
-| SQLitePCLRaw.core | 2.1.10 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
 | SQLitePCLRaw.core | 2.1.14 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
 | SQLitePCLRaw.lib.e_sqlcipher | 2.1.10 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
 | SQLitePCLRaw.lib.e_sqlite3 | 2.1.14 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
 | SQLitePCLRaw.provider.e_sqlcipher | 2.1.10 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
 | SQLitePCLRaw.provider.e_sqlite3 | 2.1.14 | Apache-2.0 | Copyright 2014-2024 SourceGear, LLC |  |
-| System.Buffers | 4.5.1 | https://github.com/dotnet/corefx/blob/master/LICENSE.TXT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | System.CodeDom | 6.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Collections.Immutable | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | System.ComponentModel.Annotations | 5.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/runtime |
-| System.Composition.AttributedModel | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Composition.Convention | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Composition.Hosting | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Composition.Runtime | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Composition.TypedParts | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Composition | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Configuration.ConfigurationManager | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Diagnostics.EventLog | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Diagnostics.PerformanceCounter | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.IO.Hashing | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.IO.Pipelines | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Memory | 4.5.3 | https://github.com/dotnet/corefx/blob/master/LICENSE.TXT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Memory | 4.6.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/maintenance-packages |
+| System.Composition.AttributedModel | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Composition.Convention | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Composition.Hosting | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Composition.Runtime | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Composition.TypedParts | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Composition | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Configuration.ConfigurationManager | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Diagnostics.EventLog | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.Diagnostics.PerformanceCounter | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
+| System.IO.Hashing | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | System.Numerics.Tensors | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | System.Reactive | 6.1.0 | MIT | Copyright (c) .NET Foundation and Contributors. | https://github.com/dotnet/reactive |
-| System.Reflection.Metadata | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Runtime.CompilerServices.Unsafe | 6.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Security.AccessControl | 4.7.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/corefx |
-| System.Security.Cryptography.ProtectedData | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Security.Principal.Windows | 4.7.0 | MIT | © Microsoft Corporation. All rights reserved. | https://github.com/dotnet/corefx |
-| System.Text.Json | 9.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.Threading.Channels | 7.0.0 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
-| System.ValueTuple | 4.5.0 | https://github.com/dotnet/corefx/blob/master/LICENSE.TXT | © Microsoft Corporation.  All rights reserved. | https://dot.net/ |
+| System.Security.Cryptography.ProtectedData | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | https://dot.net/ |
 | TagLibSharp | 2.3.0 | LGPL-2.1-only | Copyright (c) 2006-2007 Brian Nickel.  Copyright (c) 2009-2020 Other contributors | https://github.com/mono/taglib-sharp |
 | Tmds.DBus.Protocol | 0.21.3 | MIT | Tom Deseyn |  |
 | Unosquare.Swan.Lite | 3.1.0 | https://raw.githubusercontent.com/unosquare/swan/master/LICENSE | Copyright (c) 2016-2020 - Unosquare | https://github.com/unosquare/swan |

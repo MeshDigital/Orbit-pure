@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.LyricsStrip"
+             x:DataType="vm:PlayerViewModel"
+             x:CompileBindings="True">
+    <!-- The line being sung and the next one, floating over any page just above the player. -->
+    <Border Classes="float" Padding="16,8,8,8" MaxWidth="720" MinWidth="320">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+            <Panel DataContext="{Binding Lyrics}" x:DataType="vm:LyricsViewModel" VerticalAlignment="Center" MinHeight="40">
+                <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding NeedsConsent}">
+                    <TextBlock Classes="body-sm" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="400"
+                               Text="Lyrics come from lrclib.net. ORBIT sends it only the artist and title."/>
+                    <Button Classes="primary small" Content="Turn on lyrics" Command="{Binding TurnOnCommand}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Panel IsVisible="{Binding !NeedsConsent}">
+                    <StackPanel Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsTimed}">
+                        <TextBlock x:Name="CurrentLine" Classes="h2" Text="{Binding CurrentText}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="NextLine" Classes="body-sm" Text="{Binding NextText}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding !IsTimed}">
+                        <TextBlock Classes="body-sm" VerticalAlignment="Center" Text="Looking for lyrics…" IsVisible="{Binding IsLoading}"/>
+                        <TextBlock Classes="body-sm" VerticalAlignment="Center" Text="{Binding Status}" IsVisible="{Binding HasStatus}"/>
+                        <Button Classes="secondary small" Content="Try again" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}"/>
+                    </StackPanel>
+                </Panel>
+            </Panel>
+            <Button Grid.Column="1" Classes="icon small" Margin="12,0,0,0" Command="{Binding ToggleExpandedPlayerCommand}"
+                    ToolTip.Tip="Show all lyrics, full screen">
+                <PathIcon Data="{StaticResource icon_expand}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+            </Button>
+            <Button Grid.Column="2" Classes="icon small" Margin="4,0,0,0" Command="{Binding ToggleLyricsCommand}" ToolTip.Tip="Hide lyrics">
+                <PathIcon Data="{StaticResource icon_close}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

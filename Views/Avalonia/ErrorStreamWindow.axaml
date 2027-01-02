@@ -4,10 +4,11 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
         xmlns:avConverters="clr-namespace:SLSKDONET.Views.Avalonia.Converters"
+        xmlns:diag="clr-namespace:SLSKDONET.Services.Diagnostics"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
         x:Class="SLSKDONET.Views.Avalonia.ErrorStreamWindow"
         x:DataType="views:ErrorStreamWindow"
-        Title="ORBIT Error Stream"
+        Title="ORBIT errors" Width="720" Height="560"
         WindowStartupLocation="CenterScreen"
         CanResize="true"
         MinWidth="600"
@@ -19,56 +20,57 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource BrushBg0}" Padding="24,16"
                 BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="Auto,*,Auto">
+            <Grid ColumnDefinitions="Auto,*">
                 <PathIcon Grid.Column="0" Data="{StaticResource icon_alert}" Margin="0,0,12,0"
                           Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
-                          Foreground="{StaticResource BrushError}" VerticalAlignment="Center"/>
+                          Foreground="{StaticResource BrushError}" VerticalAlignment="Center"
+                          IsVisible="{Binding Log.Count, Converter={x:Static avConverters:NumericConverters.IsNotZero}}"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Classes="h1" Text="Error stream"/>
-                    <TextBlock Classes="subtitle" Text="Errors raised while ORBIT runs, newest first"/>
+                    <TextBlock Classes="h1" Text="Errors"/>
+                    <TextBlock Classes="subtitle" Text="Since ORBIT started, newest first" IsVisible="{Binding !IsStopping}"/>
+                    <TextBlock Classes="subtitle" Text="ORBIT has to stop because of the first error below" IsVisible="{Binding IsStopping}"/>
                 </StackPanel>
-                <Border Grid.Column="2" Classes="fact error" VerticalAlignment="Center"
-                        ToolTip.Tip="Errors in this session"
-                        IsVisible="{Binding ErrorCount, Converter={x:Static avConverters:NumericConverters.IsNotZero}}">
-                    <TextBlock Text="{Binding ErrorCount, StringFormat='{}{0} errors'}"/>
-                </Border>
             </Grid>
         </Border>
 
         <!-- Empty state -->
         <StackPanel Grid.Row="1" Classes="empty-state"
-                    IsVisible="{Binding ErrorCount, Converter={x:Static avConverters:NumericConverters.IsZero}}">
+                    IsVisible="{Binding Log.Count, Converter={x:Static avConverters:NumericConverters.IsZero}}">
             <PathIcon Data="{StaticResource icon_check}"/>
             <TextBlock Classes="h3" Text="No errors"/>
-            <TextBlock Classes="caption" Text="New errors appear here as they happen. They are also written to the log files."/>
+            <TextBlock Classes="caption" Text="Nothing has gone wrong since ORBIT started."/>
         </StackPanel>
 
         <!-- Error list -->
-        <ScrollViewer Grid.Row="1" Padding="24,16,24,0">
-            <ItemsControl ItemsSource="{Binding Errors}" Margin="0,0,0,16">
+        <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding Log.Errors}" Margin="24,16">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="views:ErrorItem">
+                    <DataTemplate x:DataType="diag:ErrorItem">
                         <Border Classes="card" Padding="16,12">
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto">
-                                <!-- Timestamp and source -->
-                                <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <TextBlock Grid.Column="0" Classes="mono muted"
-                                               Text="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}"/>
-                                    <TextBlock Grid.Column="1" Classes="body-sm error" FontWeight="SemiBold"
-                                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
-                                               Text="{Binding Source}"/>
+                                <!-- What, how often and when -->
+                                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,4">
+                                    <TextBlock Classes="h3" TextWrapping="Wrap" Text="{Binding Title}"/>
+                                    <Border Grid.Column="1" Classes="fact" Margin="8,0,0,0" VerticalAlignment="Center"
+                                            ToolTip.Tip="How often it happened" IsVisible="{Binding IsRepeated}">
+                                        <TextBlock Text="{Binding CountText}"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="2" Classes="mono muted" VerticalAlignment="Center" Margin="12,0,0,0"
+                                               Text="{Binding LastSeen, StringFormat='{}{0:HH:mm:ss}'}"
+                                               ToolTip.Tip="{Binding LastSeen, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}"/>
                                 </Grid>
 
-                                <!-- Message -->
-                                <TextBlock Grid.Row="1" Classes="body" TextWrapping="Wrap" Margin="0,0,0,8"
-                                           Text="{Binding Message}"/>
+                                <StackPanel Grid.Row="1" Spacing="4" Margin="0,0,0,8">
+                                    <TextBlock Classes="body" TextWrapping="Wrap" Text="{Binding Advice}"/>
+                                    <TextBlock Classes="body-sm muted" TextWrapping="Wrap" Text="{Binding Message}"/>
+                                </StackPanel>
 
                                 <!-- Stack trace (collapsed) -->
                                 <Expander Grid.Row="2" Header="Technical details" Margin="0,0,0,8">
-                                    <TextBox Text="{Binding StackTrace}"
+                                    <TextBox Text="{Binding Details, Mode=OneWay}"
                                              IsReadOnly="true"
                                              FontFamily="{StaticResource FontMono}"
                                              FontSize="{StaticResource TextSizeCaption}"
@@ -79,7 +81,7 @@
 
                                 <!-- Actions -->
                                 <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                    <Button Classes="ghost small"
+                                    <Button Classes="ghost small" ToolTip.Tip="Copies it without names, addresses or passwords"
                                             Command="{Binding $parent[views:ErrorStreamWindow].CopyErrorCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -102,9 +104,9 @@
         <!-- Footer -->
         <Border Grid.Row="2" Background="{StaticResource BrushBg0}" Padding="24,12"
                 BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <TextBlock Grid.Column="0" Classes="caption" VerticalAlignment="Center"
-                           Text="Errors are logged to help improve ORBIT"/>
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"
+                           Text="{Binding Status, TargetNullValue='Nothing is sent unless you send a report.'}"/>
                 <Button Grid.Column="1" Classes="secondary" Command="{Binding OpenLogsCommand}" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource icon_folder}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
@@ -112,8 +114,10 @@
                     </StackPanel>
                 </Button>
                 <Button Grid.Column="2" Classes="ghost" Command="{Binding ClearAllCommand}" Margin="0,0,8,0"
-                        Content="Clear all"/>
-                <Button Grid.Column="3" Classes="primary" Command="{Binding CloseCommand}" Content="Close"/>
+                        IsVisible="{Binding Log.Count, Converter={x:Static avConverters:NumericConverters.IsNotZero}}" Content="Clear all"/>
+                <Button Grid.Column="3" Classes="secondary" Command="{Binding CloseCommand}" Margin="0,0,8,0" Content="Close"/>
+                <Button Grid.Column="4" Classes="primary" x:Name="SendReportButton" Command="{Binding SendReportCommand}"
+                        IsVisible="{Binding CanSendReport}" Content="Send report…"/>
             </Grid>
         </Border>
     </Grid>

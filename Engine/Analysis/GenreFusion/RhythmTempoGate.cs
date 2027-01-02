@@ -166,6 +166,29 @@ public static class RhythmTempoGate
         return (b.Bucket, confidence, new GenreGateEvidence(b.Rule.Id, b.Bucket, 1, Math.Round(b.Score, 3), Inputs(rhythm) + " (rhythm only)"));
     }
 
+    /// <summary>The tempos drum &amp; bass is made at, either octave. Wide on purpose: a grid can be a few BPM off.</summary>
+    public const double DnbTempoLo = 155;
+    public const double DnbTempoHi = 190;
+
+    /// <summary>
+    /// CLAP hears hard breaks and big bass as drum &amp; bass at any tempo, and is sure enough of it to be
+    /// <see cref="ProtectedLeader"/>. When neither tempo octave is a drum &amp; bass one, its vote drops to
+    /// <see cref="MinFactor"/> (scaled by reliability). On 410 file-tagged tracks (AC4) this put 9 more
+    /// house, dubstep and other tracks right and cost 2 drum &amp; bass ones.
+    /// </summary>
+    public static GateResult PenaliseOffTempoDnb(GateResult gated, RhythmSignature? rhythm)
+    {
+        if (rhythm is null || rhythm.Reliability <= 0 || rhythm.TempoHigh <= 0 || InBand(rhythm, DnbTempoLo, DnbTempoHi)
+            || !gated.Scores.TryGetValue(GenreBucket.DrumAndBass, out var score))
+            return gated;
+
+        var factor = 1 + (MinFactor - 1) * Clamp01(rhythm.Reliability);
+        var scores = gated.Scores.ToDictionary(kv => kv.Key, kv => kv.Value);
+        scores[GenreBucket.DrumAndBass] = score * factor;
+        return new GateResult(scores, gated.Evidence.Append(
+            new GenreGateEvidence("dnb-off-tempo", GenreBucket.DrumAndBass, Math.Round(factor, 4), 1, Inputs(rhythm))).ToList());
+    }
+
     private static bool InBand(RhythmSignature r, double lo, double hi) =>
         (r.TempoLow >= lo && r.TempoLow <= hi) || (r.TempoHigh >= lo && r.TempoHigh <= hi);
 

@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using SLSKDONET.Configuration;
+using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services.InputParsers;
 using SLSKDONET.Services.Ranking;
@@ -134,9 +135,13 @@ public class SearchOrchestrationService
         bool fastClearance = false,
         int maxResultsPerLane = 5,
         SearchTimeBudget? timeBudget = null,
+        Action<SearchReplySummary>? onReplies = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var searchPlan = _searchNormalization.BuildSearchPlan(target, query);
+        // Automatic track searches send exactly the query they are given: DownloadDiscoveryService
+        // plans the whole list (SearchNormalizationService.PlanTrackQueries), so adding relaxed and
+        // artist-only variations here only repeated words it had sent or chose not to send.
+        var searchPlan = new SearchPlan(_searchNormalization.ExtractTargetMetadata(target), query, null, null);
         await foreach (var track in SearchAsyncCore(
             query,
             searchPlan,
@@ -148,7 +153,10 @@ public class SearchOrchestrationService
             maxResultsPerLane,
             progressiveYield: false,
             cancellationToken,
-            timeBudget))
+            timeBudget,
+            onReplies,
+            onSent: () => _eventBus.Publish(new TrackSearchSentEvent(target.TrackUniqueHash)),
+            oneCopyPerSong: false))
         {
             yield return track;
         }
@@ -165,10 +173,15 @@ public class SearchOrchestrationService
         int maxResultsPerLane,
         bool progressiveYield,
         [EnumeratorCancellation] CancellationToken cancellationToken,
-        SearchTimeBudget? timeBudget = null)
+        SearchTimeBudget? timeBudget = null,
+        Action<SearchReplySummary>? onReplies = null,
+        Action? onSent = null,
+        bool oneCopyPerSong = true)
     {
         var banRemaining = _searchBanUntilUtc - DateTime.UtcNow;
-        if (banRemaining > TimeSpan.Zero)
+        // Automatic searches wait in the adapter until the ban is over. Ending them here reported every
+        // waiting track as "not found".
+        if (progressiveYield && banRemaining > TimeSpan.Zero)
         {
             _logger.LogWarning(
                 "[SearchOrchestration] Search blocked for '{Query}' — server ban active for {Remaining:F0}s more.",
@@ -177,7 +190,7 @@ public class SearchOrchestrationService
         }
 
         var activeNow = Math.Max(1, Volatile.Read(ref _activeSearchCount) + 1);
-        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield };
+        var executionProfile = SearchLoadSheddingPolicy.Compute(_config, activeNow) with { Interactive = progressiveYield, Replied = onReplies, Dispatched = onSent };
 
         var generatedLanes = searchPlan.EnumerateLanes().ToList();
 
@@ -274,7 +287,9 @@ public class SearchOrchestrationService
                     timeBudget,
                     cancellationToken))
                 {
-                    if (seenHashes.Add(track.UniqueHash))
+                    // The Search page shows one row per song; an automatic track search keeps every
+                    // peer's copy, so a failed source has a spare (plan S6).
+                    if (seenHashes.Add(oneCopyPerSong ? track.UniqueHash : $"{track.Username}\n{track.Filename}"))
                     {
                         yield return track;
                         totalFound++;
@@ -359,10 +374,7 @@ public class SearchOrchestrationService
         if (track.CurrentRank < minimumScore)
             return false;
 
-        if (track.QueueLength > ScoringConstants.Availability.FastLaneMaxQueue)
-            return false;
-
-        if (!track.HasFreeUploadSlot && track.QueueLength != 0)
+        if (!PeerAvailability.CanStartNow(track))
             return false;
 
         var ext = track.GetExtension().ToLowerInvariant();
@@ -489,6 +501,7 @@ public class SearchOrchestrationService
         var bufferedTracks = new List<Track>();
         using var brainBuffer = new SearchTimeBudget(TimeSpan.FromSeconds(brainBufferSeconds), cancellationToken);
         var sent = 0;
+        var onSent = executionProfile.Dispatched;
         executionProfile = executionProfile with
         {
             Dispatched = () =>
@@ -496,6 +509,7 @@ public class SearchOrchestrationService
                 Interlocked.Exchange(ref sent, 1);
                 brainBuffer.Resume();
                 timeBudget?.Resume();
+                onSent?.Invoke();
             }
         };
 
@@ -673,7 +687,7 @@ public class SearchOrchestrationService
         if (fitScore < 85)
             return false;
 
-        return track.QueueLength == 0 || track.HasFreeUploadSlot;
+        return PeerAvailability.CanStartNow(track);
     }
 
     private double CalculateAccumulatorFitScore(

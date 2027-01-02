@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
@@ -37,41 +38,106 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}"/>
         </Style>
+        <!-- On the page itself (not inside a card) a tile is a card -->
+        <Style Selector="Border.tile.shelf">
+            <Setter Property="Background" Value="{StaticResource BrushBg2}"/>
+        </Style>
         <Style Selector="Button:pointerover Border.tile">
             <Setter Property="BorderBrush" Value="{StaticResource BrushBorder2}"/>
         </Style>
 
-        <!-- Energy distribution bar palette mapped to DesignTokens -->
-        <Style Selector="Border.energy-bar">
-            <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
+        <!-- The large card: cover to the edge, its own colours faintly behind the text -->
+        <Style Selector="Border.card.hero">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+            <Setter Property="Height" Value="304"/>
         </Style>
-        <Style Selector="Border.energy-bar.low">
-            <Setter Property="Background" Value="{StaticResource BrushSuccess}"/>
+        <Style Selector="Panel.shelf-row">
+            <Setter Property="Height" Value="304"/>
         </Style>
-        <Style Selector="Border.energy-bar.med-low">
-            <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
+        <!-- A narrow page stacks the two, so both are lower and the galaxy stays in sight -->
+        <Style Selector="Grid.narrow Border.card.hero">
+            <Setter Property="Height" Value="144"/>
         </Style>
-        <Style Selector="Border.energy-bar.mid">
-            <Setter Property="Background" Value="{StaticResource BrushInfo}"/>
+        <Style Selector="Grid.narrow Panel.shelf-row">
+            <Setter Property="Height" Value="256"/>
         </Style>
-        <Style Selector="Border.energy-bar.med-high">
-            <Setter Property="Background" Value="{StaticResource BrushWarning}"/>
+        <Style Selector="Border.hero-cover">
+            <Setter Property="Width" Value="232"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+            <Setter Property="Background" Value="{StaticResource BrushBg3}"/>
         </Style>
-        <Style Selector="Border.energy-bar.high">
-            <Setter Property="Background" Value="{StaticResource BrushError}"/>
+        <Style Selector="Grid.narrow Border.hero-cover">
+            <Setter Property="Width" Value="144"/>
+        </Style>
+        <Style Selector="Image.hero-backdrop">
+            <Setter Property="Stretch" Value="UniformToFill"/>
+            <Setter Property="Opacity" Value="0.2"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Effect" Value="blur(40)"/>
+            <Setter Property="Margin" Value="-48"/>
+        </Style>
+        <Style Selector="Button.shelf-card">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        </Style>
+        <!-- Play and queue appear on the cover under the mouse or with the keyboard -->
+        <Style Selector="StackPanel.card-actions">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="Spacing" Value="8"/>
+            <Setter Property="Margin" Value="8"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="Button.shelf-card:pointerover StackPanel.card-actions, Button.shelf-card:focus-within StackPanel.card-actions">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="Button.cover-action">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusFull}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*" Margin="{StaticResource PaddingPage}">
         <!-- Header -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
-            <StackPanel Grid.Column="0" Spacing="2">
-                <TextBlock Classes="h1" Text="Home"/>
-                <TextBlock Classes="subtitle" Text="Your library, downloads and system at a glance"/>
+        <Grid x:Name="Header" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,16">
+            <TextBlock Classes="h1" Text="Home" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="24,0,8,0">
+                <Border Classes="segmented" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <ToggleButton Classes="chip" Content="Playlists" IsChecked="{Binding IsRecentlyAddedTabActive, Mode=OneWay}" ToolTip.Tip="Your newest playlists"
+                                      Command="{Binding SelectDiscoverTabCommand}" CommandParameter="RecentlyAdded"/>
+                        <ToggleButton Classes="chip" Content="Downloaded" IsChecked="{Binding IsDownloadedTabActive, Mode=OneWay}" ToolTip.Tip="The latest finished downloads"
+                                      Command="{Binding SelectDiscoverTabCommand}" CommandParameter="Downloaded"/>
+                        <ToggleButton Classes="chip" Content="Liked" IsChecked="{Binding IsLikedTabActive, Mode=OneWay}" ToolTip.Tip="Tracks you gave a heart"
+                                      Command="{Binding SelectDiscoverTabCommand}" CommandParameter="Liked"/>
+                        <ToggleButton Classes="chip" Content="Surprise me" IsChecked="{Binding IsSurpriseTabActive, Mode=OneWay}" ToolTip.Tip="A random handful from your library"
+                                      Command="{Binding SelectDiscoverTabCommand}" CommandParameter="Surprise"/>
+                    </StackPanel>
+                </Border>
+                <Button Classes="icon" Command="{Binding PlayShelfCommand}" IsVisible="{Binding HasShelfTracks}" ToolTip.Tip="Play all of these">
+                    <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                </Button>
+                <Button Classes="icon" Command="{Binding NewSurpriseCommand}" IsVisible="{Binding IsSurpriseTabActive}" ToolTip.Tip="Pick other tracks">
+                    <PathIcon Data="{StaticResource icon_shuffle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                </Button>
+                <Button Classes="ghost small" Content="Show all" Command="{Binding ShowLikedCommand}" IsVisible="{Binding IsLikedTabActive}" VerticalAlignment="Center"
+                        ToolTip.Tip="Open Liked songs in the Library"/>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Classes="caption" Text="{Binding LastRefreshedText}" VerticalAlignment="Center"/>
-                <Button Classes="icon" Command="{Binding RefreshDashboardCommand}" ToolTip.Tip="Refresh the dashboard">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="icon" Command="{Binding RefreshDashboardCommand}" ToolTip.Tip="{Binding RefreshTip}" AutomationProperties.Name="Refresh Home">
                     <PathIcon Data="{StaticResource icon_sync}" Width="16" Height="16"/>
                 </Button>
                 <Button Classes="secondary" Command="{Binding NavigateLibraryCommand}">
@@ -85,87 +151,204 @@
 
         <ScrollViewer Grid.Row="1">
             <StackPanel Spacing="16">
-                <!-- One coordinated loading state for the stats below (they all come from the same
-                     RefreshDashboardCoreAsync batch, so they'd otherwise pop in together from zero). -->
-                <Border Classes="card" Padding="32" IsVisible="{Binding IsLoadingDashboard}">
-                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
-                        <ProgressBar Classes="meter" IsIndeterminate="True" Width="80" VerticalAlignment="Center"/>
-                        <TextBlock Classes="body-sm" Text="Loading dashboard…" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
-
-                <StackPanel Spacing="16" IsVisible="{Binding !IsLoadingDashboard}">
-                    <!-- Row 1: audio quality · suggested actions · system status -->
-                    <Grid ColumnDefinitions="*,16,*,16,*">
-                        <Border Grid.Column="0" Classes="card">
-                            <Grid RowDefinitions="Auto,*,Auto">
-                                <TextBlock Grid.Row="0" Classes="section" Text="AUDIO QUALITY"/>
-                                <StackPanel Grid.Row="1" Spacing="8" Margin="0,8">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Classes="display mono" FontFamily="{StaticResource FontMono}"
-                                                   Text="{Binding PurityPercent, Converter={StaticResource NumberConverter}, ConverterParameter='{}{0:F1}%'}"/>
-                                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding PurityStatus}" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+                <!-- Music first, over the whole width: what to go on with, and a shelf that plays from here. -->
+                <Grid x:Name="DiscoverRow" RowDefinitions="Auto,Auto,Auto">
+                    <Grid x:Name="DiscoverPanel" ColumnDefinitions="3*,16,5*" RowDefinitions="Auto,Auto">
+                        <Border x:Name="Hero" Classes="card hero" IsVisible="{Binding HasHero}">
+                            <Panel>
+                                <!-- The player's track -->
+                                <Panel IsVisible="{Binding HasContinueTrack}">
+                                    <Image Classes="hero-backdrop" Source="{Binding ContinueTrack.Artwork.Image}"/>
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border Classes="hero-cover">
+                                            <Panel>
+                                                <PathIcon Data="{StaticResource icon_music}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}" Foreground="{StaticResource BrushText3}"/>
+                                                <Image Source="{Binding ContinueTrack.Artwork.Image}" Stretch="UniformToFill"/>
+                                            </Panel>
+                                        </Border>
+                                        <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="16">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="section" Text="{Binding ContinueLabel}"/>
+                                                <TextBlock Classes="h1" Text="{Binding ContinueTrack.Title}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="body" Text="{Binding ContinueTrack.Artist}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="caption mono" Text="{Binding Player.UpNextSummary}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                                                <Button Classes="primary" Content="{Binding ContinueActionText}" Command="{Binding Player.TogglePlayPauseCommand}"/>
+                                                <Button Classes="secondary" Content="Open player" Command="{Binding OpenNowPlayingCommand}"/>
+                                            </StackPanel>
+                                        </Grid>
                                     </Grid>
-                                    <ProgressBar Classes="meter thick" Value="{Binding PurityPercent}" Maximum="100"/>
-                                    <TextBlock Classes="caption" Text="{Binding LibraryFooterText}" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-                                <!-- Each count opens the Library filtered to that tier (the matching chip is checked there). -->
-                                <WrapPanel Grid.Row="2">
-                                    <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Gold" ToolTip.Tip="Show lossless (FLAC / WAV) tracks">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.GoldCount}"/>
-                                            <TextBlock Text="lossless"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Silver" ToolTip.Tip="Show 320 kbps+ lossy tracks">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.SilverCount}"/>
-                                            <TextBlock Text="320k"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Bronze" ToolTip.Tip="Show tracks below 320 kbps">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding LibraryHealth.BronzeCount}"/>
-                                            <TextBlock Text="low"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Classes="ghost small" Command="{Binding NavigateToAnalysisCommand}" IsVisible="{Binding HasIncompleteAnalysisTracks}"
-                                            ToolTip.Tip="Open Analysis to finish incomplete tracks">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding IncompleteAnalysisCount}"/>
-                                            <TextBlock Text="incomplete"/>
-                                        </StackPanel>
-                                    </Button>
-                                </WrapPanel>
-                            </Grid>
+                                </Panel>
+                                <!-- Nothing in the player: the newest playlist -->
+                                <Panel IsVisible="{Binding HasFeaturedPlaylist}">
+                                    <Image Classes="hero-backdrop" Source="{Binding FeaturedPlaylist.CoverBitmap}"/>
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border Classes="hero-cover">
+                                            <Panel>
+                                                <Border Background="{Binding FeaturedPlaylist.FallbackArtBrush}" IsVisible="{Binding FeaturedPlaylist.CoverBitmap, Converter={x:Static ObjectConverters.IsNull}}">
+                                                    <TextBlock Classes="display" Text="{Binding FeaturedPlaylist.FallbackArtLetter}" Foreground="{StaticResource BrushOnCover}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <Image Source="{Binding FeaturedPlaylist.CoverBitmap}" Stretch="UniformToFill"/>
+                                            </Panel>
+                                        </Border>
+                                        <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="16">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="section" Text="NEWEST PLAYLIST"/>
+                                                <TextBlock Classes="h1" Text="{Binding FeaturedPlaylist.Name}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Classes="caption mono" Text="{Binding FeaturedPlaylist.DownloadedText}" ToolTip.Tip="Tracks on disk"/>
+                                                <ProgressBar Classes="meter" Value="{Binding FeaturedPlaylist.DownloadedPercent}" Maximum="100" IsVisible="{Binding FeaturedPlaylist.IsIncomplete}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                                                <Button Classes="primary" Content="Play" Command="{Binding PlayPlaylistCommand}" CommandParameter="{Binding FeaturedPlaylist}"/>
+                                                <Button Classes="secondary" Content="Mix" Command="{Binding MixPlaylistCommand}" CommandParameter="{Binding FeaturedPlaylist}"
+                                                        ToolTip.Tip="Play it as one mix, with a transition between every two tracks"/>
+                                                <Button Classes="ghost" Content="Open" Command="{Binding ViewPlaylistCommand}" CommandParameter="{Binding FeaturedPlaylist}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Grid>
+                                </Panel>
+                            </Panel>
                         </Border>
 
-                        <Border Grid.Column="2" Classes="card">
-                            <Grid RowDefinitions="Auto,*">
+                        <Panel x:Name="Shelf" Classes="shelf-row" Grid.Column="2">
+                            <ScrollViewer x:Name="ShelfScroll" Classes="shelf-scroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                                <Panel>
+                                    <ItemsControl ItemsSource="{Binding ShelfPlaylists}" IsVisible="{Binding IsRecentlyAddedTabActive}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <controls:ShelfPanel ViewportWidth="{Binding $parent[ScrollViewer].Bounds.Width}"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PlaylistCardViewModel">
+                                                <Button Classes="shelf-card" Command="{ReflectionBinding $parent[UserControl].DataContext.ViewPlaylistCommand}" CommandParameter="{Binding}"
+                                                        AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}">
+                                                    <Border Classes="tile shelf" ClipToBounds="True">
+                                                        <DockPanel>
+                                                            <StackPanel DockPanel.Dock="Bottom" Margin="8" Spacing="2">
+                                                                <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Classes="caption mono" Text="{Binding DownloadedText}" TextTrimming="CharacterEllipsis"/>
+                                                                <ProgressBar Classes="meter" Margin="0,4,0,0" Value="{Binding DownloadedPercent}" Maximum="100"/>
+                                                            </StackPanel>
+                                                            <Panel Background="{StaticResource BrushBg3}">
+                                                                <Border Background="{Binding FallbackArtBrush}" IsVisible="{Binding CoverBitmap, Converter={x:Static ObjectConverters.IsNull}}">
+                                                                    <TextBlock Classes="display" Text="{Binding FallbackArtLetter}" Foreground="{StaticResource BrushOnCover}"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                </Border>
+                                                                <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                <StackPanel Classes="card-actions fade quick">
+                                                                    <Button Classes="primary cover-action" ToolTip.Tip="Play" AutomationProperties.Name="{Binding PlayName}"
+                                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.PlayPlaylistCommand}" CommandParameter="{Binding}">
+                                                                        <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                                                                    </Button>
+                                                                </StackPanel>
+                                                            </Panel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <ItemsControl ItemsSource="{Binding ShelfTracks}" IsVisible="{Binding !IsRecentlyAddedTabActive}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <controls:ShelfPanel ViewportWidth="{Binding $parent[ScrollViewer].Bounds.Width}"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:DiscoverTrackCardViewModel">
+                                                <Button Classes="shelf-card" Command="{ReflectionBinding $parent[UserControl].DataContext.PlayShelfCommand}" CommandParameter="{Binding}"
+                                                        AutomationProperties.Name="{Binding PlayName}" ToolTip.Tip="{Binding FullName}">
+                                                    <Border Classes="tile shelf" ClipToBounds="True">
+                                                        <DockPanel>
+                                                            <StackPanel DockPanel.Dock="Bottom" Margin="8" Spacing="2">
+                                                                <TextBlock Classes="body" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Classes="caption" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Classes="caption mono" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"/>
+                                                            </StackPanel>
+                                                            <Panel Background="{StaticResource BrushBg3}">
+                                                                <Border Background="{Binding FallbackArtBrush}" IsVisible="{Binding Artwork.Image, Converter={x:Static ObjectConverters.IsNull}}">
+                                                                    <TextBlock Classes="display" Text="{Binding FallbackArtLetter}" Foreground="{StaticResource BrushOnCover}"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                </Border>
+                                                                <Image Source="{Binding Artwork.Image}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                <StackPanel Classes="card-actions fade quick">
+                                                                    <Button Classes="secondary cover-action" ToolTip.Tip="Add to queue" AutomationProperties.Name="{Binding QueueName}"
+                                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.QueueShelfTrackCommand}" CommandParameter="{Binding}">
+                                                                        <PathIcon Data="{StaticResource icon_queue}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                                                                    </Button>
+                                                                    <Button Classes="primary cover-action" ToolTip.Tip="Play from here" AutomationProperties.Name="{Binding PlayName}"
+                                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.PlayShelfCommand}" CommandParameter="{Binding}">
+                                                                        <PathIcon Data="{StaticResource icon_play}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                                                                    </Button>
+                                                                </StackPanel>
+                                                            </Panel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Panel>
+                            </ScrollViewer>
+                            <Button x:Name="ShelfBack" Classes="secondary cover-action" HorizontalAlignment="Left" Margin="8,0" IsVisible="False" Click="OnShelfBack" ToolTip.Tip="Previous">
+                                <PathIcon Data="{StaticResource icon_chevron_left}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                            </Button>
+                            <Button x:Name="ShelfForward" Classes="secondary cover-action" HorizontalAlignment="Right" Margin="8,0" IsVisible="False" Click="OnShelfForward" ToolTip.Tip="More">
+                                <PathIcon Data="{StaticResource icon_chevron_right}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"/>
+                            </Button>
+
+                            <TextBlock Classes="caption" Text="Loading…" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsShelfLoading}"/>
+                            <StackPanel Classes="empty-state" IsVisible="{Binding ShowRecentPlaylistsEmptyState}">
+                                <PathIcon Data="{StaticResource icon_library}"/>
+                                <TextBlock Classes="h3" Text="No playlists yet"/>
+                                <TextBlock Classes="caption" Text="Import one from a link or a file, or search for music."/>
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                    <Button Classes="primary small" Content="Import a playlist" Command="{Binding NavigateToImportCommand}"/>
+                                    <Button Classes="secondary small" Content="Search" Command="{Binding NavigateToSearchCommand}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Classes="empty-state" IsVisible="{Binding ShowTracksEmptyState}">
+                                <PathIcon Data="{StaticResource icon_music}"/>
+                                <TextBlock Classes="h3" Text="{Binding TracksEmptyTitle}"/>
+                                <TextBlock Classes="caption" Text="{Binding TracksEmptyText}"/>
+                            </StackPanel>
+                        </Panel>
+                    </Grid>
+
+                    <!-- What needs you and how the app is doing: under the music. -->
+                    <Grid x:Name="SideColumn" Grid.Row="2" Margin="0,16,0,0" ColumnDefinitions="*,16,*">
+                        <Border x:Name="SuggestedCard" Classes="card">
+                            <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsLoadingDashboard}">
                                 <TextBlock Grid.Row="0" Classes="section" Text="SUGGESTED ACTIONS"/>
                                 <TextBlock Grid.Row="1" Classes="caption" Text="Nothing needs attention right now." Margin="0,8,0,0"
                                            IsVisible="{Binding !ActiveMissions.Count}"/>
-                                <ItemsControl Grid.Row="1" ItemsSource="{Binding ActiveMissions}" Margin="0,8,0,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="Models:MissionOperation">
-                                            <Grid ColumnDefinitions="*,Auto" MinHeight="32" Margin="0,0,0,4">
-                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                                                    <TextBlock Classes="body" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                                    <ProgressBar Classes="meter" Value="{Binding Progress}" Maximum="1.0" Margin="0,0,12,0" IsVisible="{Binding IsRunning}"/>
-                                                    <TextBlock Classes="caption" Text="{Binding StatusText}" IsVisible="{Binding IsRunning}"/>
-                                                </StackPanel>
-                                                <Button Grid.Column="1" Classes="secondary small" Content="Start"
-                                                        Command="{ReflectionBinding $parent[UserControl].DataContext.RunMissionCommand}"
-                                                        CommandParameter="{Binding}" IsVisible="{Binding !IsRunning}"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <!-- A long list scrolls here, so it never pushes the galaxy off the screen. -->
+                                <ScrollViewer Grid.Row="1" MaxHeight="112" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding ActiveMissions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="Models:MissionOperation">
+                                                <Grid ColumnDefinitions="*,Auto" MinHeight="32" Margin="0,0,0,4">
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                                                        <TextBlock Classes="body" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                        <ProgressBar Classes="meter" Value="{Binding Progress}" Maximum="1.0" Margin="0,0,12,0" IsVisible="{Binding IsRunning}"/>
+                                                        <TextBlock Classes="caption" Text="{Binding StatusText}" IsVisible="{Binding IsRunning}"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Classes="secondary small" Content="Start"
+                                                            Command="{ReflectionBinding $parent[UserControl].DataContext.RunMissionCommand}"
+                                                            CommandParameter="{Binding}" IsVisible="{Binding !IsRunning}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
                             </Grid>
                         </Border>
-
-                        <Border Grid.Column="4" Classes="card">
-                            <Grid RowDefinitions="Auto,*,Auto">
+                        <Border x:Name="StatusCard" Grid.Column="2" Classes="card">
+                            <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding !IsLoadingDashboard}">
                                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                                     <TextBlock Grid.Column="0" Classes="section" Text="SYSTEM STATUS"/>
                                     <TextBlock Grid.Column="1" Classes="caption success" Classes.warning="{Binding IsHealthWarning}" Classes.error="{Binding IsHealthCritical}"
@@ -200,95 +383,21 @@
                         </Border>
                     </Grid>
 
-                    <!-- Row 2: library intelligence -->
-                    <Grid ColumnDefinitions="*,16,*,16,*,16,*" Height="148">
-                        <Border Grid.Column="0" Classes="card">
-                            <StackPanel Spacing="8">
-                                <TextBlock Classes="section" Text="ANALYSIS COVERAGE"/>
-                                <TextBlock Classes="display" FontFamily="{StaticResource FontMono}" Text="{Binding IntelligenceAnalyzedPercent, StringFormat='{}{0:F0}%'}"/>
-                                <ProgressBar Classes="meter" Value="{Binding IntelligenceAnalyzedPercent}" Maximum="100"/>
-                                <TextBlock Classes="caption" Text="{Binding IntelligenceAnalyzedText}" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Grid.Column="2" Classes="card">
-                            <StackPanel Spacing="8">
-                                <TextBlock Classes="section" Text="FORMAT SPLIT"/>
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
-                                    <TextBlock Grid.Row="0" Classes="caption" Text="Lossless"/>
-                                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono" Text="{Binding IntelligenceFlacCount}"/>
-                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="meter" Value="{Binding IntelligenceFlacPercent}" Maximum="100" Margin="0,2,0,6"/>
-                                    <TextBlock Grid.Row="2" Classes="caption" Text="High-quality MP3"/>
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding IntelligenceMp3HqCount}"/>
-                                    <ProgressBar Grid.Row="3" Grid.ColumnSpan="2" Classes="meter success" Value="{Binding IntelligenceMp3Percent}" Maximum="100" Margin="0,2,0,6"/>
-                                    <TextBlock Grid.Row="4" Classes="caption" Text="Other"/>
-                                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="mono" Text="{Binding IntelligenceLowQualityCount}"/>
-                                    <ProgressBar Grid.Row="5" Grid.ColumnSpan="2" Classes="meter warning" Value="{Binding IntelligenceLowPercent}" Maximum="100" Margin="0,2,0,0"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Grid.Column="4" Classes="card">
-                            <Grid RowDefinitions="Auto,*">
-                                <TextBlock Grid.Row="0" Classes="section" Text="KEY DISTRIBUTION"/>
-                                <ItemsControl Grid.Row="1" ItemsSource="{Binding KeyDistributionBars}" Margin="0,8,0,0" VerticalAlignment="Bottom">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <!-- All 24 keys share the width, so a narrow card doesn't cut off the last ones. -->
-                                            <UniformGrid Rows="1" VerticalAlignment="Bottom"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:KeyBarViewModel">
-                                            <Border Height="{Binding BarHeight}" MaxHeight="88" MaxWidth="12" Margin="1,0"
-                                                    Background="{Binding Color}" VerticalAlignment="Bottom"
-                                                    CornerRadius="1,1,0,0" Opacity="0.8"
-                                                    ToolTip.Tip="{Binding TooltipText}"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Grid>
-                        </Border>
-
-                        <Border Grid.Column="6" Classes="card">
-                            <Grid RowDefinitions="Auto,*">
-                                <TextBlock Grid.Row="0" Classes="section" Text="ENERGY PROFILE"/>
-                                <ItemsControl Grid.Row="1" ItemsSource="{Binding EnergyBucketBars}" Margin="0,8,0,0" VerticalAlignment="Bottom">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:EnergyBucketViewModel">
-                                            <StackPanel VerticalAlignment="Bottom" Spacing="4">
-                                                <Border Classes="energy-bar"
-                                                        Classes.low="{Binding IsLow}"
-                                                        Classes.med-low="{Binding IsMedLow}"
-                                                        Classes.mid="{Binding IsMid}"
-                                                        Classes.med-high="{Binding IsMedHigh}"
-                                                        Classes.high="{Binding IsHigh}"
-                                                        Height="{Binding BarHeight}" MaxHeight="72" Width="28"
-                                                        VerticalAlignment="Bottom"
-                                                        CornerRadius="2,2,0,0" Opacity="0.85"
-                                                        ToolTip.Tip="{Binding TooltipText}"/>
-                                                <TextBlock Classes="caption" Text="{Binding Label}" HorizontalAlignment="Center"/>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Grid>
-                        </Border>
-                    </Grid>
-
-                    <!-- Genre galaxy -->
-                    <Border Classes="card" Height="200" ClipToBounds="True">
+                    <!-- The planets need the whole width for their orbits, so the galaxy always has a row of its own. -->
+                    <Border x:Name="GenreCard" Grid.Row="1" Margin="0,16,0,0" Classes="card" Height="240" ClipToBounds="True">
                         <Grid>
                             <controls:GenreGalaxyCanvas Genres="{Binding TopGenres}"
                                                         SelectGenreCommand="{Binding SelectGenreCommand}"
                                                         IsVisible="{Binding HasTopGenres}"
                                                         HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="-12"/>
-                            <StackPanel Classes="empty-state" IsVisible="{Binding !HasTopGenres}">
+                            <TextBlock Classes="caption" Text="Loading…" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoadingDashboard}"/>
+                            <StackPanel Classes="empty-state">
+                                <StackPanel.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="!HasTopGenres"/>
+                                        <Binding Path="!IsLoadingDashboard"/>
+                                    </MultiBinding>
+                                </StackPanel.IsVisible>
                                 <PathIcon Data="{StaticResource icon_chart}"/>
                                 <TextBlock Classes="h3" Text="No genre data yet"/>
                                 <TextBlock Classes="caption" Text="Analyse or enrich your library to fill this view."/>
@@ -296,106 +405,11 @@
                             <TextBlock Classes="section" Text="GENRE GALAXY" VerticalAlignment="Top" HorizontalAlignment="Left"/>
                         </Grid>
                     </Border>
-                </StackPanel>
+                </Grid>
 
-                <!-- Discover: Recently added / Downloaded, one tabbed panel -->
+                <!-- Now: what is running, and how the week went -->
                 <Border Classes="card">
-                    <StackPanel Spacing="12">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <TextBlock Grid.Column="0" Classes="h2" Text="Discover" VerticalAlignment="Center"/>
-                            <Border Grid.Column="1" Classes="segmented" Margin="16,0,0,0" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="2">
-                                    <ToggleButton Classes="chip" Content="Recently added" IsChecked="{Binding IsRecentlyAddedTabActive, Mode=OneWay}"
-                                                  Command="{Binding SelectDiscoverTabCommand}" CommandParameter="RecentlyAdded"/>
-                                    <ToggleButton Classes="chip" Content="Downloaded" IsChecked="{Binding IsDownloadedTabActive, Mode=OneWay}"
-                                                  Command="{Binding SelectDiscoverTabCommand}" CommandParameter="Downloaded"/>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <!-- Recently added -->
-                        <Grid IsVisible="{Binding IsRecentlyAddedTabActive}" MinHeight="96">
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding RecentPlaylists}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="12"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:PlaylistCardViewModel">
-                                            <Button Command="{ReflectionBinding $parent[UserControl].DataContext.ViewPlaylistCommand}"
-                                                    CommandParameter="{Binding}"
-                                                    Background="Transparent" BorderThickness="0" Padding="0"
-                                                    ToolTip.Tip="{Binding Name}">
-                                                <Border Classes="tile" Width="148" ClipToBounds="True">
-                                                    <StackPanel>
-                                                        <Panel Height="96" Background="{StaticResource BrushBg3}">
-                                                            <PathIcon Data="{StaticResource icon_library}" Width="24" Height="24" Foreground="{StaticResource BrushText3}"/>
-                                                            <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill"
-                                                                   IsVisible="{Binding CoverBitmap, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                                                        </Panel>
-                                                        <StackPanel Margin="8" Spacing="2">
-                                                            <TextBlock Classes="body-sm" FontWeight="SemiBold" Foreground="{StaticResource BrushText0}" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                                            <TextBlock Classes="mono" FontSize="{StaticResource TextSizeCaption}" Text="{Binding DownloadedText}"
-                                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="Tracks on disk"/>
-                                                            <ProgressBar Classes="meter" Margin="0,4,0,0" Value="{Binding DownloadedPercent}" Maximum="100"/>
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                            <TextBlock Classes="caption" Text="Loading…" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoadingRecent}"/>
-                            <StackPanel Classes="empty-state" Margin="8" IsVisible="{Binding ShowRecentPlaylistsEmptyState}">
-                                <TextBlock Classes="h3" Text="No recent playlists"/>
-                                <Button Classes="primary small" Content="Go to Search" Command="{Binding NavigateToSearchCommand}"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Downloaded -->
-                        <Grid IsVisible="{Binding IsDownloadedTabActive}" MinHeight="72">
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding RecentDownloads}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="12"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:RecentDownloadedTrackCardViewModel">
-                                            <Border Classes="tile" Width="240" Padding="8">
-                                                <Grid ColumnDefinitions="48,*" RowDefinitions="Auto,Auto,Auto">
-                                                    <Border Grid.RowSpan="3" Width="48" Height="48" CornerRadius="{StaticResource RadiusSm}" ClipToBounds="True" Background="{StaticResource BrushBg3}">
-                                                        <Panel>
-                                                            <PathIcon Data="{StaticResource icon_music}" Width="16" Height="16" Foreground="{StaticResource BrushText3}"/>
-                                                            <Image Source="{Binding Artwork.Image}" Stretch="UniformToFill"
-                                                                   IsVisible="{Binding Artwork.Image, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                                                        </Panel>
-                                                    </Border>
-                                                    <TextBlock Grid.Column="1" Classes="body-sm" FontWeight="SemiBold" Foreground="{StaticResource BrushText0}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
-                                                    <TextBlock Grid.Column="1" Grid.Row="1" Classes="caption" Text="{Binding Artist}" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
-                                                    <TextBlock Grid.Column="1" Grid.Row="2" Classes="mono muted" FontSize="{StaticResource TextSizeCaption}" Margin="8,4,0,0" TextTrimming="CharacterEllipsis">
-                                                        <Run Text="{Binding FormatLabel}"/><Run Text=" · "/><Run Text="{Binding QualityLabel}"/><Run Text=" · "/><Run Text="{Binding CompletedLabel}"/>
-                                                    </TextBlock>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                            <TextBlock Classes="caption" Text="Loading…" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoadingRecentDownloads}"/>
-                            <TextBlock Classes="caption" Text="No completed downloads yet." HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowRecentDownloadsEmptyState}"/>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- Live operations · recovery log -->
-                <Grid ColumnDefinitions="2*,16,*">
-                    <Border Grid.Column="0" Classes="card">
-                        <Grid RowDefinitions="Auto,*">
+                        <Grid RowDefinitions="Auto,Auto,Auto">
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                                 <TextBlock Classes="section" Text="LIVE OPERATIONS"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
@@ -406,7 +420,7 @@
                                 </StackPanel>
                             </Grid>
 
-                            <ScrollViewer Grid.Row="1" MaxHeight="240" VerticalScrollBarVisibility="Auto" IsVisible="{Binding CurrentSnapshot.ActiveOperations.Count}">
+                            <ScrollViewer Grid.Row="1" MaxHeight="176" VerticalScrollBarVisibility="Auto" IsVisible="{Binding CurrentSnapshot.ActiveOperations.Count}">
                                 <ItemsControl ItemsSource="{Binding CurrentSnapshot.ActiveOperations}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="Models:MissionOperation">
@@ -457,47 +471,121 @@
                                 </ItemsControl>
                             </ScrollViewer>
 
-                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !CurrentSnapshot.ActiveOperations.Count}">
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding !CurrentSnapshot.ActiveOperations.Count}">
                                 <Ellipse Classes="status-dot success"/>
                                 <TextBlock Classes="caption" Text="All quiet: no active downloads, searches or analysis."/>
                             </StackPanel>
-                        </Grid>
-                    </Border>
 
-                    <Border Grid.Column="2" Classes="card">
-                        <Grid RowDefinitions="Auto,*">
-                            <TextBlock Grid.Row="0" Classes="section" Text="RECOVERY LOG" Margin="0,0,0,8"/>
-                            <ScrollViewer Grid.Row="1" MaxHeight="150" VerticalScrollBarVisibility="Auto" IsVisible="{Binding ResilienceLog.Count}">
-                                <ItemsControl ItemsSource="{Binding ResilienceLog}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="x:String">
-                                            <TextBlock Classes="caption" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !ResilienceLog.Count}">
-                                <Ellipse Classes="status-dot success"/>
-                                <TextBlock Classes="caption" Text="No recovery events. System healthy." TextWrapping="Wrap"/>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12" Margin="0,8,0,0" IsVisible="{Binding !IsLoadingDashboard}">
+                                <TextBlock Classes="caption" Text="Last 7 days" VerticalAlignment="Center"/>
+                                <TextBlock Classes="mono" Text="{Binding DownloadTrend.CompletedCount, StringFormat='{}{0} completed'}"/>
+                                <TextBlock Classes="mono" Text="{Binding DownloadTrend.FailedCount, StringFormat='{}{0} failed'}"/>
+                                <TextBlock Classes="caption" VerticalAlignment="Center" IsVisible="{Binding DownloadTrend.TotalCount}"
+                                           Text="{Binding DownloadTrend.Mp3FallbackPercent, StringFormat='{}{0:F0}% used the MP3 fallback'}"/>
                             </StackPanel>
                         </Grid>
-                    </Border>
-                </Grid>
+                </Border>
 
-                <!-- Top peers · last 7 days -->
-                <Grid ColumnDefinitions="2*,16,*">
-                    <Border Grid.Column="0" Classes="card" IsVisible="{Binding HasTopPeers}">
+                <!-- One loading state for the library figures (they come from one refresh, so they
+                     would otherwise pop in together from zero). -->
+                <Border Classes="card" Padding="32" IsVisible="{Binding IsLoadingDashboard}">
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                        <ProgressBar Classes="meter" IsIndeterminate="True" Width="80" VerticalAlignment="Center"/>
+                        <TextBlock Classes="body-sm" Text="Loading dashboard…" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Your library -->
+                <StackPanel Spacing="16" IsVisible="{Binding !IsLoadingDashboard}">
+                    <Grid ColumnDefinitions="*,16,*,16,*">
+                        <Border Grid.Column="0" Classes="card">
+                            <Grid RowDefinitions="Auto,*,Auto">
+                                <TextBlock Grid.Row="0" Classes="section" Text="AUDIO QUALITY"/>
+                                <StackPanel Grid.Row="1" Spacing="8" Margin="0,8">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Classes="display" FontFamily="{StaticResource FontMono}"
+                                                   Text="{Binding PurityPercent, Converter={StaticResource NumberConverter}, ConverterParameter='{}{0:F1}%'}"/>
+                                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding PurityStatus}" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+                                    </Grid>
+                                    <ProgressBar Classes="meter thick" Value="{Binding PurityPercent}" Maximum="100"/>
+                                    <TextBlock Classes="caption" Text="{Binding LibraryFooterText}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <!-- Each count opens the Library filtered to that tier (the matching chip is checked there). -->
+                                <WrapPanel Grid.Row="2">
+                                    <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Gold" ToolTip.Tip="Show lossless (FLAC / WAV) tracks">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.GoldCount}"/>
+                                            <TextBlock Text="lossless"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Silver" ToolTip.Tip="Show 320 kbps+ lossy tracks">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}" Text="{Binding LibraryHealth.SilverCount}"/>
+                                            <TextBlock Text="320k"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="ghost small" Command="{Binding NavigateLibraryCommand}" CommandParameter="Bronze" ToolTip.Tip="Show tracks below 320 kbps">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding LibraryHealth.BronzeCount}"/>
+                                            <TextBlock Text="low"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="ghost small" Command="{Binding NavigateToAnalysisCommand}" IsVisible="{Binding HasIncompleteAnalysisTracks}"
+                                            ToolTip.Tip="Open Analysis to finish incomplete tracks">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Classes="mono" Foreground="{StaticResource BrushWarning}" Text="{Binding IncompleteAnalysisCount}"/>
+                                            <TextBlock Text="incomplete"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="2" Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="section" Text="ANALYSIS COVERAGE"/>
+                                <TextBlock Classes="display" FontFamily="{StaticResource FontMono}" Text="{Binding IntelligenceAnalyzedPercent, StringFormat='{}{0:F0}%'}"/>
+                                <ProgressBar Classes="meter" Value="{Binding IntelligenceAnalyzedPercent}" Maximum="100"/>
+                                <TextBlock Classes="caption" Text="{Binding IntelligenceAnalyzedText}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="4" Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="section" Text="FORMAT SPLIT"/>
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                                    <TextBlock Grid.Row="0" Classes="caption" Text="Lossless"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono" Text="{Binding IntelligenceFlacCount}" HorizontalAlignment="Right"/>
+                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="meter" Value="{Binding IntelligenceFlacPercent}" Maximum="100" Margin="0,2,0,6"/>
+                                    <TextBlock Grid.Row="2" Classes="caption" Text="High-quality MP3"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding IntelligenceMp3HqCount}" HorizontalAlignment="Right"/>
+                                    <ProgressBar Grid.Row="3" Grid.ColumnSpan="2" Classes="meter success" Value="{Binding IntelligenceMp3Percent}" Maximum="100" Margin="0,2,0,6"/>
+                                    <TextBlock Grid.Row="4" Classes="caption" Text="Other"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="mono" Text="{Binding IntelligenceLowQualityCount}" HorizontalAlignment="Right"/>
+                                    <ProgressBar Grid.Row="5" Grid.ColumnSpan="2" Classes="meter warning" Value="{Binding IntelligenceLowPercent}" Maximum="100" Margin="0,2,0,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Button Classes="ghost small" Content="All statistics" HorizontalAlignment="Left" Command="{Binding OpenStatisticsCommand}"
+                            ToolTip.Tip="Keys, energy, tempos, genres and the database"/>
+                </StackPanel>
+
+                <!-- Recovery log · best peers; the log takes the whole row when there are no peers -->
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Classes="card" MaxWidth="440" Margin="16,0,0,0" IsVisible="{Binding HasTopPeers}">
                         <StackPanel Spacing="8">
                             <TextBlock Classes="section" Text="TOP PEERS"/>
                             <ItemsControl ItemsSource="{Binding TopPeers}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" Spacing="8"/>
+                                        <WrapPanel/>
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PeerLeaderboardEntry">
-                                        <Border Classes="tile" Padding="8,4">
+                                        <Border Classes="tile" Padding="8,4" Margin="0,0,8,8">
                                             <StackPanel Spacing="0">
                                                 <TextBlock Classes="body-sm" FontWeight="SemiBold" Foreground="{StaticResource BrushText0}" Text="{Binding Username}"/>
                                                 <TextBlock Classes="mono muted" FontSize="{StaticResource TextSizeCaption}">
@@ -511,24 +599,25 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Column="2" Classes="card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="section" Text="LAST 7 DAYS"/>
-                            <StackPanel Orientation="Horizontal" Spacing="24">
-                                <StackPanel>
-                                    <TextBlock Classes="stat" Foreground="{StaticResource BrushSuccess}" Text="{Binding DownloadTrend.CompletedCount}"/>
-                                    <TextBlock Classes="stat-label" Text="Completed"/>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Classes="stat" Foreground="{StaticResource BrushError}" Text="{Binding DownloadTrend.FailedCount}"/>
-                                    <TextBlock Classes="stat-label" Text="Failed"/>
-                                </StackPanel>
+                    <Border Classes="card">
+                        <Grid RowDefinitions="Auto,*">
+                            <TextBlock Grid.Row="0" Classes="section" Text="RECOVERY LOG" Margin="0,0,0,8"/>
+                            <ScrollViewer Grid.Row="1" MaxHeight="150" VerticalScrollBarVisibility="Auto" IsVisible="{Binding ResilienceLog.Count}">
+                                <ItemsControl ItemsSource="{Binding ResilienceLog}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Classes="caption" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding !ResilienceLog.Count}">
+                                <Ellipse Classes="status-dot success"/>
+                                <TextBlock Classes="caption" Text="No recovery events. System healthy." TextWrapping="Wrap"/>
                             </StackPanel>
-                            <TextBlock Classes="caption" IsVisible="{Binding DownloadTrend.TotalCount}"
-                                       Text="{Binding DownloadTrend.Mp3FallbackPercent, StringFormat='{}{0:F0}% used the MP3 fallback'}"/>
-                        </StackPanel>
+                        </Grid>
                     </Border>
-                </Grid>
+                </DockPanel>
             </StackPanel>
         </ScrollViewer>
     </Grid>

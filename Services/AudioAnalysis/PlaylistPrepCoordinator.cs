@@ -121,7 +121,7 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
             Total = result.TotalEligible;
 
             var vocalsSkippedNote = _vocalActivity is { IsAvailable: false }
-                ? " Vocals were skipped (download a stem model in Settings → Components)."
+                ? " Vocals were skipped (download a stem model in Settings → Advanced → Components)."
                 : string.Empty;
 
             if (result.WasCancelled)
@@ -219,7 +219,7 @@ public sealed class PlaylistPrepCoordinator : IPlaylistPrepCoordinator, IDisposa
         {
             _notificationService?.Show(
                 "CUE-DETR not installed",
-                "Prep for Mix has CUE-DETR enabled, but the optional model (~159 MB) isn't installed. Download it in Settings → Components.",
+                "Prep for Mix has CUE-DETR enabled, but the optional model (~159 MB) isn't installed. Download it in Settings → Advanced → Components.",
                 Views.NotificationType.Warning);
             return;
         }

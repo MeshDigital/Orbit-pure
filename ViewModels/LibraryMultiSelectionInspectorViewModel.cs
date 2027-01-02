@@ -36,9 +36,6 @@ public sealed class LibraryMultiSelectionInspectorViewModel : INotifyPropertyCha
 
     public ICommand? AnalyseAllCommand => _library?.BatchQueueAnalysisCommand;
     public ICommand? EditTagsCommand => _library?.BatchTagEditCommand;
-    public ICommand? AddToPlaylistCommand => _library?.BatchAddToPlaylistCommand;
-    public ICommand? AddToQueueCommand => _library?.Operations.AddSelectedToQueueCommand;
-    public ICommand? ClearSelectionCommand => _library?.BatchClearSelectionCommand;
 
     /// <summary>Recomputes the summary from a settled selection.</summary>
     public void Update(IReadOnlyList<PlaylistTrackViewModel> selection)

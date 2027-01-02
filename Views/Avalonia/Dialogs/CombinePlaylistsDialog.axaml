@@ -1,12 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:SLSKDONET.ViewModels.Library"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Dialogs.CombinePlaylistsDialog"
         x:DataType="vm:CombinePlaylistsViewModel"
         x:CompileBindings="True"
         Title="Combine playlists" Width="460" Height="580"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BrushBg2}" TransparencyLevelHint="AcrylicBlur"
         ExtendClientAreaToDecorationsHint="True">
 
     <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="24">

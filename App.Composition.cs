@@ -242,6 +242,7 @@ public partial class App
         // Library Folder Scanner
         services.AddSingleton<SLSKDONET.Services.Network.ProtocolHardeningService>();
         services.AddSingleton<SearchNormalizationService>();
+        services.AddSingleton<BlockedNameMonitor>();
         services.AddSingleton<ISafetyFilterService, SafetyFilterService>();
         services.AddSingleton<SearchResultMatcher>();
         services.AddSingleton<AutoSearchService>();
@@ -278,6 +279,8 @@ public partial class App
         services.AddSingleton<Services.AudioAnalysis.IBeatGridEditService, Services.AudioAnalysis.BeatGridEditService>();
         services.AddSingleton<Services.AudioAnalysis.CueLayoutRepairService>();
         services.AddSingleton<Services.AudioAnalysis.PhraseBarMigrationService>();
+        services.AddSingleton<Services.AudioAnalysis.PhraseSourceRepairService>();
+        services.AddSingleton<Services.AudioAnalysis.HalfBeatGridRepairService>();
         services.AddSingleton<Services.AudioAnalysis.MusicStartBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.GridConfidenceBackfillService>();
         services.AddSingleton<Services.AudioAnalysis.BpmSplitRepairService>();
@@ -287,7 +290,7 @@ public partial class App
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<Services.Diagnostics.FeedbackReportService>(); // top-bar "Send feedback" zip
         services.AddSingleton<Services.Platform.FfmpegInstallerService>();
-        // Settings → Components / the wizard's Downloads step: every dependency, downloaded on request (checksum-pinned).
+        // Settings → Advanced → Components / the wizard's Downloads step: every dependency, downloaded on request (checksum-pinned).
         services.AddSingleton(sp => new SLSKDONET.Services.Components.ComponentManager(
             SLSKDONET.Services.Components.ComponentCatalog.Build(
                 sp.GetRequiredService<SLSKDONET.Services.Platform.IToolLocator>(),
@@ -302,6 +305,7 @@ public partial class App
                 SLSKDONET.Services.Update.GitHubUpdateService.GetCurrentAppVersion()));
         services.AddSingleton<SLSKDONET.ViewModels.UpdateViewModel>();
         services.AddSingleton<Services.Rekordbox.RekordboxDbWriteService>(); // opt-in cue write into master.db (backed up first)
+        services.AddSingleton<Services.Rekordbox.RekordboxSendService>(); // "Send to Rekordbox": compare, choose grids, write or make the import file
         services.AddSingleton<Services.Rekordbox.RekordboxLibraryService>(); // reads Rekordbox's master.db via RekordboxBridge // automatic FFmpeg install (startup + setup wizard)
         services.AddSingleton<Services.Telemetry.FlowBuilderSuggestionTelemetryService>();
         // FlowBuilderView resolves this from DI at construction — without this registration the
@@ -340,6 +344,7 @@ public partial class App
         services.AddSingleton<MainViewModel>();
         // Lazy<MainViewModel> breaks the circular dependency: MainViewModel → GlobalHotkeyService → KeyboardEventRouter → MainViewModel
         services.AddSingleton(sp => new Lazy<MainViewModel>(sp.GetRequiredService<MainViewModel>));
+        services.AddSingleton<RecentSearchStore>();
         services.AddSingleton<SearchViewModel>();
         // Transient (not singleton): a per-profile Users/Contacts page needs its own fresh browse
         // instance per opened profile. SearchViewModel is itself a singleton, so it still captures
@@ -352,12 +357,15 @@ public partial class App
         services.AddSingleton<ChatService>();
         services.AddSingleton<RoomChatService>();
         services.AddSingleton<PeerVerificationChallengeService>();
+        services.AddSingleton<SLSKDONET.Services.Sharing.DownloadGateService>();
+        services.AddSingleton<SLSKDONET.Services.Sharing.UploadHistoryService>();
         services.AddSingleton<WindowsToastService>();
         // Tray icon + Windows taskbar button (thumbnail toolbar, download progress). Started from
         // the startup barrier once the main window is open; all three constructors are no-throw.
         services.AddSingleton<Services.Shell.ShellStateMonitor>();
         services.AddSingleton<Services.Shell.WindowsTaskbarIntegration>();
         services.AddSingleton<Services.Shell.TrayIconController>();
+        services.AddSingleton<Services.Shell.MiniPlayerController>();
         // Single cross-platform shell seam (#452): file reveal/open, OS notifications, taskbar,
         // child-process lifetime, and per-user secrets.
         services.AddSingleton<SLSKDONET.Services.Platform.IPlatformShell>(sp =>
@@ -488,7 +496,6 @@ public partial class App
         services.AddSingleton<SpotifyImportViewModel>();
         services.AddSingleton<ViewModels.LibrarySourcesViewModel>();
         services.AddSingleton<ViewModels.Library.LibraryHealthViewModel>();
-        services.AddSingleton<Services.Import.AutoCleanerService>();
 
         // Utilities
         services.AddSingleton<SearchQueryNormalizer>();
@@ -513,6 +520,9 @@ public partial class App
         services.AddSingleton<ViewModels.AnalysisPageViewModel>();
         services.AddTransient<Views.Avalonia.IntakePage>();
         services.AddSingleton<ViewModels.Intake.IntakeViewModel>();
+        services.AddTransient<Views.Avalonia.StatisticsPage>();
+        services.AddSingleton<ViewModels.Statistics.StatisticsViewModel>();
+        services.AddSingleton<Services.Statistics.LibraryStatisticsService>();
         services.AddTransient<Views.Avalonia.VaultPage>();
         services.AddSingleton<ViewModels.Vault.VaultViewModel>();
         services.AddTransient<Views.Avalonia.EditLabPage>();
@@ -523,6 +533,7 @@ public partial class App
         services.AddSingleton<ViewModels.Sets.SetsViewModel>();
         services.AddTransient<Views.Avalonia.SetsPage>();
         services.AddSingleton<Services.ICuePointService, Services.CuePointService>();
+        services.AddSingleton<Services.ICueCheckStore, Services.CueCheckStore>();
         services.AddSingleton<Services.Audio.StemPreferenceService>();
         services.AddSingleton<Services.Audio.MixdownService>();
         services.AddSingleton<Services.WorkstationSessionService>();
@@ -632,6 +643,7 @@ public partial class App
         services.AddSingleton<Services.Intake.IntakeApplyService>();
         services.AddSingleton<Services.Intake.IIntakeCompareService, Services.Intake.IntakeCompareService>(); // #653 your copy vs incoming
         // Vault (#632): back the library up to a drive the user owns.
+        services.AddSingleton<Services.IO.ConnectedDrives>(); // drives Intake and Backup offer by name
         services.AddSingleton<Services.Vault.VaultLocalState>();
         services.AddSingleton<Services.Vault.VaultService>();
         services.AddSingleton<Services.Vault.DriveCopyService>(); // #727: copy chosen playlists to a drive
@@ -718,7 +730,7 @@ public partial class App
         services.AddSingleton(_ => Engine.Analysis.ClapMoodGenreScorer.LoadWhenInstalled(
             () => (SLSKDONET.Services.Components.ModelFiles.Find("clap_text_prototypes.json"),
                 SLSKDONET.Services.Components.ModelFiles.Find("clap_genre_head.json")),
-            ex => Log.Error(ex, "The CLAP mood/genre labels can't be read; reinstall the component from Settings → Components")));
+            ex => Log.Error(ex, "The CLAP mood/genre labels can't be read; reinstall the component from Settings → Advanced → Components")));
         services.AddSingleton<Services.Similarity.EffnetClassifierHeadService>();
         services.AddSingleton<Services.Similarity.IJamendoGenreHead>(sp => sp.GetRequiredService<Services.Similarity.EffnetClassifierHeadService>());
         services.AddSingleton<Services.Similarity.DiscogsStyleLabels>();
@@ -819,6 +831,7 @@ public partial class App
 
         // ── Issue 2.3 + 2.4: Playlist Optimizer (AI Automix) ─────────────
         services.AddSingleton<Services.Playlist.PlaylistOptimizer>();
+        services.AddSingleton<Services.Playlist.MixFlowPlanner>();
 
         // ── Issue 7.1: Background Job Queue (Channel<T>) ──────────────────
         services.AddSingleton<Services.Jobs.BackgroundJobQueue>();

@@ -69,6 +69,21 @@ public class AmbientModeServiceTests
         Assert.True(svc.IsActive);
     }
 
+    [Theory]
+    [InlineData(false, false)] // the timer's Ambient makes room
+    [InlineData(true, true)]   // the user's own stays
+    public void MusicStarting_EndsOnlyAutomaticAmbient(bool chosenByHand, bool stays)
+    {
+        using var svc = Create();
+        if (chosenByHand) svc.Toggle();
+        else svc.EvaluateTimeouts(DateTime.UtcNow.AddSeconds(svc.Config.IdleTimeoutSeconds + 1));
+        Assert.True(svc.IsActive);
+
+        svc.NotifyPlaybackState(true);
+
+        Assert.Equal(stays, svc.IsActive);
+    }
+
     [Fact]
     public void RecentActivity_PreventsIdleAmbient()
     {

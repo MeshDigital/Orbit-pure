@@ -145,9 +145,7 @@ public partial class LibraryPlaylistTrackSurface : UserControl
 
                     if (!string.IsNullOrEmpty(track.GlobalId))
                     {
-                        var data = new DataObject();
-                        data.Set(DragContext.LibraryTrackFormat, track.GlobalId);
-                        await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
+                        await DragContext.StartAsync(e, DragContext.LibraryTrackFormat, track.GlobalId, DragDropEffects.Copy, track);
                     }
 
                     return;

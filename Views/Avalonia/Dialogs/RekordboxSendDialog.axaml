@@ -1,0 +1,85 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SLSKDONET.ViewModels"
+        Classes="float"
+        x:Class="SLSKDONET.Views.Avalonia.Dialogs.RekordboxSendDialog"
+        x:DataType="vm:RekordboxSendViewModel"
+        x:CompileBindings="True"
+        Title="Send to Rekordbox"
+        Width="800" Height="600"
+        MinWidth="640" MinHeight="440"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True"
+        SystemDecorations="Full">
+
+    <!-- Title + summary | comparing / the tracks / the result | how it is sent + buttons -->
+    <Grid RowDefinitions="Auto,*,Auto" Margin="24">
+        <StackPanel Spacing="4" Margin="0,0,0,16">
+            <TextBlock Classes="h2" Text="{Binding Heading}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Heading}"/>
+            <TextBlock x:Name="SummaryText" Classes="body" Text="{Binding Summary}" ToolTip.Tip="{Binding SummaryTip}" TextWrapping="Wrap" IsVisible="{Binding IsChoosing}"/>
+            <TextBlock x:Name="LeftOutText" Classes="caption" Text="{Binding LeftOutText}" TextWrapping="Wrap" ToolTip.Tip="{Binding LeftOutTip}" IsVisible="{Binding HasLeftOut}" HorizontalAlignment="Left"/>
+        </StackPanel>
+
+        <!-- Busy: reading, listening or sending -->
+        <StackPanel Grid.Row="1" Spacing="12" MaxWidth="400" VerticalAlignment="Center" IsVisible="{Binding IsBusy}">
+            <TextBlock Classes="body" Text="{Binding Status}" TextWrapping="Wrap" TextAlignment="Center"/>
+            <ProgressBar Value="{Binding Progress}" Maximum="100" IsIndeterminate="{Binding !HasProgress}" AutomationProperties.Name="Progress"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding IsChoosing}">
+            <ListBox x:Name="TrackList" Classes="rows" ItemsSource="{Binding Rows}" SelectionMode="Single">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RekordboxSendRow">
+                        <Grid ColumnDefinitions="*,Auto" MinHeight="40">
+                            <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Classes="body-sm" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
+                                <TextBlock Classes="caption" Text="{Binding What}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding What}"/>
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="184" VerticalAlignment="Center" ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, Mode=TwoWay}"
+                                      IsVisible="{Binding HasChoice}" AutomationProperties.Name="Which beat grid to use"
+                                      ToolTip.Tip="ORBIT and Rekordbox have different beat grids for this track. ORBIT listened and picked the one on the beat."/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding IsDone}" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource icon_check}" Width="16" Height="16" Foreground="{DynamicResource BrushSuccess}"/>
+                    <TextBlock Classes="h3" Text="Done"/>
+                </StackPanel>
+                <TextBlock x:Name="ResultText" Classes="body" Text="{Binding Result}" TextWrapping="Wrap"/>
+                <Border Classes="card" Padding="16,12" IsVisible="{Binding HasSteps}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="section" Text="STILL TO DO IN REKORDBOX"/>
+                        <SelectableTextBlock x:Name="StepsText" Classes="body-sm" Text="{Binding Steps}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Spacing="8" Margin="0,16,0,0">
+            <CheckBox x:Name="ReplaceOwnBox" Content="{Binding OwnCuesText}" IsChecked="{Binding ReplaceOwnCues, Mode=TwoWay}" IsVisible="{Binding HasOwnCues}"
+                      ToolTip.Tip="ORBIT didn't send these cues, so they may be your own work in Rekordbox. Off keeps them."/>
+            <CheckBox x:Name="RemoveOthersBox" Content="{Binding OthersText}" IsChecked="{Binding RemoveOthers, Mode=TwoWay}" IsVisible="{Binding HasOthers}"
+                      ToolTip.Tip="{Binding OthersTip}"/>
+            <Border x:Name="RekordboxOpenNotice" Classes="callout warning" IsVisible="{Binding IsRekordboxOpen}">
+                <Grid ColumnDefinitions="Auto,*">
+                    <PathIcon Data="{StaticResource icon_alert}" Width="16" Height="16" Margin="0,0,8,0" Foreground="{DynamicResource BrushWarning}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding RekordboxOpen}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               ToolTip.Tip="ORBIT notices by itself when Rekordbox is closed, and compares again."/>
+                </Grid>
+            </Border>
+            <TextBlock Classes="body-sm error" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding HasProblem}"/>
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="RouteText" Classes="help" Text="{Binding RouteText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" IsVisible="{Binding IsChoosing}"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                    <Button Classes="secondary" Content="{Binding CloseLabel}" Click="OnCloseClick" IsCancel="True"/>
+                    <Button x:Name="SendButton" Classes="primary" Content="{Binding SendLabel}" Command="{Binding SendCommand}" IsVisible="{Binding !IsDone}"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</Window>

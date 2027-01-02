@@ -7,7 +7,8 @@
     1. DesignTokens  — colours, brushes, legacy aliases, Fluent resource overrides, scales
     2. Icons         — PathIcon geometries
     3. Controls      — the class vocabulary (Button.primary, ToggleButton.chip, Border.card, ...)
-    4. GlassConsole  — glass/skeleton/pulse effects (legacy, keep usage rare)
+    4. GlassConsole  — glass effects (legacy, keep usage rare)
+    5. Motion        — every animation, and what "Reduce motion" does to it
   Contract: DOCS/UI_DESIGN_SYSTEM.md
 -->
 <Styles xmlns="https://github.com/avaloniaui"
@@ -16,4 +17,5 @@
     <StyleInclude Source="/Themes/Icons.axaml"/>
     <StyleInclude Source="/Themes/Controls.axaml"/>
     <StyleInclude Source="/Themes/GlassConsoleStyles.axaml"/>
+    <StyleInclude Source="/Themes/Motion.axaml"/>
 </Styles>

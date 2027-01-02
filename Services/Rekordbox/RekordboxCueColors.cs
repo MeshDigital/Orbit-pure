@@ -101,6 +101,16 @@ public static class RekordboxCueColors
         HexForIndex(49)!,
     };
 
+    private static readonly string[] SwatchNames = { "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink" };
+
+    /// <summary>What to call one of the swatches; any other colour keeps its code.</summary>
+    public static string NameOf(string hex)
+    {
+        for (int i = 0; i < HotCueSwatches.Count; i++)
+            if (string.Equals(HotCueSwatches[i], hex, System.StringComparison.OrdinalIgnoreCase)) return SwatchNames[i];
+        return hex;
+    }
+
     /// <summary>Rekordbox cue colour hex string for a structural cue role (cue export data, not UI chrome).</summary>
     public static string HexForRole(CueRole role) => role switch
     {

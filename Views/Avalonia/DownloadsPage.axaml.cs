@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using SLSKDONET.Services;
 using SLSKDONET.ViewModels.Downloads;
 
 namespace SLSKDONET.Views.Avalonia
@@ -61,14 +62,12 @@ namespace SLSKDONET.Views.Avalonia
             var group = visual.DataContext as DownloadGroupViewModel;
             if (group == null) return;
 
-            var data = new DataObject();
-            data.Set("DownloadGroup", group);
-            await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+            await DragContext.StartAsync(e, DragContext.DownloadGroupFormat, "", DragDropEffects.Move, group);
         }
 
         private void OnGroupRowDragOver(object? sender, DragEventArgs e)
         {
-            bool canDrop = e.Data.Contains("DownloadGroup");
+            bool canDrop = e.DataTransfer.Contains(DragContext.DownloadGroupFormat);
             e.DragEffects = canDrop ? DragDropEffects.Move : DragDropEffects.None;
 
             if (sender is Border border)
@@ -88,10 +87,9 @@ namespace SLSKDONET.Views.Avalonia
             if (sender is Border border)
                 border.Classes.Remove("drag-over");
 
-            if (!e.Data.Contains("DownloadGroup")) return;
             if (sender is not Visual visual) return;
 
-            var source = e.Data.Get("DownloadGroup") as DownloadGroupViewModel;
+            var source = DragContext.Payload<DownloadGroupViewModel>(e, DragContext.DownloadGroupFormat);
             var target = visual.DataContext as DownloadGroupViewModel;
             if (source == null || target == null || source == target) return;
 

@@ -46,6 +46,9 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
 
     public UserCollectionViewModel Browser { get; }
     public ObservableCollection<DownloadHistoryEntity> DownloadHistory { get; } = new();
+
+    /// <summary>What this person got, or is getting, from your library: live files first, then history.</summary>
+    public ObservableCollection<UploadFileRowViewModel> Uploads { get; } = new();
     public ObservableCollection<ChatMessageViewModel> Messages { get; } = new();
 
     /// <summary>Client-side, case-insensitive filter over <see cref="Messages"/> for the already-loaded
@@ -137,6 +140,14 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
     {
         get => _isInfoPanelOpen;
         set => this.RaiseAndSetIfChanged(ref _isInfoPanelOpen, value);
+    }
+
+    private bool _isConversationLoaded;
+    /// <summary>The stored conversation was read, so an empty thread really is empty (not still loading, not failed).</summary>
+    public bool IsConversationLoaded
+    {
+        get => _isConversationLoaded;
+        private set => this.RaiseAndSetIfChanged(ref _isConversationLoaded, value);
     }
 
     private bool _isLoadingOlderMessages;
@@ -237,6 +248,13 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
             .Subscribe(e => Presence = e.Presence)
             .DisposeWith(_disposables);
 
+        // Uploads change often while someone is downloading; reload at most twice a second.
+        _eventBus.GetEvent<UploadsChangedEvent>()
+            .Throttle(TimeSpan.FromMilliseconds(500), RxApp.MainThreadScheduler)
+            .Where(_ => !string.IsNullOrEmpty(Username))
+            .Subscribe(changed => _ = LoadUploadsAsync())
+            .DisposeWith(_disposables);
+
         _peerReliabilityRef = peerReliability;
     }
 
@@ -262,7 +280,8 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
             // LoadPresenceAndInfoAsync below) — the header just updates in place whenever they land.
             var historyTask = _databaseService.GetDownloadHistoryForUserAsync(username);
             var conversationTask = _chatService.GetConversationAsync(username, MessagePageSize);
-            await Task.WhenAll(historyTask, conversationTask).ConfigureAwait(true);
+            var uploadsTask = LoadUploadsAsync();
+            await Task.WhenAll(historyTask, conversationTask, uploadsTask).ConfigureAwait(true);
 
             DownloadHistory.Clear();
             foreach (var entry in await historyTask)
@@ -275,6 +294,7 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
             ChatGroupingHelper.Apply(Messages);
             ApplySearchFilter();
             HasMoreHistory = conversation.Count >= MessagePageSize;
+            IsConversationLoaded = true;
         }
         catch (Exception ex)
         {
@@ -286,6 +306,30 @@ public class UserProfileViewModel : ReactiveObject, IDisposable
         }
 
         _ = LoadPresenceAndInfoAsync(username);
+    }
+
+    /// <summary>Reloads <see cref="Uploads"/> from the live queue and the saved upload history.</summary>
+    public async Task LoadUploadsAsync()
+    {
+        var username = Username;
+        if (string.IsNullOrEmpty(username))
+            return;
+
+        try
+        {
+            var history = await _databaseService.GetUploadHistoryForUserAsync(username).ConfigureAwait(true);
+            if (!string.Equals(username, Username, StringComparison.Ordinal))
+                return; // another profile opened meanwhile
+
+            var rows = UploadRows.ForPerson(username, _adapter.CurrentUploads(), history);
+            Uploads.Clear();
+            foreach (var row in rows)
+                Uploads.Add(row);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load uploads for {Username}", username);
+        }
     }
 
     private async Task LoadPresenceAndInfoAsync(string username)

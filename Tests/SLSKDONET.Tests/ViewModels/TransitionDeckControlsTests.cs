@@ -138,6 +138,90 @@ public class TransitionDeckControlsTests
     }
 
     [Fact]
+    public async Task MovingTheCueOfTheMixOut_MovesTheMixPointAndTheOverlay_AndUndoBringsThemBack()
+    {
+        var vm = await LoadedEditorAsync(cueRows: new()
+        {
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 90, Type = CuePointType.Breakdown, Label = "Break", SlotIndex = 2 },
+        });
+        vm.IsInCueForge = true;
+        vm.OutgoingCueRail.Single().MixHereCommand.Execute().Subscribe();
+        vm.NudgeSeconds = 0;
+        Assert.Equal(0, vm.Overlay!.OutgoingCues.Single().Seconds, 6); // on the mix-out = the overlay's zero
+
+        // As the waveform does it: the cue's own time changes, then the drop is reported.
+        var session = vm.OutgoingEditor.Session;
+        var cue = session.Cues.Single();
+        cue.Timestamp = 105;
+        session.CueUpdatedCommand.Execute(cue).Subscribe();
+
+        Assert.NotEqual(90, cue.Timestamp);
+        Assert.Equal(cue.Timestamp, vm.EffectiveSourceTriggerSeconds, 6);
+        Assert.Equal(cue.Timestamp, vm.Overlay!.SourceTrigger, 6);
+        Assert.Equal(0, vm.Overlay.OutgoingCues.Single().Seconds, 6);
+
+        session.UndoCommand.Execute().Subscribe();
+        Assert.Equal(90, vm.EffectiveSourceTriggerSeconds, 6);
+        Assert.Equal(90, vm.Overlay!.SourceTrigger, 6);
+    }
+
+    [Fact]
+    public async Task MovingAnotherCue_RedrawsTheOverlay_AndLeavesTheMixPoint()
+    {
+        var vm = await LoadedEditorAsync(cueRows: new()
+        {
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 90, Type = CuePointType.Breakdown, Label = "Break", SlotIndex = 2 },
+            new() { TrackUniqueHash = "hash-A", TimestampInSeconds = 94, Type = CuePointType.Drop, Label = "Drop", SlotIndex = 3 },
+        });
+        vm.IsInCueForge = true;
+        vm.OutgoingCueRail.First().MixHereCommand.Execute().Subscribe();
+        double before = vm.Overlay!.OutgoingCues.Single(c => c.Label == "Drop").Seconds;
+
+        var session = vm.OutgoingEditor.Session;
+        var drop = session.Cues.Single(c => c.Name == "Drop");
+        drop.Timestamp = 98;
+        session.CueUpdatedCommand.Execute(drop).Subscribe();
+
+        Assert.Equal(90, vm.EffectiveSourceTriggerSeconds, 6);
+        Assert.True(vm.Overlay!.OutgoingCues.Single(c => c.Label == "Drop").Seconds > before + 3);
+    }
+
+    [Fact]
+    public async Task InCueForge_EveryCueIsShownAndCanBeDragged_ElsewhereOnlyWhileEditing()
+    {
+        var vm = await LoadedEditorAsync();
+        Assert.False(vm.CuesAreDraggable);
+        Assert.True(vm.MixCuesOnly);
+
+        vm.IsInCueForge = true;
+
+        Assert.True(vm.CuesAreDraggable);
+        Assert.False(vm.MixCuesOnly);
+    }
+
+    [Fact]
+    public void Overlay_PlacesALoopFromStartToEnd_AndLeavesOutWhatIsNotHeard()
+    {
+        // A mixes out at 200 s, B comes in at 30 s, both at the project tempo.
+        var overlay = TransitionOverlayModel.Build(128, 128, 200, 30, 30, 10, 300, 300, 0, null, null, null);
+        var cues = new[]
+        {
+            new OrbitCue { Timestamp = 20, Name = "Intro" },
+            new OrbitCue { Timestamp = 204, Name = "Loop", IsLoop = true, LoopEndSeconds = 212 },
+            new OrbitCue { Timestamp = 200 + overlay.WindowSeconds + 5, Name = "After A stopped" },
+        };
+
+        var placed = overlay.PlaceCues(cues, outgoing: true);
+
+        var loop = Assert.Single(placed);
+        Assert.Equal("Loop", loop.Label);
+        Assert.Equal(overlay.WindowSeconds >= 12 ? 12 : overlay.WindowSeconds, loop.EndSeconds!.Value, 3);
+        Assert.Equal(4, loop.Seconds, 3);
+        // The same cue in B, which starts at 30 s: only what comes after its mix-in is on the timeline.
+        Assert.Empty(overlay.PlaceCues(new[] { new OrbitCue { Timestamp = 20, Name = "Intro" } }, outgoing: false));
+    }
+
+    [Fact]
     public async Task DroppingTheMixOutMarkerOnACue_PutsItExactlyThere()
     {
         var vm = await LoadedEditorAsync(cueRows: new()
@@ -302,6 +386,109 @@ public class TransitionDeckControlsTests
         Assert.Equal(0.5, vm.LiveModel.EqDjShape!.OutgoingFadeStart, 6);
     }
 
+    // ── One length for both tracks ────────────────────────────────────────
+
+    private const double DnbBar = 240.0 / 174, DnbDrop1 = 0.5 + 32 * DnbBar, DnbDrop2 = 0.5 + 96 * DnbBar;
+
+    private static async Task<MixTransitionViewModel> DropSyncAsync(double outBpm = 174, double inBpm = 174)
+    {
+        var vm = await LoadedEditorAsync();
+        (vm.OutgoingBpm, vm.IncomingBpm) = (outBpm, inBpm);
+        SetStructures(vm, Dnb(outBpm), Dnb(inBpm));
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Drop Sync");
+        return vm;
+    }
+
+    private static void BassSwapsOnBothDrops(MixTransitionViewModel vm, double outDrop, double inDrop)
+    {
+        double swap = vm.LiveModel.EqDjShape!.BassSwap * vm.TransitionWindowSeconds;
+        Assert.Equal(outDrop, vm.EffectiveSourceTriggerSeconds + swap, 1);
+        Assert.Equal(inDrop, vm.TargetTriggerSeconds + swap * vm.IncomingPlaybackRate, 1);
+    }
+
+    [Theory]
+    [InlineData(4, 8)]
+    [InlineData(8, 16)]
+    [InlineData(32, 48)]
+    public async Task ChoosingTheLength_StartsBothTracksThatFarBeforeTheirDrops(int bars, int window)
+    {
+        var vm = await DropSyncAsync();
+        Assert.True(vm.IsBars16);
+        Assert.Equal("Before the drop", vm.LengthLabel);
+        var before = (vm.EffectiveSourceTriggerSeconds, vm.TargetTriggerSeconds, vm.DurationBars);
+
+        await vm.SelectBarsCommand.Execute(bars).ToTask();
+
+        Assert.Equal(bars, vm.LengthBars);
+        Assert.Equal(window, vm.DurationBars);
+        Assert.Equal(DnbDrop2 - bars * DnbBar, vm.EffectiveSourceTriggerSeconds, 2);
+        Assert.Equal(DnbDrop1 - bars * DnbBar, vm.TargetTriggerSeconds, 2);
+        BassSwapsOnBothDrops(vm, DnbDrop2, DnbDrop1);
+
+        await vm.UndoMixPointCommand.Execute().ToTask();
+        Assert.Equal(before, (vm.EffectiveSourceTriggerSeconds, vm.TargetTriggerSeconds, vm.DurationBars));
+        Assert.True(vm.IsBars16);
+    }
+
+    [Fact]
+    public async Task ChoosingTheLength_LandsOnTheDrops_WhenTheTemposDiffer()
+    {
+        var vm = await DropSyncAsync(174, 170);
+        vm.IsBars8 = true;
+        BassSwapsOnBothDrops(vm, DnbDrop2, 0.5 + 32 * 240.0 / 170);
+    }
+
+    /// <summary>Reported 2026-12-29: both tracks on their 32-bar cue, Length at 32, and the bass swapped 16 bars before the drop.</summary>
+    [Fact]
+    public async Task PuttingBothTracksOnTheir32BarCue_IsALengthOf32_AndSwapsOnTheDrop()
+    {
+        var vm = await DropSyncAsync();
+        await vm.SelectSourceCueCommand.Execute(DnbDrop2 - 32 * DnbBar).ToTask();
+        Assert.Equal(16, vm.LengthBars); // one track alone doesn't decide it
+        await vm.SelectTargetCueCommand.Execute(DnbDrop1 - 32 * DnbBar).ToTask();
+
+        Assert.True(vm.IsBars32);
+        BassSwapsOnBothDrops(vm, DnbDrop2, DnbDrop1);
+        await vm.UndoMixPointCommand.Execute().ToTask();
+        Assert.True(vm.IsBars16);
+    }
+
+    [Fact]
+    public async Task AMixSavedWithTheOldMismatch_IsPutRight_ByChoosing32()
+    {
+        var vm = await DropSyncAsync();
+        vm.SourceTriggerSeconds = DnbDrop2 - 32 * DnbBar;
+        vm.TargetTriggerSeconds = DnbDrop1 - 32 * DnbBar;
+        Assert.Equal(16, vm.LengthBars);
+        vm.IsBars32 = true;
+        Assert.Equal(48, vm.DurationBars);
+        BassSwapsOnBothDrops(vm, DnbDrop2, DnbDrop1);
+    }
+
+    [Fact]
+    public async Task ALengthThatDoesntFit_ChangesNothing_AndSaysWhy()
+    {
+        var vm = await DropSyncAsync();
+        SetStructures(vm, Dnb(174), Dnb(174) with { Drop1 = 0.5 + 20 * DnbBar });
+        Replan(vm, "Drop Sync");
+        var before = (vm.EffectiveSourceTriggerSeconds, vm.TargetTriggerSeconds, vm.DurationBars);
+        vm.IsBars32 = true;
+        Assert.Equal(before, (vm.EffectiveSourceTriggerSeconds, vm.TargetTriggerSeconds, vm.DurationBars));
+        Assert.False(vm.IsBars32);
+        Assert.Contains("has only 20 bars before its drop", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ABlendThatIsNotAboutADrop_KeepsItsStart()
+    {
+        var vm = await DropSyncAsync();
+        vm.SelectedTechniqueOption = vm.TechniqueOptions.Single(o => o.Key == "Crossfade");
+        (vm.SourceTriggerSeconds, vm.TargetTriggerSeconds) = (150, 3);
+        vm.IsBars8 = true;
+        Assert.Equal("Length", vm.LengthLabel);
+        Assert.Equal((150, 3, 8), (vm.EffectiveSourceTriggerSeconds, vm.TargetTriggerSeconds, vm.DurationBars));
+    }
+
     private static void Replan(MixTransitionViewModel vm, string preset) => typeof(MixTransitionViewModel)
         .GetMethod("ApplyStructurePlan", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
         .Invoke(vm, new object[] { preset });
@@ -346,15 +533,23 @@ public class TransitionDeckControlsTests
 
     private static async Task<MixTransitionViewModel> LoadedEditorAsync(List<CuePointEntity>? cueRows = null)
     {
+        var vm = Editor(new Mock<ILibraryService>().Object, cueRows);
+        var playlist = Guid.NewGuid();
+        await vm.LoadPairAsync(playlist, Track(playlist, "A"), Track(playlist, "B"));
+        return vm;
+    }
+
+    /// <summary>The editor on mocks, with nothing loaded.</summary>
+    internal static MixTransitionViewModel Editor(ILibraryService library, List<CuePointEntity>? cueRows = null)
+    {
         var repo = new Mock<ITransitionRepository>();
         repo.Setup(r => r.GetTransitionAsync(It.IsAny<Guid>(), It.IsAny<Guid>())).ReturnsAsync((PlaylistTrackTransition?)null);
-        var library = new Mock<ILibraryService>();
         var cues = new Mock<ICuePointService>();
         cues.Setup(c => c.GetByTrackIdAsync(It.IsAny<string>(), It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync((string hash, System.Threading.CancellationToken _) => (cueRows ?? new()).Where(r => r.TrackUniqueHash == hash).ToList());
-        var vm = new MixTransitionViewModel(
+        return new MixTransitionViewModel(
             NullLogger<MixTransitionViewModel>.Instance,
-            library.Object,
+            library,
             new EventBusService(),
             null!,
             repo.Object,
@@ -363,12 +558,9 @@ public class TransitionDeckControlsTests
             cues.Object,
             new Mock<IServiceProvider>().Object,
             new Mock<ILibraryPreviewPlayer>().Object);
-        var playlist = Guid.NewGuid();
-        await vm.LoadPairAsync(playlist, Track(playlist, "A"), Track(playlist, "B"));
-        return vm;
     }
 
-    private static PlaylistTrack Track(Guid playlistId, string title) => new()
+    internal static PlaylistTrack Track(Guid playlistId, string title) => new()
     {
         Id = Guid.NewGuid(),
         PlaylistId = playlistId,

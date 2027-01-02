@@ -24,6 +24,7 @@ public class PhraseStoreGuardTests
         "Services/Data/SchemaMigratorService.cs",               // schema
         "Services/Data/SchemaMigratorService.Patches.cs",       // schema patches (#307 split)
         "Services/AudioAnalysis/PhraseBarMigrationService.cs",  // the migration into TrackPhrases
+        "Services/AudioAnalysis/PhraseSourceRepairService.cs",  // restores Rekordbox imports it left in the column
     };
 
     private static readonly Regex Assignment = new(@"PhraseSegmentsJson\s*=(?!=)", RegexOptions.Compiled);

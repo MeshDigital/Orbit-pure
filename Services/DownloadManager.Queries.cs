@@ -101,7 +101,7 @@ public partial class DownloadManager
     public bool IsTrackAlreadyQueued(string? spotifyTrackId, string artist, string title)
     {
         // A Paused context that isn't a genuine user-initiated pause is an OnHold track hydrated
-        // at startup (EnableMp3Fallback maps OnHold -> Paused). QueueTracksAsync already knows how
+        // at startup (a profile that allows MP3 maps OnHold -> Paused). QueueTracksAsync already knows how
         // to safely resume that in place (see the existingCtx retry branch a few hundred lines up)
         // rather than duplicate it, so it must not be treated as "already queued" here — otherwise
         // GhostAcquisitionOrchestrator (the only caller of this method) skips it every sweep,

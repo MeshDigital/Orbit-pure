@@ -198,6 +198,42 @@ public sealed class DriveCopyServiceTests : IDisposable
         Assert.Equal(new[] { "A set", "b set" }, list.Select(p => p.SourceTitle));
     }
 
+    private string SongList(string folder) =>
+        File.ReadAllText(Path.Combine(_drive, DriveCopyService.MusicFolder, folder, folder + ".m3u8"));
+
+    [Fact]
+    public async Task TwoPlaylistsWithOneName_EachKeepTheirOwnFolderAndSongList_AlsoWhenCopiedAloneLater()
+    {
+        var first = new DriveCopyPlaylist(Guid.NewGuid(), "House", new[] { Track("X", "One") });
+        var second = new DriveCopyPlaylist(Guid.NewGuid(), "House", new[] { Track("X", "Two") });
+        Assert.Equal(2, DriveCopyService.Plan(_drive, new[] { first, second }).ToCopy);
+
+        await Service().CopyAsync(_drive, new[] { first, second }, rekordboxFile: false);
+
+        Assert.Contains("X - One", SongList("House"));
+        Assert.DoesNotContain("X - Two", SongList("House"));
+        Assert.Contains("X - Two", SongList("House (2)"));
+
+        // Alone, or in another order, each still goes to its own folder: nothing copied twice or overwritten.
+        Assert.Equal(1, (await Service().CopyAsync(_drive, new[] { second }, rekordboxFile: false)).AlreadyThere);
+        Assert.Equal(2, (await Service().CopyAsync(_drive, new[] { second, first }, rekordboxFile: false)).AlreadyThere);
+        Assert.Contains("X - One", SongList("House"));
+        Assert.Contains("X - Two", SongList("House (2)"));
+        Assert.Equal(2, Directory.GetDirectories(Path.Combine(_drive, DriveCopyService.MusicFolder)).Length);
+    }
+
+    [Fact]
+    public async Task ADriveFromBeforeFoldersWereRemembered_IsReused()
+    {
+        var playlist = new DriveCopyPlaylist(Guid.NewGuid(), "House", new[] { Track("X", "One") });
+        await Service().CopyAsync(_drive, new[] { playlist }, rekordboxFile: false);
+        File.WriteAllText(Path.Combine(_drive, DriveCopyService.RememberFile), $"{{\"FormatVersion\":1,\"Playlists\":[\"{playlist.Id}\"]}}");
+
+        var again = await Service().CopyAsync(_drive, new[] { playlist }, rekordboxFile: false);
+
+        Assert.Equal((0, 1), (again.Copied, again.AlreadyThere));
+    }
+
     [Fact]
     public async Task BackupPage_SelectedPlaylists_ChooseDriveTickCopy()
     {

@@ -34,7 +34,6 @@
         <Border Grid.Row="0" Padding="24,12" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Classes="h2" Text="Edit Lab" IsVisible="{Binding HasNoProject}"/>
                     <TextBox x:Name="ProjectNameBox" Classes="small" MaxWidth="420" HorizontalAlignment="Left" IsVisible="{Binding HasProject}"
                              Text="{Binding ProjectName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edit name (used for the rendered track)"/>
                     <TextBlock Classes="subtitle" Text="{Binding BaseDescription}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasProject}"/>

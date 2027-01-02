@@ -23,11 +23,11 @@ public class TrackListColumnLayoutTests
         // Just too narrow for everything: Forensics goes first.
         Assert.Equal(new TrackListColumns(true, true, false, true, true), TrackListColumnLayout.Fit(Full - 1, true, true, true));
 
-        // ~820 px (context panel open on a laptop screen): Forensics, Prep, Rating, Duration go;
+        // ~740 px (context panel open on a laptop screen): Forensics, Prep, Rating, Duration go;
         // Format and Energy stay. No information is clipped and every repair remains in the context menu.
-        Assert.Equal(new TrackListColumns(true, true, false, false, false, Preparation: false), TrackListColumnLayout.Fit(820, true, true, true));
+        Assert.Equal(new TrackListColumns(true, true, false, false, false, Preparation: false), TrackListColumnLayout.Fit(740, true, true, true));
 
-        // 600 px: every optional data column is gone, artist and the hover actions still fit.
+        // 600 px: every optional data column is gone, the artist still fits.
         Assert.Equal(new TrackListColumns(false, false, false, false, false, Preparation: false), TrackListColumnLayout.Fit(600, true, true, true));
     }
 
@@ -42,18 +42,17 @@ public class TrackListColumnLayoutTests
     }
 
     [Fact]
-    public void VeryNarrowList_DropsHoverActionsThenFoldsArtistUnderTitle()
+    public void VeryNarrowList_FoldsArtistUnderTitle()
     {
-        // Just under the always-shown width: the smart-insert action goes first.
+        // Just under the always-shown width: the artist folds under the title.
         var justUnder = TrackListColumnLayout.Fit(TrackListColumnLayout.AlwaysShownWidth - 1, true, true, true);
-        Assert.False(justUnder.InsertAction);
-        Assert.True(justUnder.QueueAction);
-        Assert.True(justUnder.ArtistColumn);
+        Assert.False(justUnder.ArtistColumn);
+        Assert.True(TrackListColumnLayout.Fit(TrackListColumnLayout.AlwaysShownWidth, true, true, true).ArtistColumn);
 
         // ~320 px — both side panels open on a 150%-scaled screen (the reported bug): only the
         // minimum layout is left and the artist moves under the title.
         var tiny = TrackListColumnLayout.Fit(320, true, true, true);
-        Assert.Equal(new TrackListColumns(false, false, false, false, false, QueueAction: false, InsertAction: false, ArtistColumn: false, Preparation: false), tiny);
+        Assert.Equal(new TrackListColumns(false, false, false, false, false, ArtistColumn: false, Preparation: false), tiny);
     }
 
     [Theory]
@@ -66,7 +65,6 @@ public class TrackListColumnLayoutTests
     {
         var c = TrackListColumnLayout.Fit(width, true, true, true);
         double fixedWidth = TrackListColumnLayout.ArtworkWidth + TrackListColumnLayout.BpmKeyWidth + TrackListColumnLayout.ScrollbarAllowance
-            + (c.QueueAction ? TrackListColumnLayout.QueueWidth : 0) + (c.InsertAction ? TrackListColumnLayout.InsertWidth : 0)
             + (c.ArtistColumn ? TrackListColumnLayout.ArtistWidth : 0)
             + (c.Energy ? TrackListColumnLayout.EnergyWidth : 0) + (c.Format ? TrackListColumnLayout.FormatWidth : 0)
             + (c.Forensics ? TrackListColumnLayout.ForensicsWidth : 0) + (c.Duration ? TrackListColumnLayout.DurationWidth : 0)
@@ -78,6 +76,29 @@ public class TrackListColumnLayoutTests
             Assert.True(titleWidth >= TrackListColumnLayout.TitleMinWidth, $"Title got {titleWidth} px at {width} px");
         else
             Assert.False(c.ArtistColumn); // below the minimum everything optional is already gone
+    }
+
+    [Theory]
+    [InlineData(700)]
+    [InlineData(800)]
+    [InlineData(1000)]
+    [InlineData(1200)]
+    [InlineData(1500)]
+    public void MixLabel_FoldsTheArtistInsteadOfTakingAColumn(double width)
+    {
+        var without = TrackListColumnLayout.Fit(width, true, true, true, wantVocals: true);
+        var with = TrackListColumnLayout.Fit(width, true, true, true, wantVocals: true, wantMixLabel: true);
+
+        Assert.True(with.MixLabel);
+        Assert.Equal(without with { ArtistColumn = with.ArtistColumn, MixLabel = true }, with);
+    }
+
+    [Fact]
+    public void MixLabel_BecomesAnIcon_WhenEvenTheFoldedArtistLeavesNoRoom()
+    {
+        var c = TrackListColumnLayout.Fit(TrackListColumnLayout.MinimumWidth + 90, true, true, true, wantMixLabel: true);
+        Assert.False(c.MixLabel);
+        Assert.False(c.ArtistColumn);
     }
 
     [Fact]
@@ -106,6 +127,34 @@ public class TrackListColumnLayoutTests
         Assert.Equal(MainViewModel.MinContextPanelWidth, MainViewModel.FitContextPanelWidth(587, 600));
         Assert.Equal(MainViewModel.MaxContextPanelWidth, MainViewModel.FitContextPanelWidth(5000, 0));
         Assert.Equal(400, MainViewModel.FitContextPanelWidth(400, 0));
+    }
+
+    [Fact]
+    public void SidePanels_NeverDragged_FollowTheWindow_SoTracksKeep55PercentOnALaptop()
+    {
+        double details = MainViewModel.FitContextPanelWidth(0, 1440);
+        double page = 1440 - MainViewModel.MiniNavSidebarWidth - 4 - details;
+        double playlists = SLSKDONET.ViewModels.LibraryViewModel.AutoNavPanelWidth(page);
+        Assert.InRange(details, MainViewModel.MinContextPanelWidth, 310);
+        Assert.Equal(SLSKDONET.ViewModels.LibraryViewModel.NavPanelMinExpandedWidth, playlists);
+        Assert.True(page - 4 - playlists >= 0.55 * 1440);
+
+        // A big window gives both panels their full width.
+        Assert.Equal(MainViewModel.MaxAutoContextPanelWidth, MainViewModel.FitContextPanelWidth(0, 1920));
+        Assert.Equal(SLSKDONET.ViewModels.LibraryViewModel.NavPanelAutoMaxWidth, SLSKDONET.ViewModels.LibraryViewModel.AutoNavPanelWidth(1844));
+        // A width you dragged stays yours.
+        Assert.Equal(450, MainViewModel.FitContextPanelWidth(450, 1440));
+    }
+
+    [Fact]
+    public void Vocals_CountsTowardsTheWidth_SoTheLastColumnIsNotCutOff()
+    {
+        // A list just too narrow for it: the Library used to show Vocals 50 px past the edge.
+        var laptop = TrackListColumnLayout.Fit(717, true, false, true, wantVocals: true);
+        Assert.False(laptop.Vocals);
+        Assert.True(laptop.Format && laptop.Energy);
+        Assert.True(TrackListColumnLayout.Fit(717 + TrackListColumnLayout.VocalsWidth, true, false, false, wantVocals: true).Vocals);
+        Assert.False(TrackListColumnLayout.Fit(2000, true, false, false).Vocals);
     }
 
     [Fact]

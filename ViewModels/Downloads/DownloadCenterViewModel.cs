@@ -13,6 +13,7 @@ using DynamicData.Binding;
 using ReactiveUI;
 using Microsoft.EntityFrameworkCore;
 using SLSKDONET.Data;
+using SLSKDONET.Events;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Configuration;
@@ -420,6 +421,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     public bool IsPeerLanesVisible => ShowPeerLanes && IsPeerLanesAvailable;
 
     private bool _isMissingPlaylistsExpanded;
+    private bool _missingPlaylistsOffered;
     public bool IsMissingPlaylistsExpanded
     {
         get => _isMissingPlaylistsExpanded;
@@ -582,6 +584,19 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     public int TotalWorkerSlots => _downloadManager.TotalWorkerSlots;
     public string WorkerSlotsDisplay => $"{ActiveWorkerSlots}/{TotalWorkerSlots}";
 
+    public string SearchLimitMessage => DescribeSearchLimit(_downloadManager.SearchLimit, _downloadManager.CurrentDownloadLimit);
+    public bool HasSearchLimit => SearchLimitMessage.Length > 0;
+
+    internal static string DescribeSearchLimit(SearchLimitChangedEvent? limit, int tracksAtOnce) => limit?.Status switch
+    {
+        ThrottleStatus.Confirmed => "Soulseek isn't answering our searches, which usually means it is limiting this account for a while. "
+            + $"New searches wait and at most {CountFormat.Of(tracksAtOnce, "track")} run at once. Downloads that already run continue. "
+            + "ORBIT tests regularly and goes back to normal by itself.",
+        ThrottleStatus.Suspected => "Many searches in a row got no reply. Soulseek may be limiting this account, so ORBIT searches slower "
+            + $"and runs at most {CountFormat.Of(tracksAtOnce, "track")} at once until a search is answered.",
+        _ => string.Empty
+    };
+
     public int MaxConcurrentDownloads
     {
         get => _downloadManager.MaxActiveDownloads;
@@ -598,19 +613,6 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public bool EnableMp3Fallback
-    {
-        get => _downloadManager.EnableMp3Fallback;
-        set 
-        {
-             if (_downloadManager.EnableMp3Fallback != value)
-             {
-                 _downloadManager.EnableMp3Fallback = value;
-                 this.RaisePropertyChanged();
-             }
-        }
-    }
-    
     public bool DownloadProfileNonStrict
 
     {
@@ -649,11 +651,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
     }
 
     public string DownloadProfileModeText => DownloadProfileStricter
-        ? "FLAC only, 701 kbps floor"
+        ? "FLAC only. MP3 only if you ask, track by track"
         : DownloadProfileStrict
-            ? "Lossless only (FLAC, WAV, AIFF), 320 kbps floor"
+            ? "Lossless only (FLAC, WAV, AIFF). MP3 only if you ask, track by track"
             : DownloadProfileNonStrict
-                ? "Lossless or MP3, 320 kbps floor"
+                ? $"Lossless or MP3, {SearchQualityProfiles.NonStrict.LossyMinBitrateKbps} kbps floor"
                 : "Custom formats from Settings";
 
     // ── #140 Batch Profile ────────────────────────────────────────────────────
@@ -807,6 +809,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                     this.RaisePropertyChanged(nameof(ActiveWorkerSlots));
                     this.RaisePropertyChanged(nameof(WorkerSlotsDisplay));
                 }
+                else if (e.PropertyName == nameof(DownloadManager.SearchLimit))
+                {
+                    this.RaisePropertyChanged(nameof(SearchLimitMessage));
+                    this.RaisePropertyChanged(nameof(HasSearchLimit));
+                }
                 else if (e.PropertyName == nameof(DownloadManager.SoulseekConnected))
                 {
                     this.RaisePropertyChanged(nameof(IsSoulseekConnected));
@@ -927,10 +934,9 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
         sharedSource
             .Filter(x => x.IsActive) // strictly downloading/searching
             .SortAndBind(out _activeDownloads, activeComparer)
-            .DisposeMany() // Dispose VMs when removed from Active? No, they might move to Completed.
-            // CAREFUL: DisposeMany() here would dispose items when filtered out.
-            // Since items move between collections, we should ONLY dispose when removed from Source.
-            // DynamicData's DisposeMany() on the SourceCache connects does that.
+            // No DisposeMany() here: a row leaves this list whenever its search or download ends, and a
+            // disposed row hears no more events, so a second search never showed. The connection
+            // above disposes rows when they leave the source.
             .Subscribe()
             .DisposeWith(_subscriptions);
 
@@ -1413,6 +1419,11 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
                     MissingPlaylists.Add(summary);
                 }
 
+                // With nothing else on the page, open the list instead of hiding it behind a button. Once: folding it is the user's.
+                if (!_missingPlaylistsOffered && IsIdleHintVisible)
+                    IsMissingPlaylistsExpanded = true;
+                _missingPlaylistsOffered |= MissingPlaylists.Count > 0;
+
                 var countsById = counts.ToDictionary(c => c.PlaylistId);
                 foreach (var group in _activeGroups)
                     if (group.GroupKey is { } id && countsById.TryGetValue(id, out var c))
@@ -1846,7 +1857,7 @@ public class DownloadCenterViewModel : ReactiveObject, IDisposable
 
             GlobalSpeed = NumFormat.Speed(totalSpeedBytes);
             Overview.Tick(totalSpeedBytes);
-            Overview.Update(DownloadingCount, MaxConcurrentDownloads, SearchingCount, RemoteQueuedCount,
+            Overview.Update(DownloadingCount, _downloadManager.CurrentDownloadLimit, SearchingCount, _activeDownloads.Count(d => d.IsSearching && d.SearchSent), RemoteQueuedCount,
                 Math.Max(0, QueuedCount - RemoteQueuedCount), IsEngineHealthy, DateTime.UtcNow, TotalFailedCount + UnfindableTracks.Count);
 
             foreach (var lane in _byPeerGroups)

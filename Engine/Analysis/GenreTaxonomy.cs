@@ -217,11 +217,12 @@ public static class GenreTaxonomy
         (n => n.Contains("electrohouse"),     M(GenreBucket.House, "Electro House", 0.6f)),
         (n => n.Contains("nudisco"),          M(GenreBucket.House, "Nu-Disco", 0.4f)),
         (n => n == "tribal",                  M(GenreBucket.House, "Tribal", 0.5f)),
+        // Not club house, so before the bare "house" rule: the first match wins.
+        (n => n.Contains("hardhouse"),        M(GenreBucket.Other, "Hard House")),
+        (n => n.Contains("tropicalhouse"),    M(GenreBucket.Other, "Tropical House")),
         (n => n.Contains("house"),            M(GenreBucket.House)),
 
         // -- Other confusers (explicit, so a tempo-only rule never pushes them into a club bucket) --
-        (n => n.Contains("hardhouse"),        M(GenreBucket.Other, "Hard House")),
-        (n => n.Contains("tropicalhouse"),    M(GenreBucket.Other, "Tropical House")),
         (n => n.Contains("hardstyle"),        M(GenreBucket.Other, "Hardstyle")),
         (n => n.Contains("gabber"),           M(GenreBucket.Other, "Gabber")),
         (n => n.Contains("happyhardcore"),    M(GenreBucket.Other, "Happy Hardcore")),

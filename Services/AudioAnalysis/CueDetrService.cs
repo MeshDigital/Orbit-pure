@@ -151,7 +151,7 @@ public sealed class CueDetrService : IDisposable
                 return;
             }
             // Re-resolve when no explicit path was given so a model downloaded at runtime via
-            // Settings → Components (or the Track menu / Prep for Mix prompt) works without a restart.
+            // Settings → Advanced → Components (or the Track menu / Prep for Mix prompt) works without a restart.
             if (_explicitModelPath == null && !File.Exists(_modelPath))
                 _modelPath = SLSKDONET.Services.Components.ModelFiles.Find("cue-detr.onnx");
 
@@ -160,7 +160,7 @@ public sealed class CueDetrService : IDisposable
                 if (!_loggedMissing)
                 {
                     _loggedMissing = true;
-                    _logger.LogInformation("[CueDetr] Optional model not installed at {Path}; download from Settings → Components to enable AI cue points.", _modelPath);
+                    _logger.LogInformation("[CueDetr] Optional model not installed at {Path}; download from Settings → Advanced → Components to enable AI cue points.", _modelPath);
                 }
                 return;
             }

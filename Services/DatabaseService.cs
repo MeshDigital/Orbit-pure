@@ -361,11 +361,13 @@ public partial class DatabaseService
         string? state = null,
         string? error = null,
         DateTime? completedAt = null,
-        string? stalledReason = null)
+        string? stalledReason = null,
+        bool setNextSearchAt = false,
+        DateTime? nextSearchAt = null)
     {
         return await _trackRepository.UpdatePlaylistTrackStatusAndRecalculateJobsAsync(
             trackUniqueHash, newStatus, resolvedPath, searchRetryCount, notFoundRestartCount,
-            state, error, completedAt, stalledReason);
+            state, error, completedAt, stalledReason, setNextSearchAt, nextSearchAt);
     }
 
     public async Task<List<Guid>> BulkUpdatePlaylistTrackStatusAsync(
@@ -510,6 +512,14 @@ public readonly record struct UserDownloadSummary(
     int TotalDownloads,
     int CompletedDownloads,
     DateTime LastDownloadedAtUtc);
+
+/// <summary>Per-person upload counts, grouped from UploadHistory: everything asked for, what was sent, and when last.</summary>
+public readonly record struct UserUploadSummary(
+    string Username,
+    int TotalFiles,
+    int CompletedFiles,
+    long CompletedBytes,
+    DateTime LastAtUtc);
 
 /// <summary>A 1:1 conversation's most recent message — powers the Users page's Conversations list.</summary>
 public readonly record struct ConversationSummary(

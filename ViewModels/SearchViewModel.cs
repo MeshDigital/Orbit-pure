@@ -439,9 +439,11 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         SearchOrchestrationService searchOrchestration,
         FileNameFormatter fileNameFormatter,
         IEventBus eventBus,
-        IBulkOperationCoordinator bulkCoordinator)
+        IBulkOperationCoordinator bulkCoordinator,
+        RecentSearchStore? recentSearchStore = null)
     {
         _logger = logger;
+        _recentSearchStore = recentSearchStore;
         _soulseek = soulseek;
         _config = config;
         _configManager = configManager;
@@ -692,6 +694,17 @@ public partial class SearchViewModel : ReactiveObject, IDisposable
         SearchQuery = query.Trim();
         _navigationService?.NavigateTo("Search");
         if (_soulseek?.IsLoggedIn == true && UnifiedSearchCommand.CanExecute(null))
+            UnifiedSearchCommand.Execute(null);
+    }
+
+    /// <summary>Opens Search and runs <paramref name="query"/>. Offline it only fills it in; a link to import needs no Soulseek.</summary>
+    public void OpenSearch(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return;
+        IsNetworkScope = true;
+        SearchQuery = query.Trim();
+        _navigationService?.NavigateTo("Search");
+        if ((_soulseek?.IsLoggedIn == true || _importProviders.Any(p => p.CanHandle(SearchQuery))) && UnifiedSearchCommand.CanExecute(null))
             UnifiedSearchCommand.Execute(null);
     }
 

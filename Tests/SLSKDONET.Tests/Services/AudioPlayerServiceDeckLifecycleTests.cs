@@ -69,6 +69,28 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         Assert.False(sut.IsPlaying);
     }
 
+    /// <summary>A file Windows can't decode plays from a decoded copy. Cue Forge compares the loaded file with
+    /// its own to know whose position it is: with the copy's path it never showed its play line.</summary>
+    [Fact]
+    public void AFilePlayedFromItsDecodedCopy_IsReportedAsTheFileThatWasAskedFor()
+    {
+        using var sut = NewService(true);
+        var copy = NewWav();
+        var original = Path.Combine(Path.GetTempPath(), $"orbit-{Guid.NewGuid():N}.flac");
+        var resolved = (System.Collections.Concurrent.ConcurrentDictionary<string, string>)typeof(SLSKDONET.Services.Audio.PlayableAudio)
+            .GetField("Resolved", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        resolved[original] = copy;
+        try
+        {
+            sut.LoadWithoutPlaying(original);
+            Assert.Equal(original, sut.LoadedFilePath);
+        }
+        finally
+        {
+            resolved.TryRemove(original, out _);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -282,6 +304,37 @@ public class AudioPlayerServiceDeckLifecycleTests : IDisposable
         // The pitch fader multiplies on top instead of wiping the target out.
         sut.Pitch = 1.02;
         Assert.Equal(1.02 * 172.0 / 174.0, sut.CurrentPlaybackSpeed, 9);
+    }
+
+    [Fact]
+    public void AfterAMix_TheNewTrackGlidesToItsOwnTempo_AlsoWhenTheNextTrackLoads()
+    {
+        using var sut = NewService(stopRaisesEventSynchronously: true);
+        var trackB = NewWav(seconds: 40);
+        var transition = new SLSKDONET.Models.Timeline.TransitionModel { DurationBeats = 1 };
+        sut.Play(NewWav(seconds: 6), fileBpm: 174);
+        sut.PreloadNext(trackB);
+        sut.SetPendingTransitionForNext(trackB, transition, 170, sourceTriggerSeconds: 0.25, outgoingBpm: 174);
+
+        var source = _outputs[0].Source!;
+        var buf = new float[8192];
+        for (int i = 0; i < 40 && sut.LoadedFilePath != trackB; i++) source.Read(buf, 0, buf.Length);
+        Assert.Equal(trackB, sut.LoadedFilePath);
+        double matched = sut.CurrentPlaybackSpeed;
+        Assert.InRange(matched, 1.02, 174.0 / 170.0 + 1e-9);
+
+        sut.PreloadNext(NewWav()); // what the player does as soon as a track has taken over
+
+        double before = matched;
+        int seconds = 0;
+        for (; seconds < 25 && sut.CurrentPlaybackSpeed != 1.0; seconds++)
+        {
+            for (int frames = 0; frames < 44100; frames += buf.Length / 2) source.Read(buf, 0, buf.Length);
+            Assert.True(before - sut.CurrentPlaybackSpeed < 0.003, $"a step of {before - sut.CurrentPlaybackSpeed:P2} in one second");
+            before = sut.CurrentPlaybackSpeed;
+        }
+        Assert.Equal(1.0, sut.CurrentPlaybackSpeed, 9);
+        Assert.InRange(seconds, 16, 21);
     }
 
     [Fact]

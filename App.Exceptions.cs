@@ -152,6 +152,11 @@ public partial class App
                 return true;
         }
 
+        // A connection attempt Soulseek.NET stopped waiting for, which then fails with nobody listening: the other
+        // side can't be reached, or this PC has no network yet, such as right after it wakes from sleep.
+        if (ex is SocketException { SocketErrorCode: SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.NetworkDown or SocketError.HostDown })
+            return true;
+
         // SocketException: network timeout / connection refused / peer abort during Soulseek churn.
         if (ex is SocketException se && (se.NativeErrorCode == 10060 || se.NativeErrorCode == 10061 || se.NativeErrorCode == 10054 || se.NativeErrorCode == 10053 || se.NativeErrorCode == 995))
             return true;
@@ -192,27 +197,14 @@ public partial class App
         return false;
     }
 
-    private Views.Avalonia.ErrorStreamWindow CreateErrorStreamWindow()
-    {
-        var window = new Views.Avalonia.ErrorStreamWindow();
-        window.Closed += (_, _) =>
-        {
-            if (ReferenceEquals(_errorStreamWindow, window))
-            {
-                _errorStreamWindow = null;
-            }
-        };
-
-        return window;
-    }
-
+    /// <summary>
+    /// Logs an unexpected error, adds it to the error list and tells the user with a notice they can click. The window
+    /// itself only opens by itself when there is no main window to show a notice in, or when ORBIT is about to stop.
+    /// </summary>
     private async void HandleGlobalException(Exception? exception, string source, bool isTerminating)
     {
         try
         {
-            var errorMessage = exception?.Message ?? "Unknown error";
-            var stackTrace = exception?.ToString() ?? "No stack trace available";
-
             // Filter transient Soulseek P2P network noise — expected failures during
             // distributed parent negotiation and peer connection cycling.
             if (exception != null && IsTransientSoulseekError(exception))
@@ -221,64 +213,28 @@ public partial class App
                 return;
             }
 
+            var cause = exception == null ? null : SLSKDONET.Services.Diagnostics.ErrorLog.Cause(exception);
             if (isTerminating)
-            {
-                Serilog.Log.Fatal(exception, "🚨 {Source}: {Message}", source, errorMessage);
-            }
+                Serilog.Log.Fatal(exception, "🚨 {Source}: {Message}", source, cause?.Message ?? "Unknown error");
             else
-            {
-                Serilog.Log.Warning(exception, "⚠️ {Source}: {Message}", source, errorMessage);
-            }
+                Serilog.Log.Error(exception, "⚠️ {Source}: {Message}", source, cause?.Message ?? "Unknown error");
 
-            // Add to error stream window on UI thread
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
             {
                 try
                 {
-                    // Create window if needed
-                    if (_errorStreamWindow == null)
-                    {
-                        _errorStreamWindow = CreateErrorStreamWindow();
-                    }
-
-                    // Add the error
-                    _errorStreamWindow.AddError(source, errorMessage, stackTrace);
-
-                    // Show window if not already visible
-                    if (!_errorStreamWindow.IsVisible)
-                    {
-                        _errorStreamWindow.Show();
-                        _errorStreamWindow.Activate();
-                    }
-                    else
-                    {
-                        // Bring to front
-                        _errorStreamWindow.Activate();
-                    }
-
-                    // If terminating, show a brief alert
-                    if (isTerminating)
-                    {
-                        var alert = new Window
-                        {
-                            Title = "Critical Error",
-                            Content = new TextBlock
-                            {
-                                Text = "A critical error occurred and the application will terminate.\nCheck the Error Stream window for details.",
-                                TextWrapping = TextWrapping.Wrap,
-                                Margin = new Thickness(20)
-                            },
-                            SizeToContent = SizeToContent.WidthAndHeight,
-                            WindowStartupLocation = WindowStartupLocation.CenterScreen
-                        };
-                        alert.Show();
-                    }
+                    bool tell = SLSKDONET.Services.Diagnostics.ErrorLog.Current.Add(exception, source, out var item);
+                    var main = (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow as MainWindow;
+                    if (isTerminating || main is not { IsLoaded: true } || Services?.GetService<IEventBus>() is not { } events)
+                        Views.Avalonia.ErrorStreamWindow.ShowOne(isTerminating);
+                    else if (tell)
+                        events.Publish(new ToastRequestedEvent(item.Title, item.Advice, NotificationType.Warning, TimeSpan.FromSeconds(10), OpenPage: ErrorsPage));
                 }
                 catch (Exception ex)
                 {
-                    Serilog.Log.Fatal(ex, "Failed to show error stream window");
+                    Serilog.Log.Fatal(ex, "Failed to show the error list");
                     // Last resort: console output
-                    Console.WriteLine($"CRITICAL ERROR: {source} - {errorMessage}");
+                    Console.WriteLine($"CRITICAL ERROR: {source} - {cause?.Message}");
                 }
             });
         }
@@ -289,4 +245,7 @@ public partial class App
             Console.WriteLine($"Original error: {exception}");
         }
     }
+
+    /// <summary>Where a click on the notice leads: the error list, which is a window and not a page.</summary>
+    internal const string ErrorsPage = "Errors";
 }

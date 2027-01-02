@@ -56,6 +56,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
     private IReadOnlyDictionary<(string FromHash, string ToHash), PlaylistRecommendation>? _transitionCache;
     private IReadOnlyList<Guid> _persistedOrder = Array.Empty<Guid>();
     private Guid? _loadedPlaylistId;
+    private int _playlistLoad;
     private SuggestedFlowStyleImpact _currentSuggestedFlowImpact = SuggestedFlowStyleImpact.Empty;
 
     // ── Playlist selector ─────────────────────────────────────────────────────
@@ -794,14 +795,6 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
                     SelectedPlaylist = selected;
 
                     StatusText = string.Empty; // the picker already shows what loaded
-
-                    if (_appConfig.FlowBuilderRestoreContentOnStartup &&
-                        selected != null &&
-                        Tracks.Count == 0 &&
-                        !IsLoading)
-                    {
-                        _ = LoadSelectedPlaylistAsync();
-                    }
                 }
                 else
                 {
@@ -818,7 +811,24 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         {
             IsLoading = false;
         }
+        if (_pageShown) await RestoreRememberedPlaylistAsync();
     }
+
+    private bool _pageShown;
+
+    /// <summary>The Auto-Mix page was opened: load the remembered playlist's tracks. They are not
+    /// loaded at app start, because most sessions never open this page.</summary>
+    public Task OnPageShownAsync()
+    {
+        _pageShown = true;
+        return RestoreRememberedPlaylistAsync();
+    }
+
+    private Task RestoreRememberedPlaylistAsync() =>
+        _appConfig.FlowBuilderRestoreContentOnStartup && SelectedPlaylist is { } selected &&
+        !IsLoading && _loadedPlaylistId != selected.Id
+            ? LoadSelectedPlaylistAsync()
+            : Task.CompletedTask;
 
     /// <summary>
     /// Opens a playlist from the Workstation's shared playlist context without going through the
@@ -855,14 +865,18 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
     private async Task LoadSelectedPlaylistAsync()
     {
-        if (SelectedPlaylist == null) return;
+        if (SelectedPlaylist is not { } playlist) return;
 
+        int load = ++_playlistLoad;
         IsLoading  = true;
-        StatusText = $"Loading \"{SelectedPlaylist.SourceTitle}\"\u2026";
+        StatusText = $"Loading \"{playlist.SourceTitle}\"\u2026";
         try
         {
             var tracks = await _library.GetPagedPlaylistTracksAsync(
-                SelectedPlaylist.Id, skip: 0, take: 500);
+                playlist.Id, skip: 0, take: 500);
+            // Another playlist was opened meanwhile (the Library's "Open in Auto-Mix" while the
+            // remembered one was still loading): that one wins.
+            if (load != _playlistLoad) return;
 
             // Keep the exact saved playlist order, including rows that still need Prep. Hiding an
             // unavailable track would silently turn its neighbours into a different MIX pair.
@@ -874,7 +888,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
                 foreach (var t in tracks)
                     Tracks.Add(BuildCard(t));
                 _persistedOrder = Tracks.Select(t => t.Model.Id).ToList();
-                _loadedPlaylistId = SelectedPlaylist?.Id;
+                _loadedPlaylistId = playlist.Id;
 
                 var needsAttention = Tracks.Count(t => t.NeedsAttention);
                 var needsAnalysis = Tracks.Count(t => t.NeedsAnalysis);
@@ -892,6 +906,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
 
             await RefreshBridgesAsync();
             await RefreshSavedTransitionsAsync();
+            if (load != _playlistLoad) return;
             FlowTrackCardViewModel? firstPlayablePair = null;
             for (var i = 0; i < Tracks.Count - 1; i++)
             {
@@ -910,7 +925,7 @@ public sealed class FlowBuilderViewModel : ReactiveObject, IDisposable
         }
         finally
         {
-            IsLoading = false;
+            if (load == _playlistLoad) IsLoading = false;
         }
     }
 

@@ -147,12 +147,14 @@ public class FirstRunDetectorTests
         Assert.Null(loaded.EditLabOutputDirectory);
     }
 
-    [Fact]
-    public async Task Coordinator_CompletedAtV052Version22_OffersUpgradeWithWhatsNewCopy()
+    [Theory]
+    [InlineData(22)] // v0.5.2
+    [InlineData(25)] // v0.5.4
+    public async Task Coordinator_CompletedAtAnEarlierRelease_OffersUpgradeWithWhatsNewCopy(int savedVersion)
     {
         using var sandbox = new SetupSandbox();
         sandbox.Config.SetupCompleted = true;
-        sandbox.Config.SetupVersion = 22;
+        sandbox.Config.SetupVersion = savedVersion;
         var coordinator = new FirstRunCoordinator(sandbox.Config, new NoCredentials(), NullLogger<FirstRunCoordinator>.Instance);
 
         var result = await coordinator.EvaluateAsync();

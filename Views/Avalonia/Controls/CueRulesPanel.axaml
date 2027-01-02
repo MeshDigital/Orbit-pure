@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:models="clr-namespace:SLSKDONET.Models"
+             xmlns:conv="clr-namespace:SLSKDONET.Converters"
+             xmlns:cueing="clr-namespace:SLSKDONET.Engine.Cueing"
+             xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
+             xmlns:ctrl="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.CueRulesPanel"
+             x:Name="Root"
+             x:DataType="vm:CueForgeViewModel"
+             x:CompileBindings="True">
+
+    <!-- Which cues go around a drop, and comparing the detection profiles. -->
+    <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="64,Auto,4,*">
+            <TextBlock Classes="caption" Text="Rules" VerticalAlignment="Center"/>
+            <ComboBox x:Name="DropCountdownModeCombo" Grid.Column="1" Classes="small" MinWidth="88"
+                      ItemsSource="{x:Static vm:CueEditorSession.DropCountdownModes}"
+                      SelectedItem="{Binding Session.DropCountdownMode}"
+                      ToolTip.Tip="Which cues go around a drop. Auto: every genre has its own rule. The others use one rule for every genre."/>
+            <ComboBox x:Name="SelectedRuleGenreCombo" Grid.Column="3" Classes="small" HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding Session.RuleGenreOptions}"
+                      SelectedItem="{Binding Session.SelectedRuleGenre}"
+                      IsVisible="{Binding Session.IsGenreRule}"
+                      ToolTip.Tip="Whose rule to use and change. &quot;Track&quot; follows each track's genre; pick a genre to use its rule for every track in the set you're cueing."/>
+        </Grid>
+        <Grid ColumnDefinitions="64,*">
+            <TextBlock Classes="caption" Text="Before" VerticalAlignment="Top" Margin="0,4,0,0" ToolTip.Tip="Countdown cues before each drop"/>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <WrapPanel Orientation="Horizontal">
+                    <ToggleButton Classes="chip small drop-bar" Content="−64" IsChecked="{Binding Session.HasBar64, Mode=OneWay}"
+                                  Command="{Binding Session.ToggleCountdownBarCommand}" ToolTip.Tip="A countdown cue 64 bars before each drop">
+                        <ToggleButton.CommandParameter><x:Int32>64</x:Int32></ToggleButton.CommandParameter>
+                    </ToggleButton>
+                    <ToggleButton Classes="chip small drop-bar" Content="−32" IsChecked="{Binding Session.HasBar32, Mode=OneWay}"
+                                  Command="{Binding Session.ToggleCountdownBarCommand}" ToolTip.Tip="A countdown cue 32 bars before each drop">
+                        <ToggleButton.CommandParameter><x:Int32>32</x:Int32></ToggleButton.CommandParameter>
+                    </ToggleButton>
+                    <ToggleButton Classes="chip small drop-bar" Content="−16" IsChecked="{Binding Session.HasBar16, Mode=OneWay}"
+                                  Command="{Binding Session.ToggleCountdownBarCommand}" ToolTip.Tip="A countdown cue 16 bars before each drop">
+                        <ToggleButton.CommandParameter><x:Int32>16</x:Int32></ToggleButton.CommandParameter>
+                    </ToggleButton>
+                    <ToggleButton Classes="chip small drop-bar" Content="−8" IsChecked="{Binding Session.HasBar8, Mode=OneWay}"
+                                  Command="{Binding Session.ToggleCountdownBarCommand}" ToolTip.Tip="A countdown cue 8 bars before each drop">
+                        <ToggleButton.CommandParameter><x:Int32>8</x:Int32></ToggleButton.CommandParameter>
+                    </ToggleButton>
+                    <ToggleButton Classes="chip small drop-bar" Content="−4" IsChecked="{Binding Session.HasBar4, Mode=OneWay}"
+                                  Command="{Binding Session.ToggleCountdownBarCommand}" ToolTip.Tip="A countdown cue 4 bars before each drop">
+                        <ToggleButton.CommandParameter><x:Int32>4</x:Int32></ToggleButton.CommandParameter>
+                    </ToggleButton>
+                </WrapPanel>
+                <TextBox Classes="small" Text="{Binding Session.CustomCountdownBars}" IsVisible="{Binding Session.IsCustomTemplate}"
+                         Watermark="Any bars, e.g. 32,16,8" ToolTip.Tip="Custom bar offsets before each drop (comma-separated)."/>
+                <CheckBox IsChecked="{Binding Session.CountdownsAsMemoryCues}" Content="As memory cues"
+                          ToolTip.Tip="Countdown cues become memory cues, so they don't take pads A B / D E. For every genre."/>
+            </StackPanel>
+        </Grid>
+        <Grid ColumnDefinitions="64,Auto,4,*">
+            <TextBlock Classes="caption" Text="After" VerticalAlignment="Center" ToolTip.Tip="[OUT] after the last drop, and extra memory cues after each drop"/>
+            <ComboBox x:Name="OutBarsPresetCombo" Grid.Column="1" Classes="small" MinWidth="96"
+                      ItemsSource="{x:Static vm:CueEditorSession.OutBarsPresets}"
+                      SelectedItem="{Binding Session.SelectedOutBarsPreset}"
+                      ToolTip.Tip="Bars after the last drop where [OUT] is placed (default +32 bars)."/>
+            <TextBox Grid.Column="3" Classes="small" Text="{Binding Session.CustomOutBars}" IsVisible="{Binding Session.IsCustomOutBars}"
+                     Watermark="bars" ToolTip.Tip="Custom number of bars after the last drop for [OUT] (4–128)."/>
+            <TextBox x:Name="PostDropBarsBox" Grid.Column="3" Classes="small" Text="{Binding Session.PostDropBars}"
+                     IsVisible="{Binding !Session.IsCustomOutBars}" Watermark="Extra, e.g. 16, 32"
+                     ToolTip.Tip="Optional bar offsets after each drop, placed as memory cues (16,32 → [D1 +16], [D1 +32]). Leave empty for none."/>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="caption muted" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Session.DropRulesSummary}"/>
+            <Button Grid.Column="1" Classes="ghost small" Content="Reset" Command="{Binding Session.ResetGenreRuleCommand}"
+                    IsVisible="{Binding Session.HasOwnGenreRule}" ToolTip.Tip="Back to the built-in rule for this genre"/>
+        </Grid>
+
+        <Border Classes="divider"/>
+        <StackPanel Spacing="4">
+            <TextBlock Classes="section" Text="COMPARE PROFILES"/>
+            <TextBlock Classes="caption muted" TextWrapping="Wrap" Text="Run several profiles on this track without changing its cues."/>
+            <ItemsControl ItemsSource="{Binding ProfileComparisonOptions}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CueGenerationProfileOption">
+                        <CheckBox Content="{Binding Profile.Name}" IsChecked="{Binding IsSelected}" ToolTip.Tip="{Binding Profile.Description}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="ghost small" Command="{Binding CompareProfilesCommand}" Content="Compare" HorizontalAlignment="Left"/>
+            <ItemsControl ItemsSource="{Binding ProfileComparisonRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Classes="mono caption" Text="{Binding}" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="caption muted" Text="{Binding ProfileComparisonStatus}" TextWrapping="Wrap"
+                       IsVisible="{Binding ProfileComparisonStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

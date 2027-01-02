@@ -75,6 +75,53 @@ public partial class DatabaseService
         _logger.LogInformation("Saved PlaylistJob: {Title} ({Id})", job.SourceTitle, job.Id);
     }
 
+    /// <summary>
+    /// Creates a smart playlist or changes its name and rules. <see cref="SavePlaylistJobAsync"/> can't create one:
+    /// it updates by id, and a new row's id isn't in the table yet.
+    /// </summary>
+    public async Task SaveSmartPlaylistAsync(Guid id, string name, string criteriaJson)
+    {
+        using var context = new AppDbContext();
+        var job = await context.Projects.FirstOrDefaultAsync(j => j.Id == id);
+        if (job == null)
+        {
+            job = new PlaylistJobEntity { Id = id, SourceType = PlaylistJob.SmartSourceType, IsSmartPlaylist = true, CreatedAt = DateTime.UtcNow };
+            context.Projects.Add(job);
+        }
+        job.SourceTitle = name;
+        job.SmartCriteriaJson = criteriaJson;
+        job.DateUpdated = DateTime.UtcNow;
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<List<PlaylistJobEntity>> LoadPlaylistDividersAsync()
+    {
+        using var context = new AppDbContext();
+        return await context.Projects.AsNoTracking()
+            .Where(j => !j.IsDeleted && j.SourceType == PlaylistJob.DividerSourceType)
+            .OrderBy(j => j.ManualSortOrder)
+            .ToListAsync().ConfigureAwait(false);
+    }
+
+    public async Task SavePlaylistDividerAsync(Guid id, string name, Guid? folderId, int sortOrder)
+    {
+        using var context = new AppDbContext();
+        var line = await context.Projects.FirstOrDefaultAsync(j => j.Id == id).ConfigureAwait(false);
+        if (line == null)
+            context.Projects.Add(line = new PlaylistJobEntity { Id = id, SourceType = PlaylistJob.DividerSourceType, CreatedAt = DateTime.UtcNow });
+        else if (line.SourceType != PlaylistJob.DividerSourceType)
+            throw new InvalidOperationException("That is a playlist, not a line between playlists.");
+        (line.SourceTitle, line.FolderId, line.ManualSortOrder, line.DateUpdated) = (name, folderId, sortOrder, DateTime.UtcNow);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Removes the line for good. Only ever touches a line, never a playlist.</summary>
+    public async Task DeletePlaylistDividerAsync(Guid id)
+    {
+        using var context = new AppDbContext();
+        await context.Projects.Where(j => j.Id == id && j.SourceType == PlaylistJob.DividerSourceType).ExecuteDeleteAsync().ConfigureAwait(false);
+    }
+
     public async Task DeletePlaylistJobAsync(Guid jobId)
     {
         using var context = new AppDbContext();
@@ -200,6 +247,8 @@ public partial class DatabaseService
     {
         await _trackRepository.UpdateLikeStatusAsync(trackHash, isLiked);
     }
+
+    public Task<int?> RecordPlayAsync(string trackHash, DateTime playedAtUtc) => _trackRepository.RecordPlayAsync(trackHash, playedAtUtc);
 
     public async Task UpdateRatingAsync(string trackHash, int rating)
     {
@@ -972,11 +1021,15 @@ public partial class DatabaseService
             .Where(j => !j.IsDeleted)
             .Select(j => j.Id);
             
-        // 2. Query Pending (Status=0) tracks
+        // 2. Query Pending (Status=0) tracks, and tracks not found earlier whose next search is due
+        // (SearchRetrySchedule): those are Failed with a next search time.
         // Rule: Priority ASC (0, 1, 10...), then AddedAt ASC (FIFO)
+        var now = DateTime.UtcNow;
         var query = context.PlaylistTracks
             .AsNoTracking()
-            .Where(t => validJobIds.Contains(t.PlaylistId) && t.Status == TrackStatus.Missing);
+            .Where(t => validJobIds.Contains(t.PlaylistId) && (
+                        (t.Status == TrackStatus.Missing && (t.NextSearchAt == null || t.NextSearchAt <= now))
+                        || (t.Status == TrackStatus.Failed && t.NextSearchAt != null && t.NextSearchAt <= now)));
 
         if (excludeIds.Any())
         {
@@ -1197,9 +1250,12 @@ public partial class DatabaseService
     {
         using var context = new AppDbContext();
 
+        var now = DateTime.UtcNow;
         var query = context.PlaylistTracks
             .AsNoTracking()
-            .Where(t => t.PlaylistId == projectId && t.Status == TrackStatus.Missing);
+            .Where(t => t.PlaylistId == projectId && (
+                        (t.Status == TrackStatus.Missing && (t.NextSearchAt == null || t.NextSearchAt <= now))
+                        || (t.Status == TrackStatus.Failed && t.NextSearchAt != null && t.NextSearchAt <= now)));
 
         if (excludeIds.Any())
         {
@@ -1454,43 +1510,32 @@ public partial class DatabaseService
         
         var trackEntities = await context.PlaylistTracks
             .AsNoTracking()
+            .Include(t => t.TechnicalDetails)
+            .Include(t => t.AudioFeatures)
             .Where(t => trackIds.Contains(t.Id))
             .ToDictionaryAsync(t => t.Id); // Dictionary for O(1) lookup
-            
+
+        // Tracks queued from All tracks are in no playlist: their id is the library entry's.
+        var otherIds = trackIds.Where(id => !trackEntities.ContainsKey(id)).Distinct().ToList();
+        if (otherIds.Count > 0)
+            foreach (var row in await Repositories.TrackRepository.LoadAllTracksRowsAsync(context, otherIds))
+                trackEntities[row.Id] = row;
+
         var result = new List<(PlaylistTrack, bool)>();
-        
+
         foreach (var queueItem in queueItems)
         {
-            if (trackEntities.TryGetValue(queueItem.PlaylistTrackId, out var trackEntity))
-            {
-                var track = new PlaylistTrack
-                {
-                    Id = trackEntity.Id,
-                    PlaylistId = trackEntity.PlaylistId,
-                    Artist = trackEntity.Artist,
-                    Title = trackEntity.Title,
-                    Album = trackEntity.Album,
-                    TrackUniqueHash = trackEntity.TrackUniqueHash,
-                    Status = trackEntity.Status,
-                    ResolvedFilePath = trackEntity.ResolvedFilePath ?? "",
-                    TrackNumber = trackEntity.TrackNumber,
-                    Priority = trackEntity.Priority,
-                    SourcePlaylistId = trackEntity.SourcePlaylistId,
-                    SourcePlaylistName = trackEntity.SourcePlaylistName,
-                    AddedAt = trackEntity.AddedAt,
-                    SortOrder = trackEntity.SortOrder,
-                    SpotifyTrackId = trackEntity.SpotifyTrackId,
-                    AlbumArtUrl = trackEntity.AlbumArtUrl,
-                    ArtistImageUrl = trackEntity.ArtistImageUrl,
-                    Arousal = trackEntity.Arousal,
-                    IsDjTool = trackEntity.IsDjTool,
-                    // Map other fields as needed...
-                };
-                
-                result.Add((track, queueItem.IsCurrentTrack));
-            }
+            if (!trackEntities.TryGetValue(queueItem.PlaylistTrackId, out var trackEntity)) continue;
+
+            // The Library's own conversion. A copy of some fields here lost BPM, key, cues and length, so after a
+            // restart the same queue mixed differently.
+            var track = LibraryService.EntityToPlaylistTrack(trackEntity);
+            track.Priority = trackEntity.Priority;
+            track.Arousal = trackEntity.Arousal;
+            track.IsDjTool = trackEntity.IsDjTool;
+            result.Add((track, queueItem.IsCurrentTrack));
         }
-        
+
         return result;
 
     }

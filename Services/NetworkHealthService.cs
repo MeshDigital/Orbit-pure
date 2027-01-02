@@ -15,10 +15,7 @@ public class NetworkHealthService : INetworkHealthService
     private readonly ILogger<NetworkHealthService> _logger;
     
     // Configuration thresholds
-    private const int SuspectedThrottlePercentage = 80;  // >80% zero-result = suspected throttle
-    private const int ConfirmedThrottlePercentage = 95;  // >95% zero-result = confirmed throttle
     private const int RecentWindowSeconds = 300;         // 5-minute window for analysis
-    private const int ConfirmedThrottleDurationSeconds = 300;  // Must persist for 5 minutes
     
     // History tracking
     private readonly LinkedList<NetworkHealthDataPoint> _history = new();
@@ -27,8 +24,7 @@ public class NetworkHealthService : INetworkHealthService
     private ConnectionFailureStatus _lastFailureStatus = ConnectionFailureStatus.Healthy;
     private string? _lastFailureMessage;
     
-    // Throttle confirmation tracking
-    private DateTime? _throttleSuspectedSince;
+    private volatile ThrottleStatus _throttleStatus;
     private DateTime? _banSuspectedSince;
 
     // Reliability counters
@@ -71,13 +67,9 @@ public class NetworkHealthService : INetworkHealthService
         
         // Keep only recent history
         CleanOldHistory();
-        
-        // If this search had results, reset throttle suspicion
-        if (acceptedResultCount > 0)
-        {
-            _throttleSuspectedSince = null;
-        }
     }
+
+    public void RecordThrottle(ThrottleStatus status) => _throttleStatus = status;
 
     public void RecordConnectionStateChange(string newState)
     {
@@ -89,7 +81,6 @@ public class NetworkHealthService : INetworkHealthService
             _lastFailureStatus = ConnectionFailureStatus.Healthy;
             _lastFailureMessage = null;
             _banSuspectedSince = null;
-            _throttleSuspectedSince = null;
         }
     }
 
@@ -106,12 +97,6 @@ public class NetworkHealthService : INetworkHealthService
         {
             _banSuspectedSince ??= DateTime.UtcNow;
         }
-        
-        // Track timeout (potential throttle indicator)
-        if (status == ConnectionFailureStatus.AuthenticationTimeout)
-        {
-            _throttleSuspectedSince ??= DateTime.UtcNow;
-        }
     }
 
     public void ResetDiagnostics()
@@ -120,7 +105,7 @@ public class NetworkHealthService : INetworkHealthService
         _connectionFailures.Clear();
         _lastFailureStatus = ConnectionFailureStatus.Healthy;
         _lastFailureMessage = null;
-        _throttleSuspectedSince = null;
+        _throttleStatus = ThrottleStatus.None;
         _banSuspectedSince = null;
         _kickedEventCount = 0;
         _excludedPhraseQueryBlocks = 0;
@@ -263,7 +248,7 @@ public class NetworkHealthService : INetworkHealthService
                           _lastFailureStatus == ConnectionFailureStatus.Healthy;
         
         // Detect throttle status
-        var throttleStatus = DetectThrottleStatus(now, zeroResultPercentage, totalSearches);
+        var throttleStatus = _throttleStatus;
         
         // Detect ban status
         var banStatus = DetectBanStatus(now, recentFailures);
@@ -313,34 +298,6 @@ public class NetworkHealthService : INetworkHealthService
 
     // Private helpers
     
-    private ThrottleStatus DetectThrottleStatus(DateTime now, int zeroResultPercentage, int totalSearches)
-    {
-        if (totalSearches < 3)
-            return ThrottleStatus.None;  // Need minimum sample size
-        
-        // Check for suspected throttle
-        if (zeroResultPercentage >= SuspectedThrottlePercentage)
-        {
-            _throttleSuspectedSince ??= now;
-            
-            // Check if suspected throttle has persisted long enough to be confirmed
-            var suspectedDuration = now - _throttleSuspectedSince.Value;
-            if (suspectedDuration.TotalSeconds >= ConfirmedThrottleDurationSeconds && 
-                zeroResultPercentage >= ConfirmedThrottlePercentage)
-            {
-                return ThrottleStatus.Confirmed;
-            }
-            
-            return ThrottleStatus.Suspected;
-        }
-        else
-        {
-            // Reset throttle suspicion if results improve
-            _throttleSuspectedSince = null;
-            return ThrottleStatus.None;
-        }
-    }
-
     private BanStatus DetectBanStatus(DateTime now, List<(DateTime, ConnectionFailureStatus, string?)> recentFailures)
     {
         int refusedCount = recentFailures.Count(f => f.Item2 == ConnectionFailureStatus.ConnectionRefused);
@@ -388,10 +345,10 @@ public class NetworkHealthService : INetworkHealthService
             return "Suspected IP BAN - connection refused 2+ times. Monitor next attempts.";
         
         if (throttleStatus == ThrottleStatus.Confirmed)
-            return $"Network THROTTLED - {zeroResultPercentage}% of searches return no results for 5+ minutes";
+            return "Soulseek holds our searches back: even a search that worked before gets no reply";
         
         if (throttleStatus == ThrottleStatus.Suspected)
-            return $"Suspected throttle - {zeroResultPercentage}% of recent searches ({totalSearches} total) return no results";
+            return "Suspected throttle - many searches in a row got no reply";
         
         if (timeoutCount > 2)
             return $"Multiple timeouts ({timeoutCount}). Network may be congested or unstable.";

@@ -63,6 +63,10 @@ namespace SLSKDONET.Views.Avalonia
             }
         }
 
+        /// <summary>The page or dialog a connection button opens should not stay behind its flyout.</summary>
+        private void OnConnectionActionClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) =>
+            ConnectionsButton.Flyout?.Hide();
+
         private void ReportUserActivity()
         {
             var now = DateTime.UtcNow;
@@ -78,6 +82,14 @@ namespace SLSKDONET.Views.Avalonia
         public MainWindow()
         {
             InitializeComponent();
+            ApplyGlass(true); // until the view model arrives with the saved setting
+            MergedTitleBar.Extend(this, true);
+            SearchLauncher.SizeChanged += (_, e) =>
+            {
+                SearchLauncherHint.IsVisible = e.NewSize.Width >= 280; // the words come before the shortcut
+                // No room at all (very narrow, with a job running): no sliver of a box. Ctrl+K still opens the search.
+                SearchLauncher.Opacity = e.NewSize.Width < 32 ? 0 : 1;
+            };
 #if DEBUG
             // Not F12: that is ORBIT's perf-overlay shortcut (DevTools on F12 opened both at once).
             this.AttachDevTools(new global::Avalonia.Input.KeyGesture(global::Avalonia.Input.Key.F12, global::Avalonia.Input.KeyModifiers.Control | global::Avalonia.Input.KeyModifiers.Shift));
@@ -86,7 +98,13 @@ namespace SLSKDONET.Views.Avalonia
             // Get config from DataContext (MainViewModel will set it)
             this.Opened += OnWindowOpened;
             this.Closing += OnWindowClosing;
-            this.Closed += (_, _) => { _globalMediaKeyHook?.Dispose(); _globalMediaKeyHook = null; };
+            this.Closed += (_, _) =>
+            {
+                _globalMediaKeyHook?.Dispose();
+                _globalMediaKeyHook = null;
+                _mergedTitleBar?.Dispose();
+                _mergedTitleBar = null;
+            };
 
             // Responsive layout: auto-collapse navigation on small screens
             this.PropertyChanged += OnWindowPropertyChanged;
@@ -100,6 +118,9 @@ namespace SLSKDONET.Views.Avalonia
             AddHandler(global::Avalonia.Input.InputElement.PointerPressedEvent, (_, _) => ReportUserActivity(), global::Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
             AddHandler(global::Avalonia.Input.InputElement.KeyDownEvent, (_, _) => ReportUserActivity(), global::Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
 
+            // Coming back from Windows' settings: its animation switch may have changed.
+            Activated += (_, _) => { if (DataContext is MainViewModel vm) Motion.Apply(vm.IsMotionReduced); };
+
             // Mouse back / forward thumb buttons step through page history, like a browser.
             AddHandler(global::Avalonia.Input.InputElement.PointerPressedEvent, OnHistoryMouseButton, global::Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
@@ -109,8 +130,59 @@ namespace SLSKDONET.Views.Avalonia
                 {
                     vm.PropertyChanged -= OnMainViewModelPropertyChanged; // avoid double-subscribing if DataContext is reassigned
                     vm.PropertyChanged += OnMainViewModelPropertyChanged;
+                    ApplyGlass(vm.IsGlassEnabled);
+                    Motion.Apply(vm.IsMotionReduced);
+                    UpdateTitleBar();
                 }
             };
+        }
+
+        /// <summary>
+        /// Settings → Appearance → Glass. On: ask Windows for Mica behind the translucent shell. Off, or where
+        /// Windows has no Mica: the same shell brushes over a solid base, so nothing else has to change.
+        /// No acrylic fallback: it shows the windows behind, which can leave the navigation text unreadable.
+        /// </summary>
+        private void ApplyGlass(bool enabled)
+        {
+            AppGlass.Apply(enabled);
+            TransparencyLevelHint = enabled ? new[] { WindowTransparencyLevel.Mica } : new[] { WindowTransparencyLevel.None };
+            UpdateShellBase();
+        }
+
+        private MergedTitleBar? _mergedTitleBar;
+
+        /// <summary>Shows ORBIT's own window buttons exactly while the top bar is the title bar.</summary>
+        private void UpdateTitleBar()
+        {
+            if (this.FindControl<Grid>("ShellRoot") is not { } root || this.FindControl<StackPanel>("CaptionButtons") is not { } buttons) return;
+            var merged = IsExtendedIntoWindowDecorations && DataContext is MainViewModel { IsTopCommandBarVisible: true };
+            buttons.IsVisible = merged;
+            root.Classes.Set("merged", merged);
+            // A maximised window hangs a few pixels over the screen edges; keep the content inside.
+            root.Margin = IsExtendedIntoWindowDecorations ? OffScreenMargin : default;
+            if (this.FindControl<PathIcon>("MaximizeIcon") is { } icon
+                && this.TryFindResource(WindowState == WindowState.Maximized ? "icon_window_restore" : "icon_window_maximize", out var data))
+                icon.Data = data as global::Avalonia.Media.Geometry;
+        }
+
+        private void OnMinimizeClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void OnMaximizeClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) =>
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+        private void OnCloseClick(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e) => Close();
+
+        private void OnNavMenuResizeCompleted(object? sender, global::Avalonia.Input.VectorEventArgs e)
+        {
+            if (DataContext is MainViewModel vm) vm.SaveNavMenuWidth();
+        }
+
+        private void UpdateShellBase()
+        {
+            if (ActualTransparencyLevel == WindowTransparencyLevel.Mica)
+                Background = global::Avalonia.Media.Brushes.Transparent;
+            else if (this.TryFindResource("BrushBg0", out var solid) && solid is global::Avalonia.Media.IBrush brush)
+                Background = brush;
         }
 
         private void OnMainViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -127,6 +199,20 @@ namespace SLSKDONET.Views.Avalonia
                             page.Focus();
                     }, global::Avalonia.Threading.DispatcherPriority.Input);
                 }
+            }
+
+            if (e.PropertyName == nameof(MainViewModel.IsGlassEnabled) && sender is MainViewModel glassVm)
+                ApplyGlass(glassVm.IsGlassEnabled);
+
+            if (e.PropertyName == nameof(MainViewModel.IsMotionReduced) && sender is MainViewModel motionVm)
+                Motion.Apply(motionVm.IsMotionReduced);
+
+            if (e.PropertyName == nameof(MainViewModel.IsTopCommandBarVisible) && sender is MainViewModel barVm)
+            {
+                // Top bar hidden by its shortcut: the normal title bar comes back, so the window can still be
+                // moved and closed. Zen and Theater Mode have no title bar at all.
+                if (!barVm.IsZenMode) MergedTitleBar.Extend(this, barVm.IsTopCommandBarVisible);
+                UpdateTitleBar();
             }
 
             if (e.PropertyName == nameof(MainViewModel.IsZenMode) && sender is MainViewModel vm)
@@ -149,7 +235,7 @@ namespace SLSKDONET.Views.Avalonia
         /// "fullscreen visualizer" mode. This makes it cover the whole screen with zero chrome.
         ///
         /// Deliberately NOT WindowState.FullScreen: this window uses
-        /// TransparencyLevelHint="Mica, AcrylicBlur", and toggling real FullScreen on top of that
+        /// Mica (see ApplyGlass), and toggling real FullScreen on top of that
         /// reproduced a hard, silent process-terminating crash on this machine (no managed
         /// exception, no Windows Event Log entry — consistent with a native compositor/swapchain
         /// failure, not a .NET fault). Maximized + no system decorations gets the same visual
@@ -249,6 +335,12 @@ namespace SLSKDONET.Views.Avalonia
 
         private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
         {
+            if (e.Property == ActualTransparencyLevelProperty)
+                UpdateShellBase();
+
+            if (e.Property == IsExtendedIntoWindowDecorationsProperty || e.Property == OffScreenMarginProperty || e.Property == WindowStateProperty)
+                UpdateTitleBar();
+
             // Listen for Bounds changes to detect window resize
             if (e.Property == BoundsProperty && DataContext is MainViewModel vm)
             {
@@ -263,7 +355,6 @@ namespace SLSKDONET.Views.Avalonia
 
                 // Responsive breakpoints for Epic 12 #111 / #112
                 vm.IsMobileMode  = width < 600;
-                vm.IsTabletMode  = width >= 600 && width < 1024;
 
                 var responsiveDisplayMode = MainViewModel.ResolveSidebarDisplayMode(width);
                 if (this.FindControl<SplitView>("ShellSplitView") is { } shellSplitView && shellSplitView.DisplayMode != responsiveDisplayMode)
@@ -273,6 +364,8 @@ namespace SLSKDONET.Views.Avalonia
             }
         }
 
+        private bool _placementRestored;
+
         private void OnWindowOpened(object? sender, EventArgs e)
         {
             // Try to get config from app services
@@ -281,8 +374,11 @@ namespace SLSKDONET.Views.Avalonia
                 var config = app.Services.GetService(typeof(AppConfig)) as AppConfig;
                 var configManager = app.Services.GetService(typeof(ConfigManager)) as ConfigManager;
                 
-                if (config != null)
+                // Once: Opened also fires when the window comes back from the tray or the mini player, and then it
+                // must keep the size and place it had.
+                if (config != null && !_placementRestored)
                 {
+                    _placementRestored = true;
                     // Restore window state
                     if (!double.IsNaN(config.WindowWidth) && config.WindowWidth > 0)
                         Width = config.WindowWidth;
@@ -324,6 +420,9 @@ namespace SLSKDONET.Views.Avalonia
                 onNext: () => DispatchMediaCommand(vm => vm.PlayerViewModel.NextTrackCommand),
                 onPrevious: () => DispatchMediaCommand(vm => vm.PlayerViewModel.PreviousTrackCommand),
                 onStop: () => DispatchMediaCommand(vm => vm.PlayerViewModel.StopCommand));
+            _mergedTitleBar?.Dispose();
+            _mergedTitleBar = MergedTitleBar.TryAttach(this, this.FindControl<Border>("ShellTopBar"),
+                this.FindControl<StackPanel>("CaptionButtons"), this.FindControl<Button>("MaximizeButton"));
             if (_globalMediaKeyHook is { UnavailableKeys: { Count: > 0 } keys })
             {
                 var notifications = (App.Current as App)?.Services?.GetService(typeof(INotificationService)) as INotificationService;

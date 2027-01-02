@@ -41,9 +41,20 @@
                            IsVisible="{Binding QueuePositionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="secondary small" Command="{Binding ResumeInterruptedCommand}" IsVisible="{Binding HasResumePoint}"
+                        ToolTip.Tip="Continue the playlist where Cue Forge interrupted it (the next transition uses your edited cues)">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource icon_undo}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"/>
+                        <TextBlock Text="Resume" VerticalAlignment="Center"/>
+                        <TextBlock Classes="caption mono" Text="{Binding ResumeLabel}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                    </StackPanel>
+                </Button>
                 <ToggleButton Classes="chip" Content="Mix" IsChecked="{Binding IsMixSessionActive, Mode=OneWay}"
                               Command="{Binding ToggleCrossfadeCommand}"
                               ToolTip.Tip="Mix mode: beat-matched transitions between tracks"/>
+                <ToggleButton Classes="chip" Content="Sync" IsChecked="{Binding IsSyncEnabled, Mode=OneWay}"
+                              Command="{Binding ToggleSyncCommand}" ToolTip.Tip="{Binding SyncStatus}"/>
                 <ToggleButton Classes="chip" Content="Smart order" IsChecked="{Binding IsFlowMode, Mode=OneWay}"
                               Command="{Binding ToggleFlowModeCommand}"
                               ToolTip.Tip="Picks the next track by key, tempo, energy and mood"/>
@@ -58,10 +69,10 @@
                         Command="{Binding ToggleQueueCommand}" ToolTip.Tip="Queue">
                     <PathIcon Data="{StaticResource icon_queue}"/>
                 </Button>
-                <Button Classes="secondary" Command="{Binding ToggleExpandedPlayerCommand}" ToolTip.Tip="Open the full-screen overlay">
+                <Button Classes="secondary" Command="{Binding ToggleExpandedPlayerCommand}" ToolTip.Tip="Open the full-screen player">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <PathIcon Data="{StaticResource icon_expand}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"/>
-                        <TextBlock Text="Overlay"/>
+                        <TextBlock Text="Full screen"/>
                     </StackPanel>
                 </Button>
                 <Button Classes="icon" ToolTip.Tip="More">
@@ -123,19 +134,18 @@
                 </StackPanel>
 
                 <!-- Visualizer + artwork -->
-                <Border Grid.Row="1" Classes="inset" Padding="0" CornerRadius="{StaticResource RadiusLg}" ClipToBounds="True"
+                <Border views:DarkScope.IsOn="True" Grid.Row="1" Classes="inset" Padding="0" CornerRadius="{StaticResource RadiusLg}" ClipToBounds="True"
                         IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <Grid>
                         <controls:OrbitVisualizerCanvas
                             SpectrumData="{Binding SpectrumData}"
+                            WaveformData="{Binding WaveformSamples}"
                             VuLeft="{Binding VuLeft}"
                             VuRight="{Binding VuRight}"
                             Energy="{Binding CurrentTrack.Energy, FallbackValue=0.5}"
-                            Bpm="{Binding CurrentTrack.BPM, FallbackValue=120}"
                             BeatPulse="{Binding BeatPulse}"
-                            MoodTag="{Binding CurrentTrack.MoodTag}"
                             IsPlaying="{Binding IsPlaying}"
-                            Preset="{Binding CurrentVisualizerPreset}"
+                            Preset="{Binding ShownVisualizerPreset}"
                             EngineMode="{Binding VisualizerEngineMode}"
                             AlbumHue="{Binding AlbumArtHue}"/>
 
@@ -162,10 +172,12 @@
                 </Border>
 
                 <!-- Waveform -->
-                <Grid Grid.Row="2" ColumnDefinitions="56,*,56" RowDefinitions="Auto,Auto" Margin="0,16,0,8"
+                <Grid Grid.Row="2" ColumnDefinitions="56,*,56" RowDefinitions="Auto,Auto,Auto" Margin="0,16,0,8"
                       IsVisible="{Binding CurrentTrack, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <TextBlock Grid.Column="0" Classes="mono muted" Text="{Binding CurrentTimeStr}" VerticalAlignment="Center"/>
-                    <controls:WaveformControl Grid.Column="1"
+                    <!-- One waveform: the track, or during a mix both tracks over each other. -->
+                    <controls:MixTimeline Grid.ColumnSpan="3"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="mono muted" Text="{Binding CurrentTimeStr}" VerticalAlignment="Center"/>
+                    <controls:WaveformControl Grid.Row="1" Grid.Column="1" IsVisible="{Binding !IsDeckMixOpen}"
                                               AutomationProperties.Name="Playback waveform"
                                               WaveformData="{Binding CurrentTrack.WaveformData}"
                                               LowBand="{Binding CurrentTrack.LowData}"
@@ -182,25 +194,21 @@
                                               ShowVocalGhost="{Binding WaveformShowVocalGhost}"
                                               ShowPhraseSections="{Binding WaveformShowPhraseSections}"
                                               Height="72"/>
-                    <TextBlock Grid.Column="2" Classes="mono muted" Text="{Binding TotalTimeStr}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-                    <!-- The track mixing in, with its own playhead, from the moment it starts. -->
-                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4" Margin="0,8,0,0"
-                                IsVisible="{Binding IsIncomingTrackVisible}">
-                        <TextBlock Classes="caption accent" Text="{Binding IncomingTrackCaption}" TextTrimming="CharacterEllipsis"/>
-                        <controls:WaveformControl AutomationProperties.Name="Incoming track waveform"
-                                                  WaveformData="{Binding IncomingTrack.WaveformData}"
-                                                  LowBand="{Binding IncomingTrack.LowData}"
-                                                  MidBand="{Binding IncomingTrack.MidData}"
-                                                  HighBand="{Binding IncomingTrack.HighData}"
-                                                  PhraseSegments="{Binding IncomingTrack.PhraseSegments}"
-                                                  Progress="{Binding IncomingPosition}"
-                                                  Background="Transparent"
-                                                  PlayheadBrush="{StaticResource BrushAccent}"
-                                                  UseNeonPalette="{Binding WaveformUseNeonPalette}"
-                                                  Gain="{Binding WaveformGain}"
-                                                  ShowPhraseSections="{Binding WaveformShowPhraseSections}"
-                                                  Height="40"/>
-                    </StackPanel>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Classes="mono muted" Text="{Binding TotalTimeStr}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                    <!-- During a mix the timeline is the waveform; this keeps seeking possible. -->
+                    <controls:SeekLine Grid.Row="1" Grid.Column="1" Height="16" IsVisible="{Binding IsDeckMixOpen}" AutomationProperties.Name="Playback position"
+                                       Progress="{Binding Position}" SeekCommand="{Binding SeekCommand}"
+                                       Track="{StaticResource BrushBg4}" Fill="{StaticResource BrushAccent}"/>
+                    <!-- A mix the engine has no plan for: just its name. -->
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="caption accent" Margin="0,8,0,0"
+                               Text="{Binding IncomingTrackCaption}" TextTrimming="CharacterEllipsis">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="IsIncomingTrackVisible"/>
+                                <Binding Path="!IsDeckMixOpen"/>
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
                 </Grid>
 
                 <!-- Transport -->
@@ -329,28 +337,28 @@
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.KeyRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.KeyScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.KeyScore}"/>
                             </StackPanel>
 
                             <!-- Tempo -->
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.TempoRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.TempoScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.TempoScore}"/>
                             </StackPanel>
 
                             <!-- Energy -->
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.EnergyRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.EnergyScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.EnergyScore}"/>
                             </StackPanel>
 
                             <!-- Mood / genre -->
                             <StackPanel Spacing="2">
                                 <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"
                                            Text="{Binding FlowModeState.NextStep.VibeRowText}"/>
-                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding FlowModeState.NextStep.VibeScore}"/>
+                                <ProgressBar Classes="meter neutral" Maximum="1" Value="{Binding FlowModeState.NextStep.VibeScore}"/>
                             </StackPanel>
 
                             <Grid ColumnDefinitions="Auto,*">

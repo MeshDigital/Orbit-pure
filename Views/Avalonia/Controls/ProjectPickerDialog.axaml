@@ -1,10 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="using:SLSKDONET.Models"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Controls.ProjectPickerDialog"
         Title="Choose a playlist" Width="420" Height="450"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource BrushBg2}" TransparencyLevelHint="AcrylicBlur"
         ExtendClientAreaToDecorationsHint="True">
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="24">

@@ -56,6 +56,13 @@ public sealed class LibraryImportRequest
     /// <summary>Import only these files (a watch-folder event) instead of walking the folders.</summary>
     public IReadOnlyList<string>? Files { get; init; }
 
+    /// <summary>
+    /// A file with the artist and title of a library track but another length (an extended version of a
+    /// radio edit) is added as a track of its own instead of being counted as a duplicate. Intake asks for
+    /// this: it showed the user the file as "not in your library".
+    /// </summary>
+    public bool AddOtherVersions { get; init; }
+
     /// <summary>Queue analysis for every added track as soon as the import ends (watch imports).</summary>
     public bool QueueAnalysis { get; init; }
 
@@ -114,6 +121,9 @@ public sealed class LibraryImportResult
     public List<LibraryImportIssue> Issues { get; } = new();
     public List<Guid> AddedEntryIds { get; } = new();
     public List<string> AddedTrackHashes { get; } = new();
+
+    /// <summary>Files not added because the library already has the track: file path → that track's hash.</summary>
+    public Dictionary<string, string> DuplicateOf { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Unsupported + unreadable + not saved.</summary>
     public int ProblemCount => Unsupported + Unreadable + Failed;

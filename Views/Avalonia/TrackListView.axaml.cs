@@ -117,10 +117,7 @@ public partial class TrackListView : UserControl
         if (e.Item is not PlaylistTrackViewModel track || string.IsNullOrEmpty(track.GlobalId))
             return;
 
-        var data = new DataObject();
-        data.Set(DragContext.LibraryTrackFormat, track.GlobalId);
-
-        await DragDrop.DoDragDrop(e.PointerEventArgs, data, DragDropEffects.Copy);
+        await DragContext.StartAsync(e.PointerEventArgs, DragContext.LibraryTrackFormat, track.GlobalId, DragDropEffects.Copy, track);
     }
 
     private void OnTrackColumnResizeDelta(object? sender, VectorEventArgs e)

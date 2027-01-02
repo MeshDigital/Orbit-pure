@@ -8,6 +8,7 @@
 //   --stored   score what is already in AudioFeatures.DetectedSubGenre (the as-shipped baseline)
 //   --offline  (default) recompute fusion from persisted rows with the app's own GenreFusionEngine:
 //              the Jamendo head re-run on the stored embedding + the stored Discogs-400 scores.
+//   --clap     the same for rows analysed with CLAP: its stored embedding + the stored rhythm signature.
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -62,11 +63,11 @@ foreach (var chunk in hashes.Chunk(500))
     var rows = db.AudioFeatures.AsNoTracking()
         .Where(f => chunk.Contains(f.TrackUniqueHash))
         .Select(f => new { f.TrackUniqueHash, f.Bpm, f.DetectedSubGenre, f.SubGenreConfidence, f.BeatGridJson,
-                           f.EmbeddingBlob, f.EmbeddingModelTag, f.StyleScoresBlob })
+                           f.EmbeddingBlob, f.EmbeddingModelTag, f.StyleScoresBlob, f.RhythmSignatureJson })
         .ToList();
     foreach (var f in rows)
         features[f.TrackUniqueHash] = new FeatureRow(f.TrackUniqueHash, f.Bpm, f.DetectedSubGenre, f.SubGenreConfidence, f.BeatGridJson,
-            Floats(f.EmbeddingBlob), f.EmbeddingModelTag, Floats(f.StyleScoresBlob));
+            Floats(f.EmbeddingBlob), f.EmbeddingModelTag, Floats(f.StyleScoresBlob), f.RhythmSignatureJson);
 }
 
 static float[]? Floats(byte[]? blob) =>
@@ -78,7 +79,13 @@ if (args.Contains("--mel-experiment"))
 if (opts.Mode == "audio")
     return await AudioBench.RunAsync(truth, features, opts);
 
-var predictor = opts.Mode == "stored" ? (IPredictor)new StoredPredictor() : new OfflinePredictor(opts);
+IPredictor predictor = opts.Mode switch
+{
+    "stored" => new StoredPredictor(opts.ClapRowsOnly),
+    "clap" => new ClapPredictor(),
+    _ => new OfflinePredictor(opts),
+};
+if (predictor is ClapPredictor { Ready: false }) { Console.Error.WriteLine("clap_text_prototypes.json not found: install the CLAP component in ORBIT."); return 3; }
 if (predictor is OfflinePredictor op && !op.Ready(out var why)) { Console.Error.WriteLine(why); return 3; }
 
 var results = new List<Scored>();
@@ -133,7 +140,7 @@ static void Count(Dictionary<string, int> d, string key) => d[key] = d.GetValueO
 
 sealed record Options(string DbPath, string Mode, string? SummaryPath, string? Compare, string? Trace,
     int Misclassified, bool IncludeUntracked, double ConfidentThreshold, int Unlabelled, int Limit, string? AudioCache, bool GateSweep,
-    bool Personal = false)
+    bool Personal = false, bool ClapRowsOnly = false)
 {
     public static Options? Parse(string[] args)
     {
@@ -146,6 +153,8 @@ sealed record Options(string DbPath, string Mode, string? SummaryPath, string? C
             {
                 case "--db": db = Next(); break;
                 case "--stored": mode = "stored"; break;
+                case "--clap": mode = "clap"; break;
+                case "--clap-rows": break; // read via args.Contains (with --stored)
                 case "--offline": mode = "offline"; break;
                 case "--audio": mode = "audio"; break;
                 case "--limit": limit = int.Parse(Next(), CultureInfo.InvariantCulture); break;
@@ -164,11 +173,11 @@ sealed record Options(string DbPath, string Mode, string? SummaryPath, string? C
             }
         }
         return db is null ? null : new Options(db, mode, summary, compare, trace, mis, untracked, threshold, unlabelled, limit, cache, args.Contains("--gate-sweep"),
-            args.Contains("--personal"));
+            args.Contains("--personal"), args.Contains("--clap-rows"));
     }
 
     public static void PrintUsage() => Console.Error.WriteLine(
-        "Usage: GenreBenchmark --db <library copy> [--stored | --offline | --audio [--limit 200] [--audio-cache inputs.json]]\n" +
+        "Usage: GenreBenchmark --db <library copy> [--stored [--clap-rows] | --offline | --clap | --audio [--limit 200] [--audio-cache inputs.json]]\n" +
         "                      [--summary out.json] [--compare baseline.json]\n" +
         "                      [--trace \"<artist/title/file part>\"] [--misclassified N] [--unlabelled N] [--include-untracked] [--confident 0.7]");
 }
@@ -177,7 +186,7 @@ sealed record Options(string DbPath, string Mode, string? SummaryPath, string? C
 sealed record TruthLabel(string Hash, GenreBucket Bucket, string Text, string Source, string Display, string FilePath);
 
 sealed record FeatureRow(string Hash, float Bpm, string StoredLabel, float StoredConfidence, string? BeatGridJson,
-    float[]? Embedding, string? EmbeddingTag, float[]? StyleScores);
+    float[]? Embedding, string? EmbeddingTag, float[]? StyleScores, string? RhythmJson = null);
 
 /// <summary>A prediction: bucket (null = no label), the label text, its confidence and evidence lines for --trace.</summary>
 sealed record Prediction(GenreBucket? Bucket, string Label, double Confidence, IReadOnlyList<string> Evidence);
@@ -280,16 +289,47 @@ interface IPredictor
 }
 
 /// <summary>What the app stored at analysis time (DetectedSubGenre + SubGenreConfidence).</summary>
-sealed class StoredPredictor : IPredictor
+sealed class StoredPredictor(bool clapRowsOnly) : IPredictor
 {
     public Prediction? Predict(FeatureRow row, out string? skipReason)
     {
-        skipReason = null;
+        skipReason = clapRowsOnly && !ClapMoodGenreScorer.IsClapTag(row.EmbeddingTag) ? "not a CLAP row" : null;
+        if (skipReason is not null) return null;
+        // "Other" is junk as free text, but here it is the model's answer.
+        if (string.Equals(row.StoredLabel, "Other", StringComparison.OrdinalIgnoreCase))
+            return new Prediction(GenreBucket.Other, row.StoredLabel, row.StoredConfidence, new[] { "stored: Other" });
         if (string.IsNullOrWhiteSpace(row.StoredLabel))
             return new Prediction(null, "", 0, new[] { "no stored genre" });
         var map = GenreTaxonomy.MapFreeText(row.StoredLabel);
         GenreBucket? bucket = map.IsJunk || map.Weight <= 0 ? null : map.Bucket;
         return new Prediction(bucket, row.StoredLabel, row.StoredConfidence, new[] { $"stored: {row.StoredLabel} @ {row.StoredConfidence:F2}" });
+    }
+}
+
+/// <summary>Re-runs the app's fusion for CLAP rows: the stored CLAP embedding, BPM and rhythm signature (AC4).</summary>
+sealed class ClapPredictor : IPredictor
+{
+    private readonly ClapMoodGenreScorer _scorer = ClapMoodGenreScorer.LoadWhenInstalled(() => (
+        SLSKDONET.Services.Components.ModelFiles.Find("clap_text_prototypes.json"),
+        SLSKDONET.Services.Components.ModelFiles.Find("clap_genre_head.json")));
+
+    public bool Ready => _scorer.CanScoreGenres;
+
+    public Prediction? Predict(FeatureRow row, out string? skipReason)
+    {
+        skipReason = null;
+        if (row.Embedding is not { Length: > 0 }) { skipReason = "no embedding"; return null; }
+        if (!ClapMoodGenreScorer.IsClapTag(row.EmbeddingTag)) { skipReason = "not a CLAP row"; return null; }
+
+        var rhythm = row.RhythmJson is { } json ? JsonSerializer.Deserialize<RhythmSignature>(json) : null;
+        var clap = _scorer.ScoreGenreBuckets(row.Embedding, row.Bpm);
+        var fused = GenreFusionEngine.Fuse(new GenreFusionInput(Array.Empty<GenreLabelScore>(), row.Bpm, null, rhythm, Clap: clap));
+        if (fused is null) return new Prediction(null, "", 0, new[] { "fusion: no winner" });
+        return new Prediction(fused.Bucket, fused.WinnerLabel, fused.Confidence, new[]
+        {
+            "clap: " + string.Join(", ", (clap ?? new Dictionary<GenreBucket, float>()).OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value:F2}")),
+            "fused: " + string.Join(", ", fused.Distribution.Select(kv => $"{kv.Key} {kv.Value:F3}")),
+        });
     }
 }
 

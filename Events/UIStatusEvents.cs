@@ -28,6 +28,21 @@ public record AddToProjectRequestEvent(IEnumerable<PlaylistTrack> Tracks, Action
 public record RevealFileRequestEvent(string FilePath);
 public record LabsEnabledChangedEvent(bool Enabled);
 
+/// <summary>Settings → Appearance → Glass was switched.</summary>
+public record GlassEnabledChangedEvent(bool Enabled);
+
+/// <summary>Settings → Appearance → Theme was changed.</summary>
+public record ThemeChangedEvent(Configuration.AppThemeChoice Theme);
+
+/// <summary>Settings → Appearance → Reduce motion was switched.</summary>
+public record ReduceMotionChangedEvent(bool Reduce);
+
+/// <summary>Settings → Appearance → Mix view in the player was changed.</summary>
+public record PlayerDeckChangedEvent(bool Lanes);
+
+/// <summary>Swap the main window for the mini player, or back.</summary>
+public record ToggleMiniPlayerEvent();
+
 /// <summary>Published after navigating to the Search page via Ctrl+F/"Focus Search" so
 /// SearchPage's code-behind can actually put keyboard focus in the search box — navigation alone
 /// only makes the page visible, it doesn't focus anything inside it.</summary>

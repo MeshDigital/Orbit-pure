@@ -22,7 +22,6 @@ public sealed class DeckCueItem : ReactiveObject
         IsOutgoing = isOutgoing;
         ClickCommand = ReactiveCommand.Create(() => owner.ClickDeckCue(isOutgoing, cue));
         MixHereCommand = ReactiveCommand.Create(() => owner.SetMixPointOnCue(isOutgoing, cue));
-        PlayCommand = ReactiveCommand.Create(() => owner.PlayDeckCue(isOutgoing, cue));
         EditInCueForgeCommand = ReactiveCommand.CreateFromTask(() => owner.EditDeckCueInCueForgeAsync(isOutgoing, cue));
     }
 
@@ -43,9 +42,7 @@ public sealed class DeckCueItem : ReactiveObject
 
     public string MixHereLabel => IsOutgoing ? "Mix out here" : "Mix in here";
 
-    public string Tip => IsOutgoing
-        ? $"{Name} · {KindDisplay} · {TimeDisplay}\nClick: mix out here and play from it. Right-click for more."
-        : $"{Name} · {KindDisplay} · {TimeDisplay}\nClick: mix in here and play from it. Right-click for more.";
+    public string Tip => $"{Name} · {KindDisplay} · {TimeDisplay}\nClick to play from here. Right-click to {MixHereLabel.ToLowerInvariant()}.";
 
     private bool _isCurrentMixPoint;
     /// <summary>The deck's mix point sits on this cue.</summary>
@@ -55,10 +52,9 @@ public sealed class DeckCueItem : ReactiveObject
         set => this.RaiseAndSetIfChanged(ref _isCurrentMixPoint, value);
     }
 
-    /// <summary>Plain click: same as clicking the cue's flag (mix here and play from it; select it in edit mode).</summary>
+    /// <summary>Plain click: same as clicking the cue's flag (select it and play from it).</summary>
     public ReactiveCommand<Unit, Unit> ClickCommand { get; }
     public ReactiveCommand<Unit, Unit> MixHereCommand { get; }
-    public ReactiveCommand<Unit, Unit> PlayCommand { get; }
     public ReactiveCommand<Unit, Unit> EditInCueForgeCommand { get; }
 }
 
@@ -211,6 +207,140 @@ public partial class MixTransitionViewModel
         }
     }
 
+    // ── Cue Forge's Mix view: two waveforms that work like the Cues view's (#911 CM1) ─────
+
+    public MixDeckViewModel OutgoingDeck { get; private set; } = null!;
+    public MixDeckViewModel IncomingDeck { get; private set; } = null!;
+
+    /// <summary>The track last touched; the shortcuts act on it.</summary>
+    public MixDeckViewModel ActiveDeck => ReferenceEquals(ActiveEditor, IncomingEditor) ? IncomingDeck : OutgoingDeck;
+
+    internal void ActivateDeck(MixDeckViewModel deck) => ActiveEditor = deck.Editor;
+
+    public string ZoomInTip => IsInCueForge ? "Zoom in (this deck), or use the mouse wheel over the waveform"
+        : "Zoom in (this deck). Ctrl+wheel over the waveform zooms too.";
+
+    /// <summary>A mix point that moves within the view leaves the view alone in Cue Forge, so nothing jumps
+    /// under the mouse; elsewhere, or out of view, the deck centers on it (null).</summary>
+    private double? KeptView(double view, double zoom, double mixPoint, double duration)
+    {
+        if (!IsInCueForge || duration <= 0) return null;
+        double at = mixPoint / duration;
+        return at >= view && at <= view + 1 / zoom ? view : null;
+    }
+
+    private void ShowDecksAtMixPoints()
+    {
+        if (!IsInCueForge) return;
+        _outgoingManualOffset = _incomingManualOffset = null;
+        ActiveEditor = OutgoingEditor;
+        OutgoingDeck.OnPairLoaded();
+        IncomingDeck.OnPairLoaded();
+    }
+
+    /// <summary>The mix-point handle's drop: the waveform already snapped it.</summary>
+    internal void MoveMixPointExactly(bool isOutgoing, double seconds)
+    {
+        if (!HasLoadedPair) return;
+        seconds = Math.Clamp(seconds, 0, isOutgoing ? OutgoingDurationSeconds : IncomingDurationSeconds);
+        if (Math.Abs(seconds - (isOutgoing ? EffectiveSourceTriggerSeconds : TargetTriggerSeconds)) < 1e-6) return;
+        RecordMixPointUndo();
+        MoveMixPoint(isOutgoing, seconds);
+        MatchLengthToMixPoints();
+        StatusMessage = $"{(isOutgoing ? "Mix-out" : "Mix-in")} at {FormatTimestamp(seconds)} · Ctrl+Z to undo";
+    }
+
+    // Undo steps of the mix point (null) and of both cue sessions, oldest first.
+    private readonly List<CueEditorSession?> _undoOrder = new();
+
+    private void TrackUndoOrder(TrackCueEditorViewModel editor)
+    {
+        // What a cue edit did (it may also have cleared the automatic cues) is told where it happened:
+        // under the decks, or in the cue strip when that is open.
+        editor.Session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CueEditorSession.StatusText) && IsInCueForge && !IsCueEditMode && editor.Session.StatusText is { Length: > 0 } text)
+                StatusMessage = text;
+        };
+        TrackUndoOrder(editor.Session);
+    }
+
+    private Action TrackUndoOrder(CueEditorSession session)
+    {
+        int depth = session.UndoDepth;
+        void OnDepth(int now)
+        {
+            for (; depth < now; depth++) _undoOrder.Add(session);
+            for (; depth > now; depth--)
+                if (_undoOrder.LastIndexOf(session) is var i and >= 0) _undoOrder.RemoveAt(i);
+        }
+        session.UndoDepthChanged += OnDepth;
+        return () => { session.UndoDepthChanged -= OnDepth; _undoOrder.RemoveAll(s => ReferenceEquals(s, session)); };
+    }
+
+    // ── Cue Forge V2: the open track's cues and grid are edited on the page itself ────────
+
+    /// <summary>Shown on Cue Forge V2's stage.</summary>
+    public bool InStage { get; internal set; }
+
+    /// <summary>Decides what a moved cue does to the mix; true when it was handled.</summary>
+    internal Func<bool, double, double, bool>? CueMoveFollower { get; set; }
+
+    private CueEditorSession? _hostSession;
+    private Action? _releaseHostUndo;
+
+    /// <summary>Puts the page's own cue edits in the same undo order.</summary>
+    internal void TrackHostUndo(CueEditorSession? session)
+    {
+        if (ReferenceEquals(_hostSession, session)) return;
+        _releaseHostUndo?.Invoke();
+        _releaseHostUndo = session == null ? null : TrackUndoOrder(session);
+        _hostSession = session;
+    }
+
+    /// <summary>The page corrected this track's grid.</summary>
+    internal void SetDeckGrid(bool isOutgoing, double bpm, double downbeat)
+    {
+        var session = (isOutgoing ? OutgoingEditor : IncomingEditor).Session;
+        if (bpm <= 0 || (Math.Abs(session.Bpm - bpm) < 1e-6 && Math.Abs(session.GridOffset - downbeat) < 1e-6)) return;
+        session.UpdateGrid(downbeat, bpm);
+        if (isOutgoing) OutgoingBpm = bpm; else IncomingBpm = bpm;
+        RefreshOverlay();
+    }
+
+    /// <summary>Both mix points at once, as one undo step.</summary>
+    internal void SetMixPoints(double source, double target, bool undoable)
+    {
+        if (!HasLoadedPair || (Math.Abs(source - EffectiveSourceTriggerSeconds) < 1e-6 && Math.Abs(target - TargetTriggerSeconds) < 1e-6)) return;
+        if (undoable) RecordMixPointUndo();
+        MoveMixPoint(isOutgoing: true, source);
+        MoveMixPoint(isOutgoing: false, target);
+        if (undoable) MatchLengthToMixPoints();
+    }
+
+    /// <summary>Undoes whatever was done last: a cue edit on either track, or a mix-point change.</summary>
+    public bool UndoLastEdit()
+    {
+        while (_undoOrder.Count > 0)
+        {
+            var last = _undoOrder[^1];
+            int count = _undoOrder.Count;
+            if (last == null)
+            {
+                _undoOrder.RemoveAt(count - 1);
+                if (!CanUndoMixPoint) continue; // dropped from the bounded history
+                UndoMixPoint();
+                return true;
+            }
+            if (!ReferenceEquals(last, _hostSession)) ActiveEditor = ReferenceEquals(last, IncomingEditor.Session) ? IncomingEditor : OutgoingEditor;
+            if (last.CanUndo) { last.UndoCommand.Execute().Subscribe(); return true; }
+            _undoOrder.RemoveAt(count - 1);
+        }
+        if (!CanUndoMixPoint) return false;
+        UndoMixPoint();
+        return true;
+    }
+
     /// <summary>Rebuilds both rails and pickers from the decks' cue sessions (every cue edit).</summary>
     private void RefreshCueRails()
     {
@@ -276,6 +406,7 @@ public partial class MixTransitionViewModel
             SourceTriggerSeconds = target;
         }
         else TargetTriggerSeconds = target;
+        MatchLengthToMixPoints();
 
         var cue = deck.Session.Cues.FirstOrDefault(c => !c.IsLoop && Math.Abs(c.Timestamp - target) < 0.001);
         string where = cue != null ? $"on {cue.Name}" : bpm > 0 ? "on the beat" : string.Empty;
@@ -296,22 +427,12 @@ public partial class MixTransitionViewModel
             SourceTriggerSeconds = cue.Timestamp;
         }
         else TargetTriggerSeconds = cue.Timestamp;
+        MatchLengthToMixPoints();
         StatusMessage = $"{(isOutgoing ? "Mix-out" : "Mix-in")} on {cue.Name} ({FormatTimestamp(cue.Timestamp)}) · Ctrl+Z to undo";
     }
 
     internal void ClickDeckCue(bool isOutgoing, OrbitCue cue) =>
-        OnCueClicked(isOutgoing ? OutgoingEditor : IncomingEditor, cue, cue.Timestamp, isOutgoing);
-
-    /// <summary>Rail menu "Play from here": prelisten the cue without moving the mix point.</summary>
-    internal void PlayDeckCue(bool isOutgoing, OrbitCue cue)
-    {
-        var deck = isOutgoing ? OutgoingEditor : IncomingEditor;
-        if (IsPlaying) _previewPlayer.StopPreview();
-        (isOutgoing ? IncomingEditor : OutgoingEditor).Session.StopPrelisten();
-        deck.Session.PrelistenCue(cue);
-        IsPreviewSeekPlaying = deck.Session.PrelisteningCue != null;
-        PreviewSeekStatusText = IsPreviewSeekPlaying ? $"Playing {deck.TrackTitle} from {cue.Name} ({FormatTimestamp(cue.Timestamp)})" : string.Empty;
-    }
+        OnCueClicked(isOutgoing ? OutgoingEditor : IncomingEditor, cue);
 
     internal System.Threading.Tasks.Task EditDeckCueInCueForgeAsync(bool isOutgoing, OrbitCue cue) =>
         OpenTrackInCueForgeAsync(isOutgoing ? OutgoingTrack : IncomingTrack, focusSeconds: cue.Timestamp);

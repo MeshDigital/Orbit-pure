@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
+using SLSKDONET.Configuration;
 using SLSKDONET.Models;
 using SLSKDONET.Services;
 using SLSKDONET.Views;
@@ -17,7 +18,7 @@ namespace SLSKDONET.ViewModels.Library;
 /// Manages the list of projects/playlists in the library.
 /// Handles project selection, creation, deletion, and refresh.
 /// </summary>
-public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
+public partial class ProjectListViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly System.Reactive.Disposables.CompositeDisposable _disposables = new();
     private bool _isDisposed;
@@ -166,6 +167,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 SyncSelectedTreeNodeFromCard(cardForSelection);
 
                 if (ReferenceEquals(value, _allTracksJob)) _ = RefreshAllTracksCountsAsync();
+                AutoSelectedStartView = _selectingStartView ? value : null;
 
                 // Raise event for parent ViewModel to handle
                 ProjectSelected?.Invoke(this, value);
@@ -265,6 +267,10 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         CreateSubfolderCommand = new AsyncRelayCommand<PlaylistTreeFolderNodeViewModel>(node => ExecuteCreateFolderAsync(node?.Folder.Id));
         RenameFolderCommand = new AsyncRelayCommand<PlaylistTreeFolderNodeViewModel>(ExecuteRenameFolderAsync);
         DeleteFolderCommand = new AsyncRelayCommand<PlaylistTreeFolderNodeViewModel>(ExecuteDeleteFolderAsync);
+
+        AddDividerCommand = new AsyncRelayCommand<PlaylistTreeNodeViewModel>(ExecuteAddDividerAsync);
+        RenameDividerCommand = new AsyncRelayCommand<PlaylistTreeDividerNodeViewModel>(ExecuteRenameDividerAsync);
+        RemoveDividerCommand = new AsyncRelayCommand<PlaylistTreeDividerNodeViewModel>(ExecuteRemoveDividerAsync);
 
         FilteredProjectCards.CollectionChanged += (_, _) => ScheduleRebuildTree();
         SelectedTreeNodes.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMultiplePlaylistsSelected));
@@ -409,6 +415,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             _logger.LogInformation("Loading projects from database...");
             _ = RefreshAllTracksCountsAsync();
             var jobs = await _libraryService.LoadAllPlaylistJobsAsync();
+            var dividers = await _libraryService.LoadPlaylistDividersAsync();
             await LoadFoldersAsync();
 
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -417,6 +424,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 // Clear collection
                 if (AllProjects == null) AllProjects = new ObservableCollection<PlaylistJob>();
                 AllProjects.Clear();
+                _dividers = dividers ?? new List<PlaylistJob>();
 
                 // Manual order is global across folders; creation time keeps legacy rows stable
                 // until the user explicitly arranges them for the first time.
@@ -437,9 +445,13 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
                 // Database reloads create new PlaylistJob instances. Restore by stable ID so the
                 // selected playlist, tree card and track context survive manual refreshes and
                 // navigation reloads; only fall back to the first project when it no longer exists.
-                var restoredSelection = FindRestoredSelection(AllProjects, SelectedProject, _allTracksJob);
+                var (startView, lastOpened) = StartViewPreference?.Invoke() ?? (LibraryStartView.AllTracks, null);
+                var restoredSelection = FindRestoredSelection(AllProjects, SelectedProject, _allTracksJob, startView, lastOpened);
                 if (!ReferenceEquals(SelectedProject, restoredSelection))
-                    SelectedProject = restoredSelection;
+                {
+                    if (SelectedProject == null) SelectAsStartView(restoredSelection);
+                    else SelectedProject = restoredSelection;
+                }
             });
         }
         catch (Exception ex)
@@ -456,13 +468,59 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         job.IsSmartPlaylist && job.TotalTracks == 0
         && string.Equals(job.SourceType, "Smart:Liked", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// How the Library opens when nothing is selected yet: the user's choice in Settings, and the
+    /// playlist open when ORBIT last closed. Set by LibraryViewModel; null means All tracks.
+    /// </summary>
+    internal Func<(LibraryStartView View, Guid? LastOpenedId)>? StartViewPreference { get; set; }
+
+    private bool _selectingStartView;
+
+    /// <summary>
+    /// The view the Library opened on by itself, until the user picks another. Selecting it doesn't
+    /// open the Intelligence panel, so the first view stays put; picking a playlist still does.
+    /// </summary>
+    public PlaylistJob? AutoSelectedStartView { get; private set; }
+
+    /// <summary>Selects the view the Library opens on (Settings → Playlist panel → "Open the Library on").</summary>
+    public void SelectStartView()
+    {
+        var (view, lastOpened) = StartViewPreference?.Invoke() ?? (LibraryStartView.AllTracks, null);
+        SelectAsStartView(ChooseStartView(AllProjects, _allTracksJob, view, lastOpened));
+    }
+
+    private void SelectAsStartView(PlaylistJob? project)
+    {
+        _selectingStartView = true;
+        try { SelectedProject = project; }
+        finally { _selectingStartView = false; }
+    }
+
+    /// <summary>
+    /// The view to open on. A remembered or newest playlist that no longer exists falls back to
+    /// All tracks, which ORBIT loads at startup anyway.
+    /// </summary>
+    internal static PlaylistJob ChooseStartView(
+        IReadOnlyCollection<PlaylistJob> projects,
+        PlaylistJob allTracks,
+        LibraryStartView view,
+        Guid? lastOpenedId) => view switch
+    {
+        LibraryStartView.NewestPlaylist => projects.OrderByDescending(p => p.CreatedAt).FirstOrDefault() ?? allTracks,
+        LibraryStartView.LastOpened when lastOpenedId is { } id && id != Guid.Empty
+            => projects.FirstOrDefault(p => p.Id == id) ?? allTracks,
+        _ => allTracks,
+    };
+
     internal static PlaylistJob? FindRestoredSelection(
         IEnumerable<PlaylistJob> projects,
         PlaylistJob? current,
-        PlaylistJob allTracks)
+        PlaylistJob allTracks,
+        LibraryStartView startView = LibraryStartView.AllTracks,
+        Guid? lastOpenedId = null)
     {
         var available = projects.ToList();
-        if (current == null) return available.FirstOrDefault();
+        if (current == null) return ChooseStartView(available, allTracks, startView, lastOpenedId);
         if (current.Id == Guid.Empty) return allTracks;
         return available.FirstOrDefault(project => project.Id == current.Id) ?? available.FirstOrDefault();
     }
@@ -500,49 +558,74 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         // Safety: Ensure filtering runs on UI thread to update ObservableCollection
         Dispatcher.UIThread.Post(async () =>
         {
-            var filtered = string.IsNullOrWhiteSpace(SearchText)
-                ? AllProjects.ToList()
-                : AllProjects.Where(p =>
-                    (p.SourceTitle?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (p.SourceType?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
-
-            FilteredProjects.Clear();
-
-            // Detach each discarded card from its (long-lived) PlaylistJob before clearing, or the
-            // subscription leaks — this rebuild runs on every throttled search keystroke.
-            foreach (var oldCard in FilteredProjectCards) oldCard.Dispose();
-            FilteredProjectCards.Clear();
-
-            foreach (var p in filtered)
+            // A newer refresh replaces this one: its leftover chunks must not add a second copy
+            // of the cards.
+            var generation = ++_cardsGeneration;
+            _populatingCards = true;
+            try
             {
-                FilteredProjects.Add(p);
+                await PopulateFilteredProjectCardsAsync(generation);
             }
-
-            // Workstation 2026: populate card VM list in background-priority chunks
-            // to keep the UI fluid with large libraries.
-            const int initialChunk = 40;
-            const int chunkSize = 30;
-
-            foreach (var p in filtered.Take(initialChunk))
+            finally
             {
-                FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
-            }
-            SyncSelectedProjectCard();
-
-            for (int i = initialChunk; i < filtered.Count; i += chunkSize)
-            {
-                var batch = filtered.Skip(i).Take(chunkSize).ToList();
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                if (generation == _cardsGeneration)
                 {
-                    foreach (var p in batch)
-                    {
-                        FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
-                    }
-
-                    SyncSelectedProjectCard();
-                }, DispatcherPriority.Background);
+                    _populatingCards = false;
+                    ScheduleRebuildTree();
+                }
             }
         });
+    }
+
+    private int _cardsGeneration;
+    private bool _populatingCards;
+
+    private async Task PopulateFilteredProjectCardsAsync(int generation)
+    {
+        var filtered = string.IsNullOrWhiteSpace(SearchText)
+            ? AllProjects.ToList()
+            : AllProjects.Where(p =>
+                (p.SourceTitle?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (p.SourceType?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+
+        FilteredProjects.Clear();
+
+        // Detach each discarded card from its (long-lived) PlaylistJob before clearing, or the
+        // subscription leaks — this rebuild runs on every throttled search keystroke.
+        foreach (var oldCard in FilteredProjectCards) oldCard.Dispose();
+        FilteredProjectCards.Clear();
+
+        foreach (var p in filtered)
+        {
+            FilteredProjects.Add(p);
+        }
+
+        // Workstation 2026: populate card VM list in background-priority chunks
+        // to keep the UI fluid with large libraries.
+        const int initialChunk = 40;
+        const int chunkSize = 30;
+
+        foreach (var p in filtered.Take(initialChunk))
+        {
+            FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
+        }
+        SyncSelectedProjectCard();
+
+        for (int i = initialChunk; i < filtered.Count; i += chunkSize)
+        {
+            var batch = filtered.Skip(i).Take(chunkSize).ToList();
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (generation != _cardsGeneration) return;
+                foreach (var p in batch)
+                {
+                    FilteredProjectCards.Add(new LibraryPlaylistCardViewModel(p, _artworkCacheService, _mosaicService));
+                }
+
+                SyncSelectedProjectCard();
+            }, DispatcherPriority.Background);
+            if (generation != _cardsGeneration) return;
+        }
     }
 
     private void SyncSelectedProjectCard()
@@ -598,6 +681,9 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     private void ScheduleRebuildTree()
     {
+        // RefreshFilteredProjects asks again once the whole list is in. Building the tree from a
+        // half-filled list dropped the rows of the playlists still to come and then built them again.
+        if (_populatingCards) return;
         if (_rebuildTreeScheduled) return;
         _rebuildTreeScheduled = true;
         Dispatcher.UIThread.Post(() =>
@@ -613,43 +699,13 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     private void RebuildTree()
     {
-        var folderNodes = AllFolders.ToDictionary(f => f.Id, f => new PlaylistTreeFolderNodeViewModel(f));
-
-        foreach (var folder in AllFolders)
-        {
-            if (folder.ParentFolderId.HasValue && folderNodes.TryGetValue(folder.ParentFolderId.Value, out var parentNode))
-            {
-                parentNode.ChildNodes.Add(folderNodes[folder.Id]);
-            }
-        }
-
-        foreach (var card in FilteredProjectCards)
-        {
-            var folderId = card.Model.FolderId;
-            if (folderId.HasValue && folderNodes.TryGetValue(folderId.Value, out var folderNode))
-            {
-                folderNode.ChildNodes.Add(new PlaylistTreeCardNodeViewModel(card));
-            }
-        }
-
-        var newRoots = new List<PlaylistTreeNodeViewModel>();
-        newRoots.AddRange(AllFolders
-            .Where(f => f.ParentFolderId == null)
-            .OrderBy(f => f.SortOrder)
-            .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(f => (PlaylistTreeNodeViewModel)folderNodes[f.Id]));
-        newRoots.AddRange(FilteredProjectCards
-            .Where(c => !c.Model.FolderId.HasValue || !folderNodes.ContainsKey(c.Model.FolderId.Value))
-            .Select(c => (PlaylistTreeNodeViewModel)new PlaylistTreeCardNodeViewModel(c)));
-
-        RootTreeNodes.Clear();
-        foreach (var node in newRoots)
-        {
-            RootTreeNodes.Add(node);
-        }
-
+        _treeBuilder ??= new PlaylistTreeBuilder();
+        // A search shows the playlists found, without the lines that were between them.
+        _treeBuilder.Rebuild(AllFolders, FilteredProjectCards, RootTreeNodes, string.IsNullOrWhiteSpace(SearchText) ? _dividers : null);
         SyncSelectedTreeNodeFromCard(SelectedProjectCard);
     }
+
+    private PlaylistTreeBuilder? _treeBuilder;
 
     private async Task ExecuteCreateFolderAsync(Guid? parentFolderId)
     {
@@ -713,9 +769,10 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public async Task ReorderPlaylistAsync(Guid draggedId, Guid targetId, bool insertAfter)
     {
-        var previousOrders = AllProjects.ToDictionary(project => project.Id, project => project.ManualSortOrder);
-        var previousFolder = AllProjects.FirstOrDefault(project => project.Id == draggedId)?.FolderId;
-        var reordered = ReorderProjects(AllProjects, draggedId, targetId, insertAfter);
+        var current = PlaylistsAndDividers();
+        var previousOrders = current.ToDictionary(project => project.Id, project => project.ManualSortOrder);
+        var previousFolder = current.FirstOrDefault(project => project.Id == draggedId)?.FolderId;
+        var reordered = ReorderProjects(current, draggedId, targetId, insertAfter);
         var dragged = reordered.FirstOrDefault(project => project.Id == draggedId);
         if (dragged is null) return;
 
@@ -736,8 +793,9 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 AllProjects.Clear();
-                foreach (var project in reordered)
+                foreach (var project in reordered.Where(p => !IsDivider(p)))
                     AllProjects.Add(project);
+                _dividers = reordered.Where(IsDivider).ToList();
 
                 RefreshFilteredProjects();
             });
@@ -764,7 +822,7 @@ public class ProjectListViewModel : INotifyPropertyChanged, IDisposable
         {
             await _libraryService.MovePlaylistToFolderAsync(playlistId, folderId).ConfigureAwait(false);
 
-            var job = AllProjects.FirstOrDefault(p => p.Id == playlistId);
+            var job = AllProjects.FirstOrDefault(p => p.Id == playlistId) ?? _dividers.FirstOrDefault(d => d.Id == playlistId);
             if (job != null)
             {
                 job.FolderId = folderId;

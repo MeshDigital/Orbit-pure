@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Logging;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
@@ -20,6 +21,7 @@ using SLSKDONET.Models.Musical;
 using SLSKDONET.Services;
 using SLSKDONET.Services.Diagnostics;
 using SLSKDONET.Services.AudioAnalysis;
+using SLSKDONET.Services.Rekordbox;
 using SLSKDONET.ViewModels;
 using SLSKDONET.Views;
 using SLSKDONET.ViewModels.Diagnostics;
@@ -32,9 +34,10 @@ using SLSKDONET.Views.Avalonia.Dialogs;
 /// ORBIT's real main window, services and navigation on a throwaway profile with a library of 72
 /// made-up tracks, opening each page the way the sidebar does. Nothing is played or sent online, and
 /// the background services the app starts after its window are left alone.
-/// Prints warnings and binding errors per page. Opt-in: SNAP_ONLY=app (SNAP_PAGES=Library,Home to pick).
+/// Prints warnings and binding errors per page. Opt-in: SNAP_ONLY=app (SNAP_PAGES=Library,Home to pick,
+/// SNAP_THEME=Light for the light theme).
 /// </summary>
-static class AppSnapshots
+static partial class AppSnapshots
 {
     private const double Duration = 300;
 
@@ -57,8 +60,17 @@ static class AppSnapshots
         Wait(Task.Run(() => provider.GetRequiredService<DatabaseService>().InitAsync()), pump);
         var playlist = Seed(profile);
 
+        // Made-up drives: the pictures must not show what is plugged into this computer.
+        provider.GetRequiredService<SLSKDONET.Services.IO.ConnectedDrives>().Source = () => new SLSKDONET.Services.IO.ConnectedDrive[]
+        {
+            new(@"Q:\", "Samsung T7 (Q:)", 1_240_000_000_000, 2_000_000_000_000),
+            new(@"R:\", "GIG STICK (R:)", 41_000_000_000, 128_000_000_000),
+        };
+        provider.GetRequiredService<RecentSearchStore>().Save(new[] { "Netsky Rio", "Calibre Even If", "Sub Focus Solar System" });
         var config = provider.GetRequiredService<AppConfig>();
         config.LabsEnabled = true;
+        if (Enum.TryParse<AppThemeChoice>(Environment.GetEnvironmentVariable("SNAP_THEME"), out var theme)) config.Theme = theme;
+        SLSKDONET.Views.Avalonia.AppTheme.Apply(config.Theme);
         (config.WindowWidth, config.WindowHeight) = (width, height); // the window restores these after it opens
         var main = provider.GetRequiredService<MainViewModel>();
         var window = new MainWindow { DataContext = main, Width = width, Height = height };
@@ -71,9 +83,11 @@ static class AppSnapshots
         problems.Report("start");
 
         var pages = (Environment.GetEnvironmentVariable("SNAP_PAGES")
-            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,Dialogs,Setup,Playing").Split(',');
+            ?? "Home,Search,Import,Projects,Users,Library,CueForge,Analysis,Statistics,Intake,Vault,Player,FlowBuilder,Sets,EditLab,Settings,SignIn,Dialogs,Setup,Playing,Deck").Split(',');
         var navigation = provider.GetRequiredService<INavigationService>();
         var n = 0;
+        // SNAP_STEPS=playlist,track: of the deeper steps, only these.
+        var steps = Environment.GetEnvironmentVariable("SNAP_STEPS")?.Split(',');
         void Shoot(string name, Window? other = null)
         {
             WorkstationSnapshots.Settle(pump, other is null ? 2500 : 1000);
@@ -86,22 +100,43 @@ static class AppSnapshots
         foreach (var page in pages)
         {
             main.Maintenance?.Duplicates?.Close(); // the Library's last picture leaves it open
+            if (page == "SignIn")
+            {
+                var splash = new SplashScreen();
+                splash.Show();
+                splash.UpdateStatus("Loading core services…", 35);
+                Shoot("Splash", splash);
+                splash.Close();
+                var connection = main.ConnectionViewModel;
+                connection.IsLoginOverlayVisible = true;
+                Shoot("SignIn");
+                connection.Username = "night_shift";
+                provider.GetRequiredService<IEventBus>().Publish(new ConnectionLifecycleStateChangedEvent("LoggingIn", "Disconnected", "login rejected: INVALIDPASS"));
+                window.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == "PasswordBox").Text = "secret"; // made up
+                Shoot("SignIn-failed");
+                (connection.IsLoginOverlayVisible, connection.StatusText) = (false, "Disconnected");
+                continue;
+            }
             if (page == "Dialogs")
             {
                 foreach (var (name, dialog) in Dialogs(provider, playlist))
                 {
+                    if (steps != null && !steps.Contains(name)) continue;
                     dialog.Show();
+                    if (dialog.DataContext is RekordboxSendViewModel send) ShowDemoPlan(send);
                     Shoot($"Dialog-{name}", dialog);
                     dialog.Close();
                 }
                 continue;
             }
-            if (page is "Setup" or "Playing")
+            if (page is "Setup" or "Playing" or "Deck")
             {
-                foreach (var (name, open) in page == "Setup" ? Setup(main, window) : Playing(provider, main, playlist, window))
+                foreach (var (name, open) in page == "Setup" ? Setup(main, window)
+                    : page == "Deck" ? Deck(provider, main, playlist, window) : Playing(provider, main, playlist, window))
                 {
                     open();
-                    Shoot($"{page}-{name}");
+                    if (_mini is { } mini) Shoot($"{page}-{name}", mini);
+                    else Shoot($"{page}-{name}");
                 }
                 continue;
             }
@@ -109,11 +144,37 @@ static class AppSnapshots
             Shoot(page);
             foreach (var (name, open) in Deeper(page, provider, window, playlist))
             {
+                if (steps != null && !steps.Contains(name)) continue;
                 open();
                 Shoot($"{page}-{name}");
             }
         }
         window.Close();
+    }
+
+    /// <summary>
+    /// The same made-up library as a profile the real app can open: setup and tour done, no account, nothing
+    /// online. For checks a headless photo can't make (Mica, focus, real rendering).
+    /// </summary>
+    public static void DemoProfile(string profile, Action pump)
+    {
+        if (Directory.EnumerateFileSystemEntries(profile).Any())
+            throw new InvalidOperationException($"{profile} is not empty; a demo profile needs its own new folder.");
+        Environment.SetEnvironmentVariable("ORBIT_PROFILE_DIR", profile);
+        Environment.SetEnvironmentVariable("ORBIT_DB_PATH", null);
+
+        var services = new ServiceCollection();
+        SLSKDONET.App.ConfigureSharedServices(services);
+        var provider = services.BuildServiceProvider();
+        Wait(Task.Run(() => provider.GetRequiredService<DatabaseService>().InitAsync()), pump);
+        Seed(profile);
+
+        var config = provider.GetRequiredService<AppConfig>();
+        config.SetupCompleted = config.TourCompleted = config.LabsEnabled = true;
+        config.SetupVersion = SLSKDONET.Services.Setup.FirstRunDetector.CurrentSetupVersion;
+        config.AutoConnectEnabled = config.EnableUpdateCheck = false;
+        provider.GetRequiredService<ConfigManager>().Save(config);
+        Console.WriteLine($"Demo profile ready. Start it with: ORBIT.exe --profile \"{profile}\"");
     }
 
     /// <summary>What a user opens next on a page.</summary>
@@ -124,10 +185,17 @@ static class AppSnapshots
         {
             case "Library":
                 yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
+                yield return ("dividers", () =>
+                {
+                    foreach (var item in window.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.DataContext is PlaylistTreeFolderNodeViewModel).ToList()) item.IsExpanded = true;
+                });
                 yield return ("track", () => Select(1));
                 yield return ("tracks", () => Select(3));
-                yield return ("all", () => library.Projects.LoadAllTracksCommand.Execute(null));
+                yield return ("mix", () => library.Tracks.IsMixModeEnabled = true);
+                yield return ("all", () => { library.Tracks.IsMixModeEnabled = false; library.Projects.LoadAllTracksCommand.Execute(null); });
                 yield return ("liked", () => library.ShowLikedTracksCommand.Execute(null));
+                yield return ("most-played", () => library.SmartPlaylists.SmartPlaylists.First(l => l.Name == "Most played").OpenCommand!.Execute(null));
+                yield return ("smart", () => library.SmartPlaylists.SmartPlaylists.First(l => l.Name == "Fast and loud").OpenCommand!.Execute(null));
                 yield return ("folders", () => library.OpenSourcesCommand.Execute(null));
                 yield return ("health", () => { library.IsSourcesOpen = false; library.OpenLibraryHealthCommand.Execute(null); });
                 yield return ("imports", () => { library.CloseLibraryHealthCommand.Execute(null); library.ViewHistoryCommand.Execute(null); });
@@ -172,8 +240,110 @@ static class AppSnapshots
                         });
                 });
                 break;
+            case "Users":
+                // People downloading from you, and one person's Uploads tab (demo names, throwaway profile).
+                var usersPage = window.GetVisualDescendants().OfType<UsersPage>().First();
+                var users = (UsersViewModel)usersPage.DataContext!;
+                yield return ("uploads", () =>
+                {
+                    var db = provider.GetRequiredService<DatabaseService>();
+                    var now = DateTime.UtcNow;
+                    foreach (var (who, file, outcome, minutes) in new[]
+                    {
+                        ("dnb_vault", @"Music\Sub Focus - Solar System.flac", UploadHistoryEntity.Completed, 5),
+                        ("dnb_vault", @"Music\Sub Focus - Rock It.flac", UploadHistoryEntity.Completed, 9),
+                        ("dnb_vault", @"Music\Netsky - Rio.flac", UploadHistoryEntity.Dropped, 14),
+                        ("liquid_lab", @"Music\Calibre - Even If.flac", UploadHistoryEntity.Failed, 300),
+                    })
+                        db.RecordUploadAsync(new UploadHistoryEntity
+                        {
+                            PeerUsername = who, Filename = file, SizeBytes = 41_000_000, Outcome = outcome,
+                            RequestedAtUtc = now.AddMinutes(-minutes - 1), FinishedAtUtc = now.AddMinutes(-minutes),
+                        }).GetAwaiter().GetResult();
+                    users.IsUploadersListActive = true;
+                    _ = users.RefreshUploadersAsync();
+                });
+                yield return ("uploads-person", () => users.OpenProfileCommand.Execute("dnb_vault").Subscribe());
+                yield return ("uploads-drawer", () => users.SelectedProfile!.ToggleInfoPanelCommand.Execute().Subscribe());
+                yield return ("uploads-tab", () => usersPage.GetVisualDescendants().OfType<TabControl>()
+                    .First(t => t.Items.OfType<TabItem>().Any(i => i.Header as string == "Uploads"))
+                    .SelectedIndex = 3);
+                break;
             case "CueForge":
                 yield return ("loaded", () => _ = provider.GetRequiredService<CueForgeViewModel>().LoadTrackAsync("t0", "Solar System", "Sub Focus", autoMeasureVocals: false));
+                var forge = provider.GetRequiredService<CueForgeViewModel>();
+                // V2: this playlist's second track with the mix after it, closed, opening, open on every tool tab, and before it.
+                yield return ("v2", () =>
+                {
+                    forge.SetPlaylistContext(new PlaylistJob { Id = playlist, SourceTitle = "Friday DnB warm-up" });
+                    forge.IsBrowserOpen = false;
+                    forge.Stage!.IsEnabled = true;
+                    WorkstationSnapshots.Settle(() => Dispatcher.UIThread.RunJobs(), 1500);
+                    var second = forge.BrowserTracks[1];
+                    _ = forge.LoadTrackAsync(second.GlobalId, second.Title, second.Artist, autoMeasureVocals: false);
+                });
+                yield return ("v2-open", () => forge.Stage!.Open());
+                foreach (var tool in Enum.GetValues<CueForgeTool>().Skip(1)) yield return ($"v2-{tool}", () => forge.Stage!.Tool = tool);
+                yield return ("v2-one", () => { forge.Stage!.ShowsOutgoingOnly = true; forge.Session.SelectedCue = forge.Session.Cues.FirstOrDefault(); });
+                yield return ("v2-close", () =>
+                {
+                    if (forge.Session.Cues.FirstOrDefault(c => c.Name.Contains("Drop")) is not { } drop) return;
+                    forge.Session.SelectedCue = drop;
+                    forge.WaveformZoom = 24;
+                    forge.WaveformScroll = drop.Timestamp / forge.TrackDuration - 0.5 / 24;
+                });
+                yield return ("v2-one-tracks", () => forge.IsBrowserOpen = true);
+                yield return ("v2-good", () =>
+                {
+                    void Good() { forge.GoodNextTrackCommand.Execute().Subscribe(); WorkstationSnapshots.Settle(() => Dispatcher.UIThread.RunJobs(), 1500); }
+                    forge.Stage!.ShowsBoth = true;
+                    Good();
+                    Good();
+                    if (forge.Session.Cues.FirstOrDefault(c => c.Name.Contains("Drop")) is not { } drop) return;
+                    drop.Confidence = 0.5; // a drop it barely found
+                    Good();
+                });
+                // Every pad and a row of cues without one; the cue list and the rules open; no cues at all.
+                yield return ("v2-full", () =>
+                {
+                    forge.IsBrowserOpen = false;
+                    (forge.Stage!.ShowsBoth, forge.Stage.Tool) = (true, CueForgeTool.Cues);
+                    for (var i = 0; i < 9; i++)
+                        forge.Session.Cues.Add(new OrbitCue { Name = i % 3 == 0 ? "[VOX IN] a rather long memory cue name" : $"Memory {i}", Timestamp = 20 + i * 25, SlotIndex = -1, Color = "#46DC82" });
+                    for (var i = 4; i < 8; i++)
+                        forge.Session.Cues.Add(new OrbitCue { Name = $"A long hot cue name {i}", Timestamp = 200 + i * 9, SlotIndex = i, Color = "#46DC82" });
+                    forge.Session.SelectedCue = forge.Session.Cues.Last(c => c.SlotIndex < 0);
+                });
+                yield return ("v2-list", () => Fly("AllCuesButton", true));
+                yield return ("v2-rules", () => { Fly("AllCuesButton", false); Fly("RulesButton", true); });
+                yield return ("v2-empty", () => { Fly("RulesButton", false); forge.Stage!.ShowsOutgoingOnly = true; forge.ClearCuesCommand.Execute().Subscribe(); });
+                void Fly(string name, bool open)
+                {
+                    var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == name && b.IsEffectivelyVisible);
+                    if (open) button.Flyout!.ShowAt(button); else button.Flyout!.Hide();
+                }
+                yield return ("v2-one-second", () => { forge.IsBrowserOpen = false; forge.Stage!.ShowsIncomingOnly = true; });
+                yield return ("v2-back", () => { forge.Stage!.ShowsOutgoingOnly = true; WorkstationSnapshots.Settle(() => Dispatcher.UIThread.RunJobs(), 1500); forge.Stage.ShowsBoth = true; });
+                yield return ("v2-before", () => { forge.Stage!.Tool = CueForgeTool.Mix; forge.Stage.MixBeforeCommand.Execute().Subscribe(); });
+                yield return ("v2-details", () => forge.Stage!.ShowsCueDetails = true);
+                // Each movement between the views, held a third of the way and two thirds.
+                foreach (var (name, from, to) in new (string, Action<CueForgeStageViewModel>, Action<CueForgeStageViewModel>)[]
+                {
+                    ("open", s => s.ShowsOverlap = true, s => s.ShowsBoth = true), ("close", s => s.ShowsBoth = true, s => s.ShowsOverlap = true),
+                    ("first", s => s.ShowsBoth = true, s => s.ShowsOutgoingOnly = true), ("second", s => s.ShowsOutgoingOnly = true, s => s.ShowsIncomingOnly = true),
+                })
+                    foreach (int percent in new[] { 33, 67 })
+                        yield return ($"v2-move-{name}-{percent}", () =>
+                        {
+                            var stage = window.GetVisualDescendants().OfType<FoldingStage>().Single();
+                            stage.Transitions = null;
+                            from(forge.Stage!);
+                            WorkstationSnapshots.Settle(() => Dispatcher.UIThread.RunJobs(), 1500);
+                            // A transition that takes an hour stands still; the held step is set by hand.
+                            stage.Transitions = new Avalonia.Animation.Transitions { new Avalonia.Animation.DoubleTransition { Property = FoldingStage.StepProperty, Duration = TimeSpan.FromHours(1) } };
+                            to(forge.Stage!);
+                            stage.HoldAt(percent / 100.0);
+                        });
                 break;
             case "Analysis":
                 var analysis = provider.GetRequiredService<AnalysisPageViewModel>();
@@ -187,13 +357,46 @@ static class AppSnapshots
                 yield return ("playlist", () => mix.PickedPlaylist = mix.Playlists.First(p => p.Id == playlist));
                 yield return ("editor", () => mix.OpenFirstTransitionCommand.Execute().Subscribe());
                 break;
+            case "Home":
+                var home = provider.GetRequiredService<HomeViewModel>();
+                foreach (var tab in new[] { "Downloaded", "Liked", "Surprise" })
+                    yield return (tab, () => home.SelectDiscoverTabCommand.Execute(tab));
+                yield return ("continue", () =>
+                {
+                    home.SelectDiscoverTabCommand.Execute("RecentlyAdded");
+                    home.Player.CurrentTrack = new PlaylistTrackViewModel(home.RecentDownloads[1].Model, null, null, provider.GetRequiredService<ArtworkCacheService>());
+                });
+                home.Player.CurrentTrack = null;
+                yield return ("lower", () => window.GetVisualDescendants().OfType<HomePage>().First()
+                    .GetVisualDescendants().OfType<ScrollViewer>().First().ScrollToEnd());
+                break;
+            case "Statistics":
+                yield return ("database", () => window.GetVisualDescendants().OfType<StatisticsPage>().First()
+                    .GetVisualDescendants().OfType<ScrollViewer>().First().ScrollToEnd());
+                break;
             case "Settings":
-                var tabs = window.GetVisualDescendants().OfType<SettingsPage>().First().GetVisualDescendants().OfType<TabControl>().First();
+                var settingsPage = window.GetVisualDescendants().OfType<SettingsPage>().First();
+                var tabs = settingsPage.GetVisualDescendants().OfType<TabControl>().First();
                 for (int i = 1; i < tabs.ItemCount; i++)
                 {
                     var index = i;
                     yield return ($"tab{index}", () => tabs.SelectedIndex = index);
                 }
+                // Library → Sharing with the download word check on, which shows the trusted list.
+                yield return ("sharing-gate", () =>
+                {
+                    tabs.SelectedIndex = 3;
+                    ((SettingsViewModel)settingsPage.DataContext!).DownloadGateEnabled = true;
+                    Dispatcher.UIThread.Post(() => settingsPage.GetVisualDescendants().OfType<TextBlock>()
+                        .First(t => t.Text == "Trusted people").BringIntoView());
+                });
+                // Library → Playlist panel: how the Library first opens.
+                yield return ("library-start-view", () =>
+                {
+                    tabs.SelectedIndex = 3;
+                    Dispatcher.UIThread.Post(() => settingsPage.GetVisualDescendants().OfType<TextBlock>()
+                        .First(t => t.Text == "Open the Library on").BringIntoView());
+                });
                 break;
         }
     }
@@ -251,6 +454,92 @@ static class AppSnapshots
         if (player.IsAmbientMode) player.ToggleAmbientModeCommand.Execute(null); // the idle timer turns it on
     }
 
+    /// <summary>The new player deck through a mix: coming up, starting, at the bass swap, as lanes, narrow.
+    /// The engine is not running, so the numbers it would report are set by hand.</summary>
+    /// <summary>Set while the photo is of the mini player instead of the main window.</summary>
+    private static MiniPlayerWindow? _mini;
+
+    private static IEnumerable<(string Name, Action Open)> Deck(IServiceProvider provider, MainViewModel main, Guid playlist, Window window)
+    {
+        var library = provider.GetRequiredService<LibraryViewModel>();
+        var events = provider.GetRequiredService<IEventBus>();
+        var player = main.PlayerViewModel;
+        void Set(string name, object? value) => typeof(PlayerViewModel).GetProperty(name)!.SetValue(player, value);
+        void SetField(string name, object? value) => typeof(PlayerViewModel)
+            .GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(player, value);
+        void At(double seconds)
+        {
+            SetField("_preloadedQueueIndex", (int?)1);
+            SetField("_liveMixName", "Drop Handover");
+            Set(nameof(PlayerViewModel.DeckNextTrack), player.Queue[1]);
+            Set(nameof(PlayerViewModel.LiveMixPositionSeconds), seconds);
+            player.Position = (float)((player.LiveMix!.SourceTrigger + seconds) / Duration);
+            typeof(PlayerViewModel).GetMethod("UpdateDeck", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(player, null);
+        }
+        yield return ("library", () => provider.GetRequiredService<INavigationService>().NavigateTo("Library"));
+        yield return ("playlist", () => library.Projects.SelectedProject = library.Projects.AllProjects.First(p => p.Id == playlist));
+        yield return ("coming-up", () =>
+        {
+            events.Publish(new PlayerDeckChangedEvent(false));
+            player.ClearQueueCommand.Execute(null);
+            foreach (var track in library.Tracks.FilteredTracks.Cast<PlaylistTrackViewModel>().Take(8)) player.Queue.Add(track);
+            player.CurrentTrack = player.Queue[0];
+            (player.TrackTitle, player.TrackArtist) = (player.Queue[0].Title, player.Queue[0].Artist);
+            player.IsPlayerVisible = true;
+            Set(nameof(PlayerViewModel.IsTrackOpen), true);
+            var bar = 4 * 60 / 174.0;
+            Set(nameof(PlayerViewModel.LiveMix), new TransitionOverlayModel
+            {
+                ProjectBpm = 174, OutgoingBpm = 174, IncomingBpm = 174, SourceTrigger = 80 * bar, TargetTrigger = 16 * bar, WindowSeconds = 32 * bar,
+                PreSeconds = 20 * bar, PostSeconds = 20 * bar, OutgoingDuration = Duration, IncomingDuration = Duration,
+                OutgoingGain = new[] { 1f, 1f, 1f, 0.6f, 0f }, IncomingGain = new[] { 0f, 0.5f, 1f, 1f, 1f },
+                Markers = new[] { new OverlayMarker(16 * bar, "Bass swap"), new OverlayMarker(24 * bar, "Drop in") },
+            });
+            At(-40);
+        });
+        yield return ("starting", () => At(-6));
+        yield return ("mixing", () => At(16));
+        // As under the mouse: the two waveforms apart.
+        yield return ("mixing-split", () => Overlay().Split = 1);
+        // The two big views of the same mix, then the lyrics everywhere they show.
+        yield return ("mixing-page", () => { Overlay().ClearValue(SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl.SplitProperty); provider.GetRequiredService<INavigationService>().NavigateTo("Player"); });
+        yield return ("mixing-full", () => player.IsExpandedPlayerOpen = true);
+        var lyrics = player.Lyrics!;
+        yield return ("lyrics-full-ask", () => lyrics.IsOpen = true);
+        yield return ("lyrics-full", () =>
+        {
+            At(-40);
+            provider.GetRequiredService<AppConfig>().LyricsEnabled = true;
+            string[] words = { "City lights are rolling by", "Every window holds a spark", "Take the long way home until the morning comes around", "", "Take me where the night begins", "Hold on" };
+            var show = typeof(LyricsViewModel).GetMethod("Show", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            lyrics.IsOpen = false;
+            typeof(LyricsViewModel).GetField("_shownHash", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(lyrics, player.CurrentTrack!.Model.TrackUniqueHash);
+            lyrics.SetTrack(player.CurrentTrack.Model);
+            lyrics.IsOpen = true;
+            show.Invoke(lyrics, new object[] { Enumerable.Range(0, 40).Select(i => new LyricLineViewModel(new SLSKDONET.Services.Lyrics.LyricLine(i * 4, words[i % words.Length]), true, _ => { })).ToList(), "" });
+            for (int i = 0; i < 20; i++) lyrics.SetPosition(i * 4 + 1);
+        });
+        yield return ("lyrics-full-narrow", () => window.Width = 900);
+        yield return ("lyrics-page", () => { window.Width = 1440; player.IsExpandedPlayerOpen = false; });
+        yield return ("lyrics-strip", () => provider.GetRequiredService<INavigationService>().NavigateTo("Library"));
+        lyrics.IsOpen = false;
+        yield return ("swapped", () => { Overlay().ClearValue(SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl.SplitProperty); At(30); });
+        SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl Overlay() => window.GetVisualDescendants().OfType<PlayerDeck>().First()
+            .GetVisualDescendants().OfType<SLSKDONET.Views.Avalonia.Controls.TransitionOverlayControl>().First();
+        yield return ("mini-mixing", () => { At(16); _mini = new MiniPlayerWindow { DataContext = player }; _mini.Show(); });
+        yield return ("mini-shade-mixing", () => _mini!.IsShade = true);
+        yield return ("mini-shade", () => At(-40));
+        yield return ("mini", () => _mini!.IsShade = false);
+        _mini?.Close();
+        _mini = null;
+        yield return ("lanes", () => { At(16); events.Publish(new PlayerDeckChangedEvent(true)); });
+        var width = window.Width;
+        yield return ("narrow", () => window.Width = 900);
+        window.Width = width;
+        yield return ("settings", () => provider.GetRequiredService<INavigationService>().NavigateTo("Settings"));
+        events.Publish(new PlayerDeckChangedEvent(false));
+    }
+
     /// <summary>The windows DialogService opens, with the same view models.</summary>
     private static IEnumerable<(string Name, Window Dialog)> Dialogs(IServiceProvider provider, Guid playlist)
     {
@@ -275,9 +564,53 @@ static class AppSnapshots
         yield return ("export", new ExportPlaylistChoiceDialog("Friday DnB warm-up", tracks));
         yield return ("smart-playlist", new CreateSmartPlaylistDialog { DataContext = new CreateSmartPlaylistViewModel() });
         yield return ("smart-crate", new SmartCrateEditorDialog { DataContext = ActivatorUtilities.CreateInstance<SmartCrateEditorViewModel>(provider) });
-        yield return ("feedback", new FeedbackDialog(new FeedbackDialogViewModel(provider.GetRequiredService<FeedbackReportService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null)));
+        yield return ("feedback", new FeedbackDialog(new FeedbackDialogViewModel(provider.GetRequiredService<FeedbackReportService>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null, DemoErrors())));
         yield return ("export-mix", new SLSKDONET.Views.Avalonia.Workstation.ExportDialog { DataContext = ActivatorUtilities.CreateInstance<SLSKDONET.ViewModels.Workstation.ExportDialogViewModel>(provider) });
-        yield return ("errors", new ErrorStreamWindow());
+        provider.GetRequiredService<RekordboxLibraryService>().DatabasePathOverride = Path.Combine(AppContext.BaseDirectory, "no-rekordbox", "master.db"); // never this computer's own
+        yield return ("rekordbox-send", new RekordboxSendDialog { DataContext = new RekordboxSendViewModel(provider.GetRequiredService<RekordboxSendService>(), "Friday DnB warm-up", tracks, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance) });
+        yield return ("rekordbox-send-folder", new RekordboxSendDialog { DataContext = new RekordboxSendViewModel(provider.GetRequiredService<RekordboxSendService>(), DemoFolder(tracks), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance) });
+        yield return ("errors", new ErrorStreamWindow(DemoErrors()));
+        yield return ("errors-none", new ErrorStreamWindow(new ErrorLog()));
+    }
+
+    private static ErrorLog DemoErrors()
+    {
+        var log = new ErrorLog();
+        void Add(Exception ex) { try { throw ex; } catch (Exception thrown) { log.Add(new AggregateException(thrown), "Unobserved Task Exception", out _); } }
+        Add(new InvalidCastException("Specified cast is not valid."));
+        for (int i = 0; i < 3; i++) Add(new System.Net.Sockets.SocketException(10055));
+        return log;
+    }
+
+    private static RekordboxListNode DemoFolder(IReadOnlyList<PlaylistTrack> tracks) => RekordboxListNode.Folder("Summer sets", new[]
+    {
+        RekordboxListNode.Divider("House"), RekordboxListNode.Playlist("Sunset terrace", tracks.Take(5).ToList()), RekordboxListNode.Playlist("Late night", tracks.Skip(3).ToList()),
+        RekordboxListNode.Divider(null), RekordboxListNode.Playlist("Closing", tracks.Take(2).ToList()),
+    });
+
+    /// <summary>The comparison as it looks with a Rekordbox library that already has some of the tracks (made up; nothing is read).</summary>
+    private static void ShowDemoPlan(RekordboxSendViewModel send)
+    {
+        for (var i = 0; i < 500 && send.IsBusy; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+        var cues = Enumerable.Range(1, 8).Select(n => new RekordboxPlannedCue(n, n * 20_000, 0, 0, null)).ToList();
+        var theirs = cues.Take(3).Select(c => new RekordboxDbCue(c.Kind, c.InMsec + 900, 0, 0, null)).ToList();
+        var known = new RekordboxCollectionTrack("1", "", null, null, null, null, null, null, null, null, null, null, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var items = Music.Take(8).Select((m, i) => new RekordboxSendItem
+        {
+            Track = new PlaylistTrack { Artist = m.Artist, Title = m.Title, TrackUniqueHash = $"t{i}", ResolvedFilePath = $"{i:00}.flac" },
+            Label = $"{m.Artist} – {m.Title}", Known = i is 1 or 4 ? null : known, OurCues = cues,
+            TheirCues = i == 5 ? cues.Select(c => new RekordboxDbCue(c.Kind, c.InMsec, 0, 0, null)).ToList() : i is 1 or 4 ? Array.Empty<RekordboxDbCue>() : theirs,
+            Verdict = i == 0 ? GridVerdict.Orbit : i == 2 ? GridVerdict.Rekordbox : GridVerdict.Same,
+            Grid = i == 0 ? RekordboxGridChoice.Orbit : i == 2 ? RekordboxGridChoice.Rekordbox : RekordboxGridChoice.Nothing,
+        }).ToList();
+        var hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(RekordboxSendViewModel).GetField("_plan", hidden)!.SetValue(send, new RekordboxSendPlan("Friday DnB warm-up", items.Select(i => i.Track).ToList(), items) { PlaylistExists = true, PlaylistDiffers = true, Folder = send.Heading.Contains("folder") ? DemoFolder(items.Select(i => i.Track).ToList()) : null,
+            FolderChanges = new[] { ("Summer sets", RekordboxListKind.Folder, true), ("Sunset terrace", RekordboxListKind.Playlist, false), ("Late night", RekordboxListKind.Playlist, true), ("Closing", RekordboxListKind.Playlist, true) }
+                .Select(c => new RekordboxListChange(c.Item2, c.Item1, "1", "root", c.Item2 == RekordboxListKind.Folder, c.Item3, !c.Item3, false, false, true, 0, 0, 0, Array.Empty<string>())).ToList() });
+        var refresh = typeof(RekordboxSendViewModel).GetMethod("Refresh", hidden)!;
+        send.Rows.Clear();
+        foreach (var row in items.Select(i => new RekordboxSendRow(i, () => refresh.Invoke(send, null), () => send.ReplaceOwnCues)).OrderBy(r => r.Order)) send.Rows.Add(row);
+        refresh.Invoke(send, null);
     }
 
     private static void Wait(Task task, Action pump)
@@ -313,7 +646,18 @@ static class AppSnapshots
         db.LibraryFolders.Add(new LibraryFolderEntity { FolderPath = folder });
         var lists = new[] { ("Friday DnB warm-up", 18), ("Summer Set 2026", 32), ("Late night", 9), ("Wishlist", 24) }
             .Select(l => new PlaylistJobEntity { Id = Guid.NewGuid(), SourceTitle = l.Item1, SourceType = "Manual", TotalTracks = l.Item2, CreatedAt = DateTime.UtcNow.AddDays(-9), AlbumArtUrl = null }).ToList();
+        // A folder with lines between its playlists, as the sidebar and "Send to Rekordbox" show them.
+        var sets = new PlaylistFolderEntity { Id = Guid.NewGuid(), Name = "Summer sets", CreatedAt = DateTime.UtcNow };
+        db.Add(sets);
+        var inFolder = new[] { ("House", PlaylistJob.DividerSourceType, 0), ("Sunset terrace", "Manual", 21), ("Late night", "Manual", 14), ("", PlaylistJob.DividerSourceType, 0), ("Closing", "Manual", 12) }
+            .Select((l, i) => new PlaylistJobEntity { Id = Guid.NewGuid(), SourceTitle = l.Item1, SourceType = l.Item2, TotalTracks = l.Item3, FolderId = sets.Id, ManualSortOrder = i, CreatedAt = DateTime.UtcNow.AddDays(-12) }).ToList();
+        db.Projects.AddRange(inFolder);
         db.Projects.AddRange(lists);
+        db.Projects.Add(new PlaylistJobEntity
+        {
+            Id = Guid.NewGuid(), SourceTitle = "Fast and loud", SourceType = PlaylistJob.SmartSourceType, IsSmartPlaylist = true,
+            SmartCriteriaJson = System.Text.Json.JsonSerializer.Serialize(new SmartPlaylistCriteria { MinBPM = 170, MinEnergy = 0.8 }),
+        });
 
         for (int i = 0; i < Music.Length * versions.Length; i++)
         {
@@ -321,7 +665,9 @@ static class AppSnapshots
             var title = baseTitle + versions[i / Music.Length];
             var flac = i % 4 != 2;
             var path = Path.Combine(folder, $"{i:00}.{(flac ? "flac" : "mp3")}");
-            File.WriteAllBytes(path, new byte[4096]);
+            // SNAP_SOUND: the first tracks can really be heard, for the views that show the sound itself.
+            if (i < 4 && Environment.GetEnvironmentVariable("SNAP_SOUND") != null) WriteDrums(path = Path.ChangeExtension(path, ".wav"), bpm);
+            else File.WriteAllBytes(path, new byte[4096]);
             var analysed = i % 9 != 8;
             db.LibraryEntries.Add(new LibraryEntryEntity
             {
@@ -331,7 +677,7 @@ static class AppSnapshots
                 AvailabilityState = analysed ? TrackAvailabilityState.Ready : TrackAvailabilityState.LocalUnanalyzed, AnalysisStatus = analysed ? AnalysisStatus.Completed : AnalysisStatus.None,
                 IsPrepared = analysed, Rating = i % 6, IsLiked = i % 7 == 0, PlayCount = i % 5 * 3, LastPlayedAt = i % 5 == 0 ? null : DateTime.UtcNow.AddDays(-i),
                 AddedAt = DateTime.UtcNow.AddHours(-i * 11), Integrity = i % 13 == 4 ? IntegrityLevel.Suspicious : flac ? IntegrityLevel.Gold : IntegrityLevel.Verified,
-                CuePointCount = analysed ? 4 : 0, ReleaseDate = new DateTime(2012 + i % 14, 5, 1),
+                CuePointCount = analysed ? 5 : 0, ReleaseDate = new DateTime(2012 + i % 14, 5, 1),
             });
             // What earlier integrity scans found: two damaged files and three with glitches.
             if (i is 5 or 23 or 11 or 30 or 47)
@@ -344,12 +690,13 @@ static class AppSnapshots
             if (!analysed) continue;
             db.AudioFeatures.Add(Features($"t{i}", bpm, key, genre, energy));
             var bar = 4 * 60 / bpm;
-            foreach (var (bars, type, label, slot) in new[] { (0, CuePointType.Intro, "Intro", 0), (32, CuePointType.Build, "Build", 1), (48, CuePointType.Drop, "Drop 1", 2), (112, CuePointType.Outro, "Outro", 3) })
-                if (bars * bar < Duration) db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"t{i}", TimestampInSeconds = bars * bar, Type = type, Label = label, SlotIndex = slot, IsAutoGenerated = true });
+            foreach (var (bars, type, label, slot) in new[] { (0, CuePointType.Intro, "Intro", 0), (32, CuePointType.Build, "Build", 1), (48, CuePointType.Drop, "Drop 1", 2), (96, CuePointType.Drop, "Drop 2", 3), (112, CuePointType.Outro, "Outro", 4) })
+                if (bars * bar < Duration) db.CuePoints.Add(new CuePointEntity { TrackUniqueHash = $"t{i}", TimestampInSeconds = bars * bar, Type = type, Label = label, SlotIndex = slot, IsAutoGenerated = true,
+                    Color = SLSKDONET.Services.Rekordbox.RekordboxCueColors.HexForRole(Enum.Parse<CueRole>(type.ToString())) }); // coloured, as Generate does
         }
 
         var offset = 0;
-        foreach (var list in lists)
+        foreach (var list in lists.Concat(inFolder.Where(l => l.TotalTracks > 0)))
         {
             for (int i = 0; i < list.TotalTracks; i++)
             {
@@ -360,7 +707,7 @@ static class AppSnapshots
                 {
                     Id = Guid.NewGuid(), PlaylistId = list.Id, TrackUniqueHash = missing ? $"{list.SourceTitle}-{i}" : $"t{index}", Artist = artist,
                     Title = missing ? $"{title} (Edit {i})" : title + versions[index / Music.Length], Album = album, SortOrder = i, BPM = missing ? null : bpm, MusicalKey = missing ? null : key,
-                    Energy = missing ? null : energy / 10.0, PrimaryGenre = genre, ResolvedFilePath = missing ? "" : Path.Combine(folder, $"{index:00}.{(index % 4 != 2 ? "flac" : "mp3")}"),
+                    Energy = missing ? null : energy / 10.0, PrimaryGenre = genre, ResolvedFilePath = missing ? "" : Path.Combine(folder, $"{index:00}.{(index < 4 && Environment.GetEnvironmentVariable("SNAP_SOUND") != null ? "wav" : index % 4 != 2 ? "flac" : "mp3")}"),
                     Format = index % 4 != 2 ? "flac" : "mp3", Bitrate = index % 4 != 2 ? 987 : 320, Status = missing ? TrackStatus.Missing : TrackStatus.Downloaded,
                     AvailabilityState = missing ? TrackAvailabilityState.Ghost : TrackAvailabilityState.Ready, AlbumArtUrl = covers[index % covers.Length],
                     CanonicalDuration = (int)Duration * 1000, AddedAt = DateTime.UtcNow.AddDays(-3), CompletedAt = missing ? null : DateTime.UtcNow.AddDays(-2), CuePointCount = missing ? 0 : 4,
@@ -435,6 +782,22 @@ static class AppSnapshots
             foreach (var (text, count) in _seen.ToArray().OrderByDescending(p => p.Value))
                 Console.WriteLine($"PROBLEM {page} x{count} {text[..Math.Min(text.Length, 400)]}");
             _seen.Clear();
+        }
+    }
+
+    /// <summary>Five minutes of kick, bass and hats at this tempo, the first beat at 0.</summary>
+    private static void WriteDrums(string path, double bpm)
+    {
+        const int Rate = 22050;
+        var random = new Random(1);
+        using var writer = new NAudio.Wave.WaveFileWriter(path, new NAudio.Wave.WaveFormat(Rate, 16, 1));
+        for (int i = 0; i < 300 * Rate; i++)
+        {
+            double t = (double)i / Rate, beat = t * bpm / 60, inBeat = beat % 1 * 60 / bpm, inHalf = beat % 0.5 * 60 / bpm;
+            double kick = Math.Sin(2 * Math.PI * (50 * inBeat + 6 * (1 - Math.Exp(-inBeat * 30)))) * Math.Exp(-inBeat * 14);
+            double hat = (random.NextDouble() * 2 - 1) * Math.Exp(-inHalf * 60) * 0.25;
+            double pad = Math.Sin(2 * Math.PI * 440 * t) * 0.08;
+            writer.WriteSample((float)Math.Clamp(kick * 0.7 + hat + pad, -1, 1));
         }
     }
 }

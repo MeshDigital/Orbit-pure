@@ -307,7 +307,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
                      nameof(DownloadPath), nameof(SharedFolderPath), nameof(EnableLibrarySharing),
                      nameof(AudioOutputMode), nameof(AudioOutputDeviceName), nameof(AnalyzeNewDownloads),
                      nameof(EditLabOutputDirectory), nameof(EditLabOutputDirectoryDisplay), nameof(HasCustomEditLabOutputDirectory),
-                     nameof(SoulseekUsername), nameof(SoulseekAutoConnectEnabled), nameof(SoulseekRememberPassword),
+                     nameof(SoulseekUsername), nameof(SoulseekAutoConnectEnabled), nameof(SoulseekOpensRouterPort), nameof(SoulseekListenPort), nameof(SoulseekRememberPassword),
                  })
             OnPropertyChanged(name);
         RefreshAvailableAudioOutputDevices();
@@ -329,6 +329,105 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 RaiseShareStatusChanged();
             }
         }
+    }
+
+    /// <summary>How many people ORBIT uploads to at once; each person gets one upload at a time.</summary>
+    public int UploadSlots
+    {
+        get => _config.UploadSlots;
+        set => SetSharingLimit(value, _config.UploadSlots, v => _config.UploadSlots = v);
+    }
+
+    /// <summary>How many files one person may have waiting or uploading before ORBIT answers "Too many files".</summary>
+    public int UploadFilesPerPerson
+    {
+        get => _config.UploadFilesPerPerson;
+        set => SetSharingLimit(value, _config.UploadFilesPerPerson, v => _config.UploadFilesPerPerson = v);
+    }
+
+    /// <summary>Total upload speed limit in KB/s; 0 is no limit.</summary>
+    public int UploadSpeedLimitKiBps
+    {
+        get => _config.UploadSpeedLimitKiBps;
+        set => SetSharingLimit(Math.Max(0, value), _config.UploadSpeedLimitKiBps, v => _config.UploadSpeedLimitKiBps = v);
+    }
+
+    /// <summary>Blocked people, one Soulseek name per line.</summary>
+    public string BlockedUsersText
+    {
+        get => string.Join(Environment.NewLine, _config.BlacklistedUsers);
+        set => SetNameList(value, _config.BlacklistedUsers, names => _config.BlacklistedUsers = names);
+    }
+
+    /// <summary>Ask for a word in chat before someone downloads (the download gate).</summary>
+    public bool DownloadGateEnabled
+    {
+        get => _config.DownloadGateEnabled;
+        set
+        {
+            if (_config.DownloadGateEnabled == value)
+                return;
+
+            _config.DownloadGateEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            // Turned off: held files start now.
+            _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
+        }
+    }
+
+    /// <summary>The user's own message with the word; empty for the standard one.</summary>
+    public string DownloadGateMessage
+    {
+        get => _config.DownloadGateMessage;
+        set
+        {
+            var text = SLSKDONET.Services.Sharing.DownloadGate.NormaliseMessage(value);
+            if (text == _config.DownloadGateMessage)
+                return;
+
+            _config.DownloadGateMessage = text;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DownloadGateMessagePreview));
+            SaveSettings();
+        }
+    }
+
+    /// <summary>The message as someone would get it, with an example word.</summary>
+    public string DownloadGateMessagePreview
+        => SLSKDONET.Services.Sharing.DownloadGate.WordMessage("4821", _config.DownloadGateMessage);
+
+    /// <summary>People who skip the download word check, one Soulseek name per line.</summary>
+    public string TrustedUsersText
+    {
+        get => string.Join(Environment.NewLine, _config.TrustedUsers);
+        set => SetNameList(value, _config.TrustedUsers, names => _config.TrustedUsers = names);
+    }
+
+    private void SetNameList(string? text, List<string> current, Action<List<string>> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        var names = (text ?? string.Empty)
+            .Split(new[] { '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (names.SequenceEqual(current, StringComparer.OrdinalIgnoreCase))
+            return;
+
+        store(names);
+        OnPropertyChanged(name);
+        SaveSettings();
+        _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
+    }
+
+    private void SetSharingLimit(int value, int current, Action<int> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (value == current)
+            return;
+
+        store(value);
+        OnPropertyChanged(name);
+        SaveSettings();
+        _ = Task.Run(() => _soulseek.ApplySharingLimitsAsync());
     }
 
     /// <summary>Opt-in toggle for local keyboard-action usage tracking (Task 19).</summary>
@@ -368,6 +467,68 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public Settings.PersonalGenreSettingsViewModel? PersonalGenre { get; }
 
     public bool HasPersonalGenre => PersonalGenre is not null;
+
+    /// <summary>The desktop shows softly through the top bar and navigation. Applies at once.</summary>
+    public bool GlassEnabled
+    {
+        get => _config.GlassEnabled;
+        set
+        {
+            if (_config.GlassEnabled == value) return;
+            _config.GlassEnabled = value;
+            OnPropertyChanged();
+            SaveSettings();
+            _eventBus.Publish(new GlassEnabledChangedEvent(value));
+        }
+    }
+
+    /// <summary>0 as Windows, 1 dark, 2 light. Applies at once.</summary>
+    public int ThemeIndex
+    {
+        get => (int)_config.Theme;
+        set
+        {
+            // -1: the list is being rebuilt, not a choice.
+            if (value < 0 || value == ThemeIndex) return;
+            _config.Theme = (AppThemeChoice)value;
+            OnPropertyChanged();
+            SaveSettings();
+            _eventBus.Publish(new ThemeChangedEvent(_config.Theme));
+        }
+    }
+
+    /// <summary>No animations, in every window. Applies at once.</summary>
+    public bool ReduceMotion
+    {
+        get => _config.ReduceMotion;
+        set
+        {
+            if (_config.ReduceMotion == value) return;
+            _config.ReduceMotion = value;
+            OnPropertyChanged();
+            SaveSettings();
+            _eventBus.Publish(new ReduceMotionChangedEvent(value));
+        }
+    }
+
+    /// <summary>The deck's mix view: 0 overlapping waveforms, 1 a lane each.</summary>
+    public int PlayerDeckMixView
+    {
+        get => _config.PlayerDeckLanes ? 1 : 0;
+        set
+        {
+            if (value < 0 || value == PlayerDeckMixView) return;
+            _config.PlayerDeckLanes = value == 1;
+            OnPropertyChanged();
+            SavePlayerDeck();
+        }
+    }
+
+    private void SavePlayerDeck()
+    {
+        SaveSettings();
+        _eventBus.Publish(new PlayerDeckChangedEvent(_config.PlayerDeckLanes));
+    }
 
     /// <summary>Epic #517 (#536): enables Labs pages (Sets, Workstation, Edit Lab) and knowledge agents.</summary>
     public bool LabsEnabled
@@ -680,6 +841,26 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public static IReadOnlyList<MixStartOrderOption> MixStartOrderOptions { get; } = new[]
+    {
+        new MixStartOrderOption(SLSKDONET.Configuration.MixStartOrder.Ask, "Ask me", "Says how many jumps a better order would save, and asks."),
+        new MixStartOrderOption(SLSKDONET.Configuration.MixStartOrder.BestFlow, "Use the smoothest order", "Mixes in the smoother order right away."),
+        new MixStartOrderOption(SLSKDONET.Configuration.MixStartOrder.KeepOrder, "Keep my order", "Always mixes the list as it is."),
+    };
+
+    /// <summary>What Mix does when another order has fewer big tempo jumps.</summary>
+    public MixStartOrderOption SelectedMixStartOrder
+    {
+        get => System.Linq.Enumerable.FirstOrDefault(MixStartOrderOptions, o => o.Value == _config.MixStartOrder) ?? MixStartOrderOptions[0];
+        set
+        {
+            if (value is null || _config.MixStartOrder == value.Value) return;
+            _config.MixStartOrder = value.Value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
     /// <summary>Settings → Playback: play tracks near the target at one tempo (see AppConfig.MixTargetTempoEnabled).</summary>
     public bool MixTargetTempoEnabled
     {
@@ -762,6 +943,26 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged();
                 SaveSettings();
             }
+        }
+    }
+
+    public static IReadOnlyList<LibraryStartViewOption> LibraryStartViewOptions { get; } = new[]
+    {
+        new LibraryStartViewOption(SLSKDONET.Configuration.LibraryStartView.AllTracks, "All tracks", "Every track in your library."),
+        new LibraryStartViewOption(SLSKDONET.Configuration.LibraryStartView.LastOpened, "Last opened playlist", "The playlist you had open when you closed ORBIT."),
+        new LibraryStartViewOption(SLSKDONET.Configuration.LibraryStartView.NewestPlaylist, "Newest playlist", "The playlist you made or imported most recently."),
+    };
+
+    /// <summary>What the Library shows when it first opens after ORBIT starts.</summary>
+    public LibraryStartViewOption SelectedLibraryStartView
+    {
+        get => System.Linq.Enumerable.FirstOrDefault(LibraryStartViewOptions, o => o.Value == _config.LibraryStartView) ?? LibraryStartViewOptions[0];
+        set
+        {
+            if (value is null || _config.LibraryStartView == value.Value) return;
+            _config.LibraryStartView = value.Value;
+            OnPropertyChanged();
+            SaveSettings();
         }
     }
 
@@ -1482,6 +1683,51 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Ask the router to open the Soulseek port (UPnP).</summary>
+    public bool SoulseekOpensRouterPort
+    {
+        get => _config.UseUPnP;
+        set
+        {
+            if (_config.UseUPnP == value) return;
+            _config.UseUPnP = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public int SoulseekListenPort
+    {
+        get => _config.ListenPort;
+        set
+        {
+            if (_config.ListenPort == value) return;
+            if (!Services.Setup.PortProbe.IsFree(value))
+            {
+                _eventBus.Publish(new ToastRequestedEvent("Port in use",
+                    $"Another program uses port {value}. ORBIT stays on {_config.ListenPort}.", NotificationType.Warning, TimeSpan.FromSeconds(6)));
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPropertyChanged()); // after the field is done writing
+                return;
+            }
+            _config.ListenPort = value;
+            OnPropertyChanged();
+            SaveSettings();
+        }
+    }
+
+    public string SoulseekReachText => _soulseek.Reachability?.Explain(SoulseekIsConnected) ?? "";
+    public string SoulseekRouterText => _soulseek.Reachability?.RouterText ?? "";
+    public bool SoulseekIsReachable => SoulseekIsConnected && _soulseek.Reachability?.Reach == Services.Network.PeerReach.Yes;
+    public bool SoulseekIsUnreachable => SoulseekIsConnected && _soulseek.Reachability?.Reach == Services.Network.PeerReach.No;
+
+    private void OnReachabilityChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(RaiseReachability);
+
+    private void RaiseReachability()
+    {
+        foreach (var name in new[] { nameof(SoulseekReachText), nameof(SoulseekRouterText), nameof(SoulseekIsReachable), nameof(SoulseekIsUnreachable) })
+            OnPropertyChanged(name);
+    }
+
     public bool SoulseekRememberPassword
     {
         get => _config.RememberPassword;
@@ -1856,6 +2102,7 @@ public partial class SettingsViewModel : INotifyPropertyChanged, IDisposable
         _shareHealthSubscription?.Dispose();
         _shareHealthSubscription = null;
 
+        if (_soulseek.Reachability is { } reachability) reachability.Changed -= OnReachabilityChanged;
         _soulseekLifecycleSubscription?.Dispose();
         _soulseekLifecycleSubscription = null;
 

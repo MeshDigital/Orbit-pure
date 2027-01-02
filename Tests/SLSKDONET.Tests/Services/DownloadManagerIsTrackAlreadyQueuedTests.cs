@@ -17,8 +17,8 @@ namespace SLSKDONET.Tests.Services;
 
 /// <summary>
 /// GhostAcquisitionOrchestrator's background sweep is the only caller of IsTrackAlreadyQueued.
-/// An OnHold track hydrates to PlaylistTrackState.Paused at startup (EnableMp3Fallback=true, the
-/// default) — before the fix under test, that Paused state made IsTrackAlreadyQueued return true
+/// An OnHold track hydrates to PlaylistTrackState.Paused at startup (when the profile allows MP3)
+/// — before the fix under test, that Paused state made IsTrackAlreadyQueued return true
 /// forever, so the sweep never even attempted discovery for it. These tests pin the corrected
 /// contract directly, with no DB/network dependency.
 /// </summary>

@@ -8,8 +8,6 @@
              xmlns:views="clr-namespace:SLSKDONET.Views.Avalonia"
              xmlns:rootConv="clr-namespace:SLSKDONET.Converters"
              xmlns:models="clr-namespace:SLSKDONET.Models"
-             xmlns:interactivity="clr-namespace:Avalonia.Xaml.Interactivity;assembly=Avalonia.Xaml.Interactivity"
-             xmlns:ia="clr-namespace:Avalonia.Xaml.Interactions.Core;assembly=Avalonia.Xaml.Interactions"
              mc:Ignorable="d"
              x:Class="SLSKDONET.Views.Avalonia.LibraryPage"
              x:DataType="vm:LibraryViewModel" x:CompileBindings="True"
@@ -45,13 +43,6 @@
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem:selected">
             <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>
         </Style>
-        <Style Selector="TreeView#PlaylistTreeView TreeViewItem">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.14"/>
-                </Transitions>
-            </Setter>
-        </Style>
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem.drag-source">
             <Setter Property="Opacity" Value="0.45"/>
         </Style>
@@ -65,11 +56,6 @@
             <Setter Property="Background" Value="{StaticResource BrushAccent}"/>
             <Setter Property="Opacity" Value="0"/>
             <Setter Property="IsHitTestVisible" Value="False"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.1"/>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="TreeView#PlaylistTreeView TreeViewItem.drop-before Border.playlist-insertion-indicator.before">
             <Setter Property="Opacity" Value="1"/>
@@ -130,15 +116,8 @@
         </Grid.ColumnDefinitions>
 
         <!-- ═══ LEFT PANE: playlist navigation ═══ -->
-        <Border Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" HorizontalAlignment="Stretch">
-            <interactivity:Interaction.Behaviors>
-                <ia:EventTriggerBehavior EventName="PointerEntered">
-                    <ia:InvokeCommandAction Command="{Binding ExpandNavigationCommand}"/>
-                </ia:EventTriggerBehavior>
-                <ia:EventTriggerBehavior EventName="PointerExited">
-                    <ia:InvokeCommandAction Command="{Binding CollapseNavigationCommand}"/>
-                </ia:EventTriggerBehavior>
-            </interactivity:Interaction.Behaviors>
+        <Border x:Name="NavigationPane" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" HorizontalAlignment="Stretch"
+                PointerEntered="OnNavigationPaneEntered" PointerExited="OnNavigationPaneExited">
             <Grid RowDefinitions="Auto,*">
 
                 <!-- Header: collapse toggle · LIBRARY · new playlist · new folder · library menu -->
@@ -289,6 +268,11 @@
                                                             <MenuItem Header="New subfolder"
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.CreateSubfolderCommand}"
                                                                       CommandParameter="{ReflectionBinding}"/>
+                                                            <MenuItem Header="Send to Rekordbox…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.SendFolderToRekordboxCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"
+                                                                      ToolTip.Tip="Sends this folder with all its playlists and dividers, in this order. Shows what changes first."/>
+                                                            <Separator/>
                                                             <MenuItem Header="Rename folder"
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.RenameFolderCommand}"
                                                                       CommandParameter="{ReflectionBinding}"/>
@@ -302,6 +286,35 @@
                                                         <PathIcon Data="{StaticResource icon_folder}" Width="14" Height="14" Foreground="{StaticResource BrushText2}"/>
                                                         <TextBlock Text="{ReflectionBinding DisplayName}" Classes="body" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                     </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+
+                                            <!-- A line between playlists -->
+                                            <DataTemplate DataType="liblib:PlaylistTreeDividerNodeViewModel" x:DataType="liblib:PlaylistTreeDividerNodeViewModel">
+                                                <Border Background="Transparent" MinHeight="24">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Rename divider…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.RenameDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"/>
+                                                            <MenuItem Header="Add divider below…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.AddDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="Remove divider"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.RemoveDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"/>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <Grid>
+                                                        <Grid ColumnDefinitions="Auto,*" Margin="8,0" VerticalAlignment="Center">
+                                                            <TextBlock Classes="caption" Text="{Binding DisplayName}" IsVisible="{Binding HasName}" Margin="0,0,8,0"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <Border Grid.Column="1" Classes="divider" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                        <Border Classes="playlist-insertion-indicator before" VerticalAlignment="Top"/>
+                                                        <Border Classes="playlist-insertion-indicator after" VerticalAlignment="Bottom"/>
+                                                    </Grid>
                                                 </Border>
                                             </DataTemplate>
 
@@ -350,6 +363,10 @@
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.CombineSelectedPlaylistsCommand}"
                                                                       IsEnabled="{ReflectionBinding $parent[UserControl].DataContext.Projects.HasMultiplePlaylistsSelected}"
                                                                       ToolTip.Tip="Select 2+ playlists (Ctrl/Shift-click) to combine their tracks into a new, auto-arranged playlist"/>
+                                                            <MenuItem Header="Send to Rekordbox…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.SendToRekordboxCommand}"
+                                                                      CommandParameter="{Binding Card.Model}"
+                                                                      ToolTip.Tip="Compares this playlist with Rekordbox and brings its tracks, cues, beat grids and order up to date there. Shows what changes first."/>
                                                             <MenuItem Header="Export">
                                                                 <MenuItem Header="Export to USB / folder…"
                                                                           Command="{ReflectionBinding $parent[UserControl].DataContext.ExportPlaylistToUsbCommand}"
@@ -394,6 +411,10 @@
                                                                       CommandParameter="{Binding Card.Model}"
                                                                       ToolTip.Tip="Compare this playlist against another to see shared and unique tracks"/>
                                                             <Separator/>
+                                                            <MenuItem Header="Add divider below…"
+                                                                      Command="{ReflectionBinding $parent[UserControl].DataContext.Projects.AddDividerCommand}"
+                                                                      CommandParameter="{ReflectionBinding}"
+                                                                      ToolTip.Tip="A line under this playlist, with a name if you like. Drag it anywhere. In Rekordbox it becomes an empty playlist."/>
                                                             <MenuItem Header="Rename playlist"
                                                                       Command="{ReflectionBinding $parent[UserControl].DataContext.RenameProjectCommand}"
                                                                       CommandParameter="{Binding Card.Model}"/>
@@ -423,6 +444,48 @@
                             <TextBlock Classes="h3" Text="No playlists yet"/>
                             <TextBlock Classes="caption" Text="Create one, or import a Spotify playlist or tracklist from Search." TextWrapping="Wrap" TextAlignment="Center"/>
                             <Button Classes="primary small" Content="New playlist" Command="{Binding Projects.AddPlaylistCommand}"/>
+                        </StackPanel>
+
+                        <!-- Smart playlists: lists that fill themselves -->
+                        <StackPanel x:Name="SmartPlaylistsSection" Spacing="2">
+                            <Border Classes="divider" Margin="12,8"/>
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,0,8,0">
+                                <TextBlock Classes="section" Text="SMART PLAYLISTS" VerticalAlignment="Center"
+                                           ToolTip.Tip="Lists that fill themselves with every track that fits their rules"/>
+                                <Button Grid.Column="1" Classes="icon small" ToolTip.Tip="New smart playlist">
+                                    <PathIcon Data="{StaticResource icon_add}" Width="14" Height="14"/>
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuItem Header="By tempo, energy, rating…" Command="{Binding SmartPlaylists.CreateCustomSmartPlaylistCommand}"/>
+                                            <MenuItem Header="By genre and mood…" Command="{Binding SmartPlaylists.CreateCrateCommand}"/>
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding SmartPlaylists.SmartPlaylists}" Margin="4,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="liblib:SmartPlaylist">
+                                        <Button Classes="nav" Classes.selected="{Binding IsSelected}" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}"
+                                                HorizontalAlignment="Stretch">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Open" Command="{Binding OpenCommand}"/>
+                                                    <MenuItem Header="Edit…" Command="{Binding EditCommand}" IsVisible="{Binding IsYours}"/>
+                                                    <MenuItem Header="Send to Rekordbox…" Command="{Binding SendToRekordboxCommand}"
+                                                              ToolTip.Tip="Rekordbox gets the tracks that fit right now, as a normal playlist. Send it again when they change."/>
+                                                    <Separator IsVisible="{Binding IsYours}"/>
+                                                    <MenuItem Header="Delete…" Command="{Binding DeleteCommand}" IsVisible="{Binding IsYours}"/>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <PathIcon Data="{StaticResource icon_wand}" IsVisible="{Binding IsYours}"/>
+                                                <PathIcon Data="{StaticResource icon_history}" IsVisible="{Binding !IsYours}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
 
                         <!-- Collapsible GENRES tree (Epic #561 / #564 GV3) -->
@@ -786,10 +849,8 @@
                  on the whole page, so with a narrow list it floated over the playlist panel). The
                  pane's width bounds it, and the buttons wrap when it is narrow (they used to scroll out of
                  sight, so only Play was left). -->
-            <Border Grid.Row="1" IsVisible="{Binding Tracks.HasSelectedTracks}"
+            <Border Classes="float" Grid.Row="1" IsVisible="{Binding Tracks.HasSelectedTracks}"
                     VerticalAlignment="Bottom" HorizontalAlignment="Center"
-                    Background="{StaticResource BrushBg3}" BorderBrush="{StaticResource BrushBorder1}" BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusLg}" BoxShadow="{StaticResource ShadowLg}"
                     Padding="8,8,0,8" Margin="8,0,8,24" ZIndex="100">
                     <WrapPanel Classes="actions">
                         <TextBlock Classes="mono" Foreground="{StaticResource BrushText0}"
@@ -825,6 +886,8 @@
                                               ToolTip.Tip="Rename the selected tracks' files by pattern"/>
                                     <MenuItem Header="Move or copy files…" Command="{Binding BulkMoveOrCopyCommand}"/>
                                     <Separator/>
+                                    <MenuItem Header="Send to Rekordbox…" Command="{Binding BatchSendToRekordboxCommand}"
+                                              ToolTip.Tip="Compares the selected tracks with Rekordbox and brings their cues and beat grids up to date there. Shows what changes first."/>
                                     <MenuItem Header="Export to Rekordbox XML…" Command="{Binding BatchExportRekordboxCommand}"/>
                                     <MenuItem Header="Write cues to Rekordbox library…" Command="{Binding BatchWriteCuesToRekordboxCommand}"
                                               IsVisible="{Binding IsRekordboxDbWriteEnabled}"

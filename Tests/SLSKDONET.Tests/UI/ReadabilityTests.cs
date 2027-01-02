@@ -46,9 +46,27 @@ public class ReadabilityTests
             Assert.DoesNotContain("\"Opacity\"", style.Value);
 
         var tokens = File.ReadAllText(Path.Combine(root, "Themes", "DesignTokens.axaml"));
-        Color Token(string key) => Color.Parse(Regex.Match(tokens, $"x:Key=\"{key}\">(#[0-9A-Fa-f]+)<").Groups[1].Value);
-        // WCAG exempts disabled text; 3:1 is its floor for large text and what we hold ours to.
-        Assert.True(ReadableText.Contrast(Token("ColorTextDisabled"), Token("ColorBase3")) >= 3);
+        foreach (var theme in new[] { "Dark", "Light" })
+        {
+            var colors = Regex.Match(tokens, $"<ResourceDictionary x:Key=\"{theme}\">.*?</ResourceDictionary>", RegexOptions.Singleline).Value;
+            Color Token(string key) => Color.Parse(Regex.Match(colors, $"x:Key=\"{key}\">(#[0-9A-Fa-f]+)<").Groups[1].Value);
+            // WCAG exempts disabled text; 3:1 is its floor for large text and what we hold ours to.
+            Assert.True(ReadableText.Contrast(Token("ColorTextDisabled"), Token("ColorBase3")) >= 3, theme);
+        }
+    }
+
+    [Theory]
+    [InlineData("#FFD700")]
+    [InlineData("#4EC9B0")]
+    [InlineData("#FFFFFF")]
+    [InlineData("#FF4444")]
+    [InlineData("#102030")]
+    public void CodeColours_AreReadableOnTheLightTheme_AndDarkOnesStayAsTheyAre(string hex)
+    {
+        var color = Color.Parse(hex);
+        var shown = ThemedBrush.ReadableOnLight(color);
+        Assert.True(ReadableText.Contrast(shown, Color.Parse("#ECEEF1")) >= 4.5);
+        if (ReadableText.Contrast(color, Color.Parse("#ECEEF1")) >= 4.5) Assert.Equal(color, shown);
     }
 
     private static string RepoRoot()

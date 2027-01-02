@@ -103,7 +103,11 @@ public enum KeyboardAction
     ToggleTheaterMode,
     ToggleTopBar,
     TogglePerformanceOverlay,
-    SendFeedback
+    SendFeedback,
+    /// <summary>Swap the main window for the mini player and back (default: Ctrl+M).</summary>
+    ToggleMiniPlayer,
+    /// <summary>The title bar's search: library, Soulseek and commands (default: Ctrl+K).</summary>
+    OpenCommandSearch
 }
 
 /// <summary>
@@ -134,6 +138,7 @@ public static class KeyboardActionInfo
         KeyboardAction.SeekBackward,
         KeyboardAction.SeekForward,
         KeyboardAction.SearchFocus,
+        KeyboardAction.OpenCommandSearch,
         KeyboardAction.NavigateHome,
         KeyboardAction.NavigateSearch,
         KeyboardAction.NavigateLibrary,
@@ -142,6 +147,7 @@ public static class KeyboardActionInfo
         KeyboardAction.NavigateBack,
         KeyboardAction.NavigateForward,
         KeyboardAction.TogglePlayer,
+        KeyboardAction.ToggleMiniPlayer,
         KeyboardAction.ToggleNavigation,
         KeyboardAction.ToggleTheaterMode,
         KeyboardAction.ToggleTopBar,
@@ -241,6 +247,7 @@ public static class KeyboardActionInfo
         Add(ActionCategory.Global, new[]
         {
             KeyboardAction.SearchFocus,
+            KeyboardAction.OpenCommandSearch,
             KeyboardAction.NavigateHome,
             KeyboardAction.NavigateSearch,
             KeyboardAction.NavigateLibrary,
@@ -254,6 +261,7 @@ public static class KeyboardActionInfo
         Add(ActionCategory.Window, new[]
         {
             KeyboardAction.TogglePlayer,
+            KeyboardAction.ToggleMiniPlayer,
             KeyboardAction.ToggleNavigation,
             KeyboardAction.ToggleTheaterMode,
             KeyboardAction.ToggleTopBar,

@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="360"
+        Classes="float"
         x:Class="SLSKDONET.Views.Avalonia.Controls.ConfirmationListDialog"
         Title="Confirmation"
         SizeToContent="WidthAndHeight"
@@ -11,7 +12,7 @@
         CanResize="False"
         SystemDecorations="Full">
 
-    <Border Padding="24" Background="{DynamicResource BrushBg2}">
+    <Border Padding="24">
         <Grid RowDefinitions="Auto,Auto,Auto,Auto">
 
             <!-- Header -->
@@ -40,7 +41,7 @@
 
             <!-- Buttons: the safe "keep" action is the default -->
             <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,24,0,0">
-                <Button Name="CancelButton" Classes="secondary" Content="No" MinWidth="88"
+                <Button Name="CancelButton" Classes="ghost" Content="No" MinWidth="88"
                         HorizontalContentAlignment="Center" IsDefault="True" IsCancel="True"/>
                 <Button Name="ConfirmButton" Classes="danger" Content="Yes" MinWidth="88"
                         HorizontalContentAlignment="Center"/>

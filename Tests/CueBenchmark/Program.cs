@@ -93,6 +93,15 @@ if (args.Contains("--fit-stats"))
     return 0;
 }
 
+// ── --half-beat: grids half a beat from Rekordbox's, and which side the drums are on (AC3) ─
+if (args.Contains("--half-beat"))
+{
+    string HalfArg(string name, string fallback) =>
+        Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+    return await HalfBeatBench.RunAsync(dbPath, HalfArg("--half-beat", "half_beat.csv"),
+        int.Parse(HalfArg("--half-beat-agree", "400")), int.Parse(HalfArg("--half-beat-parallel", "10")));
+}
+
 // ── --tempo-key: BPM, key and beats, Essentia vs the in-process engine (#698) ─
 if (args.Contains("--tempo-key"))
 {
@@ -203,8 +212,8 @@ foreach (var refTrack in reference)
     if (f is null) { Skip("no analysis features / BPM"); continue; }
     if (refTimes[^1] > f.TrackDuration + 5) { Skip("reference cue past track end (different file version)"); continue; }
     // Rekordbox-analysis reference: tracks whose ORBIT cues are themselves built from Rekordbox's
-    // phrases would be scored against their own input.
-    if (!hideRekordbox && refTrack.Drops is not null && f.PhraseSegmentsSource == "RekordboxPSSI") { Skip("ORBIT already uses Rekordbox phrases as input (circular)"); continue; }
+    // phrases would be scored against their own input. Drops you placed yourself are not that input.
+    if (!hideRekordbox && !opts.UserDrops && refTrack.Drops is not null && f.PhraseSegmentsSource == "RekordboxPSSI") { Skip("ORBIT already uses Rekordbox phrases as input (circular)"); continue; }
 
     // --refit: apply BeatGridFitter to the stored ticks in memory (nothing is written), to measure a
     // grid change before re-analysing or recomputing the real library.
@@ -318,6 +327,7 @@ sealed record Options(
                 case "--refit": refit = true; break;
                 case "--fit-stats": break; // handled before reference loading
                 case "--tempo-key": case "--tempo-key-limit": case "--tempo-key-parallel": case "--tempo-key-rekordbox-keys": Next(); break; // handled before reference loading
+                case "--half-beat": case "--half-beat-agree": case "--half-beat-parallel": Next(); break;
                 case "--tempo-key-rerun-inprocess": case "--tempo-key-cached-only": break;
                 case "--energy": case "--energy-per-group": case "--energy-parallel": case "--energy-sections": Next(); break; // handled before reference loading
                 case "--rekordbox-analysis": rbAnalysis = true; break;
@@ -354,6 +364,8 @@ sealed record Options(
           --user-drops             Reference = Drop cues you placed/edited in ORBIT (use with --min-cues 1)
           --cue-detr <cache.json>  Also score CUE-DETR's cue points (ONNX, ~10 s/track; cached and resumable in the json)
           --cue-detr-limit <n>     Only run CUE-DETR on the first n scored tracks
+          --half-beat <out.csv>    Grids half a beat from Rekordbox's, and which side the drums are on
+          --half-beat-agree <n>    How many agreeing tracks to score the check on (default 400); --half-beat-parallel <n> at once (default 10)
           --tempo-key <cache.json> BPM/key/beats: Essentia vs the in-process engine against Rekordbox's grids (#698)
           --tempo-key-limit <n>    How many tracks (default 150); --tempo-key-parallel <n> at once (default 2)
           --tempo-key-rerun-inprocess  Re-run only the in-process engine; reuse cached Essentia results

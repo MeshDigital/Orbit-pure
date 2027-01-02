@@ -19,7 +19,7 @@ namespace RekordboxBridge;
 ///
 /// JSON goes to stdout, a one-line reason to stderr. Exit codes: 0 ok, 1 usage, 2 database not
 /// found, 3 couldn't decrypt (wrong key / unsupported Rekordbox), 4 unexpected schema or error,
-/// 5 unsupported database version (write-cues), 6 database in use (write-cues).
+/// 5 unsupported database version (write-cues), 6 database in use (write-cues), 7 a name that is there twice (write-cues).
 /// Every command except a real write-cues opens the database read-only. --plain opens an
 /// unencrypted SQLite file (test fixtures only).
 /// </summary>
@@ -79,7 +79,7 @@ internal static class Program
         {
             using (connection)
             using (var stdout = Console.OpenStandardOutput())
-            using (var json = new Utf8JsonWriter(stdout, new JsonWriterOptions { Indented = command != "cues" }))
+            using (var json = new Utf8JsonWriter(stdout, new JsonWriterOptions { Indented = command is not ("cues" or "collection") }))
             {
                 switch (command)
                 {
@@ -88,6 +88,7 @@ internal static class Program
                     case "encoding-stats": EncodingStats(connection, json); break;
                     case "history": History(connection, json); break;
                     case "keys": Keys(connection, json); break;
+                    case "collection": Collection(connection, json); break;
                     case "schema": Schema(connection, json); break;
                     case "write-cues": return CueWriter.Run(connection, plan!, dryRun: !write, json, Console.Error);
                     case "repoint-tracks": return TrackRepointer.Run(connection, repointPlan!, dryRun: !write, json, Console.Error);
@@ -110,7 +111,7 @@ internal static class Program
 
     private static int Usage()
     {
-        Console.Error.WriteLine("usage: RekordboxBridge probe|cues|encoding-stats|history|keys|schema --db <path to master.db>");
+        Console.Error.WriteLine("usage: RekordboxBridge probe|cues|collection|encoding-stats|history|keys|schema --db <path to master.db>");
         Console.Error.WriteLine("       RekordboxBridge write-cues --db <path to master.db> --plan <plan.json> [--dry-run]");
         Console.Error.WriteLine("       RekordboxBridge repoint-tracks --db <path to master.db> --plan <plan.json> [--dry-run]");
         return 1;
@@ -225,6 +226,76 @@ internal static class Program
             json.WriteEndObject();
         }
         json.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The whole collection with the details an import would overwrite, and every playlist with its tracks in order:
+    /// { tracks: [{ id, path, … }], playlists: [{ id, name, folder, tracks: [contentId] }] }.
+    /// </summary>
+    private static void Collection(SqliteConnection c, Utf8JsonWriter json)
+    {
+        json.WriteStartObject();
+        json.WriteStartArray("tracks");
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT t.ID AS id, t.FolderPath AS path, t.Title AS title, a.Name AS artist, b.Name AS album, g.Name AS genre,
+                       k.ScaleName AS key, l.Name AS label, x.Name AS remixer, o.Name AS composer, t.Commnt AS comment,
+                       t.StockDate AS added, t.AnalysisDataPath AS analysis, t.BPM AS bpm, t.Rating AS rating, t.ColorID AS color,
+                       t.ReleaseYear AS year, t.TrackNo AS trackNo, t.DiscNo AS discNo, t.DJPlayCount AS playCount,
+                       t.BitRate AS bitRate, t.SampleRate AS sampleRate, t.Length AS length, t.FileSize AS size
+                FROM djmdContent t
+                LEFT JOIN djmdArtist a ON a.ID = t.ArtistID
+                LEFT JOIN djmdAlbum b ON b.ID = t.AlbumID
+                LEFT JOIN djmdGenre g ON g.ID = t.GenreID
+                LEFT JOIN djmdKey k ON k.ID = t.KeyID
+                LEFT JOIN djmdLabel l ON l.ID = t.LabelID
+                LEFT JOIN djmdArtist x ON x.ID = t.RemixerID
+                LEFT JOIN djmdArtist o ON o.ID = t.ComposerID
+                WHERE t.rb_local_deleted = 0 AND t.FolderPath IS NOT NULL
+                """;
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                json.WriteStartObject();
+                for (int i = 0; i < 13; i++) json.WriteString(r.GetName(i), Str(r, i));
+                for (int i = 13; i < r.FieldCount; i++) json.WriteNumber(r.GetName(i), Int(r, i));
+                json.WriteEndObject();
+            }
+        }
+        json.WriteEndArray();
+
+        json.WriteStartArray("playlists");
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT p.ID, p.Name, s.ContentID, f.Name FROM djmdPlaylist p
+                LEFT JOIN djmdPlaylist f ON f.ID = p.ParentID
+                LEFT JOIN djmdSongPlaylist s ON s.PlaylistID = p.ID AND s.rb_local_deleted = 0
+                WHERE p.rb_local_deleted = 0 AND coalesce(p.Attribute, 0) = 0
+                ORDER BY p.ID, s.TrackNo
+                """;
+            using var r = cmd.ExecuteReader();
+            string? current = null;
+            while (r.Read())
+            {
+                string id = Str(r, 0)!;
+                if (id != current)
+                {
+                    if (current != null) { json.WriteEndArray(); json.WriteEndObject(); }
+                    current = id;
+                    json.WriteStartObject();
+                    json.WriteString("id", id);
+                    json.WriteString("name", Str(r, 1));
+                    json.WriteString("folder", Str(r, 3));
+                    json.WriteStartArray("tracks");
+                }
+                if (Str(r, 2) is { } track) json.WriteStringValue(track);
+            }
+            if (current != null) { json.WriteEndArray(); json.WriteEndObject(); }
+        }
+        json.WriteEndArray();
+        json.WriteEndObject();
     }
 
     private static void Probe(SqliteConnection c, Utf8JsonWriter json)

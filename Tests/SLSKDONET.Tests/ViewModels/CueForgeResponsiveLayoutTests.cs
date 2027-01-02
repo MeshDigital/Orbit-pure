@@ -1,3 +1,4 @@
+using System.Linq;
 using SLSKDONET.ViewModels;
 using Xunit;
 
@@ -5,6 +6,18 @@ namespace SLSKDONET.Tests.ViewModels;
 
 public class CueForgeResponsiveLayoutTests
 {
+    [Theory]
+    [InlineData(2000, 200)] // plenty: as wide as a title needs
+    [InlineData(300, 138)]
+    [InlineData(0, 104)]
+    public void TheSideButtons_ShareTheRoomBesideTheMiddle(double room, double width) =>
+        Assert.Equal(width, CueForgeResponsiveLayout.StageSideWidth(room));
+
+    [Fact]
+    public void EveryCueColour_HasAName() =>
+        Assert.Equal(new[] { "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink" },
+            CueEditorSession.CueColorSwatches.Select(SLSKDONET.Services.Rekordbox.RekordboxCueColors.NameOf));
+
     [Theory]
     [InlineData(1400, false)]
     [InlineData(1000, false)]
@@ -31,9 +44,9 @@ public class CueForgeResponsiveLayoutTests
     }
 
     [Theory]
-    [InlineData(870, 348)]   // 1920x1080: the cue list and side panel get room
-    [InlineData(1400, 400)]  // 4K-ish: capped, the waveform keeps the rest
-    [InlineData(420, 240)]   // laptop: at least 240 (DockHeight still shrinks it if it must)
+    [InlineData(870, 270)]   // 1920x1080: about a third, the waveform gets the rest (UI uplift U5)
+    [InlineData(1400, 400)]  // 4K-ish: capped
+    [InlineData(420, 184)]   // laptop: all pads and the loop row (DockHeight still shrinks it if it must)
     public void UntouchedDock_SizesItselfToTheWindow(double room, double expected)
     {
         Assert.Equal(expected, CueForgeResponsiveLayout.AutoDockHeight(room));
@@ -49,6 +62,18 @@ public class CueForgeResponsiveLayoutTests
         Assert.Equal(CueForgeResponsiveLayout.MinDockHeight, CueForgeResponsiveLayout.DockHeight(room, preferred: 272));
     }
 
+    [Fact]
+    public void TabbedDock_GetsRoomForItsTabStrip() =>
+        Assert.Equal(184 + CueForgeResponsiveLayout.TabStripHeight, CueForgeResponsiveLayout.AutoDockHeight(420, tabs: true));
+
+    [Theory]
+    [InlineData(859, false)]  // the compact toolbar takes over
+    [InlineData(860, true)]
+    [InlineData(1115, true)]  // 1440 px window with the track list open
+    [InlineData(1200, false)]
+    public void TightToolbar_OnlyBetweenCompactAndRoomy(double width, bool expected) =>
+        Assert.Equal(expected, CueForgeResponsiveLayout.UseTightToolbar(width));
+
     [Theory]
     [InlineData(636, true)]
     [InlineData(816, true)]
@@ -60,4 +85,12 @@ public class CueForgeResponsiveLayoutTests
     {
         Assert.Equal(expected, CueForgeResponsiveLayout.UseCompactToolbar(width));
     }
+
+    [Theory]
+    [InlineData(1364, 760, 216)] // the waveform gets everything the tools don't need
+    [InlineData(1364, 1000, 216)]
+    [InlineData(856, 480, 240)]
+    [InlineData(856, 320, 200)]  // a short window: the waveform keeps its minimum
+    public void TheWorkbench_TakesOnlyWhatItsRowsNeed(double width, double room, double height) =>
+        Assert.Equal(height, CueForgeResponsiveLayout.DockHeight(room, CueForgeResponsiveLayout.AutoWorkbenchHeight(width)));
 }

@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SLSKDONET.ViewModels"
+             xmlns:controls="clr-namespace:SLSKDONET.Views.Avalonia.Controls"
+             x:Class="SLSKDONET.Views.Avalonia.Controls.StartOptionsList"
+             x:DataType="vm:StartSection"
+             x:Name="Root"
+             IsVisible="{Binding HasOptions}">
+    <!-- What an empty page offers to begin with (see "Empty state" in UI_DESIGN_SYSTEM.md). -->
+    <StackPanel Spacing="4" Margin="0,16,0,0">
+        <TextBlock Classes="section" Text="{Binding #Root.Header}" Margin="12,0,0,4"/>
+        <ItemsControl ItemsSource="{Binding Options}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="4"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StartOption">
+                    <Button Classes="start-option" Command="{Binding Command}" AutomationProperties.Name="{Binding Title}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <PathIcon Data="{Binding #Root.Icon}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
+                                      Foreground="{StaticResource BrushText2}" Margin="0,0,12,0"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Classes="body" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Classes="caption" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Classes="caption accent" Text="{Binding #Root.ActionText}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

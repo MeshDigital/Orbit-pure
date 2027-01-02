@@ -20,7 +20,7 @@ internal static class AutoDownloadStrictFilterPolicy
 
     internal static List<string> ResolveAllowedExtensions(PlaylistTrack track, AppConfig config)
     {
-        if (track.Status == TrackStatus.OnHold && config.EnableMp3Fallback)
+        if (track.Status == TrackStatus.OnHold && (track.Mp3AskedFor || SearchQualityProfiles.AllowsMp3(config)))
         {
             return ["mp3"];
         }

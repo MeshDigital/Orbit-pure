@@ -79,6 +79,18 @@ public sealed class RekordboxLibraryService
     /// else the default location; null when no Rekordbox 6/7 library exists.</summary>
     public string? DatabasePath => DatabasePathOverride ?? FindDatabase();
 
+    /// <summary>When Rekordbox's library last changed. An empty WAL is only left by opening it, and doesn't count.</summary>
+    internal DateTime? LastChange
+    {
+        get
+        {
+            if (DatabasePath is not { } db) return null;
+            var wal = new FileInfo(db + "-wal");
+            var main = File.GetLastWriteTimeUtc(db);
+            return wal.Exists && wal.Length > 0 && wal.LastWriteTimeUtc > main ? wal.LastWriteTimeUtc : main;
+        }
+    }
+
     public bool IsAvailable => DatabasePath != null && File.Exists(BridgePath);
 
     /// <summary>All Rekordbox tracks with cues. Cached until master.db (or its WAL) changes.</summary>
@@ -106,6 +118,29 @@ public sealed class RekordboxLibraryService
             else _logger.LogInformation("Rekordbox library read: {Tracks} tracks with cues", result.Tracks.Count);
             _cache = result.Success ? (stamp, result) : null;
             return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>The whole collection and every playlist (read-only). Not cached: read when the user sends something.</summary>
+    public async Task<RekordboxCollectionResult> ReadCollectionAsync(CancellationToken ct = default)
+    {
+        var db = DatabasePath;
+        if (db == null) return RekordboxCollectionResult.Fail("No Rekordbox 6/7 library found on this computer.");
+        if (!File.Exists(BridgePath)) return RekordboxCollectionResult.Fail("The Rekordbox reader isn't installed with this build of ORBIT.");
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var (exit, stdout, stderr) = await RunBridgeAsync(new[] { "collection", "--db", db }, ct).ConfigureAwait(false);
+            if (exit == 0) return new RekordboxCollectionResult(true, "", RekordboxCollection.Parse(stdout, db));
+            _logger.LogWarning("Rekordbox collection read failed (exit {Exit}): {Error}", exit, FirstLine(stderr));
+            return RekordboxCollectionResult.Fail(exit == 3
+                ? "Couldn't unlock Rekordbox's library. This Rekordbox version may use a different key."
+                : $"Couldn't read Rekordbox's library: {FirstLine(stderr)}");
         }
         finally
         {

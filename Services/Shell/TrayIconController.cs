@@ -64,6 +64,9 @@ public sealed class TrayIconController : IDisposable
         _logger = logger;
     }
 
+    /// <summary>Opens or closes the mini player, and whether it is open. Set by <see cref="MiniPlayerController"/>.</summary>
+    internal (Action Toggle, Func<bool> IsOpen)? MiniPlayer { get; set; }
+
     /// <summary>True once the tray icon is really in the notification area.</summary>
     public bool IsTrayIconActive { get; private set; }
 
@@ -122,7 +125,7 @@ public sealed class TrayIconController : IDisposable
         if (Application.Current is not { } app) return;
 
         // Cross-platform fallback (macOS / Linux, or if Win32 host failed).
-        // The multi-resolution .ico (16…256) instead of one 790 px PNG: OS picks the exact
+        // The multi-resolution .ico (16…256) instead of one large PNG: OS picks the exact
         // small-icon size for the current DPI, so the tray glyph stays crisp at 16/20/24/32 px.
         WindowIcon icon;
         using (var stream = AssetLoader.Open(new Uri(IconUri)))
@@ -151,6 +154,7 @@ public sealed class TrayIconController : IDisposable
         menu.Items.Add(_downloadsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_windowItem);
+        menu.Items.Add(Item("Mini player", (_, _) => MiniPlayer?.Toggle()));
         menu.Items.Add(openDownloadsItem);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
@@ -245,6 +249,8 @@ public sealed class TrayIconController : IDisposable
         entries.Add(new(menu.DownloadsLabel, IsEnabled: menu.CanToggleDownloads, OnClick: _monitor.ToggleDownloads));
         entries.Add(TrayMenuEntry.Separator);
         entries.Add(new(menu.WindowLabel, IsEnabled: true, IsBold: true, OnClick: ToggleWindow));
+        if (MiniPlayer is { } mini)
+            entries.Add(new("Mini player", IsEnabled: true, IsChecked: mini.IsOpen(), OnClick: mini.Toggle));
         entries.Add(new("Open Downloads", IsEnabled: true, OnClick: OpenDownloads));
         entries.Add(new("Settings", IsEnabled: true, OnClick: OpenSettings));
         entries.Add(TrayMenuEntry.Separator);

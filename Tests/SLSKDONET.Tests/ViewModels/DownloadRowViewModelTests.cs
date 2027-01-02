@@ -52,6 +52,9 @@ public class DownloadRowViewModelTests
         Assert.Equal(DownloadRowStatus.Queued, row.Status);
         Assert.Equal("In peer queue", row.StatusLabel);
         Assert.Equal(DownloadRowPriority.Active, row.Priority);
+        // A peer's queue can't be skipped: the one action is to try another source (plan S12).
+        Assert.Equal("Try another source", row.PrimaryActionLabel);
+        Assert.Same(track.TryAnotherSourceCommand, row.PrimaryAction);
     }
 
     [Fact]
@@ -158,14 +161,32 @@ public class DownloadRowViewModelTests
         }
     }
 
-    private static UnifiedTrackViewModel CreateTrackViewModel(PlaylistTrack model)
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void OnlyOtherFormatsFound_OffersTheMp3_OnlyWhenTheProfileTakesOnlyLossless(bool profileAllowsMp3, bool offered)
+    {
+        // Plan decision 3: MP3 is offered per track, never automatic. "Force download" can't fetch another
+        // format, so it gives way to "Get the MP3".
+        var profile = new AppConfig { PreferredFormats = profileAllowsMp3 ? new() { "flac", "mp3" } : new() { "flac" } };
+        var track = CreateTrackViewModel(CreateTrack("hash-mp3", Guid.NewGuid()), profile);
+        track.State = PlaylistTrackState.Failed;
+        track.FailureEnum = DownloadFailureReason.AllResultsRejectedFormat;
+
+        using var row = new DownloadRowViewModel(track);
+
+        Assert.Equal(offered, row.CanGetMp3);
+        Assert.Equal(!offered, row.CanForceDownload);
+    }
+
+    private static UnifiedTrackViewModel CreateTrackViewModel(PlaylistTrack model, AppConfig? profile = null)
     {
         var downloadManager = (DownloadManager)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DownloadManager));
         var eventBus = new EventBusService();
         var artworkCache = (ArtworkCacheService)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ArtworkCacheService));
         var libraryService = Mock.Of<ILibraryService>();
         var databaseService = (DatabaseService)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DatabaseService));
-        var config = new AppConfig();
+        var config = profile ?? new AppConfig();
 
         return new UnifiedTrackViewModel(
             model,

@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Microsoft.Extensions.Logging;
@@ -22,7 +23,7 @@ public class ClipboardService : IClipboardService
             if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
                 desktop.MainWindow?.Clipboard is { } clipboard)
             {
-                return await clipboard.GetTextAsync();
+                return await clipboard.TryGetTextAsync();
             }
         }
         catch (Exception ex)

@@ -168,6 +168,7 @@ public sealed record IntakeDestinationOption(string Label, string? Path)
 /// </summary>
 public sealed class IntakeViewModel : ReactiveObject, IDisposable
 {
+    private readonly SLSKDONET.Services.IO.ConnectedDrives? _drives;
     private readonly IntakeScanService _scan;
     private readonly IntakeApplyService _apply;
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
@@ -216,8 +217,11 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         INotificationService? notifications = null,
         INavigationService? navigation = null,
         SLSKDONET.Services.Audio.ILibraryPreviewPlayer? preview = null,
-        IIntakeCompareService? compare = null)
+        IIntakeCompareService? compare = null,
+        SLSKDONET.Services.IO.ConnectedDrives? drives = null)
     {
+        _drives = drives;
+        RefreshSourcesCommand = new AsyncRelayCommand(RefreshSourcesAsync);
         _compare = compare;
         _scan = scan;
         _apply = apply;
@@ -491,6 +495,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
     /// <summary>Called when the page is shown: reopens the newest unfinished session.</summary>
     public async Task LoadAsync()
     {
+        if (_loaded && IsStart) await RefreshSourcesAsync(); // a drive may have been plugged in since
         if (_loaded || IsBusy) return;
         _loaded = true;
         IsLoading = true;
@@ -503,6 +508,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
                 .FirstOrDefaultAsync();
             _session = open;
             if (open != null) await ReloadRowsAsync();
+            else await RefreshSourcesAsync();
         }
         catch (Exception ex)
         {
@@ -516,12 +522,47 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
         }
     }
 
+    /// <summary>Connected drives and folders checked before, to start with one click.</summary>
+    public StartSection Sources { get; } = new();
+    public AsyncRelayCommand RefreshSourcesCommand { get; }
+
+    private async Task RefreshSourcesAsync()
+    {
+        try
+        {
+            var drives = _drives == null ? Array.Empty<SLSKDONET.Services.IO.ConnectedDrive>() : await _drives.GetAsync();
+            await using var db = await _dbFactory.CreateDbContextAsync();
+            var before = (await db.IntakeSessions.AsNoTracking().OrderByDescending(s => s.CreatedAt)
+                    .Select(s => new { s.SourceRoot, s.Label, s.CreatedAt }).Take(50).ToListAsync())
+                .DistinctBy(s => s.SourceRoot, StringComparer.OrdinalIgnoreCase).ToList();
+            var there = await Task.Run(() => before.Where(s => Directory.Exists(s.SourceRoot)).ToList());
+
+            string Checked(DateTime utc) => $"last checked {utc.ToLocalTime().ToString("d MMM yyyy", NumFormat.Culture)}";
+            StartOption Option(string title, string detail, string path) =>
+                new(title, detail, new AsyncRelayCommand(() => OpenSourceAsync(path), () => !IsBusy));
+            var options = drives.Select(d => Option(d.Name,
+                before.FirstOrDefault(s => string.Equals(s.SourceRoot, d.Root, StringComparison.OrdinalIgnoreCase)) is { } last
+                    ? $"{d.SpaceText} · {Checked(last.CreatedAt)}" : d.SpaceText, d.Root));
+            Sources.Show(options.Concat(there
+                .Where(s => !drives.Any(d => string.Equals(d.Root, s.SourceRoot, StringComparison.OrdinalIgnoreCase)))
+                .Select(s => Option(s.Label, $"{s.SourceRoot} · {Checked(s.CreatedAt)}", s.SourceRoot))));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Intake: listing the connected drives failed"); // the button to choose one still works
+        }
+    }
+
     private async Task ChooseSourceAsync()
+    {
+        var folder = await _dialogs.OpenFolderDialogAsync("Choose the drive or folder to take in");
+        if (!string.IsNullOrWhiteSpace(folder)) await OpenSourceAsync(folder);
+    }
+
+    private async Task OpenSourceAsync(string folder)
     {
         ErrorText = null;
         ResultText = null;
-        var folder = await _dialogs.OpenFolderDialogAsync("Choose the drive or folder to take in");
-        if (string.IsNullOrWhiteSpace(folder)) return;
 
         IsBusy = true;
         IsScanning = true;
@@ -735,6 +776,7 @@ public sealed class IntakeViewModel : ReactiveObject, IDisposable
             ResultText = null;
             ErrorText = null;
             RaiseAll();
+            await RefreshSourcesAsync();
         }
         catch (Exception ex)
         {

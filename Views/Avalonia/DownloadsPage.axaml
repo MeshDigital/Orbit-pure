@@ -165,6 +165,7 @@
                         <MenuItem Header="Resume" Command="{Binding Track.ResumeCommand}" IsVisible="{Binding CanResume}"/>
                         <MenuItem Header="Retry" Command="{Binding Track.RetryCommand}" IsVisible="{Binding CanRetry}"/>
                         <MenuItem Header="Force download (ignore quality rules)" Command="{Binding Track.ForceDownloadIgnoreGuardsCommand}" IsVisible="{Binding CanForceDownload}"/>
+                        <MenuItem Header="Get the MP3" Command="{Binding Track.GetMp3Command}" IsVisible="{Binding CanGetMp3}"/>
                         <MenuItem Header="Play" Command="{Binding Track.PlayCommand}" IsVisible="{Binding CanReveal}"/>
                         <MenuItem Header="Reveal in Explorer" Command="{Binding Track.RevealFileCommand}" IsVisible="{Binding CanReveal}"/>
                         <Separator/>
@@ -377,8 +378,8 @@
 
         <!-- ═══ Header ═══════════════════════════════════════════════════════════════════ -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,24,12">
-            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                <TextBlock Classes="h1" Text="Downloads"/>
+            <!-- The tab above names the page, so this row says how the engine is doing. -->
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Ellipse Classes="status-dot" Classes.success="{Binding IsEngineHealthy}"
                              Classes.warning="{Binding IsEngineWarning}" Classes.error="{Binding IsEngineStopped}"/>
@@ -446,7 +447,6 @@
                                             </StackPanel>
                                         </Border>
                                         <TextBlock Classes="caption" Text="{Binding DownloadProfileModeText}" TextWrapping="Wrap"/>
-                                        <CheckBox IsChecked="{Binding EnableMp3Fallback}" Content="Fall back to MP3 when no lossless copy is found"/>
                                     </StackPanel>
 
                                     <StackPanel Spacing="8">
@@ -509,12 +509,12 @@
                                                LineBrush="{StaticResource BrushAccent}" FillBrush="{StaticResource BrushAccentSubtle}"/>
                 </Grid>
             </Border>
-            <Border Grid.Column="1" Classes="card" Margin="4,0" ToolTip.Tip="Downloads in progress, out of how many may run at once (change it under the gear)">
+            <Border Grid.Column="1" Classes="card" Margin="4,0" ToolTip.Tip="Downloads in progress, out of how many may run at once (change it under the gear). Every track is searched first. Searches go out one at a time, about 9 seconds apart, so Soulseek doesn't block you.">
                 <StackPanel>
                     <TextBlock Classes="section" Text="DOWNLOADING"/>
                     <TextBlock Classes="stat-value" Text="{Binding Overview.Slots}"/>
                     <ProgressBar Classes="meter" Value="{Binding Overview.SlotsUsed, Mode=OneWay}" Maximum="1" Margin="0,4"/>
-                    <TextBlock Classes="caption" Text="{Binding Overview.Activity}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="caption" Text="{Binding Overview.Activity}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Classes="card" Margin="4,0" ToolTip.Tip="Tracks that will start by themselves. Paused ones are not counted.">
@@ -617,7 +617,16 @@
         </Border>
 
         <!-- ═══ Status banner (info / error) ════════════════════════════════════════════════ -->
-        <Border Grid.Row="3" Classes="status-banner" Classes.error="{Binding IsGlobalStatusError}"
+        <StackPanel Grid.Row="3">
+        <Border Classes="status-banner error" Margin="24,8,24,0" IsVisible="{Binding HasSearchLimit}">
+            <Grid ColumnDefinitions="Auto,*">
+                <PathIcon Grid.Column="0" Data="{StaticResource icon_alert}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
+                          Foreground="{StaticResource BrushError}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Classes="body-sm" Text="{Binding SearchLimitMessage}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" Margin="8,0"/>
+            </Grid>
+        </Border>
+        <Border Classes="status-banner" Classes.error="{Binding IsGlobalStatusError}"
                 Margin="24,8,24,0" IsVisible="{Binding IsGlobalStatusBannerVisible}">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <PathIcon Grid.Column="0" Data="{StaticResource icon_info}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
@@ -631,6 +640,7 @@
                 </Button>
             </Grid>
         </Border>
+        </StackPanel>
 
         <!-- ═══ Ledger + details panel ══════════════════════════════════════════════════════ -->
         <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
@@ -963,6 +973,8 @@
                                 <Button Classes="secondary small" Content="{Binding PrimaryActionLabel}" Command="{Binding PrimaryAction}"/>
                                 <Button Classes="ghost small" Content="Force download" Command="{Binding Track.ForceDownloadIgnoreGuardsCommand}"
                                         IsVisible="{Binding CanForceDownload}" ToolTip.Tip="Download the best result, ignoring your quality rules"/>
+                                <Button Classes="ghost small" Content="Get the MP3" Command="{Binding Track.GetMp3Command}"
+                                        IsVisible="{Binding CanGetMp3}" ToolTip.Tip="Only MP3 or other lossy copies were found. Search for an MP3 of this track only"/>
                                 <Button Classes="ghost small" Content="History" Command="{Binding Track.OpenAuditLogCommand}"
                                         ToolTip.Tip="Search and download history for this track"/>
                             </StackPanel>

@@ -13,6 +13,7 @@ public enum SearchRejectionReason
     Bitrate,
     SampleRate,
     ExcludedPhrase,
+    /// <summary>The file is fine but its peer has no free slot and too long a queue (<see cref="PeerAvailability"/>).</summary>
     Queue
 }
 
@@ -25,16 +26,8 @@ public static class SearchFilterPolicy
         IReadOnlySet<string>? formatSet,
         (int? Min, int? Max) bitrateFilter,
         int preferredMaxSampleRate,
-        IReadOnlyCollection<string> excludedPhrases,
-        int? maxPeerQueueLength = null,
-        int? peerQueueLength = null)
+        IReadOnlyCollection<string> excludedPhrases)
     {
-        if (maxPeerQueueLength.HasValue && peerQueueLength.HasValue &&
-            maxPeerQueueLength.Value > 0 && peerQueueLength.Value > maxPeerQueueLength.Value)
-        {
-            return new SearchFilterDecision(false, SearchRejectionReason.Queue);
-        }
-
         var extension = Path.GetExtension(file.Filename)?.TrimStart('.').ToLowerInvariant() ?? string.Empty;
         if (formatSet is { Count: > 0 } && !formatSet.Contains(extension))
         {

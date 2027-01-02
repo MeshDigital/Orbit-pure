@@ -26,7 +26,10 @@ public enum DownloadFailureReason
     PeerRejected,
     UserCancelled,
     Interrupted,        // App closed mid-download
-    DiscoveryTimeout    // 90s search timeout
+    DiscoveryTimeout,   // 90s search timeout
+    OnlyBusyPeers,      // the file is there, but no peer has a free slot and their queues are over the limit
+    OnlyLockedFiles,    // the file is there, but its owners only share it with their own list
+    SeemsBlocked        // searches for this artist get no reply at all while others do (BlockedNameMonitor)
 }
 
 /// <summary>
@@ -58,6 +61,9 @@ public static class DownloadFailureReasonExtensions
             DownloadFailureReason.UserCancelled => "Cancelled by user",
             DownloadFailureReason.Interrupted => "App closed during download (Incomplete)",
             DownloadFailureReason.DiscoveryTimeout => "Search timed out after 90s",
+            DownloadFailureReason.OnlyBusyPeers => "Only at peers with no free slot and a long queue",
+            DownloadFailureReason.OnlyLockedFiles => "Only as locked files",
+            DownloadFailureReason.SeemsBlocked => "Soulseek seems to block searches for this name",
             _ => "Unknown failure"
         };
     }
@@ -74,6 +80,12 @@ public static class DownloadFailureReasonExtensions
                 "Adjust allowed formats in Settings or enable format conversion",
             DownloadFailureReason.AllResultsBlacklisted => 
                 "Review your user blacklist in Settings",
+            DownloadFailureReason.OnlyBusyPeers =>
+                "Try again later, when one of them has a free slot",
+            DownloadFailureReason.SeemsBlocked =>
+                "Searches for other titles by this artist got no reply at all. You can still search by hand",
+            DownloadFailureReason.OnlyLockedFiles =>
+                "Their owners share these files only with people they choose",
             DownloadFailureReason.NetworkError => 
                 "Ensure your firewall allows Soulseek connections",
             DownloadFailureReason.RemoteQueueDenied =>
@@ -104,7 +116,6 @@ public static class DownloadFailureReasonExtensions
             DownloadFailureReason.UserCancelled => false,
             DownloadFailureReason.DiskFull => false,
             DownloadFailureReason.PermissionDenied => false,
-            DownloadFailureReason.RemoteAccessDenied => false,
             DownloadFailureReason.Interrupted => true,       // Should retry on next boot
             DownloadFailureReason.DiscoveryTimeout => true,  // Should retry with different timing
             _ => true

@@ -268,6 +268,20 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
     public bool CanCancel { get => _canCancel; private set => this.RaiseAndSetIfChanged(ref _canCancel, value); }
     public bool CanForceDownload { get => _canForceDownload; private set => this.RaiseAndSetIfChanged(ref _canForceDownload, value); }
 
+    /// <summary>
+    /// "Force download" skips quality rules but not the format, so it can't help when only other formats were
+    /// found; "Get the MP3" takes its place there, keeping the action bar at three.
+    /// </summary>
+    private void RefreshFailedActions()
+    {
+        CanGetMp3 = Track.CanGetMp3;
+        CanForceDownload = Track.State is PlaylistTrackState.Failed or PlaylistTrackState.Cancelled && !CanGetMp3;
+    }
+
+    private bool _canGetMp3;
+    /// <summary>Only other formats were found on a lossless-only profile: offer the MP3 of this track (plan S13).</summary>
+    public bool CanGetMp3 { get => _canGetMp3; private set => this.RaiseAndSetIfChanged(ref _canGetMp3, value); }
+
     private void OnTrackPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
@@ -287,6 +301,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
             case nameof(UnifiedTrackViewModel.CurrentSpeedBytes):   // a progress update, or the speed dropped to nothing
             case nameof(UnifiedTrackViewModel.SearchDurationDisplay): // every second while searching
             case nameof(UnifiedTrackViewModel.SearchKnowledgeSummary): // a new search result
+            case nameof(UnifiedTrackViewModel.SearchSent):
             case nameof(UnifiedTrackViewModel.AlbumName):
             case nameof(UnifiedTrackViewModel.HasSpectralVerdict):
                 RefreshInfo();
@@ -300,6 +315,9 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
                 RefreshStatusLabel();
                 break;
             case nameof(UnifiedTrackViewModel.FailureEnum):
+                RefreshFailedActions();
+                RefreshStatusLabel();
+                break;
             case nameof(UnifiedTrackViewModel.FailureReason):
             case nameof(UnifiedTrackViewModel.RemoteQueuePosition):
             case nameof(UnifiedTrackViewModel.HasRejectionDetails):
@@ -342,7 +360,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
     {
         Status = status;
         Priority = MapPriority(status);
-        PrimaryActionLabel = ResolvePrimaryActionLabel(status);
+        PrimaryActionLabel = ResolvePrimaryActionLabel(Track, status);
         PrimaryAction = ResolvePrimaryAction(Track, status);
         IsProgressVisible = status is DownloadRowStatus.Downloading or DownloadRowStatus.Verifying;
         IsSpeedVisible = status == DownloadRowStatus.Downloading;
@@ -353,7 +371,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         CanResume = state == PlaylistTrackState.Paused;
         CanStartNow = state is PlaylistTrackState.Pending or PlaylistTrackState.Stalled or PlaylistTrackState.Paused;
         CanRetry = status is DownloadRowStatus.Failed or DownloadRowStatus.Cancelled;
-        CanForceDownload = state is PlaylistTrackState.Failed or PlaylistTrackState.Cancelled;
+        RefreshFailedActions();
         CanReveal = status == DownloadRowStatus.Completed;
         CanCancel = status is not (DownloadRowStatus.Completed or DownloadRowStatus.Failed or DownloadRowStatus.Cancelled);
 
@@ -415,11 +433,7 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
                         !string.IsNullOrWhiteSpace(waitingPeer) ? $"Waiting for {waitingPeer}" : "Waiting for the peer to connect",
                         DownloadStatusTone.Info),
                     PlaylistTrackState.Queued => (
-                        !string.IsNullOrWhiteSpace(waitingPeer)
-                            ? (track.RemoteQueuePosition > 0
-                                ? $"Queued at {waitingPeer}, position {track.RemoteQueuePosition}"
-                                : $"Waiting for {waitingPeer}")
-                            : (track.RemoteQueuePosition > 0 ? $"Peer queue #{track.RemoteQueuePosition}" : "In peer queue"),
+                        WaitingLabel(track, waitingPeer, DateTime.UtcNow),
                         track.StatusText, DownloadStatusTone.Neutral),
                     PlaylistTrackState.Pending when !string.IsNullOrWhiteSpace(track.Model.ChosenSource?.Username) => (
                         "Waiting",
@@ -489,8 +503,23 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
         return Math.Clamp(progress / 100.0, 0.0, 1.0);
     }
 
-    private static string ResolvePrimaryActionLabel(DownloadRowStatus status)
+    /// <summary>
+    /// "Waiting · place 415 · 6 min" for a track in a peer's queue (plan S12). Peers report a place, not a
+    /// time, so no estimate is shown.
+    /// </summary>
+    public static string WaitingLabel(UnifiedTrackViewModel track, string? peer, DateTime utcNow)
     {
+        if (track.RemoteQueuePosition <= 0)
+            return !string.IsNullOrWhiteSpace(peer) ? $"Waiting for {peer}" : "In peer queue";
+        var label = $"Waiting · place {SLSKDONET.Utils.CountFormat.N(track.RemoteQueuePosition)}";
+        var minutes = track.QueuedSince is { } since ? (int)(utcNow - since).TotalMinutes : 0;
+        return minutes >= 1 ? $"{label} · {SLSKDONET.Utils.CountFormat.N(minutes)} min" : label;
+    }
+
+    private static string ResolvePrimaryActionLabel(UnifiedTrackViewModel track, DownloadRowStatus status)
+    {
+        if (track.State == PlaylistTrackState.Queued)
+            return "Try another source";
         return status switch
         {
             DownloadRowStatus.Completed => "Reveal",
@@ -505,6 +534,9 @@ public sealed class DownloadRowViewModel : ReactiveObject, IDisposable, IHubRowD
 
     private static ICommand ResolvePrimaryAction(UnifiedTrackViewModel track, DownloadRowStatus status)
     {
+        // A peer's queue can't be skipped, so "Start now" never applied here.
+        if (track.State == PlaylistTrackState.Queued)
+            return track.TryAnotherSourceCommand;
         return status switch
         {
             DownloadRowStatus.Completed => track.RevealFileCommand,

@@ -83,6 +83,64 @@ public class PeerReliabilityServiceTests
         Assert.Single(scores);
     }
 
+    private static string NewPeer() => "peer-" + Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public void RequestsThatNeverFinished_DoNotRankAPeerLast()
+    {
+        // Cancels and queues ORBIT left count as requests, not as the peer's failures.
+        var sut = new PeerReliabilityService(CreateDatabaseService());
+        var peer = NewPeer();
+        for (var i = 0; i < 6; i++)
+            sut.RecordDownloadStarted(peer);
+
+        Assert.True(sut.GetReliabilityScore(peer) >= 0.45);
+    }
+
+    [Fact]
+    public void FiveOwnFailures_RankAPeerLast_UntilTheHistoryFades()
+    {
+        var now = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var sut = new PeerReliabilityService(CreateDatabaseService(), null, () => now);
+        var peer = NewPeer();
+        for (var i = 0; i < 5; i++)
+        {
+            sut.RecordDownloadStarted(peer);
+            sut.RecordDownloadFailed(peer, stalled: false);
+        }
+
+        Assert.Equal(0.05, sut.GetReliabilityScore(peer), 3); // 0.01, clamped to the floor
+
+        now += PeerReliabilityService.HistoryHalfLife - TimeSpan.FromHours(1);
+        Assert.Equal(5, sut.GetSnapshot(peer)!.Value.DownloadFailures);
+
+        now += TimeSpan.FromHours(2);
+        Assert.True(sut.GetReliabilityScore(peer) > 0.05);
+        Assert.Equal(2, sut.GetSnapshot(peer)!.Value.DownloadFailures);
+        Assert.Equal(5, sut.GetSnapshot(peer)!.Value.DownloadStarts);
+    }
+
+    [Fact]
+    public void HistoryFadesByWholeHalfLives_SoReadingOftenDoesNotWearItDown()
+    {
+        var now = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var sut = new PeerReliabilityService(CreateDatabaseService(), null, () => now);
+        var peer = NewPeer();
+        for (var i = 0; i < 8; i++)
+            sut.RecordDownloadCompleted(peer);
+
+        for (var day = 0; day < 13; day++)
+        {
+            now += TimeSpan.FromDays(1);
+            sut.GetReliabilityScore(peer);
+        }
+        Assert.Equal(8, sut.GetSnapshot(peer)!.Value.DownloadCompletions);
+
+        now += TimeSpan.FromDays(2 * 14 + 1); // past three half-lives in all
+        sut.GetReliabilityScore(peer);
+        Assert.Equal(1, sut.GetSnapshot(peer)!.Value.DownloadCompletions);
+    }
+
     [Fact]
     public void Constructor_WhenDatabaseLoadFails_LogsWarningInsteadOfSwallowing()
     {

@@ -118,11 +118,6 @@ namespace SLSKDONET.ViewModels
             }
         }
 
-        // Tab switch commands
-        public ReactiveCommand<Unit, Unit> SwitchToPlayerCommand     { get; }
-        public ReactiveCommand<Unit, Unit> SwitchToInspectorCommand  { get; }
-        public ReactiveCommand<Unit, Unit> SwitchToSimilarityCommand { get; }
-
         // Close command (ICommand — bindable in AXAML)
         public ReactiveCommand<Unit, Unit> CloseCommand { get; }
 
@@ -269,32 +264,6 @@ namespace SLSKDONET.ViewModels
                 })
                 .DisposeWith(_disposables);
 
-            SwitchToPlayerCommand     = ReactiveCommand.Create(() =>
-            {
-                ActiveTab = SidebarTab.Player;
-                _rightPanelService.OpenPanel(PlayerVm, "NOW PLAYING", "");
-            });
-            SwitchToInspectorCommand  = ReactiveCommand.Create(() =>
-            {
-                ActiveTab = SidebarTab.Inspector;
-
-                if (_lastInspectorContent != null)
-                {
-                    _rightPanelService.OpenPanel(_lastInspectorContent, "TRACK INSPECTOR", "");
-                }
-                else
-                {
-                    _rightPanelService.IsPanelOpen = true;
-                }
-            });
-            SwitchToSimilarityCommand = ReactiveCommand.Create(() =>
-            {
-                var context = _lastInspectorContent ?? CurrentContent;
-                SimilarTracksVm.PrimeFromInspectorContext(context);
-                IsDiscoverInSimilarActive = false;
-                ActiveTab = SidebarTab.Similarity;
-                _rightPanelService.OpenPanel(SimilarTracksVm, "SIMILAR TRACKS", "");
-            });
             CloseCommand = ReactiveCommand.Create(() => _rightPanelService.ClosePanel());
 
             OpenNotificationsCommand = ReactiveCommand.Create(() =>

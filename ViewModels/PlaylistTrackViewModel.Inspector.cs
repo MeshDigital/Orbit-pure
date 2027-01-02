@@ -336,6 +336,10 @@ public partial class PlaylistTrackViewModel
 
     public string BitrateDisplay => Bitrate is { } b && b != "—" ? $"{b} kbps" : "—";
 
+    /// <summary>"FLAC 987 kbps" beside the artist in the player; empty when neither is known.</summary>
+    public string PlayerFormatText =>
+        string.Join(' ', new[] { FormatDisplay, BitrateDisplay }.Where(t => t != "—"));
+
     /// <summary>"FLAC · 1411 kbps" — one compact fact for the header row.</summary>
     public string FormatBitrateDisplay
     {
