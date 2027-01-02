@@ -82,8 +82,8 @@ Views/Avalonia/EditLabPage.axaml     page; Controls/EditArrangerControl.cs draws
   dropped. The preview has its own shared-mode output (the device from Settings), and its volume is
   a `VolumeSampleProvider`, never `IWavePlayer.Volume`.
 - **ClipVoice chain:**
-  1. `AudioFileReader`, seeked to the exact frame: by byte position for WAV/MP3, through
-     `ExactSeek` for Media Foundation formats.
+  1. `AudioFileReader`, seeked to the exact frame: by byte position for WAV/AIFF, through
+     `ExactSeek` for Media Foundation formats. MP3 clips read a WAV copy of what the player plays.
   2. Converted to stereo.
   3. A 4-point Hermite variable-rate resampler does sample-rate conversion and tempo in one step,
      with zero latency.

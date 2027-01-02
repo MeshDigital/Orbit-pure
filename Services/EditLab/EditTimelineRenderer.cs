@@ -169,8 +169,8 @@ internal sealed class ClipVoice : IDisposable
         }
     }
 
-    /// <summary>Frame-exact seek: WAV/AIFF/MP3 by byte position (a TimeSpan round-trip can land one
-    /// frame early), Media Foundation formats (FLAC, M4A…) through <see cref="ExactSeek"/>.</summary>
+    /// <summary>Frame-exact seek: WAV/AIFF by byte position (a TimeSpan round-trip can land one
+    /// frame early), Media Foundation formats (FLAC, MP3, M4A…) through <see cref="ExactSeek"/>.</summary>
     private static void SeekToFrame(AudioFileReader reader, string path, long frame)
     {
         if (ExactSeek.NeedsDecodeForward(path))

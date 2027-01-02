@@ -52,8 +52,8 @@ public sealed record AudioFormatInfo(
 /// Every "is this an audio file / supported / lossless" check goes through here; the
 /// AudioFormatsGuardTests fail when a new hard-coded extension list appears elsewhere.
 ///
-/// Playback: WAV/MP3/AIFF are decoded by NAudio itself; everything else goes through Media
-/// Foundation and, when Windows can't decode it, an ffmpeg-decoded copy (<see cref="PlayableAudio"/>).
+/// Playback: WAV/AIFF are decoded by NAudio itself; everything else, MP3 included, goes through
+/// Media Foundation and, when Windows can't decode it, an ffmpeg-decoded copy (<see cref="PlayableAudio"/>).
 /// Analysis always decodes with ffmpeg. So "Importable" needs TagLib (or, for AIFF-C,
 /// <see cref="AiffHeader"/>) to read the file's properties, and ffmpeg to decode it.
 /// </summary>
@@ -65,7 +65,7 @@ public static class AudioFormats
     public static readonly IReadOnlyList<AudioFormatInfo> All = new AudioFormatInfo[]
     {
         //  ext       name     lossless family                         tags                   support  mime                 rekordbox kind   native  tag-write
-        new(".mp3",  "MP3",   false, AudioContainerFamily.Mpeg,    AudioTagLayout.Id3v2, Imp, "audio/mpeg",        "MP3 File",  true,  true),
+        new(".mp3",  "MP3",   false, AudioContainerFamily.Mpeg,    AudioTagLayout.Id3v2, Imp, "audio/mpeg",        "MP3 File",  false, true),
         new(".flac", "FLAC",  true,  AudioContainerFamily.Flac,    AudioTagLayout.Xiph,  Imp, "audio/flac",        "FLAC File", false, true),
         new(".wav",  "WAV",   true,  AudioContainerFamily.Wave,    AudioTagLayout.Id3v2, Imp, "audio/wav",         "WAV File",  true,  true),
         new(".wave", "WAV",   true,  AudioContainerFamily.Wave,    AudioTagLayout.Id3v2, Imp, "audio/wav",         "WAV File",  true,  true),

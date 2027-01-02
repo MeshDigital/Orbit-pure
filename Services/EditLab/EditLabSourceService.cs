@@ -168,7 +168,8 @@ public class EditLabSourceService
     }
 
     /// <summary>
-    /// The file a clip should actually read. WAV/AIFF/MP3 are read directly; FLAC, M4A, Opus…
+    /// The file a clip should actually read. WAV and AIFF are read directly. MP3 goes
+    /// through a copy of what the player plays, which is the time its beat grid is in. FLAC, M4A, Opus…
     /// are decoded once by ffmpeg into the playback cache (see <see cref="PlayableAudio"/>) so every
     /// clip seek is exact and instant. Blocking — call off the UI thread.
     /// </summary>
@@ -176,8 +177,8 @@ public class EditLabSourceService
     {
         var path = EditRenderPlan.DefaultAudioPath(source, stem);
         if (path == null) return null;
-        if (!ExactSeek.NeedsDecodeForward(path)) return path;
-        return PlayableAudio.EnsureDecodedCopy(path);
+        if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase)) return PlayableAudio.EnsurePlayerCopy(path);
+        return ExactSeek.NeedsDecodeForward(path) ? PlayableAudio.EnsureDecodedCopy(path) : path;
     }
 
     /// <summary>Compiles a plan off the UI thread with playable files resolved.</summary>
@@ -192,7 +193,7 @@ public class EditLabSourceService
             {
                 return ResolvePlayablePath(source, stem);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or System.Runtime.InteropServices.ExternalException or InvalidOperationException or TimeoutException or UnauthorizedAccessException)
             {
                 _logger?.LogWarning(ex, "Edit Lab: couldn't prepare {File}", source.FilePath);
                 failures.Add($"\"{source.Title}\": {ex.Message}");

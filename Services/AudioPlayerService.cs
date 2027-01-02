@@ -1201,7 +1201,7 @@ namespace SLSKDONET.Services
                     return;
                 }
 
-                // FLAC/M4A: Media Foundation lands up to ~0.9 s off target, so seek exactly by
+                // FLAC/MP3/M4A: Media Foundation lands beside the target, so seek exactly by
                 // decoding forward — off the UI thread, with the bus paused meanwhile. Rapid
                 // seeks (dragging a seek bar) collapse into the latest target.
                 lock (deck.SeekLock)
