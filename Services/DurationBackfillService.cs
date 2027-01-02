@@ -42,9 +42,93 @@ public sealed class DurationBackfillService
         _logger = logger;
     }
 
+    /// <summary>Where the list of changed lengths is written. Overridable in tests (never the real AppData).</summary>
+    internal string DataDirectory { get; set; } = Path.Combine(OrbitPaths.RoamingRoot, "ORBIT", "Backups");
+
+    /// <summary>Corrects lengths stored in the wrong unit, in the background at startup. Never throws.</summary>
+    public void StartUnitRepair() => _ = Task.Run(async () =>
+    {
+        try { await RepairUnitsAsync().ConfigureAwait(false); }
+        catch (Exception ex) { _logger.LogError(ex, "[DurationRepair] Failed; it will be tried again at the next launch."); }
+    });
+
+    /// <summary>
+    /// The library stores seconds, playlist tracks milliseconds, and both used to be copied into each other as they
+    /// were: a track of 3:46 became one of 62 hours, or of a quarter of a second. Corrects those, keeping the old
+    /// values in a file next to the database backups. Finds nothing (and costs one query) once they are right.
+    /// </summary>
+    /// <returns>How many library tracks and playlist tracks were corrected.</returns>
+    public async Task<(int Library, int Playlist)> RepairUnitsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+
+        var library = (await (from e in db.LibraryEntries
+                              where e.DurationSeconds >= SuspiciousSeconds
+                              join f in db.AudioFeatures on e.UniqueHash equals f.TrackUniqueHash into features
+                              from f in features.DefaultIfEmpty()
+                              select new { e.UniqueHash, Stored = e.DurationSeconds!.Value, Measured = f == null ? 0 : f.TrackDuration })
+                .ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Select(e => (e.UniqueHash, e.Stored, Seconds: SecondsFromStored(e.Stored, e.Measured)))
+            .Where(e => e.Seconds != null).ToDictionary(e => e.UniqueHash, e => (e.Stored, Seconds: e.Seconds!.Value));
+
+        var playlist = (await (from t in db.PlaylistTracks
+                               where t.CanonicalDuration > 0
+                               join e in db.LibraryEntries on t.TrackUniqueHash equals e.UniqueHash into entries
+                               from e in entries.DefaultIfEmpty()
+                               where t.CanonicalDuration < 1000 || t.CanonicalDuration == e.DurationSeconds
+                                     || t.CanonicalDuration >= SuspiciousSeconds * 1000
+                               select new { t.Id, t.TrackUniqueHash, Stored = t.CanonicalDuration!.Value })
+                .ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Select(t => (t.Id, t.Stored, Milliseconds: MillisecondsFromStored(t.Stored,
+                library.TryGetValue(t.TrackUniqueHash, out var bad) ? bad.Stored : null)))
+            .Where(t => t.Milliseconds != t.Stored).ToList();
+
+        if (library.Count == 0 && playlist.Count == 0) return (0, 0);
+
+        Directory.CreateDirectory(DataDirectory);
+        await File.WriteAllLinesAsync(Path.Combine(DataDirectory, $"stored-lengths-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv"),
+            library.Select(e => $"LibraryEntries.DurationSeconds,{e.Key},{e.Value.Stored},{e.Value.Seconds}")
+                .Concat(playlist.Select(t => $"PlaylistTracks.CanonicalDuration,{t.Id},{t.Stored},{t.Milliseconds}"))
+                .Prepend("column,key,old,new"), cancellationToken).ConfigureAwait(false);
+
+        // Together or not at all: a bad playlist length is recognised by the library's bad one.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var (hash, (stored, seconds)) in library)
+            await db.LibraryEntries.Where(e => e.UniqueHash == hash && e.DurationSeconds == stored)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.DurationSeconds, seconds), cancellationToken).ConfigureAwait(false);
+        foreach (var (id, stored, milliseconds) in playlist)
+            await db.PlaylistTracks.Where(t => t.Id == id && t.CanonicalDuration == stored)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.CanonicalDuration, milliseconds), cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation("[DurationRepair] Corrected the length of {Library} library track(s) and {Playlist} playlist track(s)",
+            library.Count, playlist.Count);
+        return (library.Count, playlist.Count);
+    }
+
+    /// <summary>From here (5.5 hours) a length in seconds is probably one in milliseconds.</summary>
+    private const int SuspiciousSeconds = 20_000;
+
+    /// <summary>What a library length should be, or null when it is right. A recording that really is that long stays:
+    /// the analysed length says so, and without one only 10 hours or more is taken for milliseconds.</summary>
+    internal static int? SecondsFromStored(int stored, double measuredSeconds)
+    {
+        if (stored < SuspiciousSeconds) return null;
+        if (measuredSeconds >= 1) return Math.Abs(stored - measuredSeconds) < measuredSeconds * 0.1 ? null : (int)measuredSeconds;
+        return stored >= 36_000 ? stored / 1000 : null;
+    }
+
+    /// <summary>What a playlist length should be: the library's bad one times 1000 was milliseconds already, and
+    /// anything else this short was seconds.</summary>
+    private static int MillisecondsFromStored(int stored, int? badLibraryLength) =>
+        badLibraryLength is { } bad && stored == (long)bad * 1000 ? bad
+        : stored < SuspiciousSeconds && stored != badLibraryLength ? stored * 1000
+        : stored;
+
     public async Task<DurationBackfillResult> BackfillAsync(CancellationToken cancellationToken = default)
     {
         await Task.Yield();
+        await RepairUnitsAsync(cancellationToken).ConfigureAwait(false);
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 

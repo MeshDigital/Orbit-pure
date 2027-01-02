@@ -68,6 +68,61 @@ public class PlayerViewModelGaplessPreloadTests
         Assert.Null(InvokePeekNextIndex(sut));
     }
 
+    private static PlayerViewModel PlayingFirstOf(out Mock<IAudioPlayerService> player, params PlaylistTrackViewModel[] tracks)
+    {
+        var sut = CreateSut(out player);
+        foreach (var track in tracks) sut.Queue.Add(track);
+        SetField(sut, "_currentQueueIndex", 0);
+        SetField(sut, "_currentTrack", tracks[0]);
+        InvokeSchedulePreloadNext(sut);
+        player.Invocations.Clear();
+        return sut;
+    }
+
+    private static void QueueEdited(PlayerViewModel sut) =>
+        typeof(PlayerViewModel).GetMethod("ArmNextAfterQueueEdit", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sut, null);
+
+    private static void VerifyPrepared(Mock<IAudioPlayerService> player, PlaylistTrackViewModel track, Times times) =>
+        player.Verify(p => p.PreloadNext(track.Model.ResolvedFilePath!, It.IsAny<double?>(), It.IsAny<SLSKDONET.Models.Timeline.TransitionModel?>(),
+            It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<string?>()), times);
+
+    [Fact]
+    public void ATrackQueuedWhileTheLastOnePlays_IsPrepared_AndTheOneAfterItChangesNothing()
+    {
+        var sut = PlayingFirstOf(out var player, CreateTrack("late-a.mp3"));
+        var second = CreateTrack("late-b.mp3");
+        var third = CreateTrack("late-c.mp3");
+
+        sut.Queue.Add(second);
+        QueueEdited(sut);
+        sut.Queue.Add(third);
+        QueueEdited(sut);
+
+        VerifyPrepared(player, second, Times.Once());
+        VerifyPrepared(player, third, Times.Never());
+    }
+
+    [Fact]
+    public void AQueueEditDuringAMix_LeavesTheMixAlone()
+    {
+        var sut = PlayingFirstOf(out var player, CreateTrack("mix-a.mp3"));
+        player.Setup(p => p.IsCrossfading).Returns(true);
+        sut.Queue.Add(CreateTrack("mix-b.mp3"));
+        QueueEdited(sut);
+
+        player.Verify(p => p.CancelPreload(), Times.Never());
+        VerifyPrepared(player, sut.Queue[1], Times.Never());
+    }
+
+    [Theory]
+    [InlineData(0.5, 200_000, 120.0, false)]
+    [InlineData(0.598, 200_000, 120.0, true)] // less than a second to go: too late to line it up
+    [InlineData(0.9, 200_000, 120.0, true)]
+    [InlineData(0.9, 200_000, null, false)]
+    [InlineData(0.9, 0, 120.0, false)]
+    public void MixStartPassed_TellsWhenAQueuedTrackCameTooLate(double position, double lengthMs, double? start, bool expected) =>
+        Assert.Equal(expected, PlayerViewModel.MixStartPassed(position, lengthMs, start));
+
     private static int? InvokePeekNextIndex(PlayerViewModel sut)
     {
         var method = typeof(PlayerViewModel).GetMethod("PeekNextIndex", BindingFlags.Instance | BindingFlags.NonPublic)!;

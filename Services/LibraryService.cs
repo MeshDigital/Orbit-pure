@@ -145,6 +145,11 @@ public partial class LibraryService : ILibraryService, IPlaylistHeaderReader
         return entities.Select(EntityToLibraryEntry).ToList();
     }
 
+    /// <summary>A playlist track's length in seconds, as the library stores it: the file's own when known, else the
+    /// listed one, which is in milliseconds. 0 when neither is known.</summary>
+    internal static int LengthSeconds(int? actualSeconds, int? canonicalMilliseconds) =>
+        actualSeconds is > 0 ? actualSeconds.Value : Math.Max(0, canonicalMilliseconds ?? 0) / 1000;
+
     public async Task SaveOrUpdateLibraryEntryAsync(LibraryEntry entry)
     {
         try
@@ -160,7 +165,8 @@ public partial class LibraryService : ILibraryService, IPlaylistHeaderReader
                 existingEntity.Album = entry.Album;
                 existingEntity.FilePath = entry.FilePath;
                 existingEntity.Bitrate = entry.Bitrate;
-                existingEntity.DurationSeconds = entry.DurationSeconds;
+                // Same for the length: a playlist track without one must not wipe the file's own.
+                if (entry.DurationSeconds is > 0) existingEntity.DurationSeconds = entry.DurationSeconds;
                 existingEntity.Format = entry.Format;
                 // An empty label or comment means the caller didn't have one (a fresh download, a playlist
                 // re-save), not that it should be cleared: keep what enrichment or the user put there.
@@ -293,8 +299,7 @@ public partial class LibraryService : ILibraryService, IPlaylistHeaderReader
                     Album = track.Album,
                     FilePath = track.ResolvedFilePath,
                     Bitrate = track.Bitrate,
-                    // Use canonical duration if available, otherwise 0
-                    DurationSeconds = track.CanonicalDuration ?? 0, 
+                    DurationSeconds = LengthSeconds(track.ActualDurationSeconds, track.CanonicalDuration),
                     Format = System.IO.Path.GetExtension(track.ResolvedFilePath).TrimStart('.').ToLowerInvariant(),
                     AddedAt = track.AddedAt,
 
@@ -411,7 +416,7 @@ public partial class LibraryService : ILibraryService, IPlaylistHeaderReader
                 Album = track.Album,
                 FilePath = finalPath,
                 Bitrate = track.Bitrate ?? 0,
-                DurationSeconds = track.CanonicalDuration ?? 0,
+                DurationSeconds = LengthSeconds(track.ActualDurationSeconds, track.CanonicalDuration),
                 Format = System.IO.Path.GetExtension(finalPath).TrimStart('.').ToLowerInvariant(),
                 AddedAt = DateTime.UtcNow,
 
