@@ -283,6 +283,7 @@ public partial class HomeViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(IsHealthWarning));
                 OnPropertyChanged(nameof(IsHealthCritical));
                 OnPropertyChanged(nameof(EngineStatusText));
+                OnPropertyChanged(nameof(IsAllGood));
                 OnPropertyChanged(nameof(LibraryFooterText));
                 // DownloadSpeed was computed but never bound anywhere in the XAML, and had no
                 // change notification wired up at all — refresh it on the same tick as the rest
@@ -330,6 +331,8 @@ public partial class HomeViewModel : INotifyPropertyChanged, IDisposable
             {
                 OnPropertyChanged(nameof(SessionStatus));
                 OnPropertyChanged(nameof(IsSoulseekConnected));
+                OnPropertyChanged(nameof(EngineStatusText));
+                OnPropertyChanged(nameof(IsAllGood));
             }
         };
         _connectionViewModel.PropertyChanged += _connectionChangedHandler;
@@ -370,8 +373,11 @@ public partial class HomeViewModel : INotifyPropertyChanged, IDisposable
     {
         SystemHealth.Warning => "Needs attention",
         SystemHealth.Critical => "Critical",
-        _ => "All good"
+        _ => IsSoulseekConnected ? "All good" : "Soulseek offline"
     };
+
+    /// <summary>Nothing wrong and connected. Offline isn't an error, so the text is then neither green nor amber.</summary>
+    public bool IsAllGood => IsSoulseekConnected && !IsHealthWarning && !IsHealthCritical;
 
     public bool IsHealthWarning => CurrentSnapshot.SystemHealth == SystemHealth.Warning;
     public bool IsHealthCritical => CurrentSnapshot.SystemHealth == SystemHealth.Critical;

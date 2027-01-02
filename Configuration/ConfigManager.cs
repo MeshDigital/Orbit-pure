@@ -121,7 +121,9 @@ public class ConfigManager
                 EnableVbrFraudDetection = !bool.TryParse(config["Search:EnableVbrFraudDetection"], out var evfd) || evfd, // Default true
                 RelaxationTimeoutSeconds = int.TryParse(config["Search:RelaxationTimeoutSeconds"], out var rts) ? rts : 10,
                 PreferredFormats = config["Search:PreferredFormats"]?.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? new List<string> { "aiff", "aif", "flac", "wav" },
-                PreferredMinBitrate = int.TryParse(config["Search:PreferredMinBitrate"], out var pmb) ? pmb : 701,
+                PreferredMinBitrate = int.TryParse(config["Search:PreferredMinBitrate"], out var pmb)
+                    ? Math.Min(pmb, SearchQualityProfiles.MaxLossyBitrateKbps) // older versions wrote 701, which no lossy file reaches
+                    : SearchQualityProfiles.MaxLossyBitrateKbps,
                 PreferredMaxBitrate = int.TryParse(config["Search:PreferredMaxBitrate"], out var pmaxb) ? pmaxb : 0,
                 SearchResponseLimit = int.TryParse(config["Search:SearchResponseLimit"], out var srl) ? srl : 100,
                 SearchFileLimit = int.TryParse(config["Search:SearchFileLimit"], out var sfl) ? sfl : 100,

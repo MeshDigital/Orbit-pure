@@ -316,7 +316,7 @@
                                             <MenuItem Header="Outro" Command="{Binding JumpToOutroCommand}"/>
                                         </MenuItem>
                                         <Separator/>
-                                        <MenuItem Header="Analyze track" Command="{Binding AnalyzeCurrentTrackCommand}"/>
+                                        <MenuItem Header="Analyse track" Command="{Binding AnalyzeCurrentTrackCommand}"/>
                                         <MenuItem Header="Extract stems" Command="{Binding SeparateCurrentTrackStemsCommand}"/>
                                         <MenuItem Header="Open in inspector" Command="{Binding OpenCurrentTrackInspectorCommand}"/>
                                         <MenuItem Header="Open Auto-Mix" Command="{Binding OpenCurrentTrackFlowCommand}"/>

@@ -333,8 +333,8 @@ public class StatusBarViewModel : ReactiveObject, IDisposable
             if (IsBulkOperationRunning) return $"{BulkOperationTitle} ({BulkOperationProgress}%)";
             if (!IsHealthy) return "Repair Required: Missing Analysis Tools";
             if (IsPaused) return "Analysis Paused";
-            if (QueuedCount > 0) return $"Analyzing... {QueuedCount} pending";
-            if (ProcessedCount > 0) return $"All tracks analyzed ({ProcessedCount} total)";
+            if (QueuedCount > 0) return $"Analysing... {QueuedCount} pending";
+            if (ProcessedCount > 0) return $"All tracks analysed ({ProcessedCount} total)";
             return "Ready";
         }
     }

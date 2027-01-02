@@ -892,11 +892,11 @@ public sealed class WorkstationDeckViewModel : ReactiveObject, IDisposable
             case WorkstationTrackEligibilityIssue.MissingHash:
                 return "Track is missing a stable library hash. Rebuild library metadata before workstation loading.";
             case WorkstationTrackEligibilityIssue.MissingWaveform:
-                return "Waveform analysis is missing. Analyze the track to generate waveform data before workstation loading.";
+                return "Waveform analysis is missing. Analyse the track to generate waveform data before workstation loading.";
             case WorkstationTrackEligibilityIssue.MissingCues:
                 return "Cue analysis is incomplete. Generate cue points before workstation loading.";
             case WorkstationTrackEligibilityIssue.MissingAnalysis:
-                return "Track analysis is incomplete. Analyze the track before loading it into the workstation.";
+                return "Track analysis is incomplete. Analyse the track before loading it into the workstation.";
             default:
                 return string.Empty;
         }

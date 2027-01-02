@@ -777,6 +777,11 @@
             <setupViews:SetupWizardView DataContext="{Binding Setup.Wizard}"/>
         </Panel>
 
+        <!-- The Library's own dialogs (folders, health, import history, orphaned tracks, deleted playlists) -->
+        <Panel Grid.RowSpan="4" ZIndex="1400" IsVisible="{Binding IsLibraryOverlayActive}">
+            <views:LibraryOverlays DataContext="{Binding LibraryViewModel}"/>
+        </Panel>
+
         <!-- Library Maintenance wizard and exact-duplicate review: same overlay tier as the setup
              wizard, over a scrim so the shell behind can't be clicked while one is open. -->
         <Grid Grid.RowSpan="4" ZIndex="1500" Background="{StaticResource BrushScrim}"
@@ -816,13 +821,15 @@
                       ItemsSource="{Binding Toasts}"
                       HorizontalAlignment="Right"
                       VerticalAlignment="Top"
-                      Classes="toasts" Classes.below-tools="{Binding IsCueForgeOverlayActive}"
+                      Classes="toasts" Classes.below-tools="{Binding IsCueForgeOverlayActive}" Classes.below-header="{Binding IsLibraryOverlayActive}"
                       IsHitTestVisible="True"
                       ZIndex="2000">
             <ItemsControl.Styles>
                 <Style Selector="ItemsControl.toasts"><Setter Property="Margin" Value="0,56,16,0"/></Style>
                 <!-- Cue Forge's buttons run across the page: there a message appears over the waveform below them. -->
                 <Style Selector="ItemsControl.toasts.below-tools"><Setter Property="Margin" Value="0,216,16,0"/></Style>
+                <!-- The Library's Play and Mix buttons are at the top right: there a message appears over the list. -->
+                <Style Selector="ItemsControl.toasts.below-header"><Setter Property="Margin" Value="0,184,16,0"/></Style>
                 <Style Selector="Border.clickable"><Setter Property="Cursor" Value="Hand"/></Style>
             </ItemsControl.Styles>
             <ItemsControl.ItemsPanel>

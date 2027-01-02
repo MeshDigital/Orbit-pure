@@ -99,7 +99,7 @@ public class LibraryDatagridTests
     {
         var vm = BuildVm(t => t.SpectralVerdictText = "GenuineLossless");
         Assert.True(vm.SpectralAnalysisAvailable);
-        Assert.Equal("Analyzed", vm.SpectralAnalysisDisplay);
+        Assert.Equal("Analysed", vm.SpectralAnalysisDisplay);
     }
 
     [Fact]

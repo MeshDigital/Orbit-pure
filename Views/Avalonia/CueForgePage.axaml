@@ -942,7 +942,7 @@
                                         <Grid RowDefinitions="4,*">
                                             <Border Grid.Row="0" CornerRadius="6,6,0,0" IsVisible="{Binding IsAssigned}"
                                                     Background="{Binding Color, Converter={StaticResource HexBrush}}"/>
-                                            <Grid Grid.Row="1" Margin="8,0,8,4" RowDefinitions="*,Auto">
+                                            <Grid Grid.Row="1" Margin="4,0,4,4" RowDefinitions="*,Auto">
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Classes="h3" Text="{Binding PadLabel}" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="1" Classes="caption mono" Text="{Binding TimestampDisplay}"

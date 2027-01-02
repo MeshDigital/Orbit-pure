@@ -2052,7 +2052,7 @@ namespace SLSKDONET.ViewModels
                 return;
             }
 
-            PlaybackError = "Only completed local tracks can be analyzed.";
+            PlaybackError = "Only completed local tracks can be analysed.";
             HasPlaybackError = true;
         }
 

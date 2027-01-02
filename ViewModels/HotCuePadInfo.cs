@@ -30,6 +30,9 @@ public sealed class HotCuePadInfo : ReactiveObject
     private string _timestampDisplay = "";
     public string TimestampDisplay { get => _timestampDisplay; private set => this.RaiseAndSetIfChanged(ref _timestampDisplay, value); }
 
+    /// <summary>The time without hundredths, for a narrow pad. Its tooltip has the exact time.</summary>
+    public string ShortTimestampDisplay => TimestampDisplay.Split('.')[0];
+
     /// <summary>The cue's own colour (data, e.g. a Rekordbox hot cue colour). Empty when unassigned.</summary>
     private string _color = "";
     public string Color { get => _color; private set => this.RaiseAndSetIfChanged(ref _color, value); }
@@ -58,5 +61,6 @@ public sealed class HotCuePadInfo : ReactiveObject
         Color = cue?.Color ?? "";
         NeedsCheck = cue != null && CueForgeViewModel.IsUnsure(cue);
         this.RaisePropertyChanged(nameof(ToolTip));
+        this.RaisePropertyChanged(nameof(ShortTimestampDisplay));
     }
 }

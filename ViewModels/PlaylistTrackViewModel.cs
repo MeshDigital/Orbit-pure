@@ -274,7 +274,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
         Data.IntegrityLevel.Gold => "Perfect Match (Gold)",
         Data.IntegrityLevel.Verified => "Verified Log/Hash",
         Data.IntegrityLevel.Suspicious => "Suspicious (Upscale/Transcode)",
-        _ => "Not Analyzed"
+        _ => "Not Analysed"
     };
 
     /// <summary>Track-list forensics column: green dot for Gold/Verified, amber for Suspicious.</summary>
@@ -1183,7 +1183,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     };
 
     public bool SpectralAnalysisAvailable => !string.IsNullOrEmpty(Model.SpectralVerdictText) || (Model.SpectralSampleRateHz.GetValueOrDefault() > 0);
-    public string SpectralAnalysisDisplay => SpectralAnalysisAvailable ? "Analyzed" : "—";
+    public string SpectralAnalysisDisplay => SpectralAnalysisAvailable ? "Analysed" : "—";
 
     // Fix: LoudnessDisplay was previously incorrectly bound to QualityConfidence
     public string ConfidenceDisplay => Model.QualityConfidence.HasValue ? NumFormat.Ui($"{Model.QualityConfidence:P0} Confidence") : "—";
@@ -2053,7 +2053,7 @@ public partial class PlaylistTrackViewModel : INotifyPropertyChanged, Library.IL
     {
         get
         {
-            if (_isAnalyzing) return "Analyzing";
+            if (_isAnalyzing) return "Analysing";
             if (Model.IsEnriched) return "Enriched";
             if (!string.IsNullOrEmpty(Model.SpotifyTrackId)) return "Identified"; // Partial state
             return "Pending"; // Waiting for enrichment worker

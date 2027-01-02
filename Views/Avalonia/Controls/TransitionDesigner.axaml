@@ -29,6 +29,12 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Background" Value="{StaticResource BrushInfoSubtle}"/>
         </Style>
+        <Style Selector="StackPanel.decks"><Setter Property="Spacing" Value="12"/><Setter Property="Margin" Value="16,8"/></Style>
+        <!-- In a short window the waveforms are lower, so both tracks stay in view. Every cue is still in the pick list. -->
+        <Style Selector="ScrollViewer.short Border.overlay-wave"><Setter Property="MaxHeight" Value="48"/></Style>
+        <Style Selector="ScrollViewer.short StackPanel.decks"><Setter Property="Spacing" Value="4"/><Setter Property="Margin" Value="16,0"/></Style>
+        <Style Selector="ScrollViewer.short Border.deck-wave"><Setter Property="MaxHeight" Value="40"/></Style>
+        <Style Selector="ScrollViewer.short ItemsControl.cue-rail"><Setter Property="MaxHeight" Value="0"/></Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -144,7 +150,7 @@
         <!-- ── The two decks ── -->
         <ScrollViewer Grid.Row="2" x:Name="Decks"
                       HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="16,8" Spacing="12">
+            <StackPanel Classes="decks">
 
                 <!-- Overlay: A's outgoing part and B's incoming part on one tempo-corrected timeline -->
                 <StackPanel Spacing="4" IsVisible="{Binding #Root.ShowsWaveforms}">
@@ -166,7 +172,7 @@
                             <PathIcon Data="{StaticResource icon_undo}" Width="14" Height="14"/>
                         </Button>
                     </Grid>
-                    <Border views:DarkScope.IsOn="True" Classes="inset" Height="{Binding #Root.OverlayHeight}" Padding="0" ClipToBounds="True"
+                    <Border views:DarkScope.IsOn="True" Classes="inset overlay-wave" Height="{Binding #Root.OverlayHeight}" Padding="0" ClipToBounds="True"
                             ToolTip.Tip="A and B as they will overlap, tempo-matched. Drag to shift where B comes in: it snaps to cues (B's cue on the mix point, or B's cue landing on one of A's), otherwise to B's bars; hold Shift for beats, Alt for free movement. Drag the round handle (B full level), the square (A starts fading) or the dashed bass-swap grip: they snap to bars and Ctrl+Z undoes. Lines: each track's gain; dashed: EQ swap.">
                         <controls:TransitionOverlayControl Model="{Binding Overlay}"
                                                            OutgoingWaveform="{Binding WaveformDataA}"
@@ -280,7 +286,7 @@
                         <controls:MixDeckWaveform x:Name="OutgoingDeckWaveform" Height="128" DataContext="{Binding OutgoingDeck}"
                                                   MixBrush="{StaticResource BrushAccent}" MixFill="{StaticResource BrushAccentSubtle}"/>
                     </Panel></Panel>
-                    <Border views:DarkScope.IsOn="True" Classes="inset" Height="112" Padding="0" ClipToBounds="True" IsVisible="{Binding !IsInCueForge}"
+                    <Border views:DarkScope.IsOn="True" Classes="inset deck-wave" Height="112" Padding="0" ClipToBounds="True" IsVisible="{Binding !IsInCueForge}"
                             ToolTip.Tip="Drag the amber marker to move the mix-out (snaps to a cue, otherwise to the beat). Click a cue to hear it; right-click it to mix out there. Drag the background to scroll, Ctrl+wheel to zoom.">
                         <Panel>
                             <controls:TimeRegionOverlay DurationSeconds="{Binding OutgoingDurationSeconds}"
@@ -355,7 +361,7 @@
 
                     <!-- Every cue of the track (not just the mix cues the waveform filter shows) -->
                     <Panel IsVisible="{Binding #Root.ShowsWaveforms}"><StackPanel Spacing="4" IsVisible="{Binding !IsCueEditMode}">
-                        <ItemsControl ItemsSource="{Binding OutgoingCueRail}" IsVisible="{Binding OutgoingHasCues}">
+                        <ItemsControl Classes="cue-rail" ItemsSource="{Binding OutgoingCueRail}" IsVisible="{Binding OutgoingHasCues}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
@@ -478,7 +484,7 @@
                         <controls:MixDeckWaveform x:Name="IncomingDeckWaveform" Height="128" DataContext="{Binding IncomingDeck}"
                                                   MixBrush="{StaticResource BrushInfo}" MixFill="{StaticResource BrushInfoSubtle}"/>
                     </Panel></Panel>
-                    <Border views:DarkScope.IsOn="True" Classes="inset" Height="112" Padding="0" ClipToBounds="True" IsVisible="{Binding !IsInCueForge}"
+                    <Border views:DarkScope.IsOn="True" Classes="inset deck-wave" Height="112" Padding="0" ClipToBounds="True" IsVisible="{Binding !IsInCueForge}"
                             ToolTip.Tip="Drag the amber marker to move the mix-in (snaps to a cue, otherwise to the beat). Click a cue to hear it; right-click it to mix in there. Drag the background to scroll, Ctrl+wheel to zoom.">
                         <Panel>
                             <controls:TimeRegionOverlay DurationSeconds="{Binding IncomingDurationSeconds}"
@@ -545,7 +551,7 @@
 
                     <!-- Every cue of the track (not just the mix cues the waveform filter shows) -->
                     <Panel IsVisible="{Binding #Root.ShowsWaveforms}"><StackPanel Spacing="4" IsVisible="{Binding !IsCueEditMode}">
-                        <ItemsControl ItemsSource="{Binding IncomingCueRail}" IsVisible="{Binding IncomingHasCues}">
+                        <ItemsControl Classes="cue-rail" ItemsSource="{Binding IncomingCueRail}" IsVisible="{Binding IncomingHasCues}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
@@ -640,7 +646,8 @@
         <Border Grid.Row="3"
                 Padding="16,8" BorderBrush="{StaticResource BrushBorder0}" BorderThickness="0,1,0,0">
             <StackPanel Spacing="4">
-                <Grid ColumnDefinitions="Auto,*,Auto">
+                <!-- Save is on this row: beside the settings it was cut off when they needed the whole width. -->
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <Button Classes="secondary small" Command="{Binding TogglePreviewCommand}" Margin="0,0,12,0" IsVisible="{Binding #Root.ShowsWaveforms}"
                             ToolTip.Tip="Play from the lead-in before the mix-out, through the blend, into the incoming track">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -655,9 +662,11 @@
                         <Slider Grid.Column="1" Minimum="0" Maximum="{Binding PreviewSliderMaximum}" Value="{Binding PreviewPositionSeconds}"
                                 IsEnabled="{Binding IsPlaying}" VerticalAlignment="Center" ToolTip.Tip="Scrub the preview"/>
                         <TextBlock Grid.Column="2" Classes="mono muted" Text="{Binding PreviewTimeDisplay}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    <Button Classes="primary small" Content="Save transition" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding SaveCommand}" Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center"
+                            ToolTip.Tip="Save mix-out, mix-in, length and blend for this pair. In-app MIX playback uses it."/>
                 </Grid>
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                <WrapPanel VerticalAlignment="Center">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,12,4" VerticalAlignment="Center">
                         <TextBlock Classes="caption" Text="Lead-in" VerticalAlignment="Center"/>
                         <ComboBox Classes="small" Width="96" ItemsSource="{Binding LeadInBarOptions}" SelectedItem="{Binding PreviewLeadInBars}"
@@ -682,15 +691,13 @@
                               ToolTip.Tip="On: this transition is used only in this playlist, not for the same two tracks elsewhere.">
                         <TextBlock Classes="caption" Text="This playlist only"/>
                     </CheckBox>
-                </WrapPanel>
-                    <TextBlock Classes="caption warning" Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                        <TextBlock Classes="caption warning" Margin="0,0,12,4" VerticalAlignment="Center" TextWrapping="Wrap"
                                Text="{Binding SaveBlockedReason}" IsVisible="{Binding IsSaveBlocked}"/>
+                    </WrapPanel>
                     <!-- One line, cut short: a long message must not make the decks above jump. -->
-                    <TextBlock Classes="caption" Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock Classes="caption" Margin="0,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Text="{Binding StatusMessage}" ToolTip.Tip="{Binding StatusMessage}" IsVisible="{Binding !IsSaveBlocked}"/>
-                    <Button Classes="primary small" Content="Save transition" IsVisible="{Binding #Root.ShowsWaveforms}" Command="{Binding SaveCommand}" Grid.Column="2" VerticalAlignment="Center"
-                            ToolTip.Tip="Save mix-out, mix-in, length and blend for this pair. In-app MIX playback uses it."/>
-                </Grid>
+                </DockPanel>
             </StackPanel>
         </Border>
     </Grid>

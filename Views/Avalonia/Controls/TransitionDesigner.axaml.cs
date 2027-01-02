@@ -31,7 +31,11 @@ namespace SLSKDONET.Views.Avalonia.Controls
             Focusable = true;
             AddHandler(PointerPressedEvent, OnPointerPressedTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
             AddHandler(KeyDownEvent, (_, e) => HandleKey(DataContext as MixTransitionViewModel, e), RoutingStrategies.Tunnel);
+            Decks.SizeChanged += (_, e) => Decks.Classes.Set("short", e.NewSize.Height < ShortDecksHeight);
         }
+
+        /// <summary>Below this the overlay and both tracks don't fit under each other at full height.</summary>
+        private const double ShortDecksHeight = 400;
 
         private void OnPointerPressedTunnel(object? sender, PointerPressedEventArgs e)
         {

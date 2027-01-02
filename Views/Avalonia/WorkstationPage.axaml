@@ -593,7 +593,7 @@
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                                             <Button Classes="ghost small" Command="{Binding FocusedDeck.AddCueAtPlayheadCommand}" ToolTip.Tip="Drop a hot cue at the playhead (next free pad)">Mark</Button>
                                             <Button Classes="ghost small" Command="{Binding FocusedDeck.AddMemoryCueCommand}" ToolTip.Tip="Drop a memory cue at the playhead">Memory</Button>
-                                            <Button Classes="ghost small" Command="{Binding FocusedDeck.ResetCuePrepCommand}" ToolTip.Tip="Restore the analyzed cues">Auto</Button>
+                                            <Button Classes="ghost small" Command="{Binding FocusedDeck.ResetCuePrepCommand}" ToolTip.Tip="Restore the analysed cues">Auto</Button>
                                         </StackPanel>
                                     </Grid>
                                     <UniformGrid Rows="2" Columns="4" Margin="-2">
@@ -890,21 +890,21 @@
                             <Button Classes="secondary small"
                                     Command="{Binding AnalyzePlaylistCuesCommand}"
                                     IsEnabled="{Binding !IsAnalyzing}"
-                                    ToolTip.Tip="Analyze local tracks with missing cue data">
+                                    ToolTip.Tip="Analyse local tracks with missing cue data">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <PathIcon Data="{StaticResource icon_wand}" Width="14" Height="14"/>
-                                    <TextBlock Text="Analyze cues"/>
+                                    <TextBlock Text="Analyse cues"/>
                                 </StackPanel>
                             </Button>
                             <Button Classes="icon small" ToolTip.Tip="More prep actions">
                                 <PathIcon Data="{StaticResource icon_more}" Width="14" Height="14"/>
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                        <MenuItem Header="Analyze selected rows only"
+                                        <MenuItem Header="Analyse selected rows only"
                                                   IsEnabled="{Binding !IsAnalyzing}"
                                                   Click="OnAnalyzeSelectedClick"
-                                                  ToolTip.Tip="Analyze local selected rows with missing cue data"/>
-                                        <MenuItem Header="Reanalyze incomplete tracks"
+                                                  ToolTip.Tip="Analyse local selected rows with missing cue data"/>
+                                        <MenuItem Header="Reanalyse incomplete tracks"
                                                   Command="{Binding ReanalyzeAllIncompleteCommand}"
                                                   IsVisible="{Binding HasIncompleteAnalysisTracks}"
                                                   ToolTip.Tip="{Binding IncompleteAnalysisSummary}"/>

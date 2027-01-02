@@ -605,7 +605,7 @@ public partial class LibraryViewModel
                     : $"\"{to.Title}\" hasn't";
             return new SmartInsertResult(
                 false,
-                $"{whichTrack} been analyzed yet. Analyze it first, then try Smart Insert again.",
+                $"{whichTrack} been analysed yet. Analyse it first, then try Smart Insert again.",
                 NotificationType.Information);
         }
 
@@ -635,7 +635,7 @@ public partial class LibraryViewModel
         {
             var fingerprintedCandidates = await _playlistIntelligenceService!.CountFingerprintedAsync(candidateHashes);
             var message = fingerprintedCandidates == 0
-                ? "None of your other library tracks have been analyzed yet, so there's nothing to compare against. Analyze some tracks first."
+                ? "None of your other library tracks have been analysed yet, so there's nothing to compare against. Analyse some tracks first."
                 : "No suitable bridge track found for the selected pair.";
             return new SmartInsertResult(false, message, NotificationType.Information);
         }

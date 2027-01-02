@@ -86,7 +86,7 @@ public class UiVisualContractGuardTests
     [Theory]
     [InlineData("PlayerDeck.axaml", "x:Name=\"DeckSurface\" Background=\"{StaticResource BrushDeck}\"")]
     [InlineData("MiniPlayerWindow.axaml", "<Border Background=\"{StaticResource BrushFloat}\"")]
-    [InlineData("LibraryPage.axaml", "<Border Classes=\"float\" Grid.Row=\"1\" IsVisible=\"{Binding Tracks.HasSelectedTracks}\"")]
+    [InlineData("LibraryPage.axaml", "<Border Classes=\"float\" Grid.Row=\"2\" IsVisible=\"{Binding Tracks.HasSelectedTracks}\"")]
     [InlineData("MainWindow.axaml", "<Border Classes=\"float\"")]
     [InlineData("CommandSearchView.axaml", "<Border Classes=\"dialog\"")]
     public void FloatingSurfaces_AreGlass(string view, string surface)

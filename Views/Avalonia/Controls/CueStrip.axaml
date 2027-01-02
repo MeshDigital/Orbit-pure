@@ -27,6 +27,10 @@
         <Style Selector="Button.loose.selected /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{StaticResource BrushAccent}"/>
         </Style>
+        <!-- Narrow pads show the time without hundredths instead of cutting it off. -->
+        <Style Selector="TextBlock.short-time"><Setter Property="IsVisible" Value="False"/></Style>
+        <Style Selector="ItemsControl.narrow TextBlock.short-time"><Setter Property="IsVisible" Value="True"/></Style>
+        <Style Selector="ItemsControl.narrow TextBlock.exact-time"><Setter Property="IsVisible" Value="False"/></Style>
     </UserControl.Styles>
 
     <!-- Cue Forge V2: every cue of the open track, right under its waveform. The pads, then the cues without one. -->
@@ -61,7 +65,8 @@
                                                 <TextBlock Classes="caption" Text="{Binding CueName}" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Grid.Column="1" Classes="caption warning check" Text="check" Margin="4,0,0,0" IsVisible="{Binding NeedsCheck}"/>
                                             </Grid>
-                                            <TextBlock Classes="caption mono muted" Text="{Binding TimestampDisplay}"/>
+                                            <TextBlock Classes="caption mono muted exact-time" Text="{Binding TimestampDisplay}"/>
+                                            <TextBlock Classes="caption mono muted short-time" Text="{Binding ShortTimestampDisplay}"/>
                                         </StackPanel>
                                         <TextBlock Grid.Column="1" Classes="caption muted" Text="free" IsVisible="{Binding !IsAssigned}" VerticalAlignment="Center"/>
                                     </Grid>

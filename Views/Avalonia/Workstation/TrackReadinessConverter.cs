@@ -29,7 +29,7 @@ public sealed class TrackReadinessConverter : IValueConverter
                 WorkstationTrackEligibilityIssue.MissingHash => "Import",
                 WorkstationTrackEligibilityIssue.NoTrack => "Library",
                 WorkstationTrackEligibilityIssue.None => "Load",
-                _ => "Analyze",
+                _ => "Analyse",
             },
             "Hint" => WorkstationDeckViewModel.GetTrackLoadReadinessMessage(track) ?? "Ready to load into a deck.",
             _ => issue switch

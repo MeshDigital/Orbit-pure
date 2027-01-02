@@ -636,7 +636,7 @@ public sealed partial class WorkstationViewModel
             .ToList();
         if (tracks.Count == 0)
         {
-            AnalysisStatusText = "No local, hash-valid tracks in this selection can be analyzed. Acquire or import them first.";
+            AnalysisStatusText = "No local, hash-valid tracks in this selection can be analysed. Acquire or import them first.";
             return;
         }
 
@@ -661,7 +661,7 @@ public sealed partial class WorkstationViewModel
                 var result = await _playlistPrepService.PrepareTracksAsync(tracks, progress, ct);
                 AnalysisStatusText = result.WasCancelled
                     ? $"Cancelled — {result.Prepared + result.Skipped} processed"
-                    : $"Done — {result.Prepared} analyzed · {result.Skipped} already ready"
+                    : $"Done — {result.Prepared} analysed · {result.Skipped} already ready"
                       + (result.Failed > 0 ? $" · {result.Failed} failed" : string.Empty);
             }
             else
@@ -692,7 +692,7 @@ public sealed partial class WorkstationViewModel
                     }
 
                     var shortHash = hash.Length > 8 ? hash[..8] : hash;
-                    AnalysisStatusText = $"Analyzing {track.Title ?? shortHash}… ({done + 1}/{total})";
+                    AnalysisStatusText = $"Analysing {track.Title ?? shortHash}… ({done + 1}/{total})";
 
                     await _analyzeJob.ExecuteAsync(hash, ct);
 
@@ -702,7 +702,7 @@ public sealed partial class WorkstationViewModel
 
                 AnalysisStatusText = ct.IsCancellationRequested
                     ? $"Cancelled — {done} processed"
-                    : $"Done — {done - skipped} analyzed · {skipped} already had cues";
+                    : $"Done — {done - skipped} analysed · {skipped} already had cues";
             }
 
             if (ActivePlaylist is { } playlist)

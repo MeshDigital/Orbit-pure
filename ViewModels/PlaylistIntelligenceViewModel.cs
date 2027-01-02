@@ -127,7 +127,7 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
     public string OverviewBpmRangeDisplay => _overviewBpmRangeDisplay;
     public string OverviewAvgEnergyDisplay => _overviewAvgEnergyDisplay;
     public double OverviewAvgEnergyPercent => _overviewAvgEnergyPercent;
-    public string OverviewAnalysisCoverageDisplay => $"{_overviewAnalyzedCount}/{_overviewTrackCount} analyzed";
+    public string OverviewAnalysisCoverageDisplay => $"{_overviewAnalyzedCount}/{_overviewTrackCount} analysed";
     public double OverviewAnalysisCoveragePercent => _overviewAnalysisCoveragePercent;
     public bool HasOverviewTopArtists => OverviewTopArtists.Count > 0;
     public bool HasOverviewTopGenres => OverviewTopGenres.Count > 0;
@@ -1036,8 +1036,8 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
         }
 
         AutomixStatusMessage = StagedAutomixTracks.Count == 0
-            ? "No analyzed tracks available for staging yet."
-            : $"Staged {SLSKDONET.Utils.CountFormat.Of(StagedAutomixTracks.Count, "analyzed track", "analyzed tracks")} for automix.";
+            ? "No analysed tracks available for staging yet."
+            : $"Staged {SLSKDONET.Utils.CountFormat.Of(StagedAutomixTracks.Count, "analysed track", "analysed tracks")} for automix.";
     }
 
     public void ClearAutomixStaging()
@@ -1050,7 +1050,7 @@ public sealed class PlaylistIntelligenceViewModel : INotifyPropertyChanged, IDis
     {
         if (StagedAutomixTracks.Count < 2)
         {
-            AutomixStatusMessage = "Add at least 2 analyzed tracks to the staging first.";
+            AutomixStatusMessage = "Add at least 2 analysed tracks to the staging first.";
             return;
         }
 

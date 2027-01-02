@@ -1595,6 +1595,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
         private readonly FormattedTextCache _labels = new();
         private readonly Dictionary<(System.Collections.Generic.IEnumerable<float> Points, double Width, double Height), StreamGeometry> _curveGeometries = new();
         private readonly List<(double X, OrbitCue Cue, Color Color)> _regularCues = new();
+        private readonly List<Rect> _occupiedLabels = new();
         private readonly Dictionary<(string Name, bool Suggested), string> _shortLabels = new();
         private List<float>? _vocalCurveList;
         private System.Collections.Generic.IEnumerable<float>? _vocalCurveSource;
@@ -1819,12 +1820,7 @@ namespace SLSKDONET.Views.Avalonia.Controls
             }
 
             var onLight = ActualThemeVariant == global::Avalonia.Styling.ThemeVariant.Light;
-            const double tierHeight = 13.0;
-            const int maxTiers = 3;
-            const double labelGap = 4.0;
-            var tierRightEdge = new double[maxTiers];
-            for (int i = 0; i < maxTiers; i++) tierRightEdge[i] = double.NegativeInfinity;
-
+            _occupiedLabels.Clear();
             regular.Sort(static (a, b) => a.X.CompareTo(b.X));
             foreach (var (x, cue, color) in regular)
             {
@@ -1840,27 +1836,11 @@ namespace SLSKDONET.Views.Avalonia.Controls
 
                 var ft = _labels.Get(label, 10, FontWeight.Bold, suggested ? Colors.Gold : color);
 
-                int tier = 0;
-                while (tier < maxTiers - 1 && x < tierRightEdge[tier] + labelGap) tier++;
-
-                double labelX = x + 4;
-                if (labelX < tierRightEdge[tier] + labelGap) labelX = tierRightEdge[tier] + labelGap;
-
-                double y = 2 + tier * tierHeight;
-
-                // Micro-stem: only needed when the label had to slide sideways to dodge a
-                // collision — a thin connector back to the cue's true x position, so an offset
-                // label still reads as "belongs to that line", not "belongs to wherever it landed".
-                if (labelX > x + 4 + 0.5)
-                {
-                    context.DrawLine(RenderResourceCache.Pen(color, 0.5, 1),
-                        new Point(x, y + ft.Height), new Point(labelX, y + ft.Height));
-                }
-
-                context.DrawRectangle(RenderResourceCache.Brush(suggested ? SuggestedLabelBackground : Colors.Black, suggested || onLight ? 0.85 : 0.6), null, new Rect(labelX, y, ft.Width + 4, ft.Height));
-                context.DrawText(ft, new Point(labelX + 2, y));
-
-                tierRightEdge[tier] = labelX + ft.Width + 4;
+                // A name that doesn't fit in any row is left out: the line stays, and the cue list has the name.
+                if (!CueLabelLayout.TryPlace(x + 6, ft.Width, ft.Height, width, 2, height, _occupiedLabels, out var placement)) continue;
+                _occupiedLabels.Add(placement);
+                context.DrawRectangle(RenderResourceCache.Brush(suggested ? SuggestedLabelBackground : Colors.Black, suggested || onLight ? 0.85 : 0.6), null, placement);
+                context.DrawText(ft, new Point(placement.X + 2, placement.Y));
             }
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reactive.Linq;
 using System.Threading.Tasks;
 using Moq;
 using SLSKDONET.Models;
@@ -78,6 +79,20 @@ public class AnalysisPageTabsTests : IDisposable
 
         _vm.AddToQueue(_vm.LibraryTracks.Single(t => t.TrackId == "n1"));
         Assert.Equal(2, _vm.UnqueuedUnanalysedCount);
+    }
+
+    /// <summary>"Start analysis" was greyed out with an empty queue, also while tracks still needed it.</summary>
+    [Fact]
+    public async Task Start_analysis_with_an_empty_queue_takes_the_unanalysed_tracks()
+    {
+        Assert.Empty(_vm.AnalysisQueue);
+        Assert.True(_vm.CanStartAnalysis);
+
+        await _vm.StartAnalysisCommand.Execute();
+
+        Assert.Equal(new[] { "n1", "n2", "n3" }, _vm.AnalysisQueue.Select(t => t.TrackId).OrderBy(id => id));
+        Assert.True(_vm.IsProcessing);
+        Assert.False(_vm.CanStartAnalysis);
     }
 
     [Fact]
