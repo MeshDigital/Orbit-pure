@@ -86,7 +86,7 @@ public partial class QueuePanel : UserControl
                     _dragAdorner.ShowGhost(item, this);
                     
                     // Start drag operation
-                    await DragContext.StartAsync(e, DragContext.QueueTrackFormat, track.GlobalId, DragDropEffects.Move);
+                    await DragContext.StartAsync(e, DragContext.QueueTrackFormat, track.GlobalId, DragDropEffects.Move, track);
                     
                     // Clean up
                     _dragAdorner.HideGhost();
@@ -174,7 +174,7 @@ public partial class QueuePanel : UserControl
         {
             // Reordering within queue
             var targetIndex = CalculateDropIndex(listBox, e.GetPosition(listBox));
-            playerViewModel.MoveTrack(trackHash, targetIndex);
+            playerViewModel.MoveTrack(DragContext.Payload<PlaylistTrackViewModel>(e, DragContext.QueueTrackFormat), targetIndex);
         }
 
         // Clean up

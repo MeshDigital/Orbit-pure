@@ -629,10 +629,22 @@ namespace SLSKDONET.ViewModels
         {
             try
             {
-                var queueItems = Queue.Select((track, index) => (
+                PlaylistTrackViewModel[] rows;
+                try
+                {
+                    rows = Queue.ToArray();
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                {
+                    DebounceSaveQueue(); // the queue changed while this timer thread read it: save the new one
+                    return;
+                }
+
+                var current = CurrentQueueIndex;
+                var queueItems = rows.Select((track, index) => (
                     trackId: track.Id,
                     position: index,
-                    isCurrent: index == CurrentQueueIndex
+                    isCurrent: index == current
                 )).ToList();
 
                 await _databaseService.SaveQueueAsync(queueItems);
@@ -681,7 +693,11 @@ namespace SLSKDONET.ViewModels
                     int skipped = 0;
                     foreach (var (track, isCurrent) in savedQueue)
                     {
-                        if (string.IsNullOrEmpty(track.ResolvedFilePath) || !System.IO.File.Exists(track.ResolvedFilePath))
+                        // Its folder is gone too: probably a drive that isn't connected. The row stays, or the
+                        // next save would drop it for good; playback skips it until the drive is back.
+                        var playable = !string.IsNullOrEmpty(track.ResolvedFilePath) && System.IO.File.Exists(track.ResolvedFilePath);
+                        if (!playable && (string.IsNullOrEmpty(track.ResolvedFilePath)
+                            || System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(track.ResolvedFilePath))))
                         {
                             skipped++;
                             continue;
@@ -698,6 +714,9 @@ namespace SLSKDONET.ViewModels
                     if (currentIndex >= 0 && currentIndex < Queue.Count)
                     {
                         CurrentQueueIndex = currentIndex;
+                    }
+                    if (IsPlayableQueueItem(currentIndex))
+                    {
                         CurrentTrack = Queue[currentIndex];
                         // Play starts this track, so the player names it instead of saying "No Track Playing".
                         TrackTitle = CurrentTrack.Title ?? "Unknown";
