@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
+using SLSKDONET.Models;
 using SLSKDONET.ViewModels;
 using SLSKDONET.Views.Avalonia;
 using SLSKDONET.Views.Avalonia.Controls;
@@ -59,7 +60,8 @@ public sealed class SmallWindowHeadlessTests
         s.Navigation.NavigateTo("Library");
         Settle(s, s.Window);
         var library = s.Provider.GetRequiredService<LibraryViewModel>();
-        library.Tracks.HasSelectedTracks = true; // as a selected row does
+        var row = new PlaylistTrackViewModel(new PlaylistTrack { Id = Guid.NewGuid(), Artist = "A", Title = "T", TrackUniqueHash = "small-window" });
+        library.Tracks.SelectedTracks.Add(row);
         try
         {
             s.Window.UpdateLayout();
@@ -68,7 +70,7 @@ public sealed class SmallWindowHeadlessTests
             var clear = page.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && (ToolTip.GetTip(b) as string) == "Clear selection (Esc)");
             Assert.True(In(clear, page).Top >= list.Bottom, $"{In(clear, page)} under {list}");
         }
-        finally { library.Tracks.HasSelectedTracks = false; }
+        finally { library.Tracks.SelectedTracks.Remove(row); }
     });
 
     [Fact]
